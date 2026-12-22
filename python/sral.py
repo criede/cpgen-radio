@@ -31,9 +31,9 @@ def download(config: SourceConfig) -> dict[str, Any]:
         try:
             data = json.loads(http_get(url, config.user_agent(), config.request_timeout, "SRAL"))
         except ValueError as exc:
-            raise SourceFetchError(f"SRAL: {url} liefert kein JSON: {exc}") from exc
+            raise SourceFetchError(f"SRAL: {url} returns no JSON: {exc}") from exc
         if not isinstance(data, list):
-            raise SourceFetchError(f"SRAL: {url} liefert keine Liste - Format geändert?")
+            raise SourceFetchError(f"SRAL: {url} returns no list - format changed?")
         return data
 
     return {"stations": get("stations"), "radiomodes": get("radiomodes"), "networks": get("networks")}

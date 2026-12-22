@@ -56,10 +56,10 @@ def http_get(
             return response.read()
     except urllib.error.HTTPError as exc:
         raise SourceFetchError(
-            f"{label}: HTTP {exc.code} für {url} (gesendete Header: {headers_for_log(headers)})"
+            f"{label}: HTTP {exc.code} for {url} (sent headers: {headers_for_log(headers)})"
         ) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise SourceFetchError(f"{label}: {url} nicht erreichbar: {exc}") from exc
+        raise SourceFetchError(f"{label}: {url} not reachable: {exc}") from exc
 
 
 @dataclass

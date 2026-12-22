@@ -271,25 +271,24 @@ class Radioid:
                 if exc.code == 429:
                     if _start_rate_limit_cooldown():
                         warnings.warn(
-                            f"{_RATE_LIMIT_EXPLANATION} Für die nächsten zwei Stunden werden "
-                            "keine neuen RadioID-Anfragen gestellt; noch nicht "
-                            "zwischengespeicherte DMR-IDs bleiben bis dahin vorübergehend "
-                            "unauflösbar."
+                            f"{i18n.english(_RATE_LIMIT_EXPLANATION)} No new RadioID requests "
+                            "will be made for the next two hours; DMR IDs not cached yet stay "
+                            "temporarily unresolvable until then."
                         )
                     raise RadioidRateLimited(
-                        f"{_RATE_LIMIT_EXPLANATION} Für die nächsten zwei Stunden werden keine "
-                        "weiteren Anfragen an radioid.net gestellt."
+                        f"{i18n.english(_RATE_LIMIT_EXPLANATION)} No further requests will be "
+                        "made to radioid.net for the next two hours."
                     ) from exc
                 raise RadioidError(
-                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (sent headers: {headers_for_log(headers)})"
                 ) from exc
             except urllib.error.URLError as exc:
                 raise RadioidError(
-                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (sent headers: {headers_for_log(headers)})"
                 ) from exc
             except json.JSONDecodeError as exc:
                 raise RadioidError(
-                    f"Invalid JSON from radioid.net (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
+                    f"Invalid JSON from radioid.net (page {page}): {exc} (sent headers: {headers_for_log(headers)})"
                 ) from exc
 
             page_results = payload.get("results")

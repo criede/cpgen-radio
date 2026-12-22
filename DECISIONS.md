@@ -8848,3 +8848,17 @@ executable is never in the way.
     box, and its explanation names what it really creates: the capital geo-zone (50 km)
     plus the DOK. Before, it said "Es sind bereits globale Zonen konfiguriert" for a config
     that did not exist yet. From the Tools menu the box appears only when expert mode is on.
+
+484. **Backend log and exception texts are English; what the GUI shows of them is an
+    i18n.message().** Owner: "Log- und Fehlermeldungen im Backend durchgehend englisch".
+    About 230 German print/warn/raise texts (most in hytera_automation.py, cpgen.py and
+    radiohorizon_*) were translated, and the run labels became `FOREGROUND |`/`BACKGROUND |`.
+    A few backend texts reach the GUI, and those must follow the display language: the
+    geo-zone adjustment messages (map hover note, also stored in the view snapshot), the
+    background planner's status text (status bar, cache management), the band plan edit
+    lines (warning dialog) and the run label in the progress title. They are i18n.message()
+    templates (German key, English catalog entry), rendered in English for the log
+    (`GeoZoneAdjustment.text`, `i18n.render(m, i18n.english)`) and with `tr` in the GUI;
+    `i18n.render(separator=" ")` joins a list of sentences. Catalog strings stay German by
+    design. `cpgen.FATAL_ERROR_MARKER` is now English; the viewer still finds the old German
+    marker (`LEGACY_FATAL_ERROR_MARKERS`) in generate.log files written before.

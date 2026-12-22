@@ -265,7 +265,7 @@ def generate_codeplug_pdf(
         from reportlab.lib.utils import ImageReader
         import reportlab
     except ImportError as exc:
-        raise RuntimeError("PDF-Erzeugung braucht das Python-Paket 'reportlab'.") from exc
+        raise RuntimeError("PDF generation needs the Python package 'reportlab'.") from exc
 
     documentation = snapshot.get("documentation")
     if not isinstance(documentation, dict):

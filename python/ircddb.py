@@ -35,9 +35,9 @@ def download(config: SourceConfig) -> dict[str, Any]:
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
-        raise SourceFetchError(f"ircDDB: {URL} liefert kein XML: {exc}") from exc
+        raise SourceFetchError(f"ircDDB: {URL} returns no XML: {exc}") from exc
     if root.tag != "DSTAR-Repeater":
-        raise SourceFetchError(f"ircDDB: {URL} liefert kein <DSTAR-Repeater> - Format geändert?")
+        raise SourceFetchError(f"ircDDB: {URL} returns no <DSTAR-Repeater> - format changed?")
     records = []
     for country in root.findall("country"):
         for repeater in country.findall("repeater"):

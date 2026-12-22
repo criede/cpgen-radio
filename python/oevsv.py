@@ -34,7 +34,7 @@ def download(config: SourceConfig) -> dict[str, Any]:
         except ValueError as exc:
             from source_cache import SourceFetchError
 
-            raise SourceFetchError(f"ÖVSV: {url} liefert kein JSON: {exc}") from exc
+            raise SourceFetchError(f"ÖVSV: {url} returns no JSON: {exc}") from exc
 
     return {"trx": get(TRX_URL), "site": get(SITE_URL)}
 

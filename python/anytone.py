@@ -1054,12 +1054,12 @@ class Anytone:
 
         if not model.scan_lists_supported:
             warnings.warn(
-                f"{self.config.model}: Scan-List-Erzeugung ist vorläufig DEAKTIVIERT - ein Import einer "
-                f"echten, befüllten ScanList.CSV lässt CPS mit 'Run-time error 9: subscript out of range' "
-                f"abstürzen (bestätigt live, unabhängig von der Mitgliederzahl je Liste - eine ausschließlich "
-                f"aus der Kopfzeile bestehende Datei importiert dagegen fehlerfrei). Kein Channel bekommt "
-                f"dadurch einen 'Scan List'-Eintrag; ScanList.CSV wird weiterhin (leer) erzeugt und in der "
-                f"Anytone.LST referenziert, damit der Rest des Imports unverändert funktioniert."
+                f"{self.config.model}: scan list generation is temporarily DISABLED - importing a real, "
+                f"populated ScanList.CSV crashes CPS with 'Run-time error 9: subscript out of range' "
+                f"(confirmed live, regardless of the member count per list - a file holding only the "
+                f"header row imports without errors). No channel gets a 'Scan List' entry; ScanList.CSV "
+                f"is still generated (empty) and referenced in Anytone.LST so the rest of the import "
+                f"keeps working unchanged."
             )
         scan_list_rows = build_scan_list_rows(codeplug, model)
         for scan_list in codeplug.built_scan_lists:

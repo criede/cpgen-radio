@@ -21,6 +21,7 @@ from multiprocessing import connection as mp_connection
 from pathlib import Path
 from typing import Any, Callable
 
+import i18n
 from generation_progress import PHASE_LABELS
 
 _lock = threading.Lock()
@@ -73,7 +74,7 @@ def set_workers(count: int | None) -> None:
     global _workers
     with _lock:
         _workers = None if count is None else min(max(1, int(count)), max_workers())
-    _append_log(f"Hintergrund-Worker: {workers()}")
+    _append_log(f"Background workers: {workers()}")
 
 
 def status() -> dict[str, Any]:
@@ -118,7 +119,7 @@ def set_enabled(enabled: bool) -> None:
             _status.update(state="foreground" if _foreground_count else "idle", message="", error="")
     if not enabled and cancel is not None:
         cancel.set()
-    _append_log("Hintergrundberechnung aktiviert." if enabled else "Hintergrundberechnung ausgeschaltet.")
+    _append_log("Background computation enabled." if enabled else "Background computation switched off.")
 
 
 def set_paused(paused: bool) -> None:
@@ -132,7 +133,7 @@ def set_paused(paused: bool) -> None:
         _status["state"] = "paused" if paused else ("foreground" if _foreground_count else "idle")
     if paused and cancel is not None:
         cancel.set()
-    _append_log("Hintergrundberechnung pausiert." if paused else "Hintergrundberechnung fortgesetzt.")
+    _append_log("Background computation paused." if paused else "Background computation resumed.")
 
 
 def foreground_started() -> None:
@@ -148,7 +149,7 @@ def foreground_started() -> None:
     if first:
         if cancel is not None:
             cancel.set()
-        _append_log("Vordergrundarbeit läuft - Hintergrundberechnung angehalten.")
+        _append_log("Foreground work running - background computation paused.")
 
 
 def foreground_finished() -> None:
@@ -161,7 +162,7 @@ def foreground_finished() -> None:
         if resume and _status["state"] == "foreground":
             _status.update(state="idle")
     if resume:
-        _append_log("Vordergrundarbeit beendet.")
+        _append_log("Foreground work finished.")
         if path is not None:
             request_replan(path)
 
@@ -194,10 +195,12 @@ def request_replan(source: "Path | dict[str, Any]") -> None:
         # zones right after loading the config, so the bar continues instead of falling to 0.
         _status.update(state="running", message=PREPARING_MESSAGE, zone="", error="")
         thread.start()
-    _append_log(f"Neue Planung gestartet: {'Formular (ungespeichert)' if is_form else source}")
+    _append_log(f"New planning started: {'form (unsaved)' if is_form else source}")
 
 
-PREPARING_MESSAGE = "Planung wird vorbereitet …"
+# Status texts are i18n.message()s: the GUI's background status bar shows them in its
+# language (config_gui renders them); the log lines below stay English.
+PREPARING_MESSAGE = i18n.message("Planung wird vorbereitet …")
 
 
 def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[str, str]]:
@@ -351,7 +354,7 @@ def _warm_last_heard(
         )
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
-            log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+            log(f"{codeplug_label}: Last Heard TG lookup failed ({type(exc).__name__}: {exc})", "WARNING")
         return False
     if cancel.is_set():
         return False
@@ -367,7 +370,7 @@ def _last_heard_needed(cpgen_config: Any, codeplug: Any, model: Any, codeplug_la
     if key is None:
         return False
     if key in _last_heard_done_today(cpgen_config.cache_dir):
-        log(f"{codeplug_label}: Last Heard/RadioID heute schon erledigt - übersprungen.")
+        log(f"{codeplug_label}: Last Heard/RadioID already done today - skipped.")
         return False
     return True
 
@@ -386,22 +389,22 @@ def _warm_cached_codeplugs_first(
     import radiohorizon_zones
 
     warmed: set[int] = set()
-    log("Last Heard/RadioID vorab für Codeplugs mit fertigem Radiohorizont-Cache.")
+    log("Last Heard/RadioID first for codeplugs with a complete Radio Horizon cache.")
     with radiohorizon_zones.cached_only():
         # Fresh definitions: a build fills its Codeplug in place; the main pass builds its own.
         for index, (backend, codeplug) in enumerate(cpgen_config.codeplugs(), start=1):
             if cancel.is_set():
-                log("Hintergrundplanung abgebrochen.")
+                log("Background planning cancelled.")
                 return None
             if backend is None:
                 continue
             codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
-            label = f"HINTERGRUND | {codeplug_label}"
+            label = f"BACKGROUND | {codeplug_label}"
             model = backend.resolved_model()
             if not _last_heard_needed(cpgen_config, codeplug, model, codeplug_label, log):
                 warmed.add(index)  # nothing to do: the main pass must not hand it over either
                 continue
-            report(message=f"{codeplug_label}: Last Heard (vorab)", zone="")
+            report(message=i18n.message("{codeplug}: Last Heard (vorab)", codeplug=codeplug_label), zone="")
             try:
                 result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeater_sources(),
@@ -411,18 +414,18 @@ def _warm_cached_codeplugs_first(
                 )
             except radiohorizon_zones.ZoneCheckCancelled:
                 if cancel.is_set():
-                    log("Hintergrundplanung abgebrochen.")
+                    log("Background planning cancelled.")
                     return None
-                log(f"{codeplug_label}: Radiohorizont noch nicht im Cache - Last Heard folgt danach.")
+                log(f"{codeplug_label}: Radio Horizon not cached yet - Last Heard follows afterwards.")
                 continue
             except Exception as exc:  # noqa: BLE001 - the main pass reports real failures
-                log(f"{codeplug_label}: Vorab-Last-Heard übersprungen ({type(exc).__name__}: {exc}).", "WARNING")
+                log(f"{codeplug_label}: early Last Heard skipped ({type(exc).__name__}: {exc}).", "WARNING")
                 continue
             if result is None:
                 continue
             _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
             if cancel.is_set():
-                log("Hintergrundplanung abgebrochen.")
+                log("Background planning cancelled.")
                 return None
             warmed.add(index)
     return warmed
@@ -451,7 +454,7 @@ def _last_heard_warmer(
                 _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
-            log(f"Last-Heard-Vorbereitung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+            log(f"Last Heard preparation failed ({type(exc).__name__}: {exc})", "WARNING")
 
 
 def _run_plan(
@@ -465,7 +468,7 @@ def _run_plan(
     import radiohorizon_precompute
 
     is_form = isinstance(source, dict)
-    config_path = "Formular (ungespeichert)" if is_form else source
+    config_path = "form (unsaved)" if is_form else source
     try:
         if is_form:
             raw = json.dumps(source, sort_keys=True, default=str).encode("utf-8")
@@ -483,13 +486,13 @@ def _run_plan(
             # A form being typed into is often incomplete/invalid for a while - not an error to
             # report, the planner just waits for the next valid version.
             report(state="idle", message="", zone="", error="")
-            log(f"Formular noch nicht planbar ({type(exc).__name__}: {exc}).", "WARNING")
+            log(f"Form cannot be planned yet ({type(exc).__name__}: {exc}).", "WARNING")
             return
         report(
             state="running", done=0, total=len(definitions), message="", error="",
             zone="", zones_done=0, zones_total=0,
         )
-        log(f"Plan enthält {len(definitions)} Codeplug(s).")
+        log(f"Plan contains {len(definitions)} codeplug(s).")
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
         codeplug_units: dict[int, set[tuple[str, str]]] = {}
@@ -499,14 +502,14 @@ def _run_plan(
                 if backend is not None:
                     codeplug_units[index] = _plan_units(cpgen_config, codeplug, dok_data)
         except Exception as exc:  # noqa: BLE001 - progress estimate only, planning still runs
-            log(f"Fortschrittsumfang nicht bestimmbar: {exc}", "WARNING")
+            log(f"Progress scope not determinable: {exc}", "WARNING")
             codeplug_units = {}
         all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
         done_today = _completed_units_today(cpgen_config.cache_dir)
         completed_units: set[tuple[str, str]] = done_today & all_units
         report(units_done=len(completed_units), units_total=len(all_units))
-        log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en), "
-            f"{len(completed_units)} davon heute schon berechnet.")
+        log(f"{len(all_units)} unique zone/device parameter combination(s), "
+            f"{len(completed_units)} of them already computed today.")
 
         def mark_units(units: set[tuple[str, str]]) -> None:
             new = (units & all_units) - completed_units
@@ -541,15 +544,15 @@ def _run_plan(
             finally:
                 warm_queue.put(None)
                 if not cancel.is_set():
-                    log("Radiohorizont fertig - warte auf Last Heard/RadioID.")
+                    log("Radio Horizon done - waiting for Last Heard/RadioID.")
                 warm_thread.join()
             if cancel.is_set():
                 return
         report(state="done", done=len(definitions), message="", zone="", units_done=len(all_units))
-        log("Hintergrundplanung abgeschlossen.")
+        log("Background planning finished.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
         if cancel.is_set():
-            log("Hintergrundplanung abgebrochen.")
+            log("Background planning cancelled.")
             return
         report(state="error", error=f"{type(exc).__name__}: {exc}", message="", zone="")
         log(f"{type(exc).__name__}: {exc}", "ERROR")
@@ -569,7 +572,7 @@ def _run_main_pass(
 
     for index, (backend, codeplug) in enumerate(definitions, start=1):
         if cancel.is_set():
-            log("Hintergrundplanung abgebrochen.")
+            log("Background planning cancelled.")
             return
         if backend is None:
             continue
@@ -578,15 +581,15 @@ def _run_main_pass(
         # GenerationWorker redirects process-wide stdout/stderr while its dialog is
         # open. Idle-planner output from this independent thread therefore appears
         # in that same log and must identify its origin on every prefixed line.
-        label = f"HINTERGRUND | {codeplug_label}"
+        label = f"BACKGROUND | {codeplug_label}"
         current_units = codeplug_units.get(index, set())
         if current_units and current_units <= completed_units:
             # Its Radio Horizon results are cached; Last Heard/RadioID come from the warmer's
             # cached-first pass. Building it again would only delay the codeplugs still missing.
-            log(f"{codeplug_label}: heute schon berechnet - übersprungen.")
+            log(f"{codeplug_label}: already computed today - skipped.")
             report(state="running", done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
             continue
-        log(f"{codeplug_label}: Vorbereitung gestartet.")
+        log(f"{codeplug_label}: preparation started.")
         report(state="running", message=codeplug_label, zone="")
 
         logged = {"text": "", "key": ("", ""), "at": 0.0}
@@ -600,7 +603,7 @@ def _run_main_pass(
                 state="running", message=codeplug_label, zone=event.zone,
                 zones_done=event.zones_done, zones_total=event.zones_total,
             )
-            phase = PHASE_LABELS.get(event.phase, event.phase)
+            phase = i18n.english(PHASE_LABELS.get(event.phase, event.phase))
             amount = f" {event.done}/{event.total}" if event.total else ""
             zone = f" – {event.zone}" if event.zone else ""
             text = f"{codeplug_label}: {phase}{amount}{zone}"
@@ -625,15 +628,15 @@ def _run_main_pass(
             )
         except Exception as exc:  # noqa: BLE001 - one broken codeplug must not stop the others
             if cancel.is_set():
-                log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+                log(f"{codeplug_label}: background planning cancelled.")
                 return
             # Owner: codeplugs that do not build are skipped, the others go on. No Last Heard/
             # RadioID warm-up for it either: its zones (and so its repeaters) are unknown.
-            log(f"{codeplug_label}: übersprungen - Erzeugung fehlgeschlagen ({type(exc).__name__}: {exc}).", "WARNING")
+            log(f"{codeplug_label}: skipped - generation failed ({type(exc).__name__}: {exc}).", "WARNING")
             report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
             continue
         if cancel.is_set():
-            log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+            log(f"{codeplug_label}: background planning cancelled.")
             return
         if result is None:
             # The Radio Horizon results this planner exists for were already computed
@@ -641,16 +644,16 @@ def _run_main_pass(
             # final channel/zone assembly - a configuration problem (e.g. a zone over the
             # device's channel limit) that real generation would report too. That must
             # not stop the plan for the remaining codeplugs, so log it and go on.
-            reason = failure_messages[-1] if failure_messages else "keine Kanäle erzeugt"
+            reason = failure_messages[-1] if failure_messages else "no channels generated"
             log(
-                f"{codeplug_label}: Radiohorizont-Vorberechnung fertig, aber die "
-                f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
+                f"{codeplug_label}: Radio Horizon precomputation done, but codeplug "
+                f"generation would fail: {reason}", "WARNING",
             )
         mark_units(current_units)
         if result is not None:
             warm_queue.put((index, codeplug, model, label, codeplug_label))
         report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
-        log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
+        log(f"{codeplug_label}: preparation finished ({index}/{len(definitions)}).")
         _save_state(cpgen_config.cache_dir, {
             "config_path": str(config_path), "fingerprint": fingerprint,
             "done": index, "total": len(definitions), "updated_at": time.time(),
@@ -678,7 +681,7 @@ def _supervise_plan(source: "Path | dict[str, Any]", cancel: threading.Event, wo
         process.start()
     except Exception as exc:  # noqa: BLE001 - visible in status and log
         _apply_report(cancel, {"state": "error", "error": f"{type(exc).__name__}: {exc}", "message": "", "zone": ""})
-        _append_log(f"Planerprozess nicht startbar: {type(exc).__name__}: {exc}", "ERROR")
+        _append_log(f"Planner process could not be started: {type(exc).__name__}: {exc}", "ERROR")
         return
     events_out.close()
     control_in.close()
@@ -708,11 +711,11 @@ def _supervise_plan(source: "Path | dict[str, Any]", cancel: threading.Event, wo
                         pass
                 elif time.monotonic() > cancel_deadline:
                     process.kill()
-                    _append_log("Planerprozess reagierte nicht auf Abbruch und wurde beendet.", "WARNING")
+                    _append_log("Planner process did not respond to cancellation and was terminated.", "WARNING")
                     break
         process.join(timeout=5)
         if not finished and not cancel.is_set():
-            error = f"Planerprozess unerwartet beendet (Exit-Code {process.exitcode})"
+            error = f"Planner process ended unexpectedly (exit code {process.exitcode})"
             _apply_report(cancel, {"state": "error", "error": error, "message": "", "zone": ""})
             _append_log(error, "ERROR")
     finally:

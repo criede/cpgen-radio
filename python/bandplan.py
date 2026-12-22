@@ -37,6 +37,7 @@ from typing import Any
 import yaml
 
 import cept_frequencies
+import i18n
 from repeaters import _band_for, country_from_station_callsign
 
 DEFAULT_PATH = (
@@ -69,8 +70,8 @@ class Bandplan:
 
     @property
     def description(self) -> str:
-        where = self.country or "Land unbekannt"
-        return f"{where}, ITU-Region {self.region}"
+        where = self.country or "country unknown"
+        return f"{where}, ITU Region {self.region}"
 
     def in_amateur_band(self, frequency_mhz: float, band: str | None = None, bandwidth_khz: float = 0.0) -> bool:
         """Whether the whole channel - `frequency_mhz` as its center plus/minus half of
@@ -107,8 +108,8 @@ class Bandplan:
         transmit position packets where nobody listens, or illegally."""
         if "2m" not in self.aprs:
             raise BandplanError(
-                f"Bandplan {self.description}: keine 2-m-APRS-Frequenz bekannt. In cpgen-config.yaml "
-                f"ergänzen, z. B. bandplans: countries: {self.country or 'Land'}: aprs: 2m: <MHz>"
+                f"Band plan {self.description}: no 2 m APRS frequency known. Add it in cpgen-config.yaml, "
+                f"e.g. bandplans: countries: {self.country or 'Country'}: aprs: 2m: <MHz>"
             )
         return self.aprs["2m"]
 
@@ -275,12 +276,12 @@ def config_defaults(
     return result
 
 
-def config_overrides(overrides: dict[str, Any] | None, path: Path = DEFAULT_PATH) -> list[str]:
-    """One line per value the config's "bandplans:" section adds or changes against the
-    shipped data, e.g. "Länder/Mexico/aprs/2m: 144.390 (neu)"."""
+def config_overrides(overrides: dict[str, Any] | None, path: Path = DEFAULT_PATH) -> list[dict[str, Any]]:
+    """One i18n.message() per value the config's "bandplans:" section adds or changes
+    against the shipped data, e.g. "countries/Mexico/aprs/2m: 144.390 (new)" - rendered in
+    English for the generation log, in the GUI language for the GUI's warning."""
     shipped = _read(path)
     lines = []
-    names = {"regions": "Regionen", "countries": "Länder"}
     for section in ("regions", "countries"):
         for key, entry in ((overrides or {}).get(section) or {}).items():
             base = _section(shipped, section, key)
@@ -290,6 +291,9 @@ def config_overrides(overrides: dict[str, Any] | None, path: Path = DEFAULT_PATH
                     old = (base.get(name) or {}).get(band) if band is not None else base.get(name)
                     if old == item or (isinstance(old, list) and list(old) == list(item or [])):
                         continue
-                    where = "/".join(str(p) for p in (names[section], key, name, band) if p is not None)
-                    lines.append(f"{where}: {item} ({'neu' if old is None else f'statt {old}'})")
+                    where = "/".join(str(p) for p in (section, key, name, band) if p is not None)
+                    if old is None:
+                        lines.append(i18n.message("{where}: {value} (neu)", where=where, value=item))
+                    else:
+                        lines.append(i18n.message("{where}: {value} (statt {old})", where=where, value=item, old=old))
     return lines

@@ -29,10 +29,10 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise SourceFetchError(f"EchoLink: {URL} liefert kein JSON: {exc}") from exc
+        raise SourceFetchError(f"EchoLink: {URL} returns no JSON: {exc}") from exc
     locations = data.get("locations") if isinstance(data, dict) else None
     if not isinstance(locations, list):
-        raise SourceFetchError(f"EchoLink: {URL} hat kein \"locations\"-Feld - Format geändert?")
+        raise SourceFetchError(f"EchoLink: {URL} has no \"locations\" field - format changed?")
     return locations
 
 

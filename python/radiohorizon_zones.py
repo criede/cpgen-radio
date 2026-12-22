@@ -38,6 +38,7 @@ import numpy as np
 
 from cache_lock import cross_process_file_lock
 
+import i18n
 import log_levels
 from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 
@@ -184,9 +185,9 @@ class MissingPathLossCacheError(Exception):
         self.cell_id = cell_id
         self.digest = digest
         super().__init__(
-            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz: Zelle {cell_id} "
-            f"fehlt im Dämpfungswerte-Cache ({digest}.json) - Rust hat diese Verbindung "
-            "noch nicht berechnet."
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz: cell {cell_id} "
+            f"missing from the path loss cache ({digest}.json) - Rust has not computed this link "
+            "yet."
         )
 
 
@@ -258,8 +259,8 @@ def _performance_summary(
     utilization = 100.0 * effective_parallelism / max(1, worker_count)
     return ", ".join((
         phase("Cache-Lookup", timings.cache_lookup_ns),
-        phase("Sort/Vorfilter/Verwaltung", other_ns),
-        f"Parallelität {effective_parallelism:.1f}x/{worker_count} Worker ({utilization:.0f}%)",
+        phase("sort/prefilter/overhead", other_ns),
+        f"parallelism {effective_parallelism:.1f}x/{worker_count} workers ({utilization:.0f}%)",
     ))
 
 
@@ -781,8 +782,8 @@ def _plan_missing_candidates_in_rust(
         already_planned = len(outside_repeaters) - len(missing)
         total = len(outside_repeaters)
         report(
-            f"Zone {zone_name}: {len(missing)} von {total} Kandidaten werden parallel in Rust "
-            f"geplant ({already_planned} aus dem Planungs-Cache)."
+            f"Zone {zone_name}: {len(missing)} of {total} candidates are planned in parallel in Rust "
+            f"({already_planned} from the planning cache)."
         )
         results = radiohorizon_precompute.run_rust_plan(
             request,
@@ -791,7 +792,7 @@ def _plan_missing_candidates_in_rust(
         )
         if results is None:
             if not (cancel_event is not None and cancel_event.is_set()):
-                warn(f"Zone {zone_name}: Rust-Planung nicht verfügbar; Python plant die Kandidaten.")
+                warn(f"Zone {zone_name}: Rust planning not available; Python plans the candidates.")
             return
         for index, repeater in enumerate(missing):
             event = results.get(index)
@@ -803,7 +804,7 @@ def _plan_missing_candidates_in_rust(
                 str(event["kind"]), event.get("nearest"), event.get("fine") or (),
             )
     except Exception as exc:  # noqa: BLE001 - best-effort speed-up, Python planning follows
-        warn(f"Zone {zone_name}: Rust-Planung übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust planning skipped ({exc}).")
 
 
 def _evaluate_candidates_in_rust(
@@ -880,11 +881,11 @@ def _evaluate_candidates_in_rust(
         )
         if results is None:
             if not (cancel_event is not None and cancel_event.is_set()):
-                warn(f"Zone {zone_name}: Rust-Erreichbarkeitsprüfung nicht verfügbar; Python prüft.")
+                warn(f"Zone {zone_name}: Rust reachability check not available; Python checks.")
             return {}
         return {index: (kinds[index], event) for index, event in results.items() if index in kinds}
     except Exception as exc:  # noqa: BLE001 - best-effort speed-up, Python evaluation follows
-        warn(f"Zone {zone_name}: Rust-Erreichbarkeitsprüfung übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust reachability check skipped ({exc}).")
         return {}
 
 
@@ -952,7 +953,7 @@ def _prewarm_via_rust(
         import radiohorizon_precompute
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
         preparation_failed = True
-        warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust cache prewarm skipped ({exc}).")
         emit("preparation", status="done")
         emit("jobs", status="skipped")
         emit("prewarm1", status="skipped")
@@ -975,7 +976,7 @@ def _prewarm_via_rust(
             emit(stage, total=total, status="running" if jobs else "skipped")
             if not jobs:
                 return True
-            stage_label = PHASE_LABELS.get(stage, stage)
+            stage_label = i18n.english(PHASE_LABELS.get(stage, stage))
             success = radiohorizon_precompute.run_rust_jobs_managed(
                 jobs, None, cache_dir, dem_cache_dir, user_agent,
                 progress=lambda line: report(f"Zone {zone_name}: {stage_label}: {line}"),
@@ -992,7 +993,7 @@ def _prewarm_via_rust(
                     cached_link_count=counts[0], calculated_link_count=counts[1],
                 )
             else:
-                warn(f"Zone {zone_name}: {stage_label} unvollständig; Python übernimmt fehlende Werte.")
+                warn(f"Zone {zone_name}: {stage_label} incomplete; Python fills in the missing values.")
                 emit(
                     stage, total=total, status="partial",
                     cached_link_count=counts[0], calculated_link_count=counts[1],
@@ -1018,8 +1019,8 @@ def _prewarm_via_rust(
         # into it too (this codebase deliberately keeps that out of Rust, see
         # rust/radiohorizon_precompute's own protocol.rs docstring).
         report(
-            f"Zone {zone_name}: Rust-Prewarm wird für {len(outside_repeaters)} Kandidaten "
-            "vorbereitet (Geländehöhen abfragen) …"
+            f"Zone {zone_name}: preparing Rust prewarm for {len(outside_repeaters)} candidates "
+            "(querying terrain heights) …"
         )
 
         def plan_one(repeater: Any) -> tuple[Any, str, float, float, float, _CandidatePlan] | None:
@@ -1050,8 +1051,8 @@ def _prewarm_via_rust(
                     plan_cache.put(repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan)
             except Exception as exc:  # noqa: BLE001 - one bad candidate must not sink the rest
                 warn(
-                    f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: {repeater.callsign} "
-                    f"übersprungen ({exc})."
+                    f"Zone {zone_name}: Rust prewarm preparation: {repeater.callsign} "
+                    f"skipped ({exc})."
                 )
                 return None
             return repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan
@@ -1093,8 +1094,8 @@ def _prewarm_via_rust(
                     emit(loop_phase, planned_count, len(outside_repeaters))
                 if planning_log_due() or planned_count == len(outside_repeaters):
                     report(
-                        f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
-                        f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
+                        f"Zone {zone_name}: Rust prewarm preparation: "
+                        f"{planned_count}/{len(outside_repeaters)} candidates checked."
                     )
                 result = future.result()
                 if result is None:
@@ -1197,13 +1198,13 @@ def _prewarm_via_rust(
                 ))
             if undecided_progress_due():
                 report(
-                    f"Zone {zone_name}: Verfeinerungsbedarf ermittelt: "
-                    f"{index + 1}/{len(full_plans)} Kandidaten geprüft."
+                    f"Zone {zone_name}: refinement need determined: "
+                    f"{index + 1}/{len(full_plans)} candidates checked."
                 )
         run_stage("prewarm2", stage2_jobs)
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
         preparation_failed = True
-        warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust cache prewarm skipped ({exc}).")
 
     finally:
         if not preparation_finished:
@@ -1545,7 +1546,7 @@ def refresh_shared_repeater_caches(
     for index, cache in enumerate(caches):
         cache.refresh()
         if progress_due():
-            report(f"Dämpfungswerte-Speichercache aktualisieren: {index + 1}/{len(caches)}.")
+            report(f"Refreshing path loss memory cache: {index + 1}/{len(caches)}.")
 
 
 def import_streamed_path_loss_event(
@@ -2226,7 +2227,7 @@ def select_repeaters_for_zone(
     def _check_cancelled() -> None:
         if cancel_event is not None and cancel_event.is_set():
             raise ZoneCheckCancelled(
-                f"Zone {zone_name}: Build abgebrochen (durch neueren Build ersetzt)."
+                f"Zone {zone_name}: build cancelled (superseded by a newer build)."
             )
 
     cache_miss_lock = threading.Lock()
@@ -2240,12 +2241,12 @@ def select_repeaters_for_zone(
         instead of just logging."""
         with cache_miss_lock:
             cache_miss_details.append(detail)
-            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.", level="WARNING")
+            report(f"Zone {zone_name}: unexpected cache miss: {detail}.", level="WARNING")
             if len(cache_miss_details) > MAX_UNEXPECTED_CACHE_MISSES:
                 raise RuntimeError(
-                    f"Zone {zone_name}: mehr als {MAX_UNEXPECTED_CACHE_MISSES} unerwartete "
-                    "Cache-Misses - Rust-Prewarm und echte Auswertung sind nicht mehr "
-                    "synchron. Details:\n" + "\n".join(cache_miss_details)
+                    f"Zone {zone_name}: more than {MAX_UNEXPECTED_CACHE_MISSES} unexpected "
+                    "cache misses - Rust prewarm and the real evaluation are out of "
+                    "sync. Details:\n" + "\n".join(cache_miss_details)
                 )
     polygons = _normalized_polygons(polygons)
     repeaters = [
@@ -2274,12 +2275,12 @@ def select_repeaters_for_zone(
             key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
         )
         report(
-            f"Zone {zone_name}: komplettes Ergebnis aus Cache übernommen - {len(selected)} Relais "
-            f"({len(inside)} innerhalb, {len(accepted)} durch Funkabdeckung ergänzt); ursprünglich "
-            f"{cached_zone_result['cached_link_count']} Dämpfungen aus Cache, "
-            f"{cached_zone_result['calculated_link_count']} neu berechnet "
+            f"Zone {zone_name}: complete result taken from cache - {len(selected)} repeaters "
+            f"({len(inside)} inside, {len(accepted)} added by radio coverage); originally "
+            f"{cached_zone_result['cached_link_count']} path losses from cache, "
+            f"{cached_zone_result['calculated_link_count']} newly computed "
             f"({_cache_hit_percent(cached_zone_result['cached_link_count'], cached_zone_result['calculated_link_count'])} "
-            f"Cache-Trefferquote), {cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
+            f"cache hit rate), {cached_zone_result['assumed_unreachable_link_count']} assumed as 0 %/200 dB."
         )
         if phase_progress is not None:
             for stage in PHASE_LABELS:
@@ -2298,10 +2299,10 @@ def select_repeaters_for_zone(
 
     _check_cancelled()
     if getattr(_cached_only_context, "active", False):
-        raise ZoneNotCached(f"Zone {zone_name}: Radiohorizont noch nicht im Cache.")
+        raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
     report(
-        f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
-        f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
+        f"Zone {zone_name}: reachability cache missed "
+        f"(hit rate {cache_hit_summary(0, 1)}); checking repeaters."
     )
     if phase_progress is not None:
         phase_progress(ZoneProgress("preparation"))
@@ -2317,8 +2318,8 @@ def select_repeaters_for_zone(
         raise ValueError("The zone polygons do not form a valid geographic area")
 
     report(
-        f"Zone {zone_name}: erzeuge globales H3-Raster (Auflösung {H3_RESOLUTION}). "
-        "Diese Berechnung kann lange dauern …"
+        f"Zone {zone_name}: building global H3 grid (resolution {H3_RESOLUTION}). "
+        "This computation can take a long time …"
     )
     h3_started_ns = time.perf_counter_ns()
     support_cells = _support_cells(area, polygons, origin_lat, origin_lon)
@@ -2347,8 +2348,8 @@ def select_repeaters_for_zone(
         [float(value) if value is not None else np.nan for value in support_elevations]
     )
     report(
-        f"Zone {zone_name}: {len(support_cells)} H3-Stützzellen überdecken die Grenzen; "
-        f"Geländehöhen {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
+        f"Zone {zone_name}: {len(support_cells)} H3 support cells cover the borders; "
+        f"terrain heights {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
     )
 
     candidate_catalog_started_ns = time.perf_counter_ns()
@@ -2367,8 +2368,8 @@ def select_repeaters_for_zone(
     outside.sort(key=lambda item: item[0])
     candidate_catalog_ns = time.perf_counter_ns() - candidate_catalog_started_ns
     report(
-        f"Zone {zone_name}: {len(inside)} Relais innerhalb; {len(outside)} externe Kandidaten "
-        f"bis {MAX_CANDIDATE_DISTANCE_KM:g} km werden nach Entfernung geprüft."
+        f"Zone {zone_name}: {len(inside)} repeaters inside; {len(outside)} outside candidates "
+        f"up to {MAX_CANDIDATE_DISTANCE_KM:g} km are checked by distance."
     )
 
     accepted = []
@@ -2435,7 +2436,7 @@ def select_repeaters_for_zone(
             )
             record_cache_miss(str(exc))
             return repeater, False, 0, 0, 0, (
-                f"Zone {zone_name}: {repeater.callsign} übersprungen ({exc})",
+                f"Zone {zone_name}: {repeater.callsign} skipped ({exc})",
             ), timings
         if kind == "none":
             return repeater, False, 0, 0, len(support_cells), (), timings
@@ -2443,28 +2444,28 @@ def select_repeaters_for_zone(
             return repeater, False, int(verdict["cached"]), 0, len(support_cells) - 1, (), timings
         reachable = bool(verdict["reachable"])
         messages = [
-            f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
+            f"Zone {zone_name}: candidate {candidate_index}/{len(outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
-            f"({boundary_distance / 1000.0:.1f} km zur Grenze), benötigt mindestens "
-            f"eine H3-Zelle mit {minimum_quality_percent:.0f} % Qualität in beiden "
-            "Richtungen.",
-            f"Zone {zone_name}: {repeater.callsign} geprüft: "
+            f"({boundary_distance / 1000.0:.1f} km to the border), needs at least "
+            f"one H3 cell with {minimum_quality_percent:.0f} % quality in both "
+            "directions.",
+            f"Zone {zone_name}: {repeater.callsign} checked: "
             f"{verdict['coarse_evaluated']}/{verdict['coarse_total']} "
-            f"H3-{COARSE_H3_RESOLUTION}-Zellen, "
+            f"H3-{COARSE_H3_RESOLUTION} cells, "
             f"{verdict['refinement_count']}/{verdict['refine_total']} "
-            f"H3-{H3_RESOLUTION}-Verfeinerungen.",
+            f"H3-{H3_RESOLUTION} refinements.",
         ]
         if reachable:
             messages.append(
                 f"Zone {zone_name}: {repeater.callsign} "
-                f"{float(repeater.rx_frequency):.5f} MHz aufgenommen (mindestens eine "
-                f"H3-Zelle erreicht {minimum_quality_percent:.0f} % Qualität)."
+                f"{float(repeater.rx_frequency):.5f} MHz accepted (at least one "
+                f"H3 cell reaches {minimum_quality_percent:.0f} % quality)."
             )
         else:
             messages.append(
                 f"Zone {zone_name}: {repeater.callsign} "
-                f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; keine H3-Zelle "
-                f"erreicht {minimum_quality_percent:.0f} % Qualität."
+                f"{float(repeater.rx_frequency):.5f} MHz rejected; no H3 cell "
+                f"reaches {minimum_quality_percent:.0f} % quality."
             )
         return repeater, reachable, int(verdict["cached"]), 0, 0, tuple(messages), timings
 
@@ -2493,8 +2494,8 @@ def select_repeaters_for_zone(
         except ValueError:
             candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return repeater, False, 0, 0, 0, (
-                f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
-                "am Relaisstandort verfügbar.",
+                f"Zone {zone_name}: {repeater.callsign} skipped; no terrain height "
+                "available at the repeater site.",
             ), candidate_timings
         try:
             # _plan_candidate_cells() is the single source of truth for gate 1/gate 2/
@@ -2548,11 +2549,11 @@ def select_repeaters_for_zone(
             assert plan.parent_children is not None  # guaranteed by kind == "full"
             parent_children = plan.parent_children
             messages = [
-                f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
+                f"Zone {zone_name}: candidate {candidate_index}/{len(outside)} "
                 f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
-                f"({boundary_distance / 1000.0:.1f} km zur Grenze), benötigt mindestens "
-                f"eine H3-Zelle mit {minimum_quality_percent:.0f} % Qualität in beiden "
-                "Richtungen."
+                f"({boundary_distance / 1000.0:.1f} km to the border), needs at least "
+                f"one H3 cell with {minimum_quality_percent:.0f} % quality in both "
+                "directions."
             ]
             local_cached = 0
             local_calculated = 0
@@ -2587,9 +2588,9 @@ def select_repeaters_for_zone(
                     if progress_due():
                         report(
                             f"Zone {zone_name}: {repeater.callsign} "
-                            f"{float(repeater.rx_frequency):.5f} MHz, adaptiv {phase_name} "
-                            f"{min(chunk_start + len(chunk), len(cells))}/{len(cells)}; lokale "
-                            "Dämpfungswerte-Cache-Hitrate "
+                            f"{float(repeater.rx_frequency):.5f} MHz, adaptive {phase_name} "
+                            f"{min(chunk_start + len(chunk), len(cells))}/{len(cells)}; local "
+                            "path loss cache hit rate "
                             f"{cache_hit_summary(local_cached, local_calculated)}."
                         )
                     if bool(np.any(chunk_quality >= minimum_quality_percent)):
@@ -2617,21 +2618,21 @@ def select_repeaters_for_zone(
                     refine_cells.extend(parent_children[coarse_cell.cell_id])
                 refinement_count, reachable = evaluate_cells(refine_cells, f"H3-{H3_RESOLUTION}")
             messages.append(
-                f"Zone {zone_name}: {repeater.callsign} geprüft: "
-                f"{coarse_evaluated}/{len(coarse_cells)} H3-{COARSE_H3_RESOLUTION}-Zellen, "
-                f"{refinement_count}/{len(refine_cells)} H3-{H3_RESOLUTION}-Verfeinerungen."
+                f"Zone {zone_name}: {repeater.callsign} checked: "
+                f"{coarse_evaluated}/{len(coarse_cells)} H3-{COARSE_H3_RESOLUTION} cells, "
+                f"{refinement_count}/{len(refine_cells)} H3-{H3_RESOLUTION} refinements."
             )
             if reachable:
                 messages.append(
                     f"Zone {zone_name}: {repeater.callsign} "
-                    f"{float(repeater.rx_frequency):.5f} MHz aufgenommen (mindestens eine "
-                    f"H3-Zelle erreicht {minimum_quality_percent:.0f} % Qualität)."
+                    f"{float(repeater.rx_frequency):.5f} MHz accepted (at least one "
+                    f"H3 cell reaches {minimum_quality_percent:.0f} % quality)."
                 )
             else:
                 messages.append(
                     f"Zone {zone_name}: {repeater.callsign} "
-                    f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; keine H3-Zelle "
-                    f"erreicht {minimum_quality_percent:.0f} % Qualität."
+                    f"{float(repeater.rx_frequency):.5f} MHz rejected; no H3 cell "
+                    f"reaches {minimum_quality_percent:.0f} % quality."
                 )
         except MissingPathLossCacheError as exc:
             # Python never computes a link itself (see that exception's own docstring) -
@@ -2643,7 +2644,7 @@ def select_repeaters_for_zone(
             evaluator.flush()
             candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return repeater, False, 0, 0, 0, (
-                f"Zone {zone_name}: {repeater.callsign} übersprungen ({exc})",
+                f"Zone {zone_name}: {repeater.callsign} skipped ({exc})",
             ), candidate_timings
         evaluator.flush()
         candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
@@ -2659,9 +2660,9 @@ def select_repeaters_for_zone(
     worker_count = _coverage_worker_count(len(outside), bytes_per_worker=64 * 1024**2) if outside else 0
     if worker_count:
         report(
-            f"Zone {zone_name}: Relaiserreichbarkeit wird parallel mit {worker_count} "
-            f"Worker{'n' if worker_count != 1 else ''} auf "
-            f"{os.cpu_count() or 1} logischen CPU-Kernen geprüft."
+            f"Zone {zone_name}: repeater reachability is checked in parallel with {worker_count} "
+            f"worker{'s' if worker_count != 1 else ''} on "
+            f"{os.cpu_count() or 1} logical CPU cores."
         )
     horizon_rejected: list[str] = []
     horizon_assumed_points = 0
@@ -2671,10 +2672,10 @@ def select_repeaters_for_zone(
         if not horizon_rejected:
             return
         report(
-            f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
-            f"{', '.join(horizon_rejected)}; für {horizon_assumed_points} weitere "
-            "H3-Stützzellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
-            f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
+            f"Zone {zone_name}: rejected right away by the radio horizon prefilter: "
+            f"{', '.join(horizon_rejected)}; 0 %/200 dB assumed for {horizon_assumed_points} more "
+            "H3 support cells without terrain computation; path loss "
+            f"cache hit rate so far {cache_hit_summary(cached_link_count, calculated_link_count)}."
         )
         horizon_rejected.clear()
         horizon_assumed_points = 0
@@ -2757,13 +2758,13 @@ def select_repeaters_for_zone(
                     currently_active = active_worker_count
                 elapsed_s = max(0.001, time.monotonic() - candidate_phase_started)
                 report(
-                    f"Zone {zone_name}: {completed_candidate_count}/{len(candidates)} Relais "
-                    f"geprüft ({remaining_candidate_count} verbleibend, "
+                    f"Zone {zone_name}: {completed_candidate_count}/{len(candidates)} repeaters "
+                    f"checked ({remaining_candidate_count} remaining, "
                     f"{100.0 * completed_candidate_count / len(candidates):.0f} %); "
-                    f"{currently_active}/{worker_count} Worker gerade aktiv; "
-                    f"{completed_candidate_count / elapsed_s:.2f} Relais/s; "
-                    f"Dämpfungswerte-Cache-Hitrate bisher "
-                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}; Profil: "
+                    f"{currently_active}/{worker_count} workers currently active; "
+                    f"{completed_candidate_count / elapsed_s:.2f} repeaters/s; "
+                    f"path loss cache hit rate so far "
+                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}; profile: "
                     f"{_performance_summary(performance_timings, int(elapsed_s * 1e9), worker_count)}."
                 )
     finally:
@@ -2823,19 +2824,19 @@ def select_repeaters_for_zone(
         "assumed_unreachable_link_count": assumed_unreachable_link_count,
     })
     report(
-        f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "
-        f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
-        f"aus Cache, {calculated_link_count} neu berechnet "
-        f"({_cache_hit_percent(cached_link_count, calculated_link_count)} Cache-Trefferquote), "
-        f"{assumed_unreachable_link_count} als 0 %/200 dB übernommen; Gesamtprofil: "
+        f"Zone {zone_name}: done, {len(selected)} repeaters ({len(inside)} inside, "
+        f"{len(accepted)} added by radio coverage); {cached_link_count} path losses "
+        f"from cache, {calculated_link_count} newly computed "
+        f"({_cache_hit_percent(cached_link_count, calculated_link_count)} cache hit rate), "
+        f"{assumed_unreachable_link_count} assumed as 0 %/200 dB; overall profile: "
         f"{_performance_summary(performance_timings, max(1, int((time.monotonic() - candidate_phase_started) * 1e9)), worker_count)}."
     )
     uncached_ns = time.perf_counter_ns() - uncached_started_ns
     report(
-        f"Zone {zone_name}: Vorbereitungsprofil: H3-Raster {h3_ns / 1e9:.2f}s, "
-        f"Zonenhöhen {support_dem_ns / 1e9:.2f}s, Kandidatensuche "
-        f"{candidate_catalog_ns / 1e9:.2f}s; gesamte ungecachte Zonenermittlung "
-        f"{uncached_ns / 1e9:.1f}s bei {len(support_cells)} H3-Zellen (Resolution "
+        f"Zone {zone_name}: preparation profile: H3 grid {h3_ns / 1e9:.2f}s, "
+        f"zone heights {support_dem_ns / 1e9:.2f}s, candidate search "
+        f"{candidate_catalog_ns / 1e9:.2f}s; total uncached zone computation "
+        f"{uncached_ns / 1e9:.1f}s for {len(support_cells)} H3 cells (resolution "
         f"{H3_RESOLUTION})."
     )
     return result

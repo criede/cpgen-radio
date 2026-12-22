@@ -84,13 +84,12 @@ def _parse_address(address: str) -> int:
 def _not_reachable(address: str, error: BaseException | None) -> BenshiTransportError:
     if error is None:
         return BenshiTransportError(
-            f"Funkgerät {address} nicht gefunden. Eingeschaltet, in Reichweite und kein Handy mit "
-            "ihm verbunden?"
+            f"Radio {address} not found. Is it switched on, in range and not connected to a phone?"
         )
     detail = str(error).rstrip(".") or type(error).__name__
     return BenshiTransportError(
-        f"Keine Bluetooth-Verbindung zu {address}: {detail}. Funkgerät an, gekoppelt und kein "
-        "Handy mit ihm verbunden?"
+        f"No Bluetooth connection to {address}: {detail}. Is the radio on, paired and not "
+        "connected to a phone?"
     )
 
 
@@ -144,7 +143,7 @@ class BenshiLink:
         while True:
             remaining = deadline - loop.time()
             if remaining <= 0:
-                raise BenshiTransportError(f"Funkgerät antwortet nicht auf Befehl {sent.command}")
+                raise BenshiTransportError(f"Radio does not answer command {sent.command}")
             try:
                 data = await asyncio.wait_for(self._replies.get(), remaining)
             except asyncio.TimeoutError:
@@ -247,7 +246,7 @@ class BenshiSppLink(BenshiLink):
 
     async def _open(self) -> None:
         if sys.platform != "win32":
-            raise BenshiTransportError("Klassisches Bluetooth (SPP) wird nur unter Windows unterstützt")
+            raise BenshiTransportError("Classic Bluetooth (SPP) is only supported on Windows")
         from winrt.windows.devices.bluetooth import BluetoothCacheMode, BluetoothDevice
         from winrt.windows.networking.sockets import StreamSocket
         from winrt.windows.storage.streams import DataReader, DataWriter, InputStreamOptions
@@ -262,7 +261,7 @@ class BenshiSppLink(BenshiLink):
             if service is not None:
                 break
         if service is None:
-            raise BenshiTransportError(f"Funkgerät {self.address} bietet keinen SPP-Dienst an")
+            raise BenshiTransportError(f"Radio {self.address} offers no SPP service")
         # The radio releases a just-closed session only after a few seconds - retry.
         last_error: BaseException | None = None
         for attempt in range(CONNECT_ATTEMPTS):
@@ -326,13 +325,13 @@ async def open_link(radio: RadioDevice, on_status: Callable[[str], None] = lambd
             errors.append(exc)
             continue
         if errors:
-            on_status(f"Verbunden über {transport.upper()} (Ausweichweg).")
+            on_status(f"Connected via {transport.upper()} (fallback).")
         try:
             yield link
         finally:
             await link.__aexit__(None, None, None)
         return
-    raise errors[0] if errors else BenshiTransportError(f"Kein Übertragungsweg für {radio.address}")
+    raise errors[0] if errors else BenshiTransportError(f"No transport available for {radio.address}")
 
 
 def _uuid(value) -> str:
@@ -409,7 +408,7 @@ async def pair_radio(address: str, on_status: Callable[[str], None] = lambda _te
             async with BleakClient(address, timeout=CONNECT_TIMEOUT, pair=True):
                 pass
         except (BleakError, OSError, asyncio.TimeoutError) as exc:
-            raise BenshiTransportError(f"Koppeln fehlgeschlagen: {exc}") from exc
+            raise BenshiTransportError(f"Pairing failed: {exc}") from exc
         return
 
     from winrt.windows.devices.bluetooth import BluetoothLEDevice
@@ -421,20 +420,20 @@ async def pair_radio(address: str, on_status: Callable[[str], None] = lambda _te
 
     device = await BluetoothLEDevice.from_bluetooth_address_async(_parse_address(address))
     if device is None:
-        raise BenshiTransportError(f"Funkgerät {address} nicht gefunden - eingeschaltet und in Reichweite?")
+        raise BenshiTransportError(f"Radio {address} not found - is it switched on and in range?")
     pairing = device.device_information.pairing
     if pairing.is_paired:
-        on_status("Bereits gekoppelt.")
+        on_status("Already paired.")
         return
 
     def on_pairing_requested(_sender, args) -> None:
         if args.pairing_kind == DevicePairingKinds.PROVIDE_PIN:
-            on_status("Das Funkgerät verlangt eine PIN-Eingabe - wird nicht unterstützt.")
+            on_status("The radio asks for a PIN to be entered - not supported.")
             return
         if args.pin:
-            on_status(f"PIN am Funkgerät: {args.pin} - dort bestätigen.")
+            on_status(f"PIN on the radio: {args.pin} - confirm it there.")
         else:
-            on_status("Kopplung am Funkgerät bestätigen, falls es fragt.")
+            on_status("Confirm pairing on the radio if it asks.")
         args.accept()
 
     custom = pairing.custom
@@ -448,6 +447,6 @@ async def pair_radio(address: str, on_status: Callable[[str], None] = lambda _te
         custom.remove_pairing_requested(token)
     if result.status not in (DevicePairingResultStatus.PAIRED, DevicePairingResultStatus.ALREADY_PAIRED):
         raise BenshiTransportError(
-            f"Koppeln fehlgeschlagen ({result.status.name}). Am Funkgerät Pairing eingeschaltet "
-            "und Handy-Bluetooth aus?"
+            f"Pairing failed ({result.status.name}). Is pairing enabled on the radio and phone "
+            "Bluetooth off?"
         )

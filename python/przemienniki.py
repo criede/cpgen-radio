@@ -41,10 +41,10 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
-        raise SourceFetchError(f"przemienniki.net: {URL} ist kein gültiges XML: {exc}") from exc
+        raise SourceFetchError(f"przemienniki.net: {URL} is not valid XML: {exc}") from exc
     container = root.find("repeaters")
     if container is None:
-        raise SourceFetchError(f"przemienniki.net: {URL} hat kein <repeaters> - Format geändert?")
+        raise SourceFetchError(f"przemienniki.net: {URL} has no <repeaters> - format changed?")
     result = []
     for node in container.findall("repeater"):
         location = node.find("location")

@@ -29,9 +29,9 @@ def download(config: SourceConfig) -> dict[str, Any]:
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise SourceFetchError(f"DF6AX: {URL} liefert kein JSON: {exc}") from exc
+        raise SourceFetchError(f"DF6AX: {URL} returns no JSON: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("relais"), list):
-        raise SourceFetchError(f"DF6AX: {URL} hat kein \"relais\"-Feld - Format geändert?")
+        raise SourceFetchError(f"DF6AX: {URL} has no \"relais\" field - format changed?")
     return data
 
 

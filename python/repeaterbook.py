@@ -38,11 +38,10 @@ CREDENTIALS_REJECTED_MARKER_FILENAME = "credentials_rejected.json"
 _STOP_RETRY_ERROR_CODES = frozenset({"ua_mismatch"})
 
 _CREDENTIALS_REJECTED_EXPLANATION = (
-    "repeaterbook.com lehnt das API-Token für diesen User-Agent ab und verlangt, keine "
-    "weiteren Anfragen zu senden. cpgen fragt repeaterbook.com deshalb nicht mehr an, bis "
-    "das Token oder der User-Agent (user_agent_override) geändert wird. Abhilfe: in der "
-    "repeaterbook.com-App-Registrierung prüfen, für welchen User-Agent das Token ausgestellt "
-    "ist, oder ein neues Token anfordern."
+    "repeaterbook.com rejects the API token for this User-Agent and asks that no further "
+    "requests be sent. cpgen therefore stops querying repeaterbook.com until the token or the "
+    "User-Agent (user_agent_override) is changed. Fix: check in the repeaterbook.com app "
+    "registration which User-Agent the token was issued for, or request a new token."
 )
 
 # Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
@@ -50,12 +49,12 @@ _CREDENTIALS_REJECTED_EXPLANATION = (
 # onto every RepeaterBookRateLimitedError message below, so both a live-generation failure
 # dialog and config_gui.py's own "Zugänge prüfen" connectivity check (which just displays
 # str(exception) verbatim - see ConnectivityCheckWorker.run()) explain the cause in plain
-# German instead of a bare HTTP status code, before any technical detail (timestamp,
+# words instead of a bare HTTP status code, before any technical detail (timestamp,
 # country, raw response body) that follows it.
 _RATE_LIMIT_EXPLANATION = (
-    "repeaterbook.com blockiert Anfragen vorübergehend (HTTP 429 \"Too Many Requests\" - "
-    "zu viele Anfragen in kurzer Zeit von diesem Netzwerk/Konto). Das ist keine Störung von "
-    "cpgen selbst - nach Ablauf der Sperre funktionieren Anfragen wieder normal."
+    "repeaterbook.com is temporarily blocking requests (HTTP 429 \"Too Many Requests\" - "
+    "too many requests in a short time from this network/account). This is not a fault in "
+    "cpgen itself - once the block expires, requests work normally again."
 )
 
 
@@ -247,15 +246,15 @@ class RepeaterBook:
         until = self._rate_limited_until()
         if until is not None and time.time() < until:
             raise RepeaterBookRateLimitedError(
-                f"{_RATE_LIMIT_EXPLANATION} Die Sperre gilt noch bis "
+                f"{_RATE_LIMIT_EXPLANATION} The block lasts until "
                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(until))} "
-                f"(noch {(until - time.time()) / 3600:.1f}h) - Anfrage für {country!r} übersprungen."
+                f"({(until - time.time()) / 3600:.1f}h left) - request for {country!r} skipped."
             )
         rejection = self._credentials_rejection()
         if rejection is not None:
             raise RepeaterBookCredentialsRejectedError(
-                f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country!r} übersprungen. "
-                f"(Antwort von repeaterbook.com: {rejection})"
+                f"{_CREDENTIALS_REJECTED_EXPLANATION} Request for {country!r} skipped. "
+                f"(Response from repeaterbook.com: {rejection})"
             )
 
         base_url = US_CA_EXPORT_URL if country.strip().lower() in US_CA_COUNTRIES else ROW_EXPORT_URL
@@ -272,26 +271,26 @@ class RepeaterBook:
             if _is_rate_limited(exc.code, body):
                 self._mark_rate_limited()
                 raise RepeaterBookRateLimitedError(
-                    f"{_RATE_LIMIT_EXPLANATION} Anfrage für {country} betroffen. "
-                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers_for_log(headers)})"
+                    f"{_RATE_LIMIT_EXPLANATION} Request for {country} affected. "
+                    f"(HTTP {exc.code}: {body}; sent headers: {headers_for_log(headers)})"
                 ) from exc
             if _is_stop_retries(body):
                 self._mark_credentials_rejected(f"HTTP {exc.code}: {body}")
                 raise RepeaterBookCredentialsRejectedError(
-                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country} betroffen. "
-                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers_for_log(headers)})"
+                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Request for {country} affected. "
+                    f"(HTTP {exc.code}: {body}; sent headers: {headers_for_log(headers)})"
                 ) from exc
             raise RepeaterBookError(
                 f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body} "
-                f"(gesendete Header: {headers_for_log(headers)})"
+                f"(sent headers: {headers_for_log(headers)})"
             ) from exc
         except urllib.error.URLError as exc:
             raise RepeaterBookError(
-                f"Failed to fetch repeaterbook data for {country}: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch repeaterbook data for {country}: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise RepeaterBookError(
-                f"Invalid JSON from repeaterbook for {country}: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from repeaterbook for {country}: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
         if payload.get("ok") is False:
@@ -299,8 +298,8 @@ class RepeaterBook:
             if _is_stop_retries(json.dumps(payload)):
                 self._mark_credentials_rejected(json.dumps(payload))
                 raise RepeaterBookCredentialsRejectedError(
-                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country} betroffen. "
-                    f"(Antwort: {payload.get('message')})"
+                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Request for {country} affected. "
+                    f"(Response: {payload.get('message')})"
                 )
             raise RepeaterBookError(f"repeaterbook.com rejected the request for {country}: {payload.get('message')}")
         results = payload.get("results")

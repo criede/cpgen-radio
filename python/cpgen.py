@@ -43,6 +43,7 @@ import cept_frequencies
 import codeplug_pdf
 import config
 import cpsprogrammer
+import i18n
 import qdmr
 import geoapi_world
 import hytera
@@ -373,7 +374,9 @@ LOG_FILENAME = "generate.log"
 # for verbatim to know exactly what to color red, instead of trying to guess "which line is
 # the fatal one" from the free-text log alone (confirmed live: guessing either colored
 # harmless routine progress lines red, or missed the real error entirely).
-FATAL_ERROR_MARKER = "=== FEHLER (verhindert Codeplug-Erzeugung) ==="
+FATAL_ERROR_MARKER = "=== ERROR (prevents codeplug generation) ==="
+# The German marker logs written before the logs became English (DECISIONS #484) carry.
+LEGACY_FATAL_ERROR_MARKERS = ("=== FEHLER (verhindert Codeplug-Erzeugung) ===",)
 # Stored with the generated CSV/LST files and their zip so the viewer can show capacity
 # figures from this exact completed run, without a second live repeater/talkgroup fetch.
 VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
@@ -879,9 +882,9 @@ def _apply_dmr_id_policy(codeplug, label: str) -> None:
         return
     if not codeplug.available_dmr_ids and not codeplug.dmr_id:
         print(
-            f"[{label}] Keine DMR-ID für Rufzeichen {codeplug.callsign!r} bei radioid.net gefunden - "
-            f"DMR-ID auf 0 gesetzt, DMR-Kanäle werden listen-only (PTT Prohibit/Rx Only). Registrieren "
-            f"unter https://radioid.net/register, oder 'dmr_id' in der Konfiguration manuell setzen.",
+            f"[{label}] No DMR ID found at radioid.net for callsign {codeplug.callsign!r} - "
+            f"DMR ID set to 0, DMR channels become listen-only (PTT Prohibit/Rx Only). Register "
+            f"at https://radioid.net/register, or set 'dmr_id' in the configuration manually.",
             file=sys.stderr,
         )
         codeplug.dmr_id = "0"
@@ -1129,8 +1132,8 @@ def _collect_geo_zone_static_talkgroups(
     cutoff = (time.time() if now is None else now) - 90 * 86400
     if device_repeaters:
         print(
-            f"[{label}] Last Heard TG-Ermittlung startet für {len(device_repeaters)} Relais; "
-            f"der erste Lauf kann mehrere Minuten dauern."
+            f"[{label}] Last Heard TG lookup starting for {len(device_repeaters)} repeaters; "
+            f"the first run can take several minutes."
         )
     pacer = _LivePacer(cancel_event, min_live_interval_s)
     progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
@@ -1148,7 +1151,7 @@ def _collect_geo_zone_static_talkgroups(
             # which one is being asked before waiting for it.
             print(
                 f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: "
-                f"Live-Abfrage {', '.join(sorted(device_repeaters[device_id]))} ({device_id}) …"
+                f"live query {', '.join(sorted(device_repeaters[device_id]))} ({device_id}) …"
             )
         static_ids: set[int] = set()
         try:
@@ -1189,8 +1192,8 @@ def _collect_geo_zone_static_talkgroups(
             source = "" if needs_live else " (Cache)"
             print(
                 f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: {callsigns} "
-                f"({device_id}){source} - {history_count} Historieneinträge, {len(static_ids)} statische, "
-                f"{len(recent_ids)} in 90 Tagen aktive TGs."
+                f"({device_id}){source} - {history_count} history entries, {len(static_ids)} static, "
+                f"{len(recent_ids)} TGs active within 90 days."
             )
     repeater_names_by_device_id = {
         device_id: sorted(callsigns)[0] for device_id, callsigns in device_repeaters.items()
@@ -1287,7 +1290,7 @@ def _collect_geo_zone_heard_contacts(
         if pacer.cancelled() or (needs_live and not pacer.wait()):
             return 0, 0, set(), False
         if needs_live:
-            print(f"[{label}] Last Heard: Live-Abfrage {description} …")
+            print(f"[{label}] Last Heard: live query {description} …")
         try:
             rows = brandmeister_client.get_last_heard(field, value)
         except brandmeister.BrandmeisterError as exc:
@@ -1316,8 +1319,8 @@ def _collect_geo_zone_heard_contacts(
         return len(rows), len(query_source_ids), query_talkgroups, needs_live
 
     print(
-        f"[{label}] Last Heard Kontaktsammlung startet für {len(device_callsigns)} Relais; "
-        f"Historie und RadioID-Auflösung können beim ersten Lauf mehrere Minuten dauern."
+        f"[{label}] Last Heard contact collection starting for {len(device_callsigns)} repeaters; "
+        f"history and RadioID resolution can take several minutes on the first run."
     )
     for device_index, device_id in enumerate(sorted(device_callsigns), start=1):
         row_count, user_count, repeater_talkgroups, was_live = collect(
@@ -1328,8 +1331,8 @@ def _collect_geo_zone_heard_contacts(
         active_talkgroups.update(repeater_talkgroups)
         if was_live or progress_due() or device_index == len(device_callsigns):
             print(
-                f"[{label}] Last Heard Relais {device_index}/{len(device_callsigns)}: {device_id} - "
-                f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+                f"[{label}] Last Heard repeater {device_index}/{len(device_callsigns)}: {device_id} - "
+                f"{row_count} entries, {user_count} users within 90 days."
             )
         static_live = brandmeister_client.static_talkgroups_need_live_query(device_id)
         if static_live and not pacer.wait():
@@ -1352,9 +1355,9 @@ def _collect_geo_zone_heard_contacts(
     dynamic_talkgroups = active_talkgroups - static_talkgroups
     if queried_talkgroups:
         print(
-            f"[{label}] Last Heard: starte {len(queried_talkgroups)} TG-Abfragen "
-            f"({len(static_talkgroups)} statisch, {len(dynamic_talkgroups)} zusätzlich "
-            f"dynamisch aktiv)."
+            f"[{label}] Last Heard: starting {len(queried_talkgroups)} TG queries "
+            f"({len(static_talkgroups)} static, {len(dynamic_talkgroups)} additionally "
+            f"dynamically active)."
         )
     for tg_index, talkgroup_id in enumerate(sorted(queried_talkgroups), start=1):
         source_kind = "dynamic TG" if talkgroup_id in dynamic_talkgroups else "static TG"
@@ -1367,7 +1370,7 @@ def _collect_geo_zone_heard_contacts(
             print(
                 f"[{label}] Last Heard TG {tg_index}/{len(queried_talkgroups)}: {talkgroup_id} "
                 f"({source_kind}) - "
-                f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+                f"{row_count} entries, {user_count} users within 90 days."
             )
 
     def contact_from_record(source_id: int, record: dict | None) -> tuple[str, int] | None:
@@ -1393,16 +1396,16 @@ def _collect_geo_zone_heard_contacts(
         ranked_ids = sorted(
             source_ids, key=lambda sid: (sid not in local_ids, -heard_counts.get(sid, 0), sid)
         )
-        budget_text = "kein Limit" if max_contacts is None else f"Budget {max_contacts} Kontakte"
+        budget_text = "No limit" if max_contacts is None else f"Budget {max_contacts} contacts"
         print(
-            f"[{label}] Gehörte Kontakte: {len(source_ids)} DMR-IDs ({len(local_ids)} über die "
-            f"{len(device_callsigns)} eigenen Relais gehört, der Rest über TG-weite Abfragen der "
-            f"{len(queried_talkgroups)} dort aktiven TGs - deshalb so viele, meist weit entfernt). "
-            f"{budget_text}: aufgelöst werden zuerst die über eigene Relais gehörten, dann die "
-            f"am häufigsten gehörten, bis das Budget voll ist."
+            f"[{label}] Heard contacts: {len(source_ids)} DMR IDs ({len(local_ids)} heard via the "
+            f"{len(device_callsigns)} own repeaters, the rest via TG-wide queries of the "
+            f"{len(queried_talkgroups)} TGs active there - hence so many, mostly far away). "
+            f"{budget_text}: those heard via own repeaters are resolved first, then the "
+            f"most frequently heard, until the budget is full."
         )
         if max_contacts is not None and max_contacts <= 0:
-            print(f"[{label}] Kein Platz für gehörte Kontakte im Kontaktspeicher des Geräts.")
+            print(f"[{label}] No room for heard contacts in the device's contact memory.")
             return []
         total_sources = len(ranked_ids)
         # Wall-clock cadence, not a fixed step count - see radiohorizon_zones._time_gated()'s
@@ -1410,14 +1413,14 @@ def _collect_geo_zone_heard_contacts(
         # on a slow/rate-limited connection that a step-count-based cadence would go silent for
         # minutes at a time.
         report_due = radiohorizon_zones._time_gated()
-        print(f"[{label}] RadioID-Auflösung startet: bis zu {total_sources} DMR-IDs, sequenziell.")
+        print(f"[{label}] RadioID resolution starting: up to {total_sources} DMR IDs, sequentially.")
         checked_before = 0
 
         def report(completed_count: int, _total: int, _known_count: int) -> None:
             if report_due():
                 print(
-                    f"[{label}] RadioID-Auflösung: {checked_before + completed_count}/{total_sources} "
-                    f"geprüft, {len(contacts)} bekannte Kontakte."
+                    f"[{label}] RadioID resolution: {checked_before + completed_count}/{total_sources} "
+                    f"checked, {len(contacts)} known contacts."
                 )
 
         # In chunks, in rank order, until the budget is filled - the rest is never looked up.
@@ -1437,8 +1440,8 @@ def _collect_geo_zone_heard_contacts(
             checked_before += len(chunk)
             if max_contacts is not None and len(contacts) >= max_contacts:
                 print(
-                    f"[{label}] Kontakt-Budget voll ({max_contacts}) nach {checked_before}/"
-                    f"{total_sources} geprüften IDs; die übrigen werden nicht aufgelöst."
+                    f"[{label}] Contact budget full ({max_contacts}) after {checked_before}/"
+                    f"{total_sources} checked IDs; the rest are not resolved."
                 )
                 break
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
@@ -1503,8 +1506,8 @@ def _build_cluster_roaming_zones(
     # cluster's roaming zone; Hytera ties roaming to a normal zone, OpenGD77/VGC have none.
     if cluster_ids and not getattr(model, "separate_roaming_zones", False):
         print(
-            f"[{label}] BrandMeister-Cluster-Roamingzonen übersprungen: "
-            f"{getattr(model, 'name', 'Gerät')} kennt keine separaten Roamingzonen.",
+            f"[{label}] BrandMeister cluster roaming zones skipped: "
+            f"{getattr(model, 'name', 'the device')} has no separate roaming zones.",
             file=sys.stderr,
         )
         return []
@@ -1518,13 +1521,13 @@ def _build_cluster_roaming_zones(
     for cluster_id in cluster_ids:
         cluster = clusters_by_id.get(int(cluster_id))
         if cluster is None:
-            print(f"[{label}] BrandMeister-Cluster {cluster_id} nicht mehr im Katalog gefunden, übersprungen.", file=sys.stderr)
+            print(f"[{label}] BrandMeister cluster {cluster_id} no longer found in the catalog, skipped.", file=sys.stderr)
             continue
         try:
             members = brandmeister_client.get_cluster_members(cluster.id)
         except brandmeister.BrandmeisterError as exc:
             print(
-                f"[{label}] Mitglieder von BrandMeister-Cluster {cluster.name!r} konnten nicht geladen werden: "
+                f"[{label}] Members of BrandMeister cluster {cluster.name!r} could not be loaded: "
                 f"{exc}",
                 file=sys.stderr,
             )
@@ -1537,7 +1540,7 @@ def _build_cluster_roaming_zones(
             if repeater is not None
         ]
         if not member_repeaters:
-            print(f"[{label}] BrandMeister-Cluster {cluster.name!r} hat aktuell keine Mitglieder, übersprungen.", file=sys.stderr)
+            print(f"[{label}] BrandMeister cluster {cluster.name!r} currently has no members, skipped.", file=sys.stderr)
             continue
         channels = [
             GeneratedChannel(
@@ -1636,7 +1639,7 @@ def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, la
                 changed.append(f"{zone_entry['name']!r} -> {new_radius:g}km")
         if changed:
             config.save_raw_config(data, config_path)
-            print(f"[{label}] {config_path} aktualisiert: {', '.join(changed)}")
+            print(f"[{label}] {config_path} updated: {', '.join(changed)}")
         return
 
 
@@ -1732,11 +1735,11 @@ def build_codeplug_channels(
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
         return None
-    print(f"[{label}] Bandplan: {codeplug.resolved_bandplan.description}")
+    print(f"[{label}] Band plan: {codeplug.resolved_bandplan.description}")
     if codeplug.resolved_bandplan.country is None:
         warnings.warn(
-            f"[{label}] Land aus dem Rufzeichen {codeplug.callsign!r} nicht bestimmbar - "
-            "Bandplan der ITU-Region 1."
+            f"[{label}] Country not determinable from callsign {codeplug.callsign!r} - "
+            "using the ITU Region 1 band plan."
         )
 
     # A model with country_zones=False (Hytera, VGC VR-N76) never gets the automatic
@@ -1788,8 +1791,8 @@ def build_codeplug_channels(
     estimated_count += repeaters.estimate_missing_locations(hotspot_repeaters, geoapi_world_client)
     if estimated_count:
         log_levels.log(
-            f"[{label}] {estimated_count} Relais ohne Koordinaten: Standort aus dem Ortsnamen "
-            "geschätzt (im Land laut Rufzeichen-Präfix).",
+            f"[{label}] {estimated_count} repeaters without coordinates: location estimated from "
+            "the place name (in the country given by the callsign prefix).",
             level="INFO",
         )
 
@@ -1828,8 +1831,8 @@ def build_codeplug_channels(
         unsupported_count = len(all_country_repeaters) - len(supported_country_repeaters)
         if unsupported_count:
             log_levels.log(
-                f"[{label}] Radiohorizont: {unsupported_count} Relais außerhalb der "
-                "unterstützten Gerätebänder/-frequenzbereiche werden nicht berechnet.",
+                f"[{label}] Radio Horizon: {unsupported_count} repeaters outside the device's "
+                "supported bands/frequency ranges are not computed.",
                 level="DEBUG",
             )
         globally_scoped = _filter_repeaters(
@@ -1876,9 +1879,9 @@ def build_codeplug_channels(
             attenuation_cache_hits += result.cached_link_count
             attenuation_cache_misses += result.calculated_link_count
             log_levels.log(
-                f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
+                f"[{label}] Cache hit rate after zone {name}: repeater reachability "
                 f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
-                f"Dämpfungswerte "
+                f"path loss values "
                 f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}.",
                 level="DEBUG",
             )
@@ -2066,8 +2069,8 @@ def main(
     # loading the config this run actually uses, so it's in effect before any of
     # build_codeplug_channels()'s own generation work below starts logging anything.
     log_levels.set_log_level(cpgen_config.log_level)
-    for line in bandplan.config_overrides(cpgen_config.bandplan_settings):
-        warnings.warn(f"Bandplan in der Konfiguration geändert/ergänzt: {line}")
+    for line in (i18n.render(m, i18n.english) for m in bandplan.config_overrides(cpgen_config.bandplan_settings)):
+        warnings.warn(f"Band plan changed/extended in the configuration: {line}")
     base_dir = output_dir or cpgen_config.output_dir
     if ignore_codeplug_overrides is None:
         ignore_codeplug_overrides = not cpgen_config.expert_mode
@@ -2092,7 +2095,7 @@ def main(
     radioid_config = cpgen_config.radioid_config()
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
-    print("[VORDERGRUND | ALLGEMEIN] BrandMeister-Talkgroup-Katalog laden …")
+    print("[FOREGROUND | GENERAL] Loading BrandMeister talkgroup catalog …")
     talkgroup_catalog = brandmeister_client.get_talkgroups()
     geoapi_world_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
     # Same for every codeplug (not derived from any codeplug's own config), so loaded once
@@ -2107,7 +2110,7 @@ def main(
         if cancel_event is not None and cancel_event.is_set():
             return 1
         codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
-        label = f"VORDERGRUND | {codeplug_label}"
+        label = f"FOREGROUND | {codeplug_label}"
 
         # Captures everything printed/warned while generating THIS codeplug (via _TeeStream,
         # which also still forwards to the real stdout/stderr - a CLI run keeps seeing output
@@ -2134,7 +2137,7 @@ def main(
         # the free-text log is the real failure.
         failure_message: str | None = None
         try:
-            print(f"[{label}] Erzeugung gestartet.")
+            print(f"[{label}] Generation started.")
             builder_cls = BUILDERS.get(codeplug.manufacturer)
             if builder_cls is None:
                 failure_message = (
@@ -2160,13 +2163,13 @@ def main(
             if not codeplug.callsign.strip():
                 codeplug.callsign = "SWL"
 
-            print(f"[{label}] DMR-IDs und manuelle Kontakte auflösen …")
+            print(f"[{label}] Resolving DMR IDs and manual contacts …")
             radioid_client = radioid.Radioid(radioid_config)
             codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
             codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
             _add_service_contacts(codeplug, model)
 
-            print(f"[{label}] Kanäle und Zonen erzeugen …")
+            print(f"[{label}] Generating channels and zones …")
             zone_failure_messages: list[str] = []
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeater_sources, brandmeister_config,
@@ -2185,10 +2188,10 @@ def main(
                 exit_code = 1
                 continue
             _apply_dmr_id_policy(codeplug, label)
-            print(f"[{label}] Zonen fertig; Kontakte und Talkgroups aufbauen …")
+            print(f"[{label}] Zones done; building contacts and talkgroups …")
 
             for adjustment in codeplug.geo_zone_adjustments:
-                print(f"[{label}] {adjustment.message}")
+                print(f"[{label}] {adjustment.text}")
             if codeplug.geo_zone_adjustments:
                 _write_back_geo_zone_radius(cpgen_config, codeplug, label, resolved_config_path)
 
@@ -2200,9 +2203,9 @@ def main(
             # only when any GPS roaming zone was actually generated.
             if codeplug.manufacturer == "Anytone" and codeplug.gps_roaming_zones:
                 print(
-                    f"[{label}] {len(codeplug.gps_roaming_zones)} GPS-Roaming-Zonen (GPSRoaming.CSV) erzeugt - "
-                    f"in CPS unter 'Optional Settings > GPS Ranging' muss 'Distance Unit' auf 'metric' "
-                    f"stehen, sonst wird der Radius falsch interpretiert."
+                    f"[{label}] {len(codeplug.gps_roaming_zones)} GPS roaming zones (GPSRoaming.CSV) generated - "
+                    f"in CPS, 'Optional Settings > GPS Ranging' must have 'Distance Unit' set to 'metric', "
+                    f"otherwise the radius is misinterpreted."
                 )
 
             # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
@@ -2263,7 +2266,7 @@ def main(
                 resolved_names=pinned_talkgroup_names,
             )
 
-            print(f"[{label}] Gerätedateien erzeugen …")
+            print(f"[{label}] Generating device files …")
             codeplug = builder_cls(backend_config).build_codeplug(codeplug)
             # Not a manufacturer of its own - an alternate rendering of this SAME already-
             # built codeplug (same channels/zones/contacts/roaming, already sized for `model`
@@ -2341,7 +2344,7 @@ def main(
             # relies on rather than special-casing the zip.
             pdf_filename = pdf_documentation_filename(codeplug.name)
             try:
-                print(f"[{label}] PDF-Dokumentation erzeugen …")
+                print(f"[{label}] Generating PDF documentation …")
                 pdf_progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
 
                 def pdf_progress(done: int, total: int) -> None:
@@ -2353,7 +2356,7 @@ def main(
                             status="done" if total and done >= total else "running",
                         ))
                     if done and done < total and pdf_progress_due():
-                        print(f"[{label}] PDF-Dokumentation: Zone {done} von {total} …")
+                        print(f"[{label}] PDF documentation: zone {done} of {total} …")
 
                 if zone_progress is not None:
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label))
@@ -2366,8 +2369,8 @@ def main(
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label, status="done"))
                 codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
             except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
-                print(f"[{label}] PDF-Dokumentation konnte nicht erzeugt werden: {exc}", file=sys.stderr)
-            print(f"[{label}] Dateien und ZIP schreiben …")
+                print(f"[{label}] PDF documentation could not be generated: {exc}", file=sys.stderr)
+            print(f"[{label}] Writing files and ZIP …")
             for filename, content in codeplug.files.items():
                 path = files_dir / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -2397,7 +2400,7 @@ def main(
                     # the log just stopped mid-run with nothing marking why - the traceback only
                     # went to the console, which a GUI user never sees.
                     failure_message = (
-                        f"[{label}] Unerwarteter Fehler:\n" + traceback.format_exc().rstrip()
+                        f"[{label}] Unexpected error:\n" + traceback.format_exc().rstrip()
                     )
                 _write_failure_log(
                     base_dir, codeplug.name, log_text, snapshot=failure_snapshot,

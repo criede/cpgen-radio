@@ -118,6 +118,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 import germany_border
+import i18n
 import license_free
 
 # Imported for its own module-level side effect (installing the shared warnings.warn()
@@ -676,8 +677,14 @@ class GeoZoneAdjustment:
 
     name: str
     new_radius_km: float | None
-    message: str
+    # One i18n.message() or a list of them: the map's hover note shows it in the GUI
+    # language (also from a saved snapshot), the generation log in English (`text`).
+    message: Any
     sub_zones: list[GeoZoneSpec] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return i18n.render(self.message, i18n.english, separator=" ")
 
 
 class GeoZoneCapacityError(RuntimeError):
@@ -1305,9 +1312,9 @@ class Codeplug:
         aprs_channels = _build_call_aprs_channels(plan.aprs_plan(), model)
         if plan.missing():
             warnings.warn(
-                f"Bandplan {plan.description}: keine Frequenz bekannt für "
-                f"{', '.join(plan.missing())} - Kanal entfällt; in cpgen-config.yaml unter "
-                "\"bandplans:\" ergänzen."
+                f"Band plan {plan.description}: no frequency known for "
+                f"{', '.join(plan.missing())} - channel omitted; add it in cpgen-config.yaml under "
+                "\"bandplans:\"."
             )
         call_aprs_zone = _build_call_aprs_zone(call_channels, aprs_channels, model)
         call_aprs_channel_ids = {id(channel) for channel in call_channels + aprs_channels}
@@ -3048,8 +3055,8 @@ def _legal_extras(
                 kept.append(repeater)
             else:
                 warnings.warn(
-                    f"{kind}-Zone {zone!r} liegt in {country}, wo {repeater.callsign!r}s "
-                    f"{repeater.tx_frequency:.4f} MHz nicht CEPT-zugelassen ist; nicht aufgenommen."
+                    f"{kind} zone {zone!r} is in {country}, where {repeater.callsign!r}'s "
+                    f"{repeater.tx_frequency:.4f} MHz is not CEPT-approved; not included."
                 )
         result[zone] = kept
     return result
@@ -3222,10 +3229,11 @@ def _resolve_oversized_geo_zone(
             ]
             worst = max(totals) if totals else 0
             if worst <= model.max_channels_per_zone:
-                message = (
-                    f"Geo-Zone {spec.name!r} hatte {original_total} Kanäle (Limit "
-                    f"{model.max_channels_per_zone} pro Zone) - in {pieces} Teilstücke entlang der "
-                    f"Route zerlegt (größtes Teilstück jetzt {worst} Kanäle)."
+                message = i18n.message(
+                    "Geo-Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - in {pieces} "
+                    "Teilstücke entlang der Route zerlegt (größtes Teilstück jetzt {worst} Kanäle).",
+                    name=spec.name, total=original_total, limit=model.max_channels_per_zone,
+                    pieces=pieces, worst=worst,
                 )
                 return sub_specs, GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
             if worst >= best_worst_total:
@@ -3251,19 +3259,21 @@ def _resolve_oversized_geo_zone(
         # genuinely resolve the oversized-zone problem. Falling through to the "nothing
         # helped" message below instead is more honest about what actually happened.
         if geographic_count > 0 and total <= model.max_channels_per_zone:
-            message = (
-                f"Geo-Zone {spec.name!r} hatte {original_total} Kanäle (Limit "
-                f"{model.max_channels_per_zone} pro Zone) - Radius von {spec.radius_km:g}km auf "
-                f"{radius:g}km verkleinert (jetzt {total} Kanäle)."
+            message = i18n.message(
+                "Geo-Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - Radius von "
+                "{old_radius:g} km auf {radius:g} km verkleinert (jetzt {now} Kanäle).",
+                name=spec.name, total=original_total, limit=model.max_channels_per_zone,
+                old_radius=spec.radius_km, radius=radius, now=total,
             )
             return [shrunk], GeoZoneAdjustment(name=spec.name, new_radius_km=radius, message=message)
         if radius <= 0:
             break
 
-    message = (
-        f"Geo-Zone {spec.name!r} hat {original_total} Kanäle (Limit {model.max_channels_per_zone} pro "
-        f"Zone) und konnte weder durch Zerlegen noch durch Verkleinern des Radius klein genug gemacht "
-        f"werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
+    message = i18n.message(
+        "Geo-Zone '{name}' hat {total} Kanäle (Limit {limit} pro Zone) und konnte weder durch "
+        "Zerlegen noch durch Verkleinern des Radius klein genug gemacht werden - wird trotzdem so "
+        "erzeugt; bitte die Konfiguration prüfen.",
+        name=spec.name, total=original_total, limit=model.max_channels_per_zone,
     )
     return [spec], GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
 
@@ -3344,10 +3354,11 @@ def _resolve_geo_zone_by_country(
         messages = []
         if dropped:
             dropped_summary = ", ".join(f"{country} {len(chans)}" for country, chans in dropped.items())
-            messages.append(
-                f"Geo-Zone {spec.name!r} (ein Punkt, 'split_by_country') behält nur {target_country} "
-                f"({len(kept)} Kanäle) - andere Länder verworfen: {dropped_summary}."
-            )
+            messages.append(i18n.message(
+                "Geo-Zone '{name}' (ein Punkt, 'split_by_country') behält nur {country} "
+                "({count} Kanäle) - andere Länder verworfen: {dropped}.",
+                name=spec.name, country=target_country, count=len(kept), dropped=dropped_summary,
+            ))
         if max_count is not None and len(kept) > max_count:
             radius = spec.radius_km
             while radius > 0:
@@ -3364,23 +3375,25 @@ def _resolve_geo_zone_by_country(
                 shrunk_matched.update(id(r) for r in extras)
                 shrunk_kept = [c for c in kept if id(c.repeater) in shrunk_matched]
                 if shrunk_kept and len(shrunk_kept) <= max_count:
-                    messages.append(
-                        f"Geo-Zone {spec.name!r} hatte danach noch {len(kept)} Kanäle (Limit "
-                        f"{model.max_channels_per_zone} pro Zone) - Radius von {spec.radius_km:g}km auf "
-                        f"{radius:g}km verkleinert (jetzt {len(shrunk_kept)} Kanäle)."
-                    )
+                    messages.append(i18n.message(
+                        "Geo-Zone '{name}' hatte danach noch {total} Kanäle (Limit {limit} pro Zone) - "
+                        "Radius von {old_radius:g} km auf {radius:g} km verkleinert (jetzt {now} Kanäle).",
+                        name=spec.name, total=len(kept), limit=model.max_channels_per_zone,
+                        old_radius=spec.radius_km, radius=radius, now=len(shrunk_kept),
+                    ))
                     return [(_spec_like(spec.name), shrunk_kept)], GeoZoneAdjustment(
-                        name=spec.name, new_radius_km=radius, message=" ".join(messages), sub_zones=[shrunk]
+                        name=spec.name, new_radius_km=radius, message=messages, sub_zones=[shrunk]
                     )
                 if radius <= 0:
                     break
-            messages.append(
-                f"Geo-Zone {spec.name!r} hat danach immer noch {len(kept)} Kanäle (Limit "
-                f"{model.max_channels_per_zone} pro Zone) und konnte auch durch Verkleinern des Radius nicht "
-                f"klein genug gemacht werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
-            )
+            messages.append(i18n.message(
+                "Geo-Zone '{name}' hat danach immer noch {total} Kanäle (Limit {limit} pro Zone) und "
+                "konnte auch durch Verkleinern des Radius nicht klein genug gemacht werden - wird "
+                "trotzdem so erzeugt; bitte die Konfiguration prüfen.",
+                name=spec.name, total=len(kept), limit=model.max_channels_per_zone,
+            ))
         piece_spec = _spec_like(spec.name)
-        adjustment = GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=" ".join(messages), sub_zones=[piece_spec]) if messages else None
+        adjustment = GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=messages, sub_zones=[piece_spec]) if messages else None
         return [(piece_spec, kept)], adjustment
 
     multi_country = len(by_country) > 1
@@ -3388,7 +3401,9 @@ def _resolve_geo_zone_by_country(
     messages = []
     if multi_country:
         summary = ", ".join(f"{country} {len(chans)}" for country, chans in by_country.items())
-        messages.append(f"Geo-Zone {spec.name!r} zuerst nach Land aufgeteilt: {summary}.")
+        messages.append(i18n.message(
+            "Geo-Zone '{name}' zuerst nach Land aufgeteilt: {summary}.", name=spec.name, summary=summary,
+        ))
     for country, country_channels in by_country.items():
         name = spec.name
         if multi_country:
@@ -3406,19 +3421,21 @@ def _resolve_geo_zone_by_country(
         )
         chunks = _split_sorted_into_chunks(ordered, max_count)
         if chunks is None:
-            messages.append(
-                f"{country}-Teil von {spec.name!r} hat {len(country_channels)} Kanäle (Limit "
-                f"{model.max_channels_per_zone} pro Zone) und konnte auch entlang der Route nicht klein "
-                f"genug zerlegt werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
-            )
+            messages.append(i18n.message(
+                "{country}-Teil von '{name}' hat {total} Kanäle (Limit {limit} pro Zone) und konnte "
+                "auch entlang der Route nicht klein genug zerlegt werden - wird trotzdem so erzeugt; "
+                "bitte die Konfiguration prüfen.",
+                country=country, name=spec.name, total=len(country_channels), limit=model.max_channels_per_zone,
+            ))
             pieces.append((_spec_like(name, _points_for(country_channels)), country_channels))
             continue
         if len(chunks) > 1:
-            messages.append(
-                f"{country}-Teil von {spec.name!r} hatte {len(country_channels)} Kanäle (Limit "
-                f"{model.max_channels_per_zone} pro Zone) - zusätzlich in {len(chunks)} Teilstücke entlang "
-                f"der Route zerlegt (größtes Teilstück jetzt {max(len(c) for c in chunks)} Kanäle)."
-            )
+            messages.append(i18n.message(
+                "{country}-Teil von '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - zusätzlich "
+                "in {pieces} Teilstücke entlang der Route zerlegt (größtes Teilstück jetzt {worst} Kanäle).",
+                country=country, name=spec.name, total=len(country_channels),
+                limit=model.max_channels_per_zone, pieces=len(chunks), worst=max(len(c) for c in chunks),
+            ))
             for i, chunk in enumerate(chunks):
                 pieces.append((_spec_like(f"{name} {i + 1}", _points_for(chunk)), chunk))
         else:
@@ -3427,7 +3444,7 @@ def _resolve_geo_zone_by_country(
     adjustment = None
     if messages:
         adjustment = GeoZoneAdjustment(
-            name=spec.name, new_radius_km=None, message=" ".join(messages), sub_zones=[p for p, _ in pieces]
+            name=spec.name, new_radius_km=None, message=messages, sub_zones=[p for p, _ in pieces]
         )
     return pieces, adjustment
 
@@ -3627,11 +3644,10 @@ def _build_geo_zones(
                             zone_channels = zone_channels[:keep]
                         else:
                             raise GeoZoneCapacityError(
-                                f"Geo-Zone {sub_spec.name!r} hat {total} Kanäle, das Gerät erlaubt "
-                                f"maximal {model.max_channels_per_zone} pro Zone. Aktiviere \"Kanäle "
-                                "nach Abstand zu diesem Punkt sortieren\" (kürzt dann automatisch "
-                                "die am weitesten entfernten Kanäle) oder verkleinere Radius/"
-                                "Auswahl manuell."
+                                f"Geo-zone {sub_spec.name!r} has {total} channels, the device allows "
+                                f"at most {model.max_channels_per_zone} per zone. Enable \"sort channels "
+                                "by distance to this point\" (then the farthest channels are cut "
+                                "automatically) or reduce the radius/selection manually."
                             )
                 if not zone_channels:
                     warnings.warn(f"Geo-zone {sub_spec.name!r} matched no repeaters.")
@@ -3654,12 +3670,11 @@ def _build_geo_zones(
                                 roaming_channels_override = roaming_eligible[:max_roaming_per_zone]
                             else:
                                 raise GeoZoneCapacityError(
-                                    f"Roaming-Zone {sub_spec.name!r} hat {len(roaming_eligible)} "
-                                    f"Roaming-Kanäle, das Gerät erlaubt maximal "
-                                    f"{max_roaming_per_zone} pro Roaming-Zone. Aktiviere \"Kanäle "
-                                    "nach Abstand zu diesem Punkt sortieren\" (kürzt dann "
-                                    "automatisch die am weitesten entfernten Roaming-Kanäle) oder "
-                                    "verkleinere Radius/Auswahl manuell."
+                                    f"Roaming zone {sub_spec.name!r} has {len(roaming_eligible)} "
+                                    f"roaming channels, the device allows at most "
+                                    f"{max_roaming_per_zone} per roaming zone. Enable \"sort channels "
+                                    "by distance to this point\" (then the farthest roaming channels "
+                                    "are cut automatically) or reduce the radius/selection manually."
                                 )
 
                 if sub_spec.scan_zone:

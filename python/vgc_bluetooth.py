@@ -62,7 +62,7 @@ class RadioBackup:
     def from_json(cls, data: bytes) -> "RadioBackup":
         raw = json.loads(data)
         if raw.get("format") != BACKUP_FORMAT or raw.get("version") != BACKUP_VERSION:
-            raise VgcBluetoothError("Keine cpgen-Funkgerätesicherung in einem unterstützten Format")
+            raise VgcBluetoothError("Not a cpgen radio backup in a supported format")
         return cls(
             address=raw["address"], created=raw["created"], device=bp.DeviceInfo(**raw["device"]),
             active_region=raw["active_region"],
@@ -78,7 +78,7 @@ class _Steps:
 
     def step(self, text: str) -> None:
         if self._cancelled():
-            raise TransferCancelled("Abgebrochen")
+            raise TransferCancelled("Cancelled")
         self._progress(self.done, self.total, text)
         self.done += 1
 
@@ -94,8 +94,8 @@ async def check_radio(link: Link, zones: int, slots: int) -> bp.DeviceInfo:
     info = await _command(link, bp.device_info_request(), bp.parse_device_info_reply)
     if info.supports_dmr or info.region_count < zones or info.channel_count != slots:
         raise VgcBluetoothError(
-            f"Funkgerät passt nicht: {info.region_count} Zonen x {info.channel_count} Plätze"
-            f"{', DMR' if info.supports_dmr else ''} - erwartet {zones} x {slots}, kein DMR"
+            f"Radio does not match: {info.region_count} zones x {info.channel_count} slots"
+            f"{', DMR' if info.supports_dmr else ''} - expected {zones} x {slots}, no DMR"
         )
     return info
 
@@ -110,17 +110,17 @@ async def read_radio(link: Link, zones: int, slots: int, steps: _Steps) -> Radio
     result: list[tuple[str, list[bytes]]] = []
     try:
         for region in range(info.region_count):
-            steps.step(f"Lese Zone {region + 1}")
+            steps.step(f"Reading zone {region + 1}")
             _, name = await _command(link, bp.read_region_name_request(region), bp.parse_region_name_reply)
             await _set_region(link, region)
             records = []
             for slot in range(info.channel_count):
-                steps.step(f"Lese Zone {region + 1}, Platz {slot + 1}")
+                steps.step(f"Reading zone {region + 1}, slot {slot + 1}")
                 record = await _command(link, bp.read_channel_request(slot), bp.parse_read_channel_reply)
                 if not bp.channel_roundtrip_ok(record):
                     raise VgcBluetoothError(
-                        f"Zone {region + 1}, Platz {slot + 1}: unbekanntes Kanalformat ({record.hex()}) - "
-                        "es wird nichts geschrieben"
+                        f"Zone {region + 1}, slot {slot + 1}: unknown channel format ({record.hex()}) - "
+                        "nothing will be written"
                     )
                 records.append(record)
             result.append((name, records))
@@ -157,23 +157,23 @@ async def _write_changes(
     try:
         for region, name, records in changes:
             if name is not None:
-                steps.step(f"Zone {region + 1}: Name")
+                steps.step(f"Zone {region + 1}: name")
                 await _command(link, bp.write_region_name_request(region, name), lambda d: bp.reply_body(d, bp.WRITE_REGION_NAME))
                 _, written = await _command(link, bp.read_region_name_request(region), bp.parse_region_name_reply)
                 if written != name[: bp.REGION_NAME_BYTES]:
-                    raise VgcBluetoothError(f"Zone {region + 1}: Name {written!r} gelesen, {name!r} geschrieben")
+                    raise VgcBluetoothError(f"Zone {region + 1}: name {written!r} read back, {name!r} written")
             if not records:
                 continue
             await _set_region(link, region)
             for record in records:
                 slot = record[0]
-                steps.step(f"Zone {region + 1}, Platz {slot + 1}")
+                steps.step(f"Zone {region + 1}, slot {slot + 1}")
                 await _command(link, bp.write_channel_request(record), bp.parse_write_channel_reply)
                 back = await _command(link, bp.read_channel_request(slot), bp.parse_read_channel_reply)
                 if not bp.same_stored_channel(record, back):
                     raise VgcBluetoothError(
-                        f"Zone {region + 1}, Platz {slot + 1}: Rücklesen weicht ab "
-                        f"({back.hex()} statt {record.hex()})"
+                        f"Zone {region + 1}, slot {slot + 1}: read-back differs "
+                        f"({back.hex()} instead of {record.hex()})"
                     )
     finally:
         await _set_region(link, return_region)
@@ -237,7 +237,7 @@ async def restore_radio(radio: RadioDevice, backup: RadioBackup, progress: Progr
     for name, records in backup.zones:
         for record in records:
             if not bp.channel_roundtrip_ok(record):
-                raise VgcBluetoothError(f"Sicherung, Zone {name!r}: unbekanntes Kanalformat ({record.hex()})")
+                raise VgcBluetoothError(f"Backup, zone {name!r}: unknown channel format ({record.hex()})")
     return await _overwrite(radio, backup.zones, None, progress, cancelled)
 
 

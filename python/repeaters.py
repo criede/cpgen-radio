@@ -453,7 +453,7 @@ def build_country_repeaters(
     ]
     if dropped:
         warnings.warn(
-            f"{country}: {len(dropped)} Relaiskanäle als QRT oder geplant gemeldet, ohne Kanal: "
+            f"{country}: {len(dropped)} repeater channels reported as QRT or planned, no channel: "
             + ", ".join(sorted(set(dropped)))
         )
 
@@ -2053,7 +2053,7 @@ def estimate_missing_locations(repeaters: list[Repeater], geoapi_world_client: A
             try:
                 resolved[key] = geoapi_world_client.geocode_in_country(city, info[0])
             except GeoApiWorldError as exc:
-                warnings.warn(f"Standortschätzung per Ortsname abgebrochen: {exc}")
+                warnings.warn(f"Location estimate from place name aborted: {exc}")
                 return located
         coordinates = resolved[key]
         if coordinates is None:

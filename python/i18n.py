@@ -196,14 +196,15 @@ def message(template: str, **params: Any) -> dict[str, Any]:
     return {"t": template, "p": params}
 
 
-def render(value: Any, translate: Callable[[str], str] | None = None) -> str:
+def render(value: Any, translate: Callable[[str], str] | None = None, separator: str = ", ") -> str:
     """Finished text of a message() (or a plain string, kept as it is; a list is rendered
-    item by item and joined with ", "). `translate` defaults to tr() (the GUI language);
-    english() or str (German) give a fixed language, e.g. for a mail to a source."""
+    item by item and joined with `separator` - " " for a list of whole sentences).
+    `translate` defaults to tr() (the GUI language); english() or str (German) give a fixed
+    language, e.g. for a mail to a source or the English generation log."""
     if translate is None:
         translate = tr
     if isinstance(value, list):
-        return ", ".join(render(item, translate) for item in value)
+        return separator.join(render(item, translate) for item in value)
     if not isinstance(value, dict):
         return str(value)
     params = {key: render(item, translate) if isinstance(item, (dict, list)) else item
@@ -2844,4 +2845,37 @@ _CATALOG_EN: dict[str, str] = {
         'With qdmr instead of the vendor CPS: qdmr/codeplug.yaml in the same folder.',
     'Für CPSProgrammer (DL5MCC): die CSV-Dateien im Unterordner cpsprogrammer.':
         'For CPSProgrammer (DL5MCC): the CSV files in the subfolder cpsprogrammer.',
+    # Backend texts the GUI shows (geo-zone adjustments, background status, band plan edits).
+    "Geo-Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - in {pieces} Teilstücke entlang der Route zerlegt (größtes Teilstück jetzt {worst} Kanäle).":
+        "Geo-zone '{name}' had {total} channels (limit {limit} per zone) - split into {pieces} pieces along the route (largest piece now {worst} channels).",
+    "Geo-Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - Radius von {old_radius:g} km auf {radius:g} km verkleinert (jetzt {now} Kanäle).":
+        "Geo-zone '{name}' had {total} channels (limit {limit} per zone) - radius reduced from {old_radius:g} km to {radius:g} km (now {now} channels).",
+    "Geo-Zone '{name}' hat {total} Kanäle (Limit {limit} pro Zone) und konnte weder durch Zerlegen noch durch Verkleinern des Radius klein genug gemacht werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen.":
+        "Geo-zone '{name}' has {total} channels (limit {limit} per zone) and could not be made small enough by splitting or by reducing the radius - generated as is anyway; please check the configuration.",
+    "Geo-Zone '{name}' (ein Punkt, 'split_by_country') behält nur {country} ({count} Kanäle) - andere Länder verworfen: {dropped}.":
+        "Geo-zone '{name}' (one point, 'split_by_country') keeps only {country} ({count} channels) - other countries dropped: {dropped}.",
+    "Geo-Zone '{name}' hatte danach noch {total} Kanäle (Limit {limit} pro Zone) - Radius von {old_radius:g} km auf {radius:g} km verkleinert (jetzt {now} Kanäle).":
+        "Geo-zone '{name}' then still had {total} channels (limit {limit} per zone) - radius reduced from {old_radius:g} km to {radius:g} km (now {now} channels).",
+    "Geo-Zone '{name}' hat danach immer noch {total} Kanäle (Limit {limit} pro Zone) und konnte auch durch Verkleinern des Radius nicht klein genug gemacht werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen.":
+        "Geo-zone '{name}' then still has {total} channels (limit {limit} per zone) and could not be made small enough by reducing the radius either - generated as is anyway; please check the configuration.",
+    "Geo-Zone '{name}' zuerst nach Land aufgeteilt: {summary}.":
+        "Geo-zone '{name}' first split by country: {summary}.",
+    "{country}-Teil von '{name}' hat {total} Kanäle (Limit {limit} pro Zone) und konnte auch entlang der Route nicht klein genug zerlegt werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen.":
+        "{country} part of '{name}' has {total} channels (limit {limit} per zone) and could not be split small enough along the route either - generated as is anyway; please check the configuration.",
+    "{country}-Teil von '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - zusätzlich in {pieces} Teilstücke entlang der Route zerlegt (größtes Teilstück jetzt {worst} Kanäle).":
+        "{country} part of '{name}' had {total} channels (limit {limit} per zone) - additionally split into {pieces} pieces along the route (largest piece now {worst} channels).",
+    'GPS-Roaming-Zone':
+        'GPS Roaming Zone',
+    'Planung wird vorbereitet …':
+        'Preparing plan …',
+    '{codeplug}: Last Heard (vorab)':
+        '{codeplug}: Last Heard (ahead)',
+    'Vordergrund':
+        'Foreground',
+    'Hintergrund':
+        'Background',
+    '{where}: {value} (neu)':
+        '{where}: {value} (new)',
+    '{where}: {value} (statt {old})':
+        '{where}: {value} (was {old})',
 }

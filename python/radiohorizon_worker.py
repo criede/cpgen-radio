@@ -85,7 +85,7 @@ class RadioHorizonWorkerManager:
                     except (OSError, WorkerProtocolError) as exc:
                         self._report(
                             diagnostic,
-                            f"Radio-Horizon-Worker fehlgeschlagen"
+                            f"Radio Horizon worker failed"
                             f" ({attempt + 1}/2): {exc}",
                         )
                         self._stop_locked(graceful=False)

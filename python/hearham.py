@@ -37,9 +37,9 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise SourceFetchError(f"HearHam: {URL} liefert kein JSON: {exc}") from exc
+        raise SourceFetchError(f"HearHam: {URL} returns no JSON: {exc}") from exc
     if not isinstance(data, list):
-        raise SourceFetchError(f"HearHam: {URL} liefert keine Liste - Format geändert?")
+        raise SourceFetchError(f"HearHam: {URL} returns no list - format changed?")
     return data
 
 

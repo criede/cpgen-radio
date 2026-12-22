@@ -19,6 +19,18 @@ _MONOSPACE_FONT = QFont("Consolas")
 _MONOSPACE_FONT.setStyleHint(QFont.StyleHint.Monospace)
 
 
+
+# The run labels cpgen.py/radiohorizon_background.py put before a codeplug's name in their
+# English logs ("FOREGROUND | DL9XMPL-HT1") - shown in the GUI language in the title.
+_RUN_ORIGINS = {"FOREGROUND": "Vordergrund", "BACKGROUND": "Hintergrund"}
+
+
+def _codeplug_title(label: str) -> str:
+    origin, separator, name = label.partition(" | ")
+    if separator and origin in _RUN_ORIGINS:
+        return f"{tr(_RUN_ORIGINS[origin])} | {name}"
+    return label
+
 class ZoneProgressWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -144,7 +156,7 @@ class ZoneProgressWidget(QWidget):
             # Not a zone event: leaves the "Zonen abgeschlossen" row alone.
             for widget in self._row_widgets[PDF_PHASE]:
                 widget.setVisible(True)
-            self.title.setText(f"{event.codeplug} · {tr(PDF_PHASE_LABEL)}")
+            self.title.setText(f"{_codeplug_title(event.codeplug)} · {tr(PDF_PHASE_LABEL)}")
             self._set_phase(PDF_PHASE, event.done, event.total, event.status)
             self._cache_labels[PDF_PHASE].setText("")
             return
@@ -176,11 +188,11 @@ class ZoneProgressWidget(QWidget):
             self._cache_hit_rate_text(self._zones_cumulative_cached, self._zones_cumulative_calculated)
         )
         if event.phase == "zones" and not event.zones_total:
-            self.title.setText(event.codeplug)
+            self.title.setText(_codeplug_title(event.codeplug))
             for phase in PHASE_LABELS:
                 self._set_phase(phase, 0, 0, "skipped")
         if event.phase == "zone":
-            self.title.setText(f"{event.codeplug} · {event.zone}")
+            self.title.setText(f"{_codeplug_title(event.codeplug)} · {event.zone}")
             if event.status == "running":
                 for phase in PHASE_LABELS:
                     self._set_phase(phase, 0, 0, "waiting")

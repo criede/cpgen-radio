@@ -27,9 +27,9 @@ def download(config: SourceConfig) -> dict[str, Any]:
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise SourceFetchError(f"USKA: {URL} liefert kein JSON: {exc}") from exc
+        raise SourceFetchError(f"USKA: {URL} returns no JSON: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
-        raise SourceFetchError(f"USKA: {URL} hat kein \"rows\"-Feld - Format geändert?")
+        raise SourceFetchError(f"USKA: {URL} has no \"rows\" field - format changed?")
     return data
 
 

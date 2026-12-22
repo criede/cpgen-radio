@@ -129,7 +129,7 @@ _SECRET_HEADER_MARKERS = ("token", "authorization", "key", "secret", "cookie")
 
 def headers_for_log(headers: dict[str, str]) -> dict[str, str]:
     """`headers` with every credential masked to its last 4 characters, for the
-    "(gesendete Header: ...)" text every data-source error carries. Those errors land in the
+    "(sent headers: ...)" text every data-source error carries. Those errors land in the
     GUI log, connectivity-check tooltips and bug reports people paste around - a real
     RepeaterBook app token was leaked exactly that way. The last 4 characters still let the
     user tell which of their tokens was sent."""

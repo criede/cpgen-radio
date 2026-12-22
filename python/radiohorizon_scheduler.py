@@ -182,7 +182,7 @@ class RadioHorizonScheduler:
                     cancel_event=_AllSubscribersCancelled(work),  # type: ignore[arg-type]
                 )
             except Exception as exc:  # noqa: BLE001 - one bad request must not kill scheduler
-                report(f"Radio-Horizon-Scheduler fehlgeschlagen: {exc}")
+                report(f"Radio Horizon scheduler failed: {exc}")
                 ok = False
             work.successful = work.successful and ok
             work.next_job += len(chunk_jobs)

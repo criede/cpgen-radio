@@ -26,7 +26,7 @@ BASE_URL = "https://www.openrepeater.org/api/v1"
 def country_code(country: str) -> str:
     info = repeaters.COUNTRY_INFO.get(repeaters.normalize_country(country))
     if info is None:
-        raise SourceFetchError(f"Open Repeater: kein ISO-Code für {country!r} bekannt.")
+        raise SourceFetchError(f"Open Repeater: no ISO code known for {country!r}.")
     return info[0].upper()
 
 
@@ -37,11 +37,11 @@ def download(config: SourceConfig, country: str) -> list[dict[str, Any]]:
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise SourceFetchError(f"Open Repeater: {url} liefert kein JSON: {exc}") from exc
+        raise SourceFetchError(f"Open Repeater: {url} returns no JSON: {exc}") from exc
     if isinstance(data, dict):
         data = next((data[key] for key in ("data", "repeaters", "results") if isinstance(data.get(key), list)), None)
     if not isinstance(data, list):
-        raise SourceFetchError(f"Open Repeater: {url} liefert keine Relaisliste - Format geändert?")
+        raise SourceFetchError(f"Open Repeater: {url} returns no repeater list - format changed?")
     return data
 
 

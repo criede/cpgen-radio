@@ -117,7 +117,7 @@ class RepeaterMap:
             elif assigned == requested:
                 selected.append(record)
         if unknown:
-            warnings.warn("repeatermap.de: Land nicht bestimmbar; Relais ausgelassen: " + ", ".join(sorted(unknown)))
+            warnings.warn("repeatermap.de: country not determinable; repeaters left out: " + ", ".join(sorted(unknown)))
         return selected
 
     def is_cached(self) -> bool:
@@ -162,15 +162,15 @@ class RepeaterMap:
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
             raise RepeaterMapError(
-                f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except urllib.error.URLError as exc:
             raise RepeaterMapError(
-                f"Failed to fetch repeatermap.de data: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch repeatermap.de data: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise RepeaterMapError(
-                f"Invalid JSON from repeatermap.de: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from repeatermap.de: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
         repeaters = payload.get("repeaters")

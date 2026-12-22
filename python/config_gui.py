@@ -279,7 +279,7 @@ class _BackgroundStatusBar(QStackedWidget):
 
     def update_from_status(self, background: dict[str, Any]) -> None:
         state = str(background["state"])
-        current = str(background["zone"] or background["message"] or "")
+        current = str(background["zone"] or i18n.render(background["message"] or ""))
         error = str(background["error"] or "")
         if not background["enabled"]:
             self.idle_label.setText(tr("Hintergrund aus"))
@@ -1054,7 +1054,7 @@ def _build_map_html(
                 ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt")
             ) else None),
             "labelPoint": label_point,
-            "note": zone.get("note", ""),
+            "note": _zone_note_text(zone.get("note")),
         })
         bounds_points.extend(points)
 
@@ -1533,6 +1533,15 @@ def _build_map_html(
 </body></html>"""
 
 COUNTRY_SUGGESTIONS = sorted(repeaters.COUNTRY_INFO)
+
+
+def _zone_note_text(note: Any) -> str:
+    """A map zone's hover note in the GUI language: a German label ("Roaming-Zone") or a
+    geo-zone adjustment's i18n.message()s (codeplug.GeoZoneAdjustment.message, also read
+    back from a saved snapshot); an older snapshot's finished string is shown as it is."""
+    if isinstance(note, (dict, list)):
+        return i18n.render(note, separator=" ")
+    return tr(str(note)) if note else ""
 
 
 def _country_display_suggestions() -> list[str]:
@@ -16007,7 +16016,7 @@ class GeneralTab(QWidget):
             item = QTableWidgetItem(f"{label} - {message}")
             item.setForeground(QColor(self._CONNECTIVITY_STATUS_COLORS.get(status, "#000000")))
             # An "error" message now includes the actual request headers (see each data-
-            # source module's own _download(), which appends "(gesendete Header: {...})" to
+            # source module's own _download(), which appends "(sent headers: {...})" to
             # every raised exception) - a tooltip makes that fully readable even though the
             # "Status" column itself is usually too narrow to show it all at once.
             item.setToolTip(message)
@@ -17858,7 +17867,7 @@ def _highlight_fatal_log_lines(text_edit: QPlainTextEdit, log_text: str) -> None
     safer than another wrong guess."""
     import cpgen
 
-    marker_index = log_text.rfind(cpgen.FATAL_ERROR_MARKER)
+    marker_index = max(log_text.rfind(m) for m in (cpgen.FATAL_ERROR_MARKER, *cpgen.LEGACY_FATAL_ERROR_MARKERS))
     if marker_index < 0:
         return
     marker_line = log_text.count("\n", 0, marker_index)
@@ -19548,7 +19557,7 @@ class CacheManagerDialog(QDialog):
         import radiohorizon_background
         background = radiohorizon_background.status()
         state = _radiohorizon_background_state_label(background["state"])
-        current = background["zone"] or background["message"]
+        current = background["zone"] or i18n.render(background["message"] or "")
         text = tr("Status: {state}").format(state=state)
         if current:
             text += f"; {current}"
@@ -22603,7 +22612,7 @@ class MainWindow(QMainWindow):
         so loading at startup never waits on it."""
         import bandplan
 
-        lines = bandplan.config_overrides(self._bandplans)
+        lines = [i18n.render(line) for line in bandplan.config_overrides(self._bandplans)]
         if not lines:
             return
         box = QMessageBox(self)

@@ -364,15 +364,15 @@ def ensure_main_window(launch_timeout: float = 30.0, progress: Callable[[str], N
         pass
     if not CPS_LAUNCH_PATH.exists():
         raise HyteraAutomationError(
-            f"Hytera CPS läuft nicht und die Verknüpfung wurde auch nicht gefunden unter "
-            f"{CPS_LAUNCH_PATH} - bitte manuell starten."
+            f"Hytera CPS is not running and its shortcut was not found at "
+            f"{CPS_LAUNCH_PATH} - please start it manually."
         )
     if progress:
-        progress(f"Hytera CPS läuft nicht - starte {CPS_LAUNCH_PATH.name} ...")
+        progress(f"Hytera CPS is not running - starting {CPS_LAUNCH_PATH.name} ...")
     os.startfile(str(CPS_LAUNCH_PATH))  # noqa: S606 - Windows-only, a .lnk needs shell resolution
     hwnd = find_main_window(timeout=launch_timeout)
     if progress:
-        progress("Hytera CPS gestartet.")
+        progress("Hytera CPS started.")
     _ensure_maximized(hwnd)
     return hwnd
 
@@ -445,7 +445,7 @@ def _find_tree_view(main_hwnd: int) -> int:
     few levels deep (inside an MDI client window), not as main_hwnd's own direct child."""
     tree_hwnd = _find_descendant_by_class(main_hwnd, "SysTreeView32")
     if tree_hwnd is None:
-        raise HyteraAutomationError("Navigationsbaum (SysTreeView32) nicht gefunden.")
+        raise HyteraAutomationError("Navigation tree (SysTreeView32) not found.")
     return tree_hwnd
 
 
@@ -536,7 +536,7 @@ def _dismiss_error_dialog_if_any(main_hwnd: int, exclude: int | None = None) -> 
             finally:
                 _detach_foreground(current_tid, target_tid)
             time.sleep(0.2)
-    return message or "Unbekannter Fehlerdialog"
+    return message or "Unknown error dialog"
 
 
 @contextlib.contextmanager
@@ -606,9 +606,9 @@ def read_from_radio(
             read_index = i
             break
     if read_index is None:
-        raise HyteraAutomationError("Read-Knopf in der Werkzeugleiste nicht gefunden.")
+        raise HyteraAutomationError("Read button not found in the toolbar.")
     if progress:
-        progress("Lese Codeplug vom Funkgerät ...")
+        progress("Reading codeplug from the radio ...")
     toolbar.press_button(read_index)
 
     deadline = time.monotonic() + 10.0
@@ -618,7 +618,7 @@ def read_from_radio(
         if port_dialog is None:
             time.sleep(0.2)
     if port_dialog is None:
-        raise HyteraAutomationError('Dialog "Communication Port" wurde nicht gefunden.')
+        raise HyteraAutomationError('"Communication Port" dialog not found.')
     _click_dialog_button(port_dialog, "OK")
 
     deadline = time.monotonic() + timeout
@@ -628,7 +628,7 @@ def read_from_radio(
         if read_dialog is None:
             time.sleep(0.2)
     if read_dialog is None:
-        raise HyteraAutomationError('Lese-Fortschrittsdialog ("Read") wurde nicht gefunden.')
+        raise HyteraAutomationError('Read progress dialog ("Read") not found.')
 
     while time.monotonic() < deadline:
         # CPS shows a SEPARATE "CPS" success alert ("Read successfully!") once the read
@@ -667,7 +667,7 @@ def read_from_radio(
             win32gui.SendMessage(ok_hwnd, BM_CLICK, 0, 0)
         time.sleep(0.3)
     else:
-        raise HyteraAutomationError("Lesen vom Funkgerät hat das Zeitlimit überschritten.")
+        raise HyteraAutomationError("Reading from the radio timed out.")
 
     # The visible dialogs are gone, but confirmed live that alone isn't a reliable enough
     # signal on its own to report success: CPS's own internal tree-rebuild can lag a
@@ -679,11 +679,11 @@ def read_from_radio(
     while time.monotonic() < tree_deadline:
         if has_codeplug_loaded(main_hwnd):
             if progress:
-                progress("Lesen vom Funkgerät abgeschlossen.")
+                progress("Reading from the radio finished.")
             return
         time.sleep(0.3)
     raise HyteraAutomationError(
-        "Lesen vom Funkgerät: CPS meldete Erfolg, aber der Navigationsbaum blieb leer."
+        "Reading from the radio: CPS reported success, but the navigation tree stayed empty."
     )
 
 
@@ -944,7 +944,7 @@ def _navigate_to_settings_page(
     for _attempt in range(attempts):
         validation_error = _dismiss_error_dialog_if_any(main_hwnd)
         if validation_error is not None:
-            raise _SettingsValidationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
+            raise _SettingsValidationError(f"Hytera CPS rejected the setting value: {validation_error}")
         try:
             app = Application(backend="win32").connect(handle=main_hwnd)
             win = app.window(handle=main_hwnd)
@@ -954,7 +954,7 @@ def _navigate_to_settings_page(
             ).click_input(double=True)
             validation_error = _dismiss_error_dialog_if_any(main_hwnd)
             if validation_error is not None:
-                raise _SettingsValidationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
+                raise _SettingsValidationError(f"Hytera CPS rejected the setting value: {validation_error}")
             return _find_content_dialog(main_hwnd, page_title, timeout=0.2)
         except Exception as exc:
             if isinstance(exc, _SettingsValidationError):
@@ -962,7 +962,7 @@ def _navigate_to_settings_page(
             last_error = exc
             time.sleep(settle)
     raise HyteraAutomationError(
-        f"CPS-Seite {' > '.join(tree_path)!r} konnte nicht geöffnet werden: {last_error}"
+        f"CPS page {' > '.join(tree_path)!r} could not be opened: {last_error}"
     )
 
 
@@ -984,9 +984,9 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
     actual live write, for a codeplug directory generated before that check existed."""
     if len(radio_alias) > HYTERA_RADIO_ALIAS_MAX_LENGTH:
         raise HyteraAutomationError(
-            f"Radio Alias {radio_alias!r} hat {len(radio_alias)} Zeichen, Hytera CPS erlaubt "
-            f"höchstens {HYTERA_RADIO_ALIAS_MAX_LENGTH}. Fix: 'device_id' in der Config kürzen "
-            "('<callsign>-<device_id>' ergibt den Radio Alias)."
+            f"Radio Alias {radio_alias!r} has {len(radio_alias)} characters, Hytera CPS allows "
+            f"at most {HYTERA_RADIO_ALIAS_MAX_LENGTH}. Fix: shorten 'device_id' in the config "
+            "('<callsign>-<device_id>' forms the Radio Alias)."
         )
     basic_path = ["Conventional", "Digital Common", "Basic"]
     setting_path = ["Common", "Setting"]
@@ -1009,8 +1009,8 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
             last_id_error = exc
             if attempt == _MAX_COMMIT_ATTEMPTS:
                 raise HyteraAutomationError(
-                    f"Hytera CPS hat Radio ID {radio_id!r} nach {_MAX_COMMIT_ATTEMPTS} "
-                    f"Schreib-/Validierungsversuchen abgelehnt: {exc}"
+                    f"Hytera CPS rejected Radio ID {radio_id!r} after {_MAX_COMMIT_ATTEMPTS} "
+                    f"write/validation attempts: {exc}"
                 ) from exc
             time.sleep(0.3)
     if setting is None:
@@ -1022,7 +1022,7 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
         _set_edit_text(setting, radio_alias_ctrl, radio_alias)
         error = _dismiss_error_dialog_if_any(main_hwnd)
         if error is not None:
-            raise HyteraAutomationError(f"Hytera CPS hat Radio Alias {radio_alias!r} abgelehnt: {error}")
+            raise HyteraAutomationError(f"Hytera CPS rejected Radio Alias {radio_alias!r}: {error}")
 
     basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
     radio_id_ctrl = _find_value_control(basic, radio_id_label)
@@ -1036,9 +1036,9 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
     actual_alias = _get_control_text(_find_value_control(setting, "Radio Alias"))
     if actual_id != str(radio_id) or actual_alias != radio_alias:
         raise HyteraAutomationError(
-            "Radio-Identität wurde nach dem Schreiben nicht korrekt gelesen: "
-            f"Radio ID Ist={actual_id!r}, Soll={str(radio_id)!r}; "
-            f"Radio Alias Ist={actual_alias!r}, Soll={radio_alias!r}."
+            "Radio identity did not read back correctly after writing: "
+            f"Radio ID actual={actual_id!r}, expected={str(radio_id)!r}; "
+            f"Radio Alias actual={actual_alias!r}, expected={radio_alias!r}."
         )
 
 
@@ -1513,8 +1513,8 @@ def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, 
             if h != label_hwnd and abs(((_rect(h)[1] + _rect(h)[3]) / 2) - label_mid_y) <= 15
         ]
         raise HyteraAutomationError(
-            f"Nur {len(candidates)} Wertefelder in derselben Zeile wie {label_text!r} gefunden, {count} erwartet. "
-            f"Alle Controls in dieser Zeile (Klasse, Text, Rect, Sichtbar): {same_row_any!r}"
+            f"Only {len(candidates)} value fields found in the same row as {label_text!r}, {count} expected. "
+            f"All controls in this row (class, text, rect, visible): {same_row_any!r}"
         )
     return [hwnd for _, hwnd in candidates[:count]]
 
@@ -1699,7 +1699,7 @@ def set_general_menu_settings(main_hwnd: int, model_name: str) -> tuple[int, int
             unexpected.append(caption)
     if unexpected:
         raise HyteraAutomationError(
-            "Folgende Menü-Punkte blieben trotz Aktivierungsversuch deaktiviert: " + ", ".join(unexpected)
+            "These menu items stayed disabled despite an attempt to enable them: " + ", ".join(unexpected)
         )
     return checked_count, still_disabled
 
@@ -1852,7 +1852,7 @@ def navigate_to_channel(main_hwnd: int, model_name: str, category: str, index: i
     node = _channel_category_tree_node(win, model_name, category, parent)
     children = node.children()
     if index >= len(children):
-        raise HyteraAutomationError(f"Kein Kanal an Position {index} vorhanden (nur {len(children)} vorhanden).")
+        raise HyteraAutomationError(f"No channel at position {index} (only {len(children)} exist).")
     target = children[index]
     name = target.text()
     target.click_input(double=True)
@@ -2057,7 +2057,7 @@ def add_channel(main_hwnd: int, model_name: str, category: str, max_attempts: in
             time.sleep(0.3)
             added = True
             break
-        last_error = f'Menüpunkt "Add" im Kontextmenü von "{category}" nicht gefunden (Versuch {attempt}/{max_attempts}).'
+        last_error = f'Menu item "Add" not found in the context menu of "{category}" (attempt {attempt}/{max_attempts}).'
         time.sleep(0.3)
     if not added:
         raise HyteraAutomationError(last_error)
@@ -2065,8 +2065,8 @@ def add_channel(main_hwnd: int, model_name: str, category: str, max_attempts: in
     after_names = channel_names(main_hwnd, model_name, category, parent)
     if len(after_names) != len(before_names) + 1:
         raise HyteraAutomationError(
-            f'"Add" in "{category}" hat keinen neuen Kanal angelegt (vorher {len(before_names)}, '
-            f"nachher {len(after_names)})."
+            f'"Add" in "{category}" created no new channel (before {len(before_names)}, '
+            f"after {len(after_names)})."
         )
     if after_names[1:] == before_names:
         new_index = 0
@@ -2108,7 +2108,7 @@ def _parse_record_counter(text: str) -> tuple[int, int]:
         position_text, total_text = text.split(" of ", 1)
         return int(position_text.strip()), int(total_text.strip())
     except (ValueError, IndexError):
-        raise HyteraAutomationError(f'Unerwarteter Inhalt im Datensatzzähler: {text!r}.') from None
+        raise HyteraAutomationError(f'Unexpected content in the record counter: {text!r}.') from None
 
 
 def record_total(main_hwnd: int, category_title: str | None = None) -> int:
@@ -2189,7 +2189,7 @@ def set_digital_channel_fields(main_hwnd: int, values: HyteraChannelValues) -> N
     alias_error = watcher[0] if watcher else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(
-            f"Hytera CPS hat den Channel Alias {values.name!r} abgelehnt: {alias_error}"
+            f"Hytera CPS rejected Channel Alias {values.name!r}: {alias_error}"
         )
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["color_code"]), values.color_code)
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), values.rx_frequency_mhz)
@@ -2264,7 +2264,7 @@ def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues)
     alias_error = watcher[0] if watcher else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(
-            f"Hytera CPS hat den Channel Alias {values.name!r} abgelehnt: {alias_error}"
+            f"Hytera CPS rejected Channel Alias {values.name!r}: {alias_error}"
         )
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), values.rx_frequency_mhz)
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), values.tx_frequency_mhz)
@@ -2479,8 +2479,8 @@ def _parse_channels_csv_rows(
                 # 1750 Hz is not a continuous squelch tone; never send it to CPS as CTCSS.
                 if ctcss_frequency == 1750:
                     warnings.warn(
-                        f"{row['callsign']}: 1750-Hz-Tonruf ist kein CTCSS; "
-                        "CTCSS bleibt aus. Tonruf bei Bedarf am Funkgerät auslösen.",
+                        f"{row['callsign']}: a 1750 Hz tone burst is not CTCSS; "
+                        "CTCSS stays off. Send the tone burst from the radio when needed.",
                         stacklevel=2,
                     )
                     ctcss_frequency = 0
@@ -2530,7 +2530,7 @@ def load_channels_from_csv(
     genuinely different names even for the same underlying zone)."""
     csv_path = codeplug_dir / "Channels.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     digital, analog = _parse_channels_csv_rows(csv_path, force_rx_only=False)
 
     listen_only_csv_path = codeplug_dir / "Channels_ListenOnly.csv"
@@ -2662,7 +2662,7 @@ def load_zones_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -
     unlike RoamList.csv)."""
     csv_path = codeplug_dir / "ZoneList.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     return _load_named_channel_list_csv(csv_path, "ZoneList", available_channel_names)
 
 
@@ -2696,7 +2696,7 @@ def load_scan_lists_from_csv(codeplug_dir: Path, available_channel_names: set[st
     codeplug.Codeplug.generate_zones()'s own docstring) is valid and simply yields no rows."""
     csv_path = codeplug_dir / "ScanList.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     return _load_named_channel_list_csv(csv_path, "ScanList", available_channel_names)
 
 
@@ -2728,7 +2728,7 @@ def navigate_to_zone(main_hwnd: int, model_name: str, index: int, attempts: int 
             children = _zone_tree_node(win, model_name).children()
             if index >= len(children):
                 raise HyteraAutomationError(
-                    f"Keine Zone an Position {index} vorhanden (nur {len(children)} vorhanden)."
+                    f"No zone at position {index} (only {len(children)} exist)."
                 )
             name = children[index].text()
             children[index].click_input(double=True)
@@ -2754,12 +2754,12 @@ def _add_zone(main_hwnd: int, model_name: str) -> None:
     menu = app.top_window().menu()
     item = next((entry for entry in menu.items() if "Add" in entry.text()), None) if menu else None
     if item is None:
-        raise HyteraAutomationError('Menüpunkt "Add" im Kontextmenü von "Zone" nicht gefunden.')
+        raise HyteraAutomationError('Menu item "Add" not found in the context menu of "Zone".')
     item.click_input()
     time.sleep(0.35)
     after = zone_names(main_hwnd, model_name)
     if len(after) != len(before) + 1:
-        raise HyteraAutomationError(f'"Add" in "Zone" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).')
+        raise HyteraAutomationError(f'"Add" in "Zone" created no entry ({len(before)} -> {len(after)}).')
     if after[1:] == before:
         index = 0
     elif after[:-1] == before:
@@ -2792,7 +2792,7 @@ def _selected_listview_name(hwnd: int) -> str | None:
 def _zone_listviews(content_hwnd: int) -> tuple[int, int]:
     views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
     if len(views) != 2:
-        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im Zone-Formular, gefunden: {len(views)}.")
+        raise HyteraAutomationError(f"Expected exactly 2 channel lists in the Zone form, found: {len(views)}.")
     return views[0], views[1]
 
 
@@ -2808,14 +2808,14 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             _set_edit_text(content, alias_ctrl, values.name)
         alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
-            raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
+            raise HyteraAutomationError(f"Hytera CPS rejected Zone Alias {values.name!r}: {alias_error}")
     available, members = _zone_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)
         for text in ("&Add >>", "<< &Remove", "&Up", "&Down")
     }
     if any(button is None for button in buttons.values()):
-        raise HyteraAutomationError("Add/Remove/Up/Down im Zone-Formular nicht vollständig gefunden.")
+        raise HyteraAutomationError("Add/Remove/Up/Down not all found in the Zone form.")
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
@@ -2855,11 +2855,11 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 remove_succeeded and action_error.strip().casefold() == "the alias exist!"
             ):
                 raise HyteraAutomationError(
-                    f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+                    f"Old zone member {current[stale_index]!r} could not be removed: {action_error}"
                 )
             if not remove_succeeded:
                 raise HyteraAutomationError(
-                    f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
+                    f"Old zone member {current[stale_index]!r} could not be removed."
                 )
 
     # Prune BEFORE adding, not after: a zone whose old roster already sits at this model's own
@@ -2892,7 +2892,7 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                     add_succeeded = True
                     break
                 raise HyteraAutomationError(
-                    f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
+                    f"Channel {member!r} is neither in CPS Available nor already in Members; "
                     f"Members={current_members!r}."
                 )
             select(available, available_names.index(member))
@@ -2915,18 +2915,18 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 add_succeeded and action_error.strip().casefold() == "the alias exist!"
             ):
                 raise HyteraAutomationError(
-                    f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden: {action_error}"
+                    f"Channel {member!r} could not be added to zone {values.name!r}: {action_error}"
                 )
             if add_succeeded:
                 break
         if not add_succeeded:
             members_now = len(names(members))
             raise HyteraAutomationError(
-                f"Kanal {member!r} konnte der Zone {values.name!r} nach {_MAX_COMMIT_ATTEMPTS} "
-                f"Versuchen nicht hinzugefügt werden (zuletzt ausgewählte Zeile: {selected_seen!r}; "
-                f"Members {members_before} -> {members_now} Einträge). Bleibt die Anzahl gleich und "
-                "zeigt CPS keinen Fehler, ist die Zone an ihrer Kanal-Obergrenze - CPS lehnt jeden "
-                "weiteren Add dann stumm ab (live bestätigt an einer vollen 256er-Zone)."
+                f"Channel {member!r} could not be added to zone {values.name!r} after {_MAX_COMMIT_ATTEMPTS} "
+                f"attempts (last selected row: {selected_seen!r}; "
+                f"Members {members_before} -> {members_now} entries). If the count stays the same and "
+                "CPS shows no error, the zone is at its channel limit - CPS then silently rejects every "
+                "further Add (confirmed live on a full 256-channel zone)."
             )
         if not stale_pruned:
             # The zone holds at least two members now, so the single stale one deliberately
@@ -2957,13 +2957,13 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 moved and action_error.strip().casefold() == "the alias exist!"
             ):
                 raise HyteraAutomationError(
-                    f"Zonenmitglied {member!r} konnte nicht nach oben verschoben werden: {action_error}"
+                    f"Zone member {member!r} could not be moved up: {action_error}"
                 )
             if not moved:
-                raise HyteraAutomationError(f"Zonenmitglied {member!r} konnte nicht nach oben verschoben werden.")
+                raise HyteraAutomationError(f"Zone member {member!r} could not be moved up.")
             current_index -= 1
     if names(members) != values.members:
-        raise HyteraAutomationError(f"Zone {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
+        raise HyteraAutomationError(f"Zone {values.name!r} does not have the expected members after writing.")
 
 
 def _same_alias_roster(actual: list[str], target: list[str]) -> bool:
@@ -2999,7 +2999,7 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
                 navigate_to_zone(main_hwnd, model_name, index)
                 set_zone_fields(main_hwnd, values_by_name[name])
             if progress:
-                progress(f"Zone {index + 1}/{len(values)} beibehalten, Mitglieder abgeglichen: {name}")
+                progress(f"Zone {index + 1}/{len(values)} kept, members reconciled: {name}")
         if values:
             navigate_to_zone(main_hwnd, model_name, 0)
         return len(values), 0
@@ -3014,7 +3014,7 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
         time.sleep(0.12)
         after = zone_names(main_hwnd, model_name)
         if len(after) != len(names) - 1:
-            raise HyteraAutomationError("Eine alte Zone konnte nicht gelöscht werden.")
+            raise HyteraAutomationError("An old zone could not be deleted.")
         names = after
 
     if not values:
@@ -3022,12 +3022,12 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
     navigate_to_zone(main_hwnd, model_name, 0)
     set_zone_fields(main_hwnd, values[0])
     if progress:
-        progress(f"Zone 1/{len(values)} programmiert: {values[0].name}")
+        progress(f"Zone 1/{len(values)} programmed: {values[0].name}")
     for index, value in enumerate(values[1:], start=2):
         _add_zone(main_hwnd, model_name)
         set_zone_fields(main_hwnd, value)
         if progress:
-            progress(f"Zone {index}/{len(values)} programmiert: {value.name}")
+            progress(f"Zone {index}/{len(values)} programmed: {value.name}")
     # Opening the first zone commits the final edited record, matching channel/RX-list sync.
     navigate_to_zone(main_hwnd, model_name, 0)
     return len(values), max(0, original_count - 1)
@@ -3117,7 +3117,7 @@ def _navigate_to_list_record(
     for _attempt in range(1, attempts + 1):
         alias_error = _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
-            raise HyteraAutomationError(f"Hytera CPS hat die {category}-Listenänderung abgelehnt: {alias_error}")
+            raise HyteraAutomationError(f"Hytera CPS rejected the {category} list change: {alias_error}")
         try:
             app = Application(backend="win32").connect(handle=main_hwnd)
             win = app.window(handle=main_hwnd)
@@ -3125,7 +3125,7 @@ def _navigate_to_list_record(
             children = _list_category_tree_node(win, model_name, category).children()
             if index >= len(children):
                 raise HyteraAutomationError(
-                    f"Keine {category}-Liste an Position {index} vorhanden (nur {len(children)} vorhanden)."
+                    f"No {category} list at position {index} (only {len(children)} exist)."
                 )
             name = children[index].text()
             with _watch_for_alias_error(main_hwnd) as errors:
@@ -3133,7 +3133,7 @@ def _navigate_to_list_record(
             alias_error = errors[0] if errors else _dismiss_error_dialog_if_any(main_hwnd)
             if alias_error is not None:
                 last_error = HyteraAutomationError(
-                    f"Hytera CPS hat die {category}-Listenänderung abgelehnt: {alias_error}"
+                    f"Hytera CPS rejected the {category} list change: {alias_error}"
                 )
                 break
             content_hwnd = _find_content_dialog(main_hwnd, content_title, timeout=0.2)
@@ -3141,8 +3141,8 @@ def _navigate_to_list_record(
             position, total = _parse_record_counter(record_count_text(main_hwnd, content_title))
             if position != index + 1 or total != len(children):
                 raise HyteraAutomationError(
-                    f"{category}-Liste an Position {index + 1} wurde nicht geöffnet "
-                    f"(Datensatzzähler: {position} von {total}, Baum: {len(children)})."
+                    f"{category} list at position {index + 1} was not opened "
+                    f"(record counter: {position} of {total}, tree: {len(children)})."
                 )
             return name
         except HyteraAutomationError as exc:
@@ -3165,13 +3165,13 @@ def _add_list_record(main_hwnd: int, model_name: str, category: str, content_tit
     menu = app.top_window().menu()
     item = next((entry for entry in menu.items() if "Add" in entry.text()), None) if menu else None
     if item is None:
-        raise HyteraAutomationError(f'Menüpunkt "Add" im Kontextmenü von "{category}" nicht gefunden.')
+        raise HyteraAutomationError(f'Menu item "Add" not found in the context menu of "{category}".')
     item.click_input()
     time.sleep(0.35)
     after = _list_category_names(main_hwnd, model_name, category)
     if len(after) != len(before) + 1:
         raise HyteraAutomationError(
-            f'"Add" in "{category}" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).'
+            f'"Add" in "{category}" created no entry ({len(before)} -> {len(after)}).'
         )
     if after[1:] == before:
         index = 0
@@ -3207,7 +3207,7 @@ def _list_record_listviews(content_hwnd: int, content_title: str) -> tuple[int, 
     Members shape (see this section's own header comment)."""
     views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
     if len(views) != 2:
-        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im {content_title}-Formular, gefunden: {len(views)}.")
+        raise HyteraAutomationError(f"Expected exactly 2 channel lists in the {content_title} form, found: {len(views)}.")
     return views[0], views[1]
 
 
@@ -3238,7 +3238,7 @@ def _set_list_record_alias(main_hwnd: int, content_title: str, alias_label: str,
         _set_edit_text(content, alias_ctrl, name)
     alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
-        raise HyteraAutomationError(f"Hytera CPS hat den {alias_label} {name!r} abgelehnt: {alias_error}")
+        raise HyteraAutomationError(f"Hytera CPS rejected {alias_label} {name!r}: {alias_error}")
 
 
 def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
@@ -3286,7 +3286,7 @@ def _listview_names_resilient(hwnd: int, attempts: int = 30) -> list[str]:
         except RuntimeError as exc:
             last_error = exc
             time.sleep(0.1)
-    raise HyteraAutomationError(f"CPS-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
+    raise HyteraAutomationError(f"CPS list view stayed unreadable during the refresh: {last_error}")
 
 
 def _wait_for_names(
@@ -3322,7 +3322,7 @@ def _reconcile_list_membership(
     available, members = _list_record_listviews(content, content_title)
     buttons = {text: _find_button_by_text(content, text) for text in ("&Add >>", "<< &Remove")}
     if any(button is None for button in buttons.values()):
-        raise HyteraAutomationError(f"Add/Remove im {content_title}-Formular nicht vollständig gefunden.")
+        raise HyteraAutomationError(f"Add/Remove not both found in the {content_title} form.")
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
@@ -3371,11 +3371,11 @@ def _reconcile_list_membership(
                 remove_succeeded and action_error.strip().casefold() == "the alias exist!"
             ):
                 raise HyteraAutomationError(
-                    f"Altes {category}-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+                    f"Old {category} list member {current[stale_index]!r} could not be removed: {action_error}"
                 )
             if not remove_succeeded:
                 raise HyteraAutomationError(
-                    f"Altes {category}-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
+                    f"Old {category} list member {current[stale_index]!r} could not be removed."
                 )
 
     # A list already at CPS's own real hard member cap, needing BOTH a genuinely new member
@@ -3416,7 +3416,7 @@ def _reconcile_list_membership(
             if member_key in [_list_member_key(name) for name in current_members]:
                 continue
             raise HyteraAutomationError(
-                f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
+                f"Channel {member!r} is neither in CPS Available nor already in Members; "
                 f"Members={current_members!r}."
             )
         select(available, available_aliases.index(member_key))
@@ -3432,11 +3432,11 @@ def _reconcile_list_membership(
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
             raise HyteraAutomationError(
-                f"Kanal {member!r} konnte der {category}-Liste {values.name!r} nicht hinzugefügt werden: {action_error}"
+                f"Channel {member!r} could not be added to {category} list {values.name!r}: {action_error}"
             )
         if not add_succeeded:
             raise HyteraAutomationError(
-                f"Kanal {member!r} konnte der {category}-Liste {values.name!r} nicht hinzugefügt werden."
+                f"Channel {member!r} could not be added to {category} list {values.name!r}."
             )
 
     remove_stale_members(keep_one=False)
@@ -3444,8 +3444,8 @@ def _reconcile_list_membership(
     actual_members = names(members)
     if not _list_members_match(actual_members, values.members):
         raise HyteraAutomationError(
-            f"{category}-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
-            f"Ist={actual_members!r}, Soll={values.members!r}; Reihenfolge und CPS-'Selected' werden ignoriert."
+            f"{category} list {values.name!r} does not have the expected members after writing: "
+            f"actual={actual_members!r}, expected={values.members!r}; order and CPS 'Selected' are ignored."
         )
 
 
@@ -3540,7 +3540,7 @@ def _reconcile_list_aliases(
     targets = [value.name for value in values]
     if len({name.casefold() for name in targets}) != len(targets):
         raise HyteraAutomationError(
-            f"Mehrere {category}-Listen mit demselben Namen konfiguriert: {targets!r}; Abgleich abgebrochen."
+            f"Several {category} lists configured with the same name: {targets!r}; reconciliation aborted."
         )
     names = _list_record_field_aliases(
         main_hwnd, model_name, category, content_title, alias_label,
@@ -3576,12 +3576,12 @@ def _reconcile_list_aliases(
         actual_alias = _get_control_text(_find_value_control(content, alias_label))
         if actual_alias != stale:
             raise HyteraAutomationError(
-                f"{category}-Liste {stale!r} nicht geöffnet (angezeigt: {actual_alias!r}); nichts gelöscht."
+                f"{category} list {stale!r} not opened (shown: {actual_alias!r}); nothing deleted."
             )
         with _watch_for_alias_error(main_hwnd) as errors:
             delete_current_channel(main_hwnd, content_title)
         if errors:
-            raise HyteraAutomationError(f"{category}-Liste {stale!r}: {errors[0]}")
+            raise HyteraAutomationError(f"{category} list {stale!r}: {errors[0]}")
         previous_total = len(names)
         matched, captions = _wait_for_names(
             lambda: _list_category_names(main_hwnd, model_name, category),
@@ -3590,16 +3590,16 @@ def _reconcile_list_aliases(
         )
         if not matched:
             raise HyteraAutomationError(
-                f"Doppelte {category}-Liste {stale!r} nach Löschen weiter vorhanden: {captions!r}."
+                f"Duplicate {category} list {stale!r} still present after deleting: {captions!r}."
             )
         # Deletion can leave every caption shifted by one record. Captions prove
         # only the structural count change, never which aliases still exist.
         names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(captions))
         if sum(name.casefold() == stale_key for name in names) >= previous_count:
-            raise HyteraAutomationError(f"Doppelte {category}-Liste {stale!r} nach Löschen nicht reduziert: {names!r}.")
+            raise HyteraAutomationError(f"Duplicate {category} list {stale!r} not reduced after deleting: {names!r}.")
         deleted += 1
         if progress:
-            progress(f"Doppelte {category}-Liste entfernt: {stale}")
+            progress(f"Duplicate {category} list removed: {stale}")
     for wanted in targets:
         if wanted in names:
             continue
@@ -3615,7 +3615,7 @@ def _reconcile_list_aliases(
                 main_hwnd, model_name, category, content_title, alias_label, stale, len(names)
             )
             if stale_index is None:
-                raise HyteraAutomationError(f"{category}-Liste {stale!r} nicht gefunden; nichts umbenannt.")
+                raise HyteraAutomationError(f"{category} list {stale!r} not found; nothing renamed.")
             expected = [wanted if name == stale else name for name in names]
         else:
             _add_list_record(main_hwnd, model_name, category, content_title)
@@ -3632,14 +3632,14 @@ def _reconcile_list_aliases(
         actual_alias = _get_control_text(_find_value_control(content, alias_label))
         if actual_alias != wanted:
             raise HyteraAutomationError(
-                f"{alias_label} {wanted!r} nach dem Schreiben nicht bestätigt (angezeigt: {actual_alias!r})."
+                f"{alias_label} {wanted!r} not confirmed after writing (shown: {actual_alias!r})."
             )
         # Reading the edited text alone does not prove CPS committed the alias.
         # Reopen records so deferred validation runs before reporting success.
         names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(expected))
         if not _same_alias_roster(names, expected):
             raise HyteraAutomationError(
-                f"{category}-Listen nach Umbenennen nicht bestätigt: Ist={names!r}, Soll={expected!r}."
+                f"{category} lists not confirmed after renaming: actual={names!r}, expected={expected!r}."
             )
         if progress:
             progress(f"{alias_label} abgeglichen: {wanted}")
@@ -3651,11 +3651,11 @@ def _reconcile_list_aliases(
         stale = next(name for name in reversed(names) if name not in targets)
         index = _find_list_record_index_by_alias(main_hwnd, model_name, category, content_title, alias_label, stale, len(names))
         if index is None:
-            raise HyteraAutomationError(f"{category}-Liste {stale!r} nicht gefunden; nichts gelöscht.")
+            raise HyteraAutomationError(f"{category} list {stale!r} not found; nothing deleted.")
         with _watch_for_alias_error(main_hwnd) as errors:
             delete_current_channel(main_hwnd, content_title)
         if errors:
-            raise HyteraAutomationError(f"{category}-Liste {stale!r}: {errors[0]}")
+            raise HyteraAutomationError(f"{category} list {stale!r}: {errors[0]}")
         # A delete is a real structural tree change (unlike a caption update) - confirmed
         # live for Roam List that this reliably shows up as a child-count drop, so wait on the
         # count alone rather than a full alias-set match against captions that can still be
@@ -3666,13 +3666,13 @@ def _reconcile_list_aliases(
             attempts=100,
         )
         if not matched:
-            raise HyteraAutomationError(f"{category}-Liste {stale!r} nach Löschen nicht bestätigt: {current!r}.")
+            raise HyteraAutomationError(f"{category} list {stale!r} deletion not confirmed: {current!r}.")
         names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(current))
         if stale in names:
-            raise HyteraAutomationError(f"{category}-Liste {stale!r} nach Löschen noch im Datensatz vorhanden.")
+            raise HyteraAutomationError(f"{category} list {stale!r} still in the records after deleting.")
         deleted += 1
         if progress:
-            progress(f"Überzählige {category}-Liste gelöscht: {stale}")
+            progress(f"Surplus {category} list deleted: {stale}")
     if not targets and names and names[0] != empty_placeholder_name:
         # No target at all this run (`targets` empty) - CPS still won't let the very last
         # record of this category be deleted outright (same "always keep one mandatory
@@ -3692,12 +3692,12 @@ def _reconcile_list_aliases(
         actual_alias = _get_control_text(_find_value_control(content, alias_label))
         if actual_alias != empty_placeholder_name:
             raise HyteraAutomationError(
-                f"{alias_label} {empty_placeholder_name!r} nach dem Schreiben nicht "
-                f"bestätigt (angezeigt: {actual_alias!r})."
+                f"{alias_label} {empty_placeholder_name!r} not confirmed after "
+                f"writing (shown: {actual_alias!r})."
             )
         if progress:
             progress(
-                f"Kein Ziel für {category}-Liste konfiguriert - letzte Liste umbenannt: "
+                f"No target configured for {category} list - last list renamed: "
                 f"{stale} -> {empty_placeholder_name}"
             )
     return deleted
@@ -3776,7 +3776,7 @@ def sync_roam_lists(
         # With no targets, clear the one mandatory placeholder's stale members too.
         set_roam_list_fields(main_hwnd, targets[name] if targets else HyteraZoneValues(name=name, members=[]))
         if progress:
-            progress(f"Roam-Liste {index + 1}/{count}: Mitglieder abgeglichen: {name}")
+            progress(f"Roam list {index + 1}/{count}: members reconciled: {name}")
     if count:
         navigate_to_roam_list(main_hwnd, model_name, 0)
     return len(values), deleted
@@ -3812,7 +3812,7 @@ def sync_scan_lists(
         # With no targets, clear the one mandatory placeholder's stale members too.
         set_scan_list_fields(main_hwnd, targets[name] if targets else HyteraZoneValues(name=name, members=[]))
         if progress:
-            progress(f"Scan-Liste {index + 1}/{count}: Mitglieder abgeglichen: {name}")
+            progress(f"Scan list {index + 1}/{count}: members reconciled: {name}")
     if count:
         _navigate_to_list_record(main_hwnd, model_name, "Scan", "Scan", 0)
     return len(values), deleted
@@ -3856,8 +3856,8 @@ def _select_listbox_item(content_hwnd: int, listbox_hwnd: int, text: str) -> Non
     index = _send_message_text(listbox_hwnd, LB_FINDSTRINGEXACT, -1, text)
     if index == -1:  # LB_ERR
         raise HyteraAutomationError(
-            f"{text!r} ist kein vorhandener Eintrag in dieser Liste - erst als Contact anlegen "
-            "(siehe sync_contacts_via_import())."
+            f"{text!r} is not an existing entry in this list - create it as a Contact first "
+            "(see sync_contacts_via_import())."
         )
     win32gui.SendMessage(listbox_hwnd, LB_SETSEL, False, -1)
     win32gui.SendMessage(listbox_hwnd, LB_SETSEL, True, index)
@@ -3877,7 +3877,7 @@ def _rx_group_listboxes(content_hwnd: int) -> tuple[int, int]:
         key=lambda h: _rect(h)[0],
     )
     if len(boxes) != 2:
-        raise HyteraAutomationError(f"Erwarte genau 2 ListBoxen im Rx Group List Formular, gefunden: {len(boxes)}.")
+        raise HyteraAutomationError(f"Expected exactly 2 list boxes in the Rx Group List form, found: {len(boxes)}.")
     return boxes[0], boxes[1]
 
 
@@ -3907,7 +3907,7 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
     alias_error = _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(
-            f"Hytera CPS hat den Rx Group List Alias {values.name!r} abgelehnt: {alias_error}"
+            f"Hytera CPS rejected Rx Group List Alias {values.name!r}: {alias_error}"
         )
 
     available_hwnd, members_hwnd = _rx_group_listboxes(content_hwnd)
@@ -3922,7 +3922,7 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
         elif text == "<< &Remove":
             remove_btn = hwnd
     if add_btn is None or remove_btn is None:
-        raise HyteraAutomationError('"&Add >>"/"<< &Remove"-Knöpfe im Rx Group List Formular nicht gefunden.')
+        raise HyteraAutomationError('"&Add >>"/"<< &Remove" buttons not found in the Rx Group List form.')
 
     wanted = {member.casefold() for member in values.members}
     ready, available = _wait_for_names(
@@ -3932,7 +3932,7 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
     if not ready:
         missing = sorted(wanted - {name.casefold() for name in available})
         raise HyteraAutomationError(
-            f"Rx Group List {values.name!r}: Kontakte fehlen nach Import: {missing!r}; Mitglieder unverändert."
+            f"Rx Group List {values.name!r}: contacts missing after import: {missing!r}; members unchanged."
         )
     current = _listbox_items(members_hwnd)
     while current:
@@ -3942,20 +3942,20 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
         changed, actual = _wait_for_names(
             lambda: _listbox_items(members_hwnd), lambda names: names == current[1:])
         if not changed:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Entfernen nicht bestätigt: {actual!r}.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: removal not confirmed: {actual!r}.")
         current = actual
     for member in values.members:
         ready, _ = _wait_for_names(
             lambda: _listbox_items(available_hwnd), lambda names: member.casefold() in {n.casefold() for n in names})
         if not ready:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Contact {member!r} nicht verfügbar.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Contact {member!r} not available.")
         _select_listbox_item(content_hwnd, available_hwnd, member)
         win32gui.SendMessage(add_btn, BM_CLICK, 0, 0)
         expected = current + [member]
         changed, actual = _wait_for_names(
             lambda: _listbox_items(members_hwnd), lambda names: names == expected)
         if not changed:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Hinzufügen nicht bestätigt: {actual!r}.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: adding not confirmed: {actual!r}.")
         current = actual
 
 
@@ -3995,7 +3995,7 @@ def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListVa
     contact_aliases = _group_contact_aliases(codeplug_dir)
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     lists: list[HyteraRxGroupListValues] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh, delimiter=";")
@@ -4023,7 +4023,7 @@ def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
     """
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     by_id: dict[str, str] = {}
     for path in (csv_path, codeplug_dir / "Channels.csv", codeplug_dir / "Channels_ListenOnly.csv"):
         if not path.exists():
@@ -4361,9 +4361,9 @@ def _click_dialog_button(dialog_hwnd: int, text: str, *, fallback_xy: tuple[int,
     try:
         if win32gui.GetForegroundWindow() != dialog_hwnd:
             raise HyteraAutomationError(
-                f"Konnte den echten Vordergrundfokus für den Knopf {text!r} nicht sicherstellen - "
-                "vermutlich wird CPS gerade parallel von einem Menschen bedient. Abgebrochen, "
-                "kein Klick gesendet (siehe AGENTS.md zu paralleler Nutzung)."
+                f"Could not secure real foreground focus for button {text!r} - "
+                "CPS is probably being operated by a person at the same time. Aborted, "
+                "no click sent (see AGENTS.md on concurrent use)."
             )
         if btn is not None:
             rect = win32gui.GetWindowRect(btn)
@@ -4372,7 +4372,7 @@ def _click_dialog_button(dialog_hwnd: int, text: str, *, fallback_xy: tuple[int,
             rect = win32gui.GetWindowRect(dialog_hwnd)
             click_x, click_y = rect[0] + fallback_xy[0], rect[1] + fallback_xy[1]
         else:
-            raise HyteraAutomationError(f"Knopf {text!r} in Dialog {dialog_hwnd} nicht gefunden.")
+            raise HyteraAutomationError(f"Button {text!r} not found in dialog {dialog_hwnd}.")
         _real_click(click_x, click_y, double=False)
     finally:
         _detach_foreground(current_tid, target_tid)
@@ -4397,7 +4397,7 @@ def _wait_for_window(predicate: Callable[[int, str], bool], timeout: float = 20.
         if found:
             return found[0]
         time.sleep(0.2)
-    raise HyteraAutomationError("Timeout beim Warten auf ein erwartetes Dialogfenster.")
+    raise HyteraAutomationError("Timed out waiting for an expected dialog window.")
 
 
 def _dialog_message_text(dialog_hwnd: int) -> str:
@@ -4439,7 +4439,7 @@ def _click_cps_dialog_or_raise(dialog_hwnd: int, operation_label: str) -> str:
     message = _dialog_message_text(dialog_hwnd)
     _click_dialog_button(dialog_hwnd, "OK")
     if "fail" in message.lower():
-        raise HyteraAutomationError(f"{operation_label} von CPS abgelehnt: {message}")
+        raise HyteraAutomationError(f"{operation_label} rejected by CPS: {message}")
     return message
 
 
@@ -4471,7 +4471,7 @@ def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     save_dlg = _wait_for_window(lambda h, t: t == "Speichern unter", timeout)
     edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
     if not edit_candidates:
-        raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
+        raise HyteraAutomationError("File name field not found in the save dialog.")
     _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
     # Confirmed live: pywinauto's own title-based lookup fails to find this specific button,
     # even though the button is really there - see _click_dialog_button()'s own docstring.
@@ -4479,10 +4479,10 @@ def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_cps_dialog_or_raise(success_dlg, "Contact-Export")
+    _click_cps_dialog_or_raise(success_dlg, "Contact export")
     if not dest_path.exists():
         raise HyteraAutomationError(
-            f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
+            f"Export reported as finished, but {dest_path} was not found."
         )
 
 
@@ -4511,13 +4511,13 @@ def import_contact_list(
     open_dlg = _wait_for_window(lambda h, t: t == "Öffnen", timeout)
     edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
     if not edit_candidates:
-        raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
+        raise HyteraAutomationError("File name field not found in the open dialog.")
     _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
 
     for name in _CONTACT_IMPORT_CATEGORIES:
         btn = _find_button_by_text(open_dlg, name)
         if btn is None:
-            raise HyteraAutomationError(f"Kategorie-Checkbox {name!r} im Öffnen-Dialog nicht gefunden.")
+            raise HyteraAutomationError(f"Category checkbox {name!r} not found in the open dialog.")
         checked = win32gui.SendMessage(btn, BM_GETCHECK, 0, 0) == BST_CHECKED
         if checked != (name == category):
             win32gui.SendMessage(btn, BM_CLICK, 0, 0)  # plain checkbox, no dialog opens - BM_CLICK is safe
@@ -4529,7 +4529,7 @@ def import_contact_list(
     _click_dialog_button(progress_dlg, "OK")
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_cps_dialog_or_raise(success_dlg, "Contact-Import")
+    _click_cps_dialog_or_raise(success_dlg, "Contact import")
 
 
 @dataclass(frozen=True)
@@ -4569,7 +4569,7 @@ def read_contact_roster(xls_path: Path) -> list[HyteraContactRosterEntry]:
             if no is None:
                 continue
             if not isinstance(no, (int, float, str)):
-                raise HyteraAutomationError(f"Unerwarteter Wert in Spalte \"No.\", Zeile {row}: {no!r}")
+                raise HyteraAutomationError(f"Unexpected value in column \"No.\", row {row}: {no!r}")
             entries.append(
                 HyteraContactRosterEntry(no=int(no), alias=str(alias), call_type=str(call_type), call_id=str(call_id))
             )
@@ -4619,7 +4619,7 @@ def load_manual_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValue
     generated yet, same convention as load_contacts_from_csv()/load_rx_group_lists_from_csv()."""
     csv_path = codeplug_dir / "Contacts.csv"
     if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+        raise HyteraAutomationError(f"{csv_path} not found - this codeplug has not been generated yet.")
     contacts: list[HyteraContactValues] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh, delimiter=";")
@@ -4797,7 +4797,7 @@ def sync_contacts_via_import(
     manual_contacts = load_manual_contacts_from_csv(codeplug_dir)
     default_contact_id = _default_contact_id_from_channels_csv(codeplug_dir)
     if progress:
-        progress("Contact: exportiere aktuellen Bestand ...")
+        progress("Contact: exporting current entries ...")
 
     export_path = scratch_dir / "cpgen_contact_export.xls"
     import_path = scratch_dir / "cpgen_contact_import.xls"
@@ -4806,9 +4806,9 @@ def sync_contacts_via_import(
         existing = read_contact_roster(export_path)
         if progress:
             progress(
-                f"Contact: {len(existing)} bestehende Einträge gelesen, {len(talkgroup_contacts)} "
-                f"Talkgroups und {len(manual_contacts)} manuelle Kontakte aus dem Codeplug - "
-                "berechne neuen Bestand ..."
+                f"Contact: read {len(existing)} existing entries, {len(talkgroup_contacts)} "
+                f"talkgroups and {len(manual_contacts)} manual contacts from the codeplug - "
+                "computing new entries ..."
             )
         new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts, default_contact_id)
         if _contact_rosters_match(existing, new_rows):
@@ -4822,7 +4822,7 @@ def sync_contacts_via_import(
             # Members wipe import_contact_list() always causes - see this function's own
             # docstring) can be skipped entirely.
             if progress:
-                progress("Contact: Bestand entspricht bereits dem Ziel - überspringe Import.")
+                progress("Contact: entries already match the target - skipping import.")
             return len(talkgroup_contacts), 0, 0
         if progress:
             for index in range(max(len(existing), len(new_rows))):
@@ -4835,15 +4835,15 @@ def sync_contacts_via_import(
                     if current is None or target is None or getattr(current, field) != getattr(target, field)
                 ]
                 progress(
-                    f"Contact: Vergleich abweichend in Zeile {index + 1} "
-                    f"({', '.join(differing_fields)}): Bestand={current!r}, Ziel={target!r}"
+                    f"Contact: comparison differs in row {index + 1} "
+                    f"({', '.join(differing_fields)}): current={current!r}, target={target!r}"
                 )
         renamed_count = sum(
             1 for row in new_rows if row.alias.startswith(CONTACT_MANUAL_PREFIX)
         ) - sum(1 for c in manual_contacts if c.call_id not in {e.call_id for e in existing})
         write_contact_roster(export_path, import_path, new_rows)
         if progress:
-            progress(f"Contact: importiere {len(new_rows)} Einträge ...")
+            progress(f"Contact: importing {len(new_rows)} entries ...")
         import_contact_list(main_hwnd, import_path)
         # The import success dialog does not prove that every alias/ID survived.
         # Verify before RX groups can reference an incomplete or rewritten roster.
@@ -4854,11 +4854,11 @@ def sync_contacts_via_import(
             missing = [(row.alias, row.call_id) for row in new_rows
                        if (row.alias, row.call_type, row.call_id) not in present]
             raise HyteraAutomationError(
-                f"Contact-Import nicht vollständig bestätigt: {len(imported)} statt {len(new_rows)} Einträge; "
-                f"fehlende/geänderte Kontakte (erste 8): {missing[:8]!r}. Rx Group List nicht gestartet."
+                f"Contact import not fully confirmed: {len(imported)} instead of {len(new_rows)} entries; "
+                f"missing/changed contacts (first 8): {missing[:8]!r}. Rx Group List not started."
             )
         if progress:
-            progress("Contact fertig.")
+            progress("Contact done.")
     finally:
         export_path.unlink(missing_ok=True)
         import_path.unlink(missing_ok=True)
@@ -4941,13 +4941,13 @@ def _check_channel_import_result(message: str, model_name: str | None = None) ->
             configured_band = "VHF/2 m" if model_name.upper().endswith(" VHF") else "UHF/70 cm"
             other_band = "UHF" if configured_band.startswith("VHF") else "VHF"
             detail = (
-                f"\n\nMögliche Ursache: In cpgen ist {model_name} ({configured_band}) eingestellt. "
-                f"Im geöffneten Hytera-CPS-Codeplug könnte stattdessen die {other_band}-Gerätevariante "
-                "geladen sein. Dann lehnt CPS alle Frequenzen des anderen Bandes genau mit "
-                "„Rx, Tx Frequency ... not valid“ ab. Bitte Modell/Band in cpgen und den im CPS "
-                "geöffneten Codeplug abgleichen."
+                f"\n\nPossible cause: cpgen is set to {model_name} ({configured_band}). "
+                f"The codeplug open in Hytera CPS may be for the {other_band} radio variant "
+                "instead. CPS then rejects every frequency of the other band with exactly "
+                "\"Rx, Tx Frequency ... not valid\". Please make the model/band in cpgen match the "
+                "codeplug open in CPS."
             )
-        raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}{detail}")
+        raise HyteraAutomationError(f"Hytera CPS channel import failed: {message}{detail}")
 
 
 def _format_frequency_cell(value: object) -> str:
@@ -4957,7 +4957,7 @@ def _format_frequency_cell(value: object) -> str:
     datetimes, ...); a frequency column is only ever numeric or numeric-looking text in
     practice, so anything else is a genuinely unexpected file, not a value to guess at."""
     if not isinstance(value, (int, float, str)):
-        raise HyteraAutomationError(f"Unerwarteter Wert in einer Frequenzspalte: {value!r}")
+        raise HyteraAutomationError(f"Unexpected value in a frequency column: {value!r}")
     return f"{float(value):.6f}"
 
 
@@ -5048,15 +5048,15 @@ def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     save_dlg = _wait_for_window(lambda h, t: t == "Speichern unter", timeout)
     edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
     if not edit_candidates:
-        raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
+        raise HyteraAutomationError("File name field not found in the save dialog.")
     _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
     _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_cps_dialog_or_raise(success_dlg, "Channel-Export")
+    _click_cps_dialog_or_raise(success_dlg, "Channel export")
     if not dest_path.exists():
         raise HyteraAutomationError(
-            f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
+            f"Export reported as finished, but {dest_path} was not found."
         )
 
 
@@ -5084,13 +5084,13 @@ def import_channel_list(
     open_dlg = _wait_for_window(lambda h, t: t == "Öffnen", timeout)
     edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
     if not edit_candidates:
-        raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
+        raise HyteraAutomationError("File name field not found in the open dialog.")
     _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
 
     for name in _CHANNEL_IMPORT_TYPE_CHECKBOXES:
         btn = _find_button_by_text(open_dlg, name)
         if btn is None:
-            raise HyteraAutomationError(f"Checkbox {name!r} im Öffnen-Dialog nicht gefunden.")
+            raise HyteraAutomationError(f"Checkbox {name!r} not found in the open dialog.")
         checked = win32gui.SendMessage(btn, BM_GETCHECK, 0, 0) == BST_CHECKED
         if not checked:
             win32gui.SendMessage(btn, BM_CLICK, 0, 0)  # plain checkbox, no dialog opens - BM_CLICK is safe
@@ -5141,8 +5141,8 @@ def write_channel_roster(
             actual_header = [sheet.cell(row=1, column=c).value for c in range(1, len(expected_header) + 1)]
             if actual_header != expected_header:
                 raise HyteraAutomationError(
-                    f"{sheet_name!r}-Sheet hat eine unerwartete Spaltenstruktur - erwartet "
-                    f"{expected_header!r}, gefunden {actual_header!r}. CPS-Version geändert?"
+                    f"{sheet_name!r} sheet has an unexpected column layout - expected "
+                    f"{expected_header!r}, found {actual_header!r}. Did the CPS version change?"
                 )
             data_row_count = sheet.max_row - 1
             if data_row_count > 0:
@@ -5279,7 +5279,7 @@ def sync_channels_via_import(
     sync_contacts_via_import()."""
     digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
     if progress:
-        progress("Channel: exportiere aktuellen Bestand (nur als Formatvorlage) ...")
+        progress("Channel: exporting current entries (as a format template only) ...")
 
     export_path = scratch_dir / "cpgen_channel_export.xls"
     import_path = scratch_dir / "cpgen_channel_import.xls"
@@ -5290,19 +5290,19 @@ def sync_channels_via_import(
         current_rows = _read_exported_channel_rows(export_path)
         if current_rows == (digital_rows, analog_rows):
             if progress:
-                progress("Channel: Bestand entspricht bereits dem Ziel - überspringe XLS-Import.")
+                progress("Channel: entries already match the target - skipping XLS import.")
             return len(digital_values), len(analog_values)
         write_channel_roster(export_path, import_path, digital_rows, analog_rows)
         if progress:
             progress(
-                f"Channel: importiere {len(digital_rows)} digitale und {len(analog_rows)} analoge "
-                "Kanäle (volle Ersetzung) ..."
+                f"Channel: importing {len(digital_rows)} digital and {len(analog_rows)} analog "
+                "channels (full replacement) ..."
             )
         import_channel_list(
             main_hwnd, import_path, timeout=_CHANNEL_IMPORT_TIMEOUT, model_name=model_name
         )
         if progress:
-            progress("Channel: XLS-Import fertig - verifiziere Ergebnis ...")
+            progress("Channel: XLS import done - verifying result ...")
         export_channel_list(main_hwnd, export_path, timeout=_CHANNEL_IMPORT_TIMEOUT)
         final_rows = _read_exported_channel_rows(export_path)
         if final_rows is not None and final_rows != (digital_rows, analog_rows):
@@ -5311,18 +5311,18 @@ def sync_channels_via_import(
             missing_analog = [row[1] for row in analog_rows if row not in final_analog]
             detail = []
             if missing_digital:
-                detail.append(f"{len(missing_digital)} digitale Kanäle fehlen/weichen ab: {', '.join(missing_digital[:10])}")
+                detail.append(f"{len(missing_digital)} digital channels missing/different: {', '.join(missing_digital[:10])}")
             if missing_analog:
-                detail.append(f"{len(missing_analog)} analoge Kanäle fehlen/weichen ab: {', '.join(missing_analog[:10])}")
+                detail.append(f"{len(missing_analog)} analog channels missing/different: {', '.join(missing_analog[:10])}")
             if not detail:
-                detail.append("Reihenfolge oder ein anderes XLS-Feld weicht ab, ohne dass ein einzelner Alias fehlt.")
+                detail.append("Order or another XLS field differs, without any single alias missing.")
             raise HyteraAutomationError(
-                "Hytera CPS hat den Channel-Import als erfolgreich gemeldet, aber der reale Bestand "
-                "weicht danach vom Ziel ab (CPS hat vermutlich einzelne Zeilen still verworfen): "
+                "Hytera CPS reported the channel import as successful, but the actual entries "
+                "then differ from the target (CPS probably dropped some rows silently): "
                 + "; ".join(detail)
             )
         if progress:
-            progress("Channel: XLS-Import verifiziert.")
+            progress("Channel: XLS import verified.")
     finally:
         export_path.unlink(missing_ok=True)
         import_path.unlink(missing_ok=True)
@@ -5355,7 +5355,7 @@ def _xls_channel_field_differences(
         current_value = getattr(current, field)
         target_value = getattr(target, field)
         if current_value != target_value:
-            differences.append(f"{label}: Ist={current_value!r}, Soll={target_value!r}")
+            differences.append(f"{label}: actual={current_value!r}, expected={target_value!r}")
     for field, label in (("rx_frequency_mhz", "Receive Frequency"), ("tx_frequency_mhz", "Transmit Frequency")):
         current_value = getattr(current, field)
         target_value = getattr(target, field)
@@ -5364,7 +5364,7 @@ def _xls_channel_field_differences(
         except (TypeError, ValueError):
             matches = False
         if not matches:
-            differences.append(f"{label}: Ist={current_value!r}, Soll={target_value!r}")
+            differences.append(f"{label}: actual={current_value!r}, expected={target_value!r}")
     return differences
 
 
@@ -5388,7 +5388,7 @@ def _digital_service_field_differences(
         current_value = getattr(current, field)
         target_value = getattr(target, field)
         if current_value != target_value:
-            differences.append(f"{DIGITAL_CHANNEL_LABELS[field]}: Ist={current_value!r}, Soll={target_value!r}")
+            differences.append(f"{DIGITAL_CHANNEL_LABELS[field]}: actual={current_value!r}, expected={target_value!r}")
     return differences
 
 
@@ -5450,9 +5450,9 @@ def correct_digital_channel_service_fields(
             failed.append(target.name)
             if progress:
                 progress(
-                    f"Digital Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
-                    f"Channel Alias: Ist={current.name!r}, Soll={target.name!r}; "
-                    f"Channel-Import erneut ausführen: {target.name}"
+                    f"Digital Channel {index + 1}/{len(values)} Services: FAILED - "
+                    f"Channel Alias: actual={current.name!r}, expected={target.name!r}; "
+                    f"run the channel import again: {target.name}"
                 )
             _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)
@@ -5473,7 +5473,7 @@ def correct_digital_channel_service_fields(
         if already_ok:
             corrected += 1
             if progress:
-                progress(f"Digital Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
+                progress(f"Digital Channel {index + 1}/{len(values)} Services already correct: {target.name}")
             _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)
             continue
@@ -5612,15 +5612,15 @@ def correct_digital_channel_service_fields(
             if committed_ok:
                 status = ""
             elif write_error is not None:
-                status = f" - FEHLGESCHLAGEN: {write_error}"
+                status = f" - FAILED: {write_error}"
             else:
                 differences = (
                     _xls_channel_field_differences(known, target)
                     + _digital_service_field_differences(known, target)
                 )
-                detail = "; ".join(differences) if differences else "erneutes Lesen ergab keine Feldabweichung"
-                status = f" - FEHLGESCHLAGEN nach mehreren Versuchen ({detail})"
-            progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
+                detail = "; ".join(differences) if differences else "re-reading showed no field difference"
+                status = f" - FAILED after several attempts ({detail})"
+            progress(f"Digital Channel {index + 1}/{len(values)} Services set: {target.name}{status}")
         _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
         time.sleep(0.2)
     return corrected, failed
@@ -5669,9 +5669,9 @@ def correct_analog_channel_service_fields(
             failed.append(target.name)
             if progress:
                 progress(
-                    f"Analog Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
-                    f"Channel Alias: Ist={current.name!r}, Soll={target.name!r}; "
-                    f"Channel-Import erneut ausführen: {target.name}"
+                    f"Analog Channel {index + 1}/{len(values)} Services: FAILED - "
+                    f"Channel Alias: actual={current.name!r}, expected={target.name!r}; "
+                    f"run the channel import again: {target.name}"
                 )
             _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
             time.sleep(0.2)
@@ -5684,7 +5684,7 @@ def correct_analog_channel_service_fields(
         if scan_list_ok and frequencies_ok:
             corrected += 1
             if progress:
-                progress(f"Analog Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
+                progress(f"Analog Channel {index + 1}/{len(values)} Services already correct: {target.name}")
             _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
             time.sleep(0.2)
             continue
@@ -5732,15 +5732,15 @@ def correct_analog_channel_service_fields(
             if committed_ok:
                 status = ""
             elif write_error is not None:
-                status = f" - FEHLGESCHLAGEN: {write_error}"
+                status = f" - FAILED: {write_error}"
             else:
                 status = (
-                    f" - FEHLGESCHLAGEN nach mehreren Versuchen "
-                    f"(Scan List Ist={known.scan_list!r}, Soll={target.scan_list!r}; "
-                    f"RX Ist={known.rx_frequency_mhz!r}, Soll={target.rx_frequency_mhz!r}; "
-                    f"TX Ist={known.tx_frequency_mhz!r}, Soll={target.tx_frequency_mhz!r})"
+                    f" - FAILED after several attempts "
+                    f"(Scan List actual={known.scan_list!r}, expected={target.scan_list!r}; "
+                    f"RX actual={known.rx_frequency_mhz!r}, expected={target.rx_frequency_mhz!r}; "
+                    f"TX actual={known.tx_frequency_mhz!r}, expected={target.tx_frequency_mhz!r})"
                 )
-            progress(f"Analog Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
+            progress(f"Analog Channel {index + 1}/{len(values)} Services set: {target.name}{status}")
         _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
         time.sleep(0.2)
     return corrected, failed
@@ -5832,9 +5832,9 @@ def _find_contact_controls(content_hwnd: int) -> tuple[int, int, int]:
         elif cls == "Button" and win32gui.GetWindowText(hwnd) == "&Add":
             add_btn = hwnd
     if grid_hwnd is None:
-        raise HyteraAutomationError("Contact-Grid (MFCGridCtrl) nicht gefunden.")
+        raise HyteraAutomationError("Contact grid (MFCGridCtrl) not found.")
     if add_btn is None:
-        raise HyteraAutomationError('"&Add"-Knopf im Contact-Grid nicht gefunden.')
+        raise HyteraAutomationError('"&Add" button not found in the Contact grid.')
     sort_checkbox = _find_value_control(content_hwnd, "Contact List Sort")
     return grid_hwnd, add_btn, sort_checkbox
 
@@ -5929,7 +5929,7 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
         alias_error = _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
             raise HyteraAutomationError(
-                f"Hytera CPS hat den Call Alias {values.name!r} abgelehnt: {alias_error}"
+                f"Hytera CPS rejected Call Alias {values.name!r}: {alias_error}"
             )
 
         _real_click(call_id_x, row_y, double=True)
@@ -5941,9 +5941,9 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
         id_error = _dismiss_error_dialog_if_any(main_hwnd)
         if id_error is not None:
             raise HyteraAutomationError(
-                f"Hytera CPS hat die Call ID {values.call_id!r} für {values.name!r} abgelehnt: "
-                f"{id_error} - der neu angelegte Grid-Eintrag steht jetzt vermutlich noch mit "
-                "einer falschen/leeren Call ID da und sollte manuell geprüft/gelöscht werden."
+                f"Hytera CPS rejected Call ID {values.call_id!r} for {values.name!r}: "
+                f"{id_error} - the newly added grid entry probably still has "
+                "a wrong/empty Call ID and should be checked/deleted manually."
             )
     finally:
         _detach_foreground(current_tid, target_tid)
@@ -6044,8 +6044,8 @@ def _sync_channel_category(
     if orphan_indices and len(existing_names) > len(orphan_indices):
         if progress:
             progress(
-                f"{category}: entferne {len(orphan_indices)} bestehende(n) Eintrag/Einträge ohne "
-                f"Gegenstück im neuen Bestand ..."
+                f"{category}: removing {len(orphan_indices)} existing entry/entries without "
+                f"a counterpart in the new entries ..."
             )
         for orphan_index in reversed(orphan_indices):
             _navigate_to_channel_resilient(main_hwnd, model_line, category, orphan_index, parent)
@@ -6057,8 +6057,8 @@ def _sync_channel_category(
     overwrite_count = min(len(existing_names), len(values))
     if progress:
         progress(
-            f"{category}: {len(values)} Einträge geladen, {len(existing_names)} bestehende gefunden - "
-            f"überschreibe {overwrite_count} davon ..."
+            f"{category}: loaded {len(values)} entries, found {len(existing_names)} existing - "
+            f"overwriting {overwrite_count} of them ..."
         )
 
     failed_names: list[str] = []
@@ -6076,7 +6076,7 @@ def _sync_channel_category(
             unchanged_count += 1
             overwrite_success_count += 1
             if progress:
-                progress(f"{category} {index + 1}/{len(values)} bereits korrekt, übersprungen: {target.name}")
+                progress(f"{category} {index + 1}/{len(values)} already correct, skipped: {target.name}")
             _navigate_to_channel_resilient(main_hwnd, model_line, category, next_index, parent)
             time.sleep(0.2)
             continue
@@ -6135,10 +6135,10 @@ def _sync_channel_category(
             if committed_ok:
                 status = ""
             elif set_error is not None:
-                status = f" - FEHLGESCHLAGEN: {set_error}"
+                status = f" - FAILED: {set_error}"
             else:
-                status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
-            progress(f"{category} {index + 1}/{len(values)} überschrieben: {target.name}{status}")
+                status = " - FAILED after several attempts"
+            progress(f"{category} {index + 1}/{len(values)} overwritten: {target.name}{status}")
 
     # Re-read the real, CURRENT count rather than trusting the `existing_names` snapshot from
     # before the overwrite loop started - the collision-recovery step above can have deleted a
@@ -6163,18 +6163,18 @@ def _sync_channel_category(
                 failed_names.append(target.name)
                 if progress:
                     progress(
-                        f"{category} {len(existing_names) + offset + 1}/{len(values)} FEHLGESCHLAGEN "
-                        f"beim Neuanlegen: {target.name} ({exc})"
+                        f"{category} {len(existing_names) + offset + 1}/{len(values)} FAILED "
+                        f"while creating: {target.name} ({exc})"
                     )
                 continue
             time.sleep(0.3)
             added += 1
             if progress:
-                progress(f"{category} {len(existing_names) + offset + 1}/{len(values)} neu angelegt: {target.name}")
+                progress(f"{category} {len(existing_names) + offset + 1}/{len(values)} created: {target.name}")
     elif len(existing_names) > len(values):
         to_delete = len(existing_names) - len(values)
         if progress:
-            progress(f"{category}: Lösche {to_delete} überzählige alte Einträge am Ende der Liste ...")
+            progress(f"{category}: deleting {to_delete} surplus old entries at the end of the list ...")
         deleted = delete_last_channels(main_hwnd, model_line, category, to_delete, parent)
 
     # The very last record touched (whichever it was - the last overwritten one, the last
@@ -6197,18 +6197,18 @@ def _sync_channel_category(
 
 def _format_sync_summary(category: str, result: tuple[int, int, int, int, int, list[str]]) -> str:
     overwrite_count, overwrite_success_count, unchanged_count, added, deleted, failed_names = result
-    parts = [f"{overwrite_success_count} von {overwrite_count} bestehenden Kanälen überschrieben"]
+    parts = [f"{overwrite_success_count} of {overwrite_count} existing channels overwritten"]
     if unchanged_count:
-        parts.append(f"{unchanged_count} davon bereits korrekt (übersprungen)")
+        parts.append(f"{unchanged_count} of them already correct (skipped)")
     if added:
-        parts.append(f"{added} neue Kanäle angelegt")
+        parts.append(f"{added} new channels created")
     if deleted:
-        parts.append(f"{deleted} überzählige alte Kanäle gelöscht")
+        parts.append(f"{deleted} surplus old channels deleted")
     summary = f"{category}: " + ", ".join(parts) + "."
     if failed_names:
         summary += (
-            f" ACHTUNG: {len(failed_names)} Kanäle konnten nicht sicher geschrieben werden und "
-            f"sollten manuell geprüft werden: {', '.join(failed_names)}."
+            f" WARNING: {len(failed_names)} channels could not be written reliably and "
+            f"should be checked manually: {', '.join(failed_names)}."
         )
     return summary
 
@@ -6299,19 +6299,19 @@ def clear_and_fill_from_csv(
     # Channel/Zone/...), so there's no ordering dependency forcing this position technically,
     # only the operator's own explicit priority.
     menu_checked, menu_still_disabled = set_general_menu_settings(main_hwnd, line)
-    menu_summary = f"Menü: {menu_checked} Punkte aktiviert, {menu_still_disabled} weiterhin gesperrt."
+    menu_summary = f"Menu: {menu_checked} items enabled, {menu_still_disabled} still locked."
     if progress:
-        progress(f"Menü fertig - {menu_summary}")
+        progress(f"Menu done - {menu_summary}")
 
     set_general_accessories_settings(main_hwnd, line)
     set_general_network_settings(main_hwnd, line)
     if progress:
-        progress("GPS/RRS (Accessories/Network) fertig.")
+        progress("GPS/RRS (Accessories/Network) done.")
 
     set_radio_identity(main_hwnd, line, radio_id, radio_alias)
     identity_summary = f"Radio: ID {radio_id}, Alias {radio_alias}."
     if progress:
-        progress(f"Radio ID und Radio Alias gesetzt: {radio_id} / {radio_alias}")
+        progress(f"Radio ID and Radio Alias set: {radio_id} / {radio_alias}")
 
     # A plain manually-cleaned mkdtemp(), not tempfile.TemporaryDirectory()'s own context
     # manager - confirmed live that CPS itself briefly still holds its own file handle open on
@@ -6328,11 +6328,11 @@ def clear_and_fill_from_csv(
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     contact_summary = (
-        f"Contact: {talkgroup_count} Talkgroups neu aufgebaut, {manual_added} manuelle Kontakte neu "
-        f"angelegt, {manual_renamed} umbenannt."
+        f"Contact: {talkgroup_count} talkgroups rebuilt, {manual_added} manual contacts "
+        f"created, {manual_renamed} renamed."
     )
     if progress:
-        progress("Contact fertig - starte Rx Group List ...")
+        progress("Contact done - starting Rx Group List ...")
 
     rx_group_values = load_rx_group_lists_from_csv(codeplug_dir)
     if rx_group_values:
@@ -6343,13 +6343,13 @@ def clear_and_fill_from_csv(
         )
         if rx_group_result[-1]:
             raise HyteraAutomationError(
-                "Rx Group Lists unvollständig; Channel-Import abgebrochen: " + ", ".join(rx_group_result[-1]))
+                "Rx Group Lists incomplete; channel import aborted: " + ", ".join(rx_group_result[-1]))
     else:
         rx_group_result = (0, 0, 0, 0, 0, [])
         if progress:
-            progress("Rx Group List: keine Talkgroups aus RXGroups.csv geladen - bestehende Listen unverändert gelassen.")
+            progress("Rx Group List: no talkgroups loaded from RXGroups.csv - existing lists left unchanged.")
     if progress:
-        progress("Rx Group List fertig - starte Digital Channel ...")
+        progress("Rx Group List done - starting Digital Channel ...")
 
     digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
     available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
@@ -6358,8 +6358,8 @@ def clear_and_fill_from_csv(
     roam_values = load_roam_lists_from_csv(codeplug_dir, {value.name for value in digital_values})
     if progress:
         progress(
-            f"{len(digital_values)} digitale und {len(analog_values)} analoge Kanäle aus "
-            "Channels.csv geladen - starte Roam List Phase 1 (nur Aliase) ..."
+            f"Loaded {len(digital_values)} digital and {len(analog_values)} analog channels from "
+            "Channels.csv - starting Roam List phase 1 (aliases only) ..."
         )
     # Roam List Phase 1: create/rename every target Roam List's own Alias BEFORE the Channel
     # import - see sync_roam_list_aliases()'s own docstring for why Roam List programming needs
@@ -6367,7 +6367,7 @@ def clear_and_fill_from_csv(
     # Members-need-existing-Channels dependency between this and Phase 2 below).
     _, roam_alias_deleted = sync_roam_list_aliases(main_hwnd, line, roam_values, progress)
     if progress:
-        progress("Roam List Phase 1 fertig - starte Scan List Phase 1 (nur Aliase) ...")
+        progress("Roam List phase 1 done - starting Scan List phase 1 (aliases only) ...")
     # Scan List Phase 1: same reasoning as Roam List Phase 1 just above, run directly after it
     # and still before the Channel import/clicking - see sync_scan_list_aliases()'s own
     # docstring and this function's own docstring for why (keeps the Scan List/Roam List
@@ -6376,7 +6376,7 @@ def clear_and_fill_from_csv(
     scan_values = load_scan_lists_from_csv(codeplug_dir, available_channel_names)
     _, scan_alias_deleted = sync_scan_list_aliases(main_hwnd, line, scan_values, progress)
     if progress:
-        progress("Scan List Phase 1 fertig - starte Channel-Import ...")
+        progress("Scan List phase 1 done - starting channel import ...")
     # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
     # round-trip (sync_channels_via_import()) instead of _sync_channel_category()'s own
     # live-clicking overwrite loop - see sync_channels_via_import()'s own docstring for why:
@@ -6398,7 +6398,7 @@ def clear_and_fill_from_csv(
         shutil.rmtree(channel_scratch, ignore_errors=True)
 
     if progress:
-        progress("Channel-Import fertig - setze Digital-Channel-Servicefelder (Rx Group List, Roam List, IP Multi-site Connect, ...) ...")
+        progress("Channel import done - setting Digital Channel service fields (Rx Group List, Roam List, IP Multi-site Connect, ...) ...")
     digital_corrected, digital_failed = correct_digital_channel_service_fields(
         main_hwnd, line, digital_values, progress
     )
@@ -6409,44 +6409,44 @@ def clear_and_fill_from_csv(
     # requested end goal: "Digitale Kanäle im Kanaleditor die Roam List und Analoge Kanäle die
     # Scan List [bekommen]" - see correct_analog_channel_service_fields()'s own docstring.
     if progress:
-        progress("Digital-Channel-Servicefelder fertig - setze Analog-Channel-Servicefeld (Scan List) ...")
+        progress("Digital Channel service fields done - setting Analog Channel service field (Scan List) ...")
     analog_corrected, analog_failed = correct_analog_channel_service_fields(
         main_hwnd, line, analog_values, progress
     )
     # Fill membership only after every channel's Roam List, Auto Start Roam, and IP Multi-site
     # Connect fields have been clicked and verified. Phase 1 already made aliases selectable.
     if progress:
-        progress("Channel-Servicefelder fertig - starte Roam List Phase 2 (Mitglieder) ...")
+        progress("Channel service fields done - starting Roam List phase 2 (members) ...")
     roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
-    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_alias_deleted + roam_deleted} alte gelöscht."
+    roam_summary = f"Roam List: {roam_written} roam lists programmed, {roam_alias_deleted + roam_deleted} old ones deleted."
     # Scan List Phase 2 runs directly after Roam List's own Phase 2 - explicitly requested
     # ("machs direkt nach dem phase 2 durchgang auf die roam list") - see sync_scan_lists()'s
     # own docstring.
     if progress:
-        progress("Roam List Phase 2 fertig - starte Scan List Phase 2 (Mitglieder) ...")
+        progress("Roam List phase 2 done - starting Scan List phase 2 (members) ...")
     scan_written, scan_member_deleted = sync_scan_lists(main_hwnd, line, scan_values, progress)
-    scan_summary = f"Scan List: {scan_written} Scan-Listen programmiert, {scan_alias_deleted + scan_member_deleted} alte gelöscht."
+    scan_summary = f"Scan List: {scan_written} scan lists programmed, {scan_alias_deleted + scan_member_deleted} old ones deleted."
     channel_summary = (
-        f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
-        f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
-        "Servicefeldern (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...) versehen, "
-        f"{analog_corrected} von {len(analog_values)} analogen Kanälen mit Scan List versehen."
+        f"Channel: {digital_count} digital and {analog_count} analog channels replaced via XLS "
+        f"import, {digital_corrected} of {len(digital_values)} digital channels given "
+        "service fields (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...), "
+        f"{analog_corrected} of {len(analog_values)} analog channels given a Scan List."
     )
     if digital_failed:
         channel_summary += (
-            f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
-            f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
+            f" WARNING: {len(digital_failed)} digital channels could not get their service fields "
+            f"set reliably and should be checked manually: {', '.join(digital_failed)}."
         )
     if analog_failed:
         channel_summary += (
-            f" ACHTUNG: {len(analog_failed)} analoge Kanäle konnten ihre Scan List nicht sicher "
-            f"gesetzt bekommen und sollten manuell geprüft werden: {', '.join(analog_failed)}."
+            f" WARNING: {len(analog_failed)} analog channels could not get their Scan List set "
+            f"reliably and should be checked manually: {', '.join(analog_failed)}."
         )
     zone_values = load_zones_from_csv(codeplug_dir, available_channel_names)
     if progress:
-        progress(f"Channel fertig - programmiere {len(zone_values)} Zonen ...")
+        progress(f"Channel done - programming {len(zone_values)} zones ...")
     zones_written, zones_deleted = sync_zones(main_hwnd, line, zone_values, progress)
-    zone_summary = f"Zone: {zones_written} Zonen programmiert, {zones_deleted} alte Zonen gelöscht."
+    zone_summary = f"Zone: {zones_written} zones programmed, {zones_deleted} old zones deleted."
     return (
         menu_summary
         + " " + identity_summary

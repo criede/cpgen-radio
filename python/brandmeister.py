@@ -575,11 +575,11 @@ class Brandmeister:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
-                f"Failed to fetch static talkgroups for device {device_id}: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch static talkgroups for device {device_id}: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON for device {device_id}'s static talkgroups: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON for device {device_id}'s static talkgroups: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
     def cached_countries(self) -> list[str]:
@@ -622,11 +622,11 @@ class Brandmeister:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
-                f"Failed to fetch BrandMeister talkgroup list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch BrandMeister talkgroup list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON from BrandMeister talkgroup list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from BrandMeister talkgroup list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
     def _download_masters(self) -> list[dict[str, Any]]:
@@ -637,11 +637,11 @@ class Brandmeister:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
-                f"Failed to fetch BrandMeister master list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch BrandMeister master list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON from BrandMeister master list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from BrandMeister master list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
     def _download_clusters(self) -> list[dict[str, Any]]:
@@ -652,11 +652,11 @@ class Brandmeister:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
-                f"Failed to fetch BrandMeister cluster list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch BrandMeister cluster list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON from BrandMeister cluster list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from BrandMeister cluster list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
     def _download_cluster_members(self, cluster_id: int) -> list[dict[str, Any]]:
@@ -668,11 +668,11 @@ class Brandmeister:
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch members for BrandMeister cluster {cluster_id}: {exc} "
-                f"(gesendete Header: {headers_for_log(headers)})"
+                f"(sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON for BrandMeister cluster {cluster_id}'s members: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON for BrandMeister cluster {cluster_id}'s members: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
@@ -742,11 +742,11 @@ class Brandmeister:
                 devices = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
-                f"Failed to fetch BrandMeister device list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Failed to fetch BrandMeister device list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
-                f"Invalid JSON from BrandMeister device list: {exc} (gesendete Header: {headers_for_log(headers)})"
+                f"Invalid JSON from BrandMeister device list: {exc} (sent headers: {headers_for_log(headers)})"
             ) from exc
         return devices
 

@@ -32,7 +32,7 @@ def download(config: SourceConfig) -> list[dict[str, str]]:
     raw = http_get(URL, config.user_agent(), config.request_timeout, "ukrepeater.net")
     rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8", errors="replace"))))
     if rows and "repeater" not in rows[0]:
-        raise SourceFetchError(f"ukrepeater.net: {URL} hat keine Spalte \"repeater\" - Format geändert?")
+        raise SourceFetchError(f"ukrepeater.net: {URL} has no \"repeater\" column - format changed?")
     return [{key: value for key, value in row.items() if key} for row in rows]
 
 
