@@ -15,6 +15,8 @@ erreichbaren Relais funken:
 - **Zuhause, am Arbeitsort?** Ich will alle von dort erreichbaren Relais im Gerät haben.
 - **Neuer Urlaubsort, Familientreffen?** Ich will das zuhause vorbereiten: Ort eintragen,
   und die passenden Kanäle sind auf Knopfdruck im Gerät.
+- **Unterwegs auf einer Fahrtroute?** Ich will die Relais entlang der Strecke im Gerät haben
+  und während der Fahrt möglichst wenig daran herumfummeln müssen.
 - **Ungeplant irgendwo?** Ich will möglichst viele Relais direkt über ihr Rufzeichen anwählen
   können - das Rufzeichen des nächsten Relais finde ich z. B. in einer Smartphone-App wie
   RepeaterBook.
