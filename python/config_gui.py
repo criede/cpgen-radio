@@ -9532,10 +9532,11 @@ class OverridableSection(QWidget):
     included in the saved codeplug entry (as an override of the matching global block) when
     checked - matching config.py's own "present -> replaces/deep-merges onto the global
     default, absent -> inherits it" behavior for a codeplug's own "zones:"/"contacts:"/
-    "talkgroups:". `show_inherited_values` keeps the inner widget visible but disabled while
-    unchecked, so a per-codeplug tab can show the effective global values in gray. Checking
-    the box reveals an editable local override, initialized from the current global values the
-    first time; _local_values remembers later local edits across an uncheck/recheck round-trip.
+    "talkgroups:". While unchecked the inner editor is hidden - the global values are used and
+    shown in their own tab (owner: "übernommene Werte ausblenden", DECISIONS #487; it used to
+    show them grayed out). Checking the box reveals an editable local override, initialized
+    from the current global values the first time; _local_values remembers later local edits
+    across an uncheck/recheck round-trip.
 
     Once checked (and configure() was given a provider - see CodeplugsEditor._add_tab()'s
     own global_section_widgets wiring), also shows a "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)"
@@ -9551,7 +9552,7 @@ class OverridableSection(QWidget):
     built = Signal()
 
     def __init__(
-        self, label: str, inner: Any, parent=None, *, show_inherited_values: bool = False,
+        self, label: str, inner: Any, parent=None, *,
         boxed_title: str | None = None,
     ):
         """`inner` is the editor widget - or a zero-argument factory for it: the editor is then
@@ -9571,7 +9572,6 @@ class OverridableSection(QWidget):
         else:
             self._factory = inner
             self._placeholder = QWidget()
-        self._show_inherited_values = show_inherited_values
         self._global_values_provider = None
         # The last local override values seen when the section was hidden - restored on the
         # next re-check so toggling does not discard an in-progress local edit. None until
@@ -9695,9 +9695,13 @@ class OverridableSection(QWidget):
         enabled for the first time."""
         self._global_values_provider = global_values_provider
         self.copy_btn.setVisible(self.checkbox.isChecked() and global_values_provider is not None)
-        if not self.checkbox.isChecked() and self._show_inherited_values:
-            self.defer(lambda _inner: self._show_global_values())
-            self._set_inner_state(visible=True)
+
+    def effective_values(self) -> Any:
+        """What generation uses: the local override when checked, else the global values
+        (the hidden inner editor no longer mirrors them)."""
+        if self.checkbox.isChecked():
+            return self.inner.values()
+        return self._global_values_provider() if self._global_values_provider is not None else None
 
     def _show_global_values(self) -> None:
         if self._global_values_provider is not None:
@@ -9713,9 +9717,7 @@ class OverridableSection(QWidget):
                 self._show_global_values()
         else:
             self._local_values = self.inner.values()
-            if self._show_inherited_values:
-                self._show_global_values()
-        self._set_inner_state(enabled=checked, visible=checked or self._show_inherited_values)
+        self._set_inner_state(enabled=checked, visible=checked)
         self.copy_btn.setVisible(checked and self._global_values_provider is not None)
 
     def _copy_from_global(self) -> None:
@@ -9742,7 +9744,7 @@ class OverridableSection(QWidget):
 
     def set_enabled(self, value: bool) -> None:
         self.checkbox.setChecked(value)
-        self._set_inner_state(enabled=value, visible=value or self._show_inherited_values)
+        self._set_inner_state(enabled=value, visible=value)
         self.copy_btn.setVisible(value and self._global_values_provider is not None)
 
     def load_local(self, values: Any) -> None:
@@ -11592,7 +11594,6 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
         self.aprs_talkgroups_override = OverridableSection(
             tr("Eigene APRS-Talkgroups (statt der globalen)"), AprsTalkgroupsEditor(),
-            show_inherited_values=True,
         )
         # self.channels_map_panel doesn't exist yet at this point in __init__ - fine, the
         # lambda only actually looks it up once "+ Hinzufügen" is clicked, by which time
@@ -11629,15 +11630,14 @@ class CodeplugWidget(QScrollArea):
         # OpenGD77-specific counterpart here any more.
         self.generic_override = OverridableSection(
             tr("Eigene generische Geräte-Standardwerte (statt der globalen)"), GenericSettingsEditor(),
-            show_inherited_values=True,
         )
         self.radiohorizon_device_override = OverridableSection(
             tr("Eigene Radiohorizont-Funkgerätwerte (statt der globalen)"),
-            RadioHorizonDeviceSettingsEditor(), show_inherited_values=True,
+            RadioHorizonDeviceSettingsEditor(),
         )
         self.radiohorizon_repeater_override = OverridableSection(
             tr("Eigene Radiohorizont-Relaiswerte (statt der globalen)"),
-            RadioHorizonRepeaterSettingsEditor(), show_inherited_values=True,
+            RadioHorizonRepeaterSettingsEditor(),
         )
         # Stacked into one "Geräte-Standardwerte" tab (see below) rather than getting its
         # own section_tabs page, mirroring the global DeviceDefaultsTab's own layout.
@@ -11691,10 +11691,7 @@ class CodeplugWidget(QScrollArea):
                 show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False,
                 include_global_zones_editor=True,
             ),
-            # Hidden, not grayed, while the global zones are used (owner: "wenn global
-            # übernommen, dann unten alles außer Zonen-Einstellung weg, nicht grau") - a
-            # dozen disabled boxes read as broken settings; the global ones are one tab away.
-            show_inherited_values=False, boxed_title=tr("Zonen-Einstellung"),
+            boxed_title=tr("Zonen-Einstellung"),
         )
         # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
         # zones_override (see ZonesEditor's own include_roaming_zones_editor docstring for
@@ -11755,21 +11752,13 @@ class CodeplugWidget(QScrollArea):
         # until it exists.
         self.zones_override.defer(_wire_zones_editor)
         self.manual_channels_override = OverridableSection(
-            tr("Eigene manuelle Kanäle (statt der globalen)"), ManualChannelsEditor(), show_inherited_values=True,
+            tr("Eigene manuelle Kanäle (statt der globalen)"), ManualChannelsEditor(),
         )
         # Greys/enables zones_override's own "Zone für alle manuellen Kanäle generieren"
-        # checkbox as this section's CURRENTLY-effective values change (local override or
-        # inherited global, whichever manual_channels_override.inner is showing right now -
-        # see OverridableSection's own docstring and ZonesEditor.
-        # set_manual_channels_available()'s own docstring on why this listens to `inner`'s
-        # own `changed` rather than tracking the override's checkbox state itself).
-        self.manual_channels_override.inner.changed.connect(
-            lambda: self.zones_override.defer(
-                lambda zones_editor: zones_editor.set_manual_channels_available(
-                    bool(self.manual_channels_override.inner.values())
-                )
-            )
-        )
+        # checkbox from this section's effective values (local override or global) - see
+        # OverridableSection.effective_values() and ZonesEditor.set_manual_channels_available().
+        self.manual_channels_override.inner.changed.connect(self.refresh_manual_channels_available)
+        self.manual_channels_override.checkbox.toggled.connect(self.refresh_manual_channels_available)
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
@@ -11792,7 +11781,7 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.checkbox.toggled.connect(lambda _checked: self._update_local_zone_boxes())
         self._update_local_zone_boxes()
         self.contacts_override = OverridableSection(
-            tr("Eigene Kontaktliste (statt der globalen)"), ContactsEditor(), show_inherited_values=True,
+            tr("Eigene Kontaktliste (statt der globalen)"), ContactsEditor(),
         )
         # A per-codeplug receive_group_list_enabled override (see config.py's
         # CpgenConfig.codeplugs() docstring) is independent of contacts_override's own
@@ -11822,7 +11811,7 @@ class CodeplugWidget(QScrollArea):
         contacts_container_layout.addLayout(receive_group_row)
         contacts_container_layout.addWidget(self.contacts_override)
         self.talkgroups_override = OverridableSection(
-            tr("Eigene Talkgroup-Liste (statt der globalen)"), TalkgroupsEditor(), show_inherited_values=True,
+            tr("Eigene Talkgroup-Liste (statt der globalen)"), TalkgroupsEditor(),
         )
         self.section_tabs = QTabWidget()
         _disable_tab_wheel_scroll(self.section_tabs)
@@ -12039,6 +12028,10 @@ class CodeplugWidget(QScrollArea):
             self._aprs_ssid_label.setVisible(supported)
         self.aprs_ssid_edit.setVisible(supported)
         self._aprs_symbol_row_widget.setVisible(supported)
+
+    def refresh_manual_channels_available(self, *_args: Any) -> None:
+        available = bool(self.manual_channels_override.effective_values())
+        self.zones_override.defer(lambda zones_editor: zones_editor.set_manual_channels_available(available))
 
     def _update_local_zone_boxes(self) -> None:
         local = self.zones_override.enabled()
@@ -12759,6 +12752,11 @@ class CodeplugsEditor(QWidget):
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         widget.manual_channels_override.configure(lambda: self._global_section_values("manual_channels"))
+        # Before set_values(): the zones editor's saved "manual_channels_zone" must meet the
+        # real availability (global manual channels count while the override is off), or it
+        # is force-unchecked on load. The hidden editor no longer shows the global list, so
+        # nothing else would trigger this.
+        widget.refresh_manual_channels_available()
         if entry:
             # Provider wiring (the defer() above) is deliberately queued BEFORE this call:
             # a saved real zones override makes set_values() build the lazy zones editor right
@@ -20589,6 +20587,19 @@ def _default_home_area() -> tuple[str, str]:
     return country, _COUNTRY_CAPITALS.get(country, country)
 
 
+# Owner: "wenn kein DOK ausgewählt, Demozone Berlin generieren und ausdrücklich beschreiben,
+# dass das der Demonstration dient und angepasst werden muss. Die Berlin-Zone nur 20 km".
+DEMO_GEO_ZONE_RADIUS_KM = 20
+
+
+def _demo_geo_zone() -> dict[str, Any]:
+    """The demonstration geo-zone (20 km around the detected country's capital) a new
+    configuration gets when no home DOK was picked - something to generate and look at,
+    meant to be replaced by the user's own place. The wizard says so before Finish."""
+    country, capital = _default_home_area()
+    return {"name": capital, "mode": "area", "radius_km": DEMO_GEO_ZONE_RADIUS_KM, "points": [f"{capital}, {country}"]}
+
+
 def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
     """cpgen's own opinionated starter configuration for a brand-new user - a single-
     country setup with a reasonable, working out-of-the-box selection (every license-free
@@ -20619,9 +20630,7 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
             "lpd": True,
             "lpd_scan_list": True,
             "license_free_scan_list": True,
-            "geo_zones": [
-                {"name": capital, "mode": "area", "radius_km": 50, "points": [f"{capital}, {country}"]},
-            ],
+            "geo_zones": [_demo_geo_zone()],
         },
         "talkgroups": [91, 92],
         "default_talkgroup": 8,
@@ -20724,9 +20733,6 @@ class _WizardIdentityPage(QWizardPage):
 # geography-general fallback like build_default_cpgen_config()'s own detected-country
 # capital) - the wizard's "Lokal"/"Global" DOK step falls back to this whenever no DOK was
 # picked, see _WizardDokPage/NewCodeplugWizard.accept().
-_WIZARD_FALLBACK_GEO_ZONE: dict[str, Any] = {
-    "name": "Bayreuth", "mode": "area", "radius_km": 10, "points": ["Bayreuth, Germany"],
-}
 
 
 class _WizardDokPage(QWizardPage):
@@ -20736,7 +20742,7 @@ class _WizardDokPage(QWizardPage):
     userData=None, so selected_dok() naturally returns None for it.
 
     Also asks whether the resulting zone selection (this DOK, or - if none was picked - the
-    `_WIZARD_FALLBACK_GEO_ZONE` fallback) should apply "Lokal" (only this one codeplug, via
+    `_demo_geo_zone()` fallback) should apply "Lokal" (only this one codeplug, via
     its own "zones:" override - CodeplugWidget.zones_override) or "Global" (the shared
     "zones:" block every codeplug inherits from, main_window.zones_tab) - explicitly
     requested, with a live-updated `explanation_label` so the exact effect of the current
@@ -20844,15 +20850,17 @@ class _WizardDokPage(QWizardPage):
             _country, capital = _default_home_area()
             if dok:
                 text = tr(
-                    "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“ und eine "
-                    "Geo-Zone um {capital} (50 km). „Funkabdeckung außerhalb der "
-                    "Zonengrenzen“ wird aktiviert."
-                ).format(dok=dok_label, capital=capital)
+                    "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“. "
+                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert."
+                ).format(dok=dok_label)
             else:
                 text = tr(
-                    "Die neue Konfiguration bekommt eine Geo-Zone um {capital} (50 km). "
-                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert."
-                ).format(capital=capital)
+                    "Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um "
+                    "{capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab "
+                    "„Zonen (global)“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder "
+                    "hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird "
+                    "aktiviert."
+                ).format(capital=capital, radius=DEMO_GEO_ZONE_RADIUS_KM)
         elif self.is_local():
             if dok:
                 text = tr(
@@ -20864,11 +20872,12 @@ class _WizardDokPage(QWizardPage):
                 ).format(dok=dok_label)
             else:
                 text = tr(
-                    "Lokal: Dieser Codeplug bekommt eine eigene Geo-Zone „Bayreuth, "
-                    "Germany“ (10 km) als einzige Zone - die globalen "
-                    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
-                    "der Zonengrenzen“ wird für dieses Gerät aktiviert."
-                )
+                    "Lokal: Dieser Codeplug bekommt als einzige Zone eine Demo-Zone: "
+                    "{radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst "
+                    "werden - im Codeplug-Tab „Zonen“ unter „Geo-Zonen“ durch den eigenen "
+                    "Standort ersetzen. Die globalen Zonen-Einstellungen bleiben unverändert. "
+                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird für dieses Gerät aktiviert."
+                ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
         else:
             if dok:
                 text = tr(
@@ -20880,10 +20889,11 @@ class _WizardDokPage(QWizardPage):
             elif not self._has_existing_global_zone():
                 text = tr(
                     "Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen "
-                    "wird eine globale Geo-Zone „Bayreuth, Germany“ (10 km) "
-                    "angelegt, die für alle Codeplugs gilt. „Funkabdeckung außerhalb "
+                    "wird eine Demo-Zone angelegt: {radius} km um {capital}. Sie dient nur der "
+                    "Vorführung und muss angepasst werden - im Tab „Zonen (global)“ unter "
+                    "„Geo-Zonen“ durch den eigenen Standort ersetzen. „Funkabdeckung außerhalb "
                     "der Zonengrenzen“ wird global aktiviert."
-                )
+                ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
             else:
                 text = tr(
                     "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
@@ -20896,7 +20906,7 @@ class _WizardDokPage(QWizardPage):
 def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:
     """The per-codeplug "zones:" override NewCodeplugWizard.accept() writes for the
     wizard's "Lokal" scope choice - only ever this DOK (or, with none picked, only the
-    `_WIZARD_FALLBACK_GEO_ZONE` geo-zone) plus both coverage flags forced on, nothing else -
+    `_demo_geo_zone()` geo-zone) plus both coverage flags forced on, nothing else -
     "genau dieses DOK lokal auswählen und sonst nix", explicitly requested. Every other
     ZonesEditor field (countries, marine/pmr/freenet/lpd, ...) is left out here, which
     ZonesEditor.set_values() then applies as its own empty/off default - exactly this
@@ -20905,7 +20915,7 @@ def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:
     if dok:
         zones["dok_zones"] = [dok]
     else:
-        zones["geo_zones"] = [dict(_WIZARD_FALLBACK_GEO_ZONE)]
+        zones["geo_zones"] = [_demo_geo_zone()]
     return zones
 
 
@@ -20922,7 +20932,7 @@ class NewCodeplugWizard(QWizard):
     build_default_cpgen_config(), same as the flow it replaces; otherwise the wizard only
     ever ADDS one new codeplug entry to whatever's already loaded. Step 3 (_WizardDokPage)
     additionally decides "Lokal" (only this new codeplug's own "zones:" override - just the
-    picked DOK, or `_WIZARD_FALLBACK_GEO_ZONE` if none, and nothing else) vs "Global" (the
+    picked DOK, or `_demo_geo_zone()` if none, and nothing else) vs "Global" (the
     shared "zones:" every codeplug inherits - adds the picked DOK, or the same fallback
     geo-zone only if no global zone exists yet); either way "Funkabdeckung außerhalb der
     Zonengrenzen" is forced on at the matching scope - see accept() and DECISIONS.md #364."""
@@ -20985,11 +20995,8 @@ class NewCodeplugWizard(QWizard):
                 zones["coverage_for_dok_zones"] = True
                 if dok:
                     zones["dok_zones"] = [dok]
-                elif not (zones.get("geo_zones") or zones.get("dok_zones") or zones.get("dok_distrikt_zones")):
-                    # Never actually reached today - build_default_cpgen_config() always
-                    # seeds its own capital geo-zone above - but kept for symmetry with the
-                    # "existing config" branch below and in case that default ever changes.
-                    zones["geo_zones"] = [dict(_WIZARD_FALLBACK_GEO_ZONE)]
+                    # The demo zone is only for a config without a home DOK.
+                    zones.pop("geo_zones", None)
             main_window._populate(data)
             if self._save_to is not None:
                 main_window.current_path = self._save_to
@@ -21019,7 +21026,7 @@ class NewCodeplugWizard(QWizard):
                     or zones_tab.dok_zones_editor.selected_distrikte()
                 ):
                     geo_editor = zones_tab.geo_zones_editor
-                    geo_editor.set_values(geo_editor.values() + [dict(_WIZARD_FALLBACK_GEO_ZONE)])
+                    geo_editor.set_values(geo_editor.values() + [_demo_geo_zone()])
 
         super().accept()
         # _generate_codeplugs() already handles the "never saved yet" case itself (its own

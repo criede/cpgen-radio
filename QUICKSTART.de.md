@@ -46,8 +46,8 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
 1. **Codeplug** - Rufzeichen, ein Name für das Gerät, Hersteller und Modell.
 2. **Heimat-DOK** - in Deutschland den eigenen DARC-Ortsverband wählen: Man bekommt eine
    Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
-   wählen. In beiden Fällen bekommt die neue Konfiguration zusätzlich eine Zone von 50 km um
-   die Hauptstadt des Landes, die man durch den eigenen Ort ersetzt (siehe „Wie es
+   wählen; dann bekommt die neue Konfiguration eine Demo-Zone von 20 km um die Hauptstadt des
+   Landes. Sie dient nur der Vorführung - durch den eigenen Ort ersetzen (siehe „Wie es
    weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss. (Später über
    das Tools-Menü bei eingeschaltetem Expert-Modus gestartet, fragt der Assistent außerdem,
    ob das nur für das neue Gerät oder für alle Codeplugs gilt.)

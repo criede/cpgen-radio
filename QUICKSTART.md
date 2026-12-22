@@ -44,10 +44,10 @@ things - no registration and no API key needed:
 
 1. **Codeplug** - your callsign, a name for the radio, manufacturer and model.
 2. **Home Ortsverband** - in Germany pick your DARC Ortsverband: you get a zone with the repeaters
-   around it. Outside Germany pick "No Ortsverband / not in Germany". Either way the new
-   configuration also gets a zone of 50 km around your country's capital, which you replace
-   with your own place (see "Next steps"). The box "What happens?" shows the effect before
-   you finish. (Started later from the Tools menu with expert mode on, the wizard also asks
+   around it. Outside Germany pick "No Ortsverband / not in Germany"; the new configuration
+   then gets a demo zone of 20 km around your country's capital. It only demonstrates how
+   it works - replace it with your own place (see "Next steps"). The box "What happens?"
+   shows the effect before you finish. (Started later from the Tools menu with expert mode on, the wizard also asks
    whether this applies to the new radio only or to all codeplugs.)
 
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)

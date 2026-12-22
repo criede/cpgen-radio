@@ -8883,3 +8883,17 @@ executable is never in the way.
     only then. Consequence for an existing file: a codeplug that inherits the global zones
     but had its own roaming/content selection loses it at the next save from the GUI and
     uses the global one; the CLI still honors such keys in a hand-edited file.
+
+487. **Override tabs hide inherited values; the wizard's demo zone only without a DOK.**
+    Owner: "die anderen Tabs (Geräte-Standardwerte, Kontakte, Talkgroups, manuelle Kanäle)
+    übernommene Werte auch ausblenden" (extends #485 to every `OverridableSection`; the
+    `show_inherited_values` option is gone). Code that needed the inherited values from the
+    hidden editor now asks `OverridableSection.effective_values()` (manual-channel zone
+    availability, refreshed once after `configure()` and before loading the entry, so a
+    saved "manual_channels_zone" is not force-unchecked). Owner on the wizard: "Die
+    Geo-Zone Berlin nur generieren, wenn kein DOK ausgewählt ... ausdrücklich beschreiben,
+    dass das der Demonstration dient und angepasst werden muss. Die Berlin-Zone nur 20km".
+    `_demo_geo_zone()` (capital of the detected country, 20 km) is the one demo zone for
+    the default config and every wizard fallback (it replaced the Bayreuth 10 km fallback);
+    with a DOK the fresh config has no geo-zone, and every explanation calls the demo zone
+    a demonstration to replace.

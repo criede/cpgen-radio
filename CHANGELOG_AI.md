@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tabs: device defaults, contacts, talkgroups, APRS talkgroups and manual channels hide the global values they take over, like the zones tab (before: grayed out).
+- New configuration: with a home Ortsverband it gets only that zone; without one, a demo zone of 20 km around the capital that the wizard clearly marks as a demonstration to replace (before: always a 50 km capital zone).
 - Codeplug tab "Zones": while the global zone settings are used, everything below "Zone settings" is hidden (before: grayed out). Zone content and DMR/GPS roaming zones then come from the global tab too; a codeplug that had its own roaming selection with global zones uses the global one after the next save.
 - "General" tab, "Repeater data sources": a note on caching - when a source is downloaded again, the current max. cache age, how long a new repeater can take to show up, and where to refresh by hand.
 - README and Quick Start show screenshots of the program (English and German): the wizard, the channel map of a codeplug, the geo-zone dialog, the DOK map and a generated codeplug with its source conflicts. `assets/readme/make_screenshots.py` regenerates them for a new version.
