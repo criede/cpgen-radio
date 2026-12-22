@@ -180,11 +180,25 @@ Keine Vermutung melden: Eine falsche Korrektur schadet mehr als der Konflikt.
 
 Solche Fehler sieht man auch auf der Karte. In dieser Länder-Zone für Deutschland liegen
 zwei Relais im Ärmelkanal, bei Guernsey - dort steht kein deutsches Relais. Das ist ein
-Datenfehler: Eine Quelle hat falsche Koordinaten für sie. Den Punkt in der Karte anklicken:
-Ein Fenster zeigt das Relais bei jeder Quelle, und „Daten korrigieren“ meldet der Quelle mit
-dem falschen Eintrag den richtigen Standort. In der Kanaldatei eines Codeplugs (Tools →
-Codeplugs anzeigen) geht das genauso per Rechtsklick auf einen Kanal → „Alle Quellen / Daten
-korrigieren…“.
+Datenfehler: Eine Quelle hat falsche Koordinaten für sie.
+
+So korrigiert man sie:
+
+1. Die Karte des Codeplugs öffnen (sein Tab unter „Codeplugs“, „🛰️ Kanäle berechnen“; oder
+   Tools → Codeplugs anzeigen → „Vorschau-Karte“) und zum Punkt zoomen.
+2. Den Punkt anklicken. Das Fenster „<Rufzeichen> - alle Quellen“ zeigt das Relais bei jeder
+   Quelle; die Quelle mit der falschen Position ist markiert (Konflikt „Standort ... liegt ...
+   km außerhalb von Deutschland“). Dasselbe Fenster öffnet sich in der Kanaldatei eines
+   Codeplugs: Rechtsklick auf den Kanal → „Alle Quellen / Daten korrigieren…“.
+3. Den echten Standort selbst herausfinden - Seite des Sysops oder Relaisbetreibers, die
+   regionale Relaisliste, eigene Kenntnis des Standorts. Der Befund von cpgen ist nur der
+   Anlass zum Nachsehen, kein Nachweis.
+4. Bei der Quelle mit dem falschen Eintrag „Daten korrigieren“ klicken. cpgen öffnet die
+   Korrekturseite der Quelle oder eine vorbereitete Mail und legt einen Meldetext in die
+   Zwischenablage; bei przemienniki.net öffnet sich gleich das vorausgefüllte Änderungsformular
+   in der Sprache der Oberfläche. Eintragen, wie man es geprüft hat, und absenden.
+5. Hat die Quelle es behoben, ihre Daten aktualisieren (Tools → 🗄️ Cache-Management) und neu
+   berechnen: Der Punkt liegt dann an der richtigen Stelle.
 
 cpgen findet solche Punkte auch selbst: Eine Quellposition mehr als 30 km außerhalb des Landes
 des Relais ist ein Konflikt „Mittel“ („Standort ... liegt ... km außerhalb von ...“, Typ

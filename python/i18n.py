@@ -196,6 +196,20 @@ def message(template: str, **params: Any) -> dict[str, Any]:
     return {"t": template, "p": params}
 
 
+def country_message(name: str) -> dict[str, Any]:
+    """A message() param for a country data key: render() writes it in the reader's language
+    (German name for German, the English key for English), like country() in the GUI."""
+    return {"c": name}
+
+
+def _render_country(name: str, translate: Callable[[str], str]) -> str:
+    if translate is english or (translate is tr and _active != "de"):
+        return name
+    import country_names
+
+    return country_names.GERMAN.get(name, name)
+
+
 def render(value: Any, translate: Callable[[str], str] | None = None, separator: str = ", ") -> str:
     """Finished text of a message() (or a plain string, kept as it is; a list is rendered
     item by item and joined with `separator` - " " for a list of whole sentences).
@@ -207,6 +221,8 @@ def render(value: Any, translate: Callable[[str], str] | None = None, separator:
         return separator.join(render(item, translate) for item in value)
     if not isinstance(value, dict):
         return str(value)
+    if "c" in value:
+        return _render_country(str(value["c"]), translate)
     params = {key: render(item, translate) if isinstance(item, (dict, list)) else item
               for key, item in (value.get("p") or {}).items()}
     template = translate(str(value.get("t", "")))
@@ -2005,6 +2021,10 @@ _CATALOG_EN: dict[str, str] = {
         "All sources of this repeater. If something is wrong (location, frequency, tone, "
         "QRT), click the row and choose \"Correct data\" at the source with the wrong entry.",
     "Alle Quellen / Daten korrigieren…": "All sources / correct data…",
+    "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
+    "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle.":
+        "Right-click a channel: shows the repeater at every source. If something there is "
+        "wrong (e.g. the location), report it to the source with \"Correct data\".",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
     "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "

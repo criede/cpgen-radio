@@ -169,10 +169,25 @@ wrong correction does more harm than the conflict.
 
 Such errors show up on the map, too. In this country zone for Germany, two repeaters sit in
 the English Channel, near Guernsey - no German repeater is there. That is a data error: a
-source has wrong coordinates for them. Click such a point on the map: a window shows the
-repeater at every source, and "Correct data" reports the right location to the source with
-the wrong entry. In a codeplug's channel file (Tools → View Codeplugs), a right-click on a
-channel → "All sources / correct data…" does the same.
+source has wrong coordinates for them.
+
+How to correct them:
+
+1. Open the map of the codeplug (its tab in "Codeplugs", "🛰️ Calculate Channels"; or Tools →
+   View Codeplugs → "Preview map") and zoom to the point.
+2. Click the point. The window "<callsign> - all sources" opens with the repeater's record at
+   every source; the source with the wrong position is marked (conflict "location ... lies
+   ... km outside Germany"). The same window opens from a codeplug's channel file: right-click
+   the channel → "All sources / correct data…".
+3. Find the real location yourself - the sysop's or the repeater operator's page, the
+   regional repeater list, your own knowledge of the site. cpgen's finding is only the reason
+   to look, not proof.
+4. Click "Correct data" under the source with the wrong entry. cpgen opens that source's
+   correction page or a prepared email, and puts a report text on the clipboard; for
+   przemienniki.net it opens the pre-filled change form in your GUI language. Fill in how you
+   checked it, and send.
+5. Once the source has fixed it, refresh its data (Tools → 🗄️ Cache Management) and calculate
+   again: the point moves to the right place.
 
 cpgen also finds such points by itself: a source position more than 30 km outside the
 repeater's own country is a "medium" conflict ("location ... lies ... km outside ...", type

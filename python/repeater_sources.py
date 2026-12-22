@@ -115,6 +115,11 @@ class RepeaterSource:
         source's own site (DECISIONS #431) - never a guessed URL or address."""
         return None
 
+    def correction_page(self, correction: Correction) -> str:
+        """The page "Daten korrigieren" opens - the route's own URL unless a source can go
+        one step further (przemienniki.net: straight into its pre-filled change form)."""
+        return correction.url
+
     @classmethod
     def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
         """The source's config from CpgenConfig (see SOURCE_CLASSES)."""
@@ -679,6 +684,42 @@ class PrzemiennikiSource(_SingleFileSource):
         if entry_url:
             return Correction(entry_url, hint, german=False, form_fields=fields)
         return Correction(blank_form, "przemienniki.net-Korrekturformular.", german=False, form_fields=fields)
+
+    def correction_page(self, correction: Correction) -> str:
+        """Owner: "bei repeate.rs direkt in die Seite zum Ändern springen". The entry page's
+        "Korrektur melden" is a POST form (hidden repeater_id, not the export's <id>; checked
+        2026-12-22: a GET with the id shows an empty form, the POST a pre-filled one). So the
+        entry page is read once, and a local page that posts that same form is opened - the
+        browser lands in the pre-filled change form. Any failure: the entry page as before."""
+        import re
+        import tempfile
+        from html import escape
+        from pathlib import Path
+
+        from source_cache import http_get
+
+        if "/repeaters/" not in correction.url:
+            return correction.url
+        try:
+            page = http_get(correction.url, self.config.user_agent(), 10, self.label).decode("utf-8", "replace")
+        except Exception as exc:  # noqa: BLE001 - fall back to the entry page itself
+            print(f"przemienniki.net: change form not reachable ({exc}) - opening the entry page")
+            return correction.url
+        match = re.search(
+            r'<form action="([^"]+)" method="post">\s*<input type="hidden" name="repeater_id" value="(\d+)"', page,
+        )
+        if match is None:
+            return correction.url
+        action, repeater_id = match.groups()
+        document = (
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>"
+            f"<body onload=\"document.forms[0].submit()\"><form action=\"{escape(action)}\" method=\"post\">"
+            f"<input type=\"hidden\" name=\"repeater_id\" value=\"{repeater_id}\">"
+            f"<noscript><button type=\"submit\">{escape(action)}</button></noscript></form></body></html>"
+        )
+        path = Path(tempfile.gettempdir()) / f"cpgen-przemienniki-{repeater_id}.html"
+        path.write_text(document, encoding="utf-8")
+        return path.as_uri()
 
     def module(self) -> Any:
         import przemienniki

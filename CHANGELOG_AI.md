@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- przemienniki.net: "Correct data" opens the pre-filled change form directly (repeate.rs, in the GUI language), not just the entry page.
+- Codeplug viewer channel files say what a right-click on a channel does. Conflict texts show source names ("RepeaterBook" instead of "repeaterbook") and the country in the display language.
+- README: step-by-step correction of a wrong repeater location.
 - przemienniki.net links and "Correct data" open the site in the GUI language: German (repeate.rs/de) or English (repeate.rs/uk) instead of Polish; the fill-in help names that page's form fields.
 - Source comparison: a source location more than 30 km outside the repeater's country is now a conflict (type "Locator"), e.g. two German repeaters a source placed in the English Channel. Islands count as land (Natural Earth 1:10m borders, downloaded once, about 13 MB).
 - Correction mails and form comments list cpgen's findings for that source as the reason to look, and say they are no proof: the sender fills in how they checked it themselves.

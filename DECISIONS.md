@@ -8987,3 +8987,13 @@ executable is never in the way.
     `PrzemiennikiSource.correction()` rewrites the export's przemienniki.net link at click
     time (cached comparisons keep the raw link); any language other than German gets
     English. The report text stays English - przemienniki's team reads it.
+
+495. **przemienniki.net: straight into the pre-filled change form; readable conflict texts.**
+    Owner: "bei repeate.rs direkt in die Seite zum Ändern springen". The change form is a
+    POST with a hidden repeater_id that only the entry page carries (the export's <id> is a
+    different number; a GET with the id shows an empty form - checked 2026-12-22).
+    `RepeaterSource.correction_page()` (default: the route's URL) lets przemienniki read
+    the entry page and open a local page that posts that form; any failure falls back to the
+    entry page. Conflict texts: `ChannelConflict.message` replaces source keys in its params
+    by the registry labels and passes "country" as `i18n.country_message()`, rendered in
+    the reader's language - at render time, so cached comparisons stay valid.

@@ -16782,7 +16782,13 @@ class _ChannelComparisonDetailDialog(QDialog):
         # A foreign web form cannot be pre-filled from here: the comment goes to the
         # clipboard, ready to paste into the form's comment field.
         QGuiApplication.clipboard().setText(comment)
-        QDesktopServices.openUrl(QUrl(correction.url))
+        source = next((s for s in self._sources if s.key == key), None)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            page = source.correction_page(correction) if source is not None else correction.url
+        finally:
+            QApplication.restoreOverrideCursor()
+        QDesktopServices.openUrl(QUrl(page))
         _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
 
     def _ask_sender(self) -> "source_corrections.Sender | None":
@@ -17902,7 +17908,7 @@ def _open_source_links(links: list[list[str]]) -> None:
     menu.exec(QCursor.pos())
 
 
-def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> QTableWidget:
+def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> QWidget:
     """Parse `path` (one of the generator's own CSV outputs) into a read-only QTableWidget -
     the header/rows actually written to disk. For a channel file whose names the run's
     snapshot knows, two things are added on top, never into the file's own cells: the name
@@ -17984,6 +17990,24 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
 
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(show_menu)
+        # Owner: say what the right-click does - a context menu nobody knows about is no help.
+        hint_text = tr(
+            "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
+            "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle."
+        )
+        for row_index in range(table.rowCount()):
+            name_item = table.item(row_index, name_column)
+            if name_item is not None and name_item.text() in channel_repeaters:
+                name_item.setToolTip("\n".join(filter(None, (name_item.toolTip(), hint_text))))
+        table.resizeColumnsToContents()
+        container = QWidget()
+        container_layout = QVBoxLayout(container)
+        container_layout.setContentsMargins(0, 0, 0, 0)
+        hint = _wrapped_label(hint_text)
+        hint.setStyleSheet("color: #555;")
+        container_layout.addWidget(hint)
+        container_layout.addWidget(table, 1)
+        return container
     table.resizeColumnsToContents()
     return table
 

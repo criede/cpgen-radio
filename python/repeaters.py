@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -481,6 +482,11 @@ def build_country_repeaters(
 CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ = 0.5
 
 
+@functools.lru_cache(maxsize=4)
+def _source_key_pattern(keys: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile(r"\b(" + "|".join(sorted(map(re.escape, keys), key=len, reverse=True)) + r")\b")
+
+
 @dataclass
 class ChannelConflict:
     """One specific disagreement within a ChannelComparison group. `severity`: "critical"
@@ -508,7 +514,20 @@ class ChannelConflict:
 
     @property
     def message(self) -> dict[str, Any]:
-        return i18n.message(self.description, **self.params)
+        """Source keys in the params ("repeaterbook", also inside a "detail" list) are shown as
+        the sources' names, and a "country" in the reader's language - at render time, so
+        cached comparisons need no recompute. `conflict.sources` keeps the keys."""
+        import repeater_sources
+
+        labels = repeater_sources.source_labels()
+        pattern = _source_key_pattern(tuple(labels))
+        params: dict[str, Any] = {
+            key: pattern.sub(lambda match: labels[match.group(0)], value) if isinstance(value, str) else value
+            for key, value in self.params.items()
+        }
+        if isinstance(params.get("country"), str):
+            params["country"] = i18n.country_message(params["country"])
+        return i18n.message(self.description, **params)
 
     @property
     def text(self) -> str:
