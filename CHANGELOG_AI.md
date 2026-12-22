@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Maps: channel names stay next to their own marker and never overlap; names that do not fit are left out (hover still shows them) and appear when zooming in. Before, a dense map pushed names far outside the zones.
 - Global zones imported into a codeplug now follow the global "Funkabdeckung außerhalb der Zonengrenzen" setting (on/off per zone kind and minimum quality) instead of the codeplug's own.
 - Maps: the legend no longer covers the zoom buttons on a low map; it scrolls instead.
 - Channel map: map and zone channel table side by side. "Ohne Geoposition" no longer lists

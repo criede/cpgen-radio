@@ -8684,3 +8684,10 @@ executable is never in the way.
     `config.zone_coverage_quality()` is the one lookup both `cpgen.build_codeplug_channels()`
     and the background planner use - same owner rule as the roaming setting (#463/#464).
     Zone contents already fall back to the global value; scan lists stay per codeplug.
+
+468. **Map repeater labels stay next to their marker or are left out.** Owner: on a dense
+    geo-zone map the channel names seemed to come from all known repeaters, not the ones in
+    the zones. The greedy placement in `_build_map_html()` pushed a label up to 120 px off
+    its marker, far outside the zone. Now a label tries at most two rows away and never
+    covers another label; one that finds no free spot is left out (the hover tooltip stays).
+    Labels are placed again on every zoom, so zooming in shows more names.

@@ -1300,7 +1300,8 @@ def _build_map_html(
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
     if (labeledNames === null || labeledNames.indexOf(r[0]) !== -1) {{
-      repeaterEntries.push({{marker: marker, text: r[0], color: fillColor, textColor: textColor}});
+      repeaterEntries.push({{marker: marker, text: r[0], color: fillColor, textColor: textColor,
+                             hover: tooltipLines.join('<br>')}});
     }}
     if (!fitToZonesOnly) {{ bounds.push([r[1], r[2]]); }}
   }});
@@ -1347,13 +1348,22 @@ def _build_map_html(
   }}
 
   // Greedy label placement, same idea as the PDF map (codeplug_pdf.py): longest labels go
-  // first, each tries positions on both sides of its marker at growing vertical distances
-  // and takes the first rectangle that overlaps nothing (other labels, ALL marker dots, zone
-  // name labels - each padded so there's breathing room); when nothing is free, the
-  // candidate with the smallest overlap area wins. Runs in screen pixels, so it has to run
-  // after Leaflet knows the real projection (see the whenReady()/fitBounds() ordering
-  // below). A leader line is drawn whenever the label moved off its default spot.
+  // first, each tries positions on both sides of its marker, at most two rows away, and
+  // takes the first rectangle that overlaps nothing (other labels, ALL marker dots, zone
+  // name labels - each padded so there's breathing room). A label that would cover an
+  // already placed one is left out (the marker keeps its hover tooltip): before, a dense
+  // area pushed labels up to 120 px away, far outside the zone, so they looked like names
+  // of repeaters that are not in it. Re-placed on every zoom, so zooming in shows more.
+  // Runs in screen pixels, after Leaflet knows the real projection (see the
+  // whenReady()/fitBounds() ordering below). A leader line marks a moved label.
+  var labelLeaderLines = [];
   function placeRepeaterLabels(entries) {{
+    labelLeaderLines.forEach(function(line) {{ map.removeLayer(line); }});
+    labelLeaderLines = [];
+    entries.forEach(function(entry) {{
+      entry.marker.unbindTooltip();
+      entry.marker.bindTooltip(entry.hover);
+    }});
     var pad = 3;
     var obstacles = [];
     allMarkerEntries.forEach(function(e) {{
@@ -1377,7 +1387,7 @@ def _build_map_html(
       var textWidth = Math.max(28, entry.text.length * 6.5 + 8);
       var textHeight = 18;
       var candidates = [];
-      var steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6];
+      var steps = [0, 1, -1, 2, -2];
       steps.forEach(function(k) {{
         candidates.push([12, k * 20]);
         candidates.push([-12, k * 20]);
@@ -1388,16 +1398,19 @@ def _build_map_html(
         var left = offset[0] >= 0 ? base.x + offset[0] : base.x + offset[0] - textWidth;
         var top = base.y + offset[1] - textHeight / 2;
         var rect = {{left: left - pad, top: top - pad, right: left + textWidth + pad, bottom: top + textHeight + pad}};
+        var covers = placedRects.some(function(o) {{ return overlapArea(rect, o) > 0; }});
+        if (covers) {{ continue; }}
         var overlap = 0;
-        placedRects.forEach(function(o) {{ overlap += overlapArea(rect, o); }});
         obstacles.forEach(function(o) {{ overlap += overlapArea(rect, o); }});
         if (best === null || overlap < best.overlap) {{
           best = {{overlap: overlap, offset: offset, rect: rect}};
         }}
         if (overlap === 0) {{ break; }}
       }}
+      if (best === null) {{ return; }}
       var chosen = best.offset;
       placedRects.push(best.rect);
+      entry.marker.unbindTooltip();
       // The point color fills the label too; black/white text is precomputed in Python from
       // that exact shared palette color, so Leaflet and the PDF use the same contrast rule.
       entry.marker.bindTooltip('<span style="color:' + entry.textColor + '">' + entry.text + '</span>', {{
@@ -1413,9 +1426,9 @@ def _build_map_html(
       if (Math.abs(chosen[1]) > 1 || Math.abs(chosen[0]) > 14) {{
         var labelPoint = L.point(base.x + chosen[0] + (chosen[0] >= 0 ? 2 : -2), base.y + chosen[1]);
         var labelLatLng = map.layerPointToLatLng(labelPoint);
-        L.polyline([entry.marker.getLatLng(), labelLatLng], {{
+        labelLeaderLines.push(L.polyline([entry.marker.getLatLng(), labelLatLng], {{
           color: '#888888', weight: 1, dashArray: '2 3'
-        }}).addTo(map);
+        }}).addTo(map));
       }}
     }});
   }}
@@ -1482,7 +1495,10 @@ def _build_map_html(
   map.whenReady(function() {{
     setTimeout(function() {{
       declutterCoincidentMarkers(allMarkerEntries);
-      if (repeaterEntries.length > 0 && shouldPlaceLabels) {{ placeRepeaterLabels(repeaterEntries); }}
+      if (repeaterEntries.length > 0 && shouldPlaceLabels) {{
+        placeRepeaterLabels(repeaterEntries);
+        map.on('zoomend', function() {{ placeRepeaterLabels(repeaterEntries); }});
+      }}
     }}, 0);
   }});
 </script>
