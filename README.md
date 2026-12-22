@@ -268,7 +268,7 @@ different:
   and says what is too big, instead of cutting channels off without telling you. Where it
   does shrink something on purpose (a route split into pieces, the farthest channels of a
   distance-sorted zone), it reports it.
-- **Sources vote, the user decides.** Disagreements between sources are resolved by majority
+- **Sources vote, the user corrects the source.** Disagreements between sources are resolved by majority
   and source trust, and every disagreement stays visible in the comparison tab, where you can
   report a correction to the source.
 - **Correct at the source, not in your own data.** Do not patch a wrong repeater by hand in

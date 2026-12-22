@@ -282,7 +282,7 @@ etwas anderes bedeutet:
   Erzeugung und sagt, was zu groß ist, statt ohne Hinweis Kanäle abzuschneiden. Wo es
   absichtlich verkleinert (eine Route in Stücke geteilt, die entferntesten Kanäle einer nach
   Entfernung sortierten Zone), meldet es das.
-- **Die Quellen stimmen ab, der Nutzer entscheidet.** Widersprüche zwischen Quellen werden
+- **Die Quellen stimmen ab, der Nutzer korrigiert die Quelle.** Widersprüche zwischen Quellen werden
   per Mehrheit und Vertrauen in die Quelle aufgelöst; jeder Widerspruch bleibt im
   Vergleichs-Tab sichtbar, von wo aus man der Quelle eine Korrektur melden kann.
 - **In der Quelle korrigieren, nicht in den eigenen Daten.** Ein falsches Relais nicht von
