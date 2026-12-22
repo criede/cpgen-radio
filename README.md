@@ -30,18 +30,21 @@ your zones - also from outside the area's border.
 
 ### Where the data comes from
 
-- **Repeater lists**: repeatermap.de, RepeaterBook, BrandMeister, radioid.net, national
-  lists (ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net), worldwide lists
-  (HearHam, ircDDB, Open Repeater) and network dashboards (EchoLink, FM-Funknetz). Details
-  and API keys: see [Information Sources](#information-sources).
-- **Your own channels**: manual repeaters and simplex channels in the configuration.
-- **Fixed data shipped with cpgen**: band plans per ITU region and country (calling and APRS
-  frequencies, repeater shifts), the DARC DOK list with Ortsverband locators and round-table
-  frequencies, the CEPT list of frequencies allowed per country, and the license-free channel
-  plans (PMR446, Freenet, LPD433, marine VHF).
-- **Talkgroups and contacts**: BrandMeister (static talkgroups of a repeater, Last Heard
-  history) and radioid.net (DMR IDs, names).
-- **Terrain**: Copernicus DEM elevation tiles for the radio horizon calculation.
+| Data | Comes from |
+|---|---|
+| Repeaters (frequencies, tones, color codes, modes, location, status) | repeatermap.de, RepeaterBook, BrandMeister, radioid.net; national lists ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net; worldwide lists HearHam, ircDDB, Open Repeater |
+| Networks and online state of a repeater | EchoLink, FM-Funknetz, DF6AX network data, BrandMeister |
+| Your own channels | manual repeaters and simplex channels in the configuration |
+| Calling and APRS frequencies, repeater shifts | band plans per ITU region and country (shipped) |
+| DOK/Distrikt zones and OV round-table frequencies | DARC DOK list with Ortsverband locators (shipped) |
+| Frequencies allowed per country | CEPT list (shipped) |
+| License-free channels | PMR446, Freenet, LPD433, marine VHF channel plans (shipped) |
+| Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
+| DMR IDs and names of contacts, your own DMR ID | radioid.net |
+| Coordinates of place names in geo-zones | geoapi.world |
+| Terrain for the reachability calculation | Copernicus DEM elevation tiles |
+
+Details and API keys: see [Information Sources](#information-sources).
 
 Every source has its own on-disk cache; a source that is unreachable is left out with a
 warning and the cached data is used where available. Every generated codeplug contains a

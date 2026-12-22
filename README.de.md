@@ -32,18 +32,21 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 
 ### Woher die Daten kommen
 
-- **Relaislisten**: repeatermap.de, RepeaterBook, BrandMeister, radioid.net, nationale
-  Listen (ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net), weltweite Listen
-  (HearHam, ircDDB, Open Repeater) und Netz-Dashboards (EchoLink, FM-Funknetz). Details und
-  API-Schlüssel: siehe [Informationsquellen](#informationsquellen).
-- **Eigene Kanäle**: manuelle Relais und Simplex-Kanäle in der Konfiguration.
-- **Mitgelieferte feste Daten**: Bandpläne je ITU-Region und Land (Anruf- und
-  APRS-Frequenzen, Relaisablagen), die DARC-DOK-Liste mit Locatoren und Trefffrequenzen der
-  Ortsverbände, die CEPT-Liste der je Land erlaubten Frequenzen und die Kanalpläne des
-  Jedermannfunks (PMR446, Freenet, LPD433, Seefunk UKW).
-- **Talkgroups und Kontakte**: BrandMeister (statische Talkgroups eines Relais, Last-Heard-
-  Verlauf) und radioid.net (DMR-IDs, Namen).
-- **Gelände**: Copernicus-DEM-Höhenkacheln für die Radiohorizont-Berechnung.
+| Daten | Kommen von |
+|---|---|
+| Relais (Frequenzen, Töne, Color Codes, Betriebsarten, Standort, Status) | repeatermap.de, RepeaterBook, BrandMeister, radioid.net; nationale Listen ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net; weltweite Listen HearHam, ircDDB, Open Repeater |
+| Netze und Online-Status eines Relais | EchoLink, FM-Funknetz, DF6AX-Netzdaten, BrandMeister |
+| Eigene Kanäle | manuelle Relais und Simplex-Kanäle in der Konfiguration |
+| Anruf- und APRS-Frequenzen, Relaisablagen | Bandpläne je ITU-Region und Land (mitgeliefert) |
+| DOK-/Distrikt-Zonen und OV-Trefffrequenzen | DARC-DOK-Liste mit Locatoren der Ortsverbände (mitgeliefert) |
+| Je Land erlaubte Frequenzen | CEPT-Liste (mitgeliefert) |
+| Jedermannfunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433, Seefunk UKW (mitgeliefert) |
+| Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
+| DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
+| Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
+| Gelände für die Erreichbarkeitsberechnung | Copernicus-DEM-Höhenkacheln |
+
+Details und API-Schlüssel: siehe [Informationsquellen](#informationsquellen).
 
 Jede Quelle hat ihren eigenen Cache auf der Festplatte; eine nicht erreichbare Quelle wird
 mit einer Warnung ausgelassen, vorhandene Cache-Daten werden weiter genutzt. Jeder erzeugte
