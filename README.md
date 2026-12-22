@@ -72,10 +72,21 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
 
 ### How the data is checked and merged
 
-1. **Clean each record**: reversed offset signs are corrected, callsign text and tone burst
-   remarks are separated, CTCSS values outside 67.0-254.1 Hz are discarded, a missing input
-   frequency is filled from the band plan only when the output lies in exactly one repeater
-   range.
+1. **Clean each record**:
+   - *Reversed offset sign*: a repeater's input is its output plus the offset (70 cm in
+     Germany: -7.6 MHz). Some sources store the offset with the wrong sign, or with input and
+     output swapped. Example: output 438.400 MHz with +7.6 MHz gives an input of 446.000 MHz -
+     outside the 70 cm amateur band, so no repeater can listen there. cpgen only steps in when
+     the listed input lies outside every amateur band *and* the reversed offset puts it inside
+     (438.400 - 7.6 = 430.800 MHz). Then the higher of the two frequencies becomes the
+     repeater output (what the radio receives), the lower one its input (what the radio
+     transmits) - this fixes a wrong sign and a swapped pair alike. The source's own value
+     stays visible in the source comparison as a "medium" conflict. A pair that lies inside
+     the band either way is left as listed; if sources disagree on its direction, step 3
+     decides by majority.
+   - Callsign text and tone burst remarks are separated, CTCSS values outside
+     67.0-254.1 Hz are discarded, a missing input frequency is filled from the band plan only
+     when the output lies in exactly one repeater range.
 2. **Group records that describe the same channel**: by base callsign (a "-suffix" may
    differ) and output frequency proximity. A group never holds two records of the same
    source, so one source listing a 2 m and a 70 cm repeater under one callsign gives two

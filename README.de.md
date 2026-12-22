@@ -73,6 +73,299 @@ Liste ist besser als keine. „Tools → Cache-Management“ erneuert oder lösc
 Wunsch. Eine nicht erreichbare Quelle ohne vorhandenen Cache wird mit einer Warnung
 ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
 
+### Wie die Daten geprüft und zusammengeführt werden
+
+1. **Jeden Datensatz bereinigen**:
+   - *Vertauschtes Ablage-Vorzeichen*: Die Eingabe eines Relais ist seine Ausgabe plus die
+     Ablage (70 cm in Deutschland: -7,6 MHz). Manche Quellen speichern die Ablage mit falschem
+     Vorzeichen oder mit vertauschter Ein- und Ausgabe. Beispiel: Ausgabe 438,400 MHz mit
+     +7,6 MHz ergibt eine Eingabe von 446,000 MHz - außerhalb des 70-cm-Amateurfunkbands, dort
+     kann kein Relais hören. cpgen greift nur ein, wenn die gelistete Eingabe außerhalb jedes
+     Amateurfunkbands liegt *und* die umgekehrte Ablage sie ins Band bringt
+     (438,400 - 7,6 = 430,800 MHz). Dann wird die höhere der beiden Frequenzen die
+     Relais-Ausgabe (darauf empfängt das Gerät), die niedrigere die Eingabe (darauf sendet das
+     Gerät) - das behebt ein falsches Vorzeichen und ein vertauschtes Paar gleichermaßen. Der
+     Originalwert der Quelle bleibt im Quellenvergleich als Konflikt „mittel“ sichtbar. Ein
+     Paar, das so oder so im Band liegt, bleibt wie gelistet; sind sich die Quellen über seine
+     Richtung uneinig, entscheidet Schritt 3 per Mehrheit.
+   - Rufzeichen-Zusätze und Tonruf-Hinweise werden abgetrennt, CTCSS-Werte außerhalb
+     67,0-254,1 Hz verworfen, eine fehlende Eingabefrequenz wird nur dann aus dem Bandplan
+     ergänzt, wenn die Ausgabe in genau einem Relaisbereich liegt.
+2. **Datensätze zum selben Kanal gruppieren**: nach Grund-Rufzeichen (ein „-Zusatz“ darf
+   abweichen) und Nähe der Ausgabefrequenz. Eine Gruppe enthält nie zwei Datensätze derselben
+   Quelle - listet eine Quelle ein 2-m- und ein 70-cm-Relais unter einem Rufzeichen, gibt das
+   zwei Kanäle. Quellen, die nur eine Ausgabefrequenz kennen (EchoLink, FM-Funknetz, der
+   Netzteil von DF6AX), treten einer Gruppe nur bei enger Toleranz bei und erzeugen nie einen
+   eigenen Kanal - sie ergänzen nur Netze, Online-Status und einen fehlenden Ton.
+3. **Jedes Feld entscheiden**: Frequenzen und Color Code per Mehrheit der Quellen, bei
+   Gleichstand nach der für dieses Feld am besten bewerteten Quelle; ein genau vertauschtes
+   RX/TX-Paar per Mehrheit der Richtung; den CTCSS-Ton zuerst per Mehrheit. Auch der Status
+   (aktiv / QRT / geplant) wird abgestimmt: Ein Relais bekommt keinen Kanal, wenn mehr Quellen
+   es als QRT oder geplant melden als aktiv; ein Dashboard, das es online sieht, zählt als
+   aktiv.
+4. **Für das Gerät filtern**: nur Bänder und Betriebsarten, die das gewählte Gerät kann (kein
+   D-Star auf einem DMR-Gerät, kein 23 cm auf einem 2-m/70-cm-Gerät, kein 2 m auf einem
+   UHF-Hytera), danach die eigenen Band-/Betriebsart-/Netzfilter des Codeplugs.
+
+Der Tab „Kanäle (Quellenvergleich)“ zeigt jeden verbliebenen Widerspruch; ein Klick öffnet
+alle Quelldatensätze eines Kanals, jeweils mit einem Knopf, um der Quelle eine Korrektur zu
+melden.
+
+### Kanäle und Zonen im Funkgerät
+
+- Ein **Kanal** ist eine Frequenzeinstellung: Empfangs- und Sendefrequenz, Betriebsart (FM,
+  DMR, ...) und deren Parameter - CTCSS-Ton bei FM; Color Code, Zeitschlitz und
+  Talkgroup/Kontakt bei DMR. Ein Relaiskanal sendet auf der Eingabe des Relais und hört auf
+  dessen Ausgabe.
+- Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
+  Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
+- Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
+  AnyTone hat jeder Kanal genau ein Feld „Scanliste“ - ein Kanal in zwei Scanlisten braucht
+  also zwei Kanaleinträge.
+- **DMR-Roaming** (AnyTone, Hytera): Eine Roamingzone ist eine Gruppe von DMR-Relais eines
+  Netzes; ist das aktuelle Relais nicht mehr erreichbar, wechselt das Gerät selbst zum
+  stärksten der Gruppe - ganz ohne GPS. cpgen bildet Roamingzonen nur aus
+  BrandMeister-DMR-Relais, damit das Gerät nicht in ein anderes Netz roamt.
+- **GPS-Roaming** (AnyTone „GPS Ranging“): Eine normale Zone wird automatisch aktiviert,
+  wenn die GPS-Position des Geräts in einen Kreis um sie kommt. Hat trotz des Namens nichts mit
+  DMR-Roaming zu tun.
+- **Kontakte, Talkgroups, Empfangsgruppen**: die DMR-IDs, die das Gerät rufen oder mit Namen
+  anzeigen kann, und welche Talkgroups ein Kanal mithört.
+- **APRS**: Positionsbaken auf der APRS-Frequenz des Bandplans (analog) oder über eine
+  DMR-APRS-Talkgroup.
+
+### Was die Geräte können
+
+Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
+Herstellerangabe gibt, wurde die Grenze vom Projektinhaber oder live im CPS bestätigt (siehe
+die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`).
+
+| | AnyTone | OpenGD77-Firmware | Hytera | VGC |
+|---|---|---|---|---|
+| Modelle | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (auch GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF oder UHF) | VR-N76 |
+| Bänder / Betriebsarten | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **oder** 70 cm (je Variante) / FM, DMR | 2 m, 70 cm / nur FM |
+| Kanäle | 4000 | 1024 | 1024 | 186 (6 × 31) |
+| Zonen × Kanäle je Zone | 250 × 250 | 68 × 80 (GD77s: 16 je Zone) | 64 × 256 | 6 × 31 (+ fester APRS-Platz) |
+| Kontakte | 10000 | 1024 | 1024 | – |
+| Namenslänge | 16 | 16 | 16 | 10 |
+| Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – |
+| DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – |
+| GPS-Roaming | 32 Zonen | – | – | – |
+| APRS | analog und DMR | analog | DMR | analog |
+| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung |
+
+### Wie aus den Daten Zonen werden
+
+cpgen bildet aus demselben Kanalbestand mehrere unabhängige Zonenarten. Ein Zeichen vor dem
+Namen zeigt im Gerät die Art:
+
+| Zeichen | Zone | Gebildet aus |
+|---|---|---|
+| `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). |
+| `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort oder Korridor entlang einer Route aus Wegpunkten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. |
+| `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. |
+| `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen. |
+| `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne. |
+| `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen. |
+| `$` | (Vorsatz) | Die Zone ist zugleich eine Scanliste. |
+| `~` | (im Namen) | Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt. |
+
+Geo-, DOK- und Distrikt-Zonen bekommen zusätzlich die Anruffrequenzen. Für jede wählt man
+den **Inhalt**: Relais und Anruf-/OV-Kanäle in einer Zone, in zwei Zonen oder nur eines von
+beiden. Jede Zone kann außerdem **DMR-Roamingzone**, **GPS-Roamingzone** und/oder
+**Scanliste** sein, je Zone wählbar.
+
+**Funkabdeckung außerhalb der Zonengrenze**: Ein Relais knapp außerhalb einer Geo-Zone kann
+trotzdem das beste darin sein (ein Bergstandort 60 km entfernt). Ist „Funkabdeckung außerhalb
+der Zonengrenzen“ an, prüft cpgen jedes Relais im Umkreis von 350 km mit einem
+geländebezogenen Ausbreitungsmodell (siehe [Radiohorizont](FEATURES.md#radio-horizon)) und
+nimmt die auf, die in beide Richtungen genug von der Zone mit der eingestellten
+Mindestqualität erreichen.
+
+**Zu groß fürs Gerät**: Eine Route wird in aufeinanderfolgende Stücke (`1`, `2`, ...)
+geteilt, bis jedes passt; eine Kreiszone wird nie stillschweigend verkleinert - sie kürzt
+entweder ihre entferntesten Kanäle (nur mit „nach Entfernung sortieren“) oder die Erzeugung
+bricht mit einer Meldung ab. Eine Zone über mehrere Länder behält nur Frequenzen, die in jedem
+ihrer Länder erlaubt sind (CEPT-Liste); Roamingzonen und AnyTone-Scanlisten werden immer
+nach Land geteilt.
+
+### Grundsätze
+
+- **Nie raten.** Ein Wert, den keine Quelle liefert, bleibt leer (z. B. eine Relaisablage,
+  die der Bandplan nicht eindeutig ergibt). Eine falsche Frequenz im Gerät ist schlimmer als
+  eine fehlende.
+- **Nie stillschweigend weglassen.** Passt etwas nicht ins Gerät, verweigert cpgen die
+  Erzeugung und sagt, was zu groß ist, statt ohne Hinweis Kanäle abzuschneiden. Wo es
+  absichtlich verkleinert (eine Route in Stücke geteilt, die entferntesten Kanäle einer nach
+  Entfernung sortierten Zone), meldet es das.
+- **Die Quellen stimmen ab, der Nutzer entscheidet.** Widersprüche zwischen Quellen werden
+  per Mehrheit und Vertrauen in die Quelle aufgelöst; jeder Widerspruch bleibt im
+  Vergleichs-Tab sichtbar, von wo aus man der Quelle eine Korrektur melden kann.
+
+### Fallstricke
+
+- **Relaisdaten sind nur so gut wie ihre Quellen.** QRT-Relais bleiben in manchen Listen
+  stehen, Ablagen sind falsch herum eingetragen, Töne fehlen. Den Vergleichs-Tab prüfen und
+  Korrekturen melden - das verbessert den Codeplug aller Nutzer dieser Liste.
+- **Kanalzahlen wachsen schneller als gedacht.** Ein Relais in einer Geo-Zone, einer
+  DOK-Zone und zwei Scanlisten kann bei AnyTone (je Scanliste) und Hytera (je Roamingzone)
+  mehrere Kanaleinträge werden.
+- **Namen sind kurz.** Geräte erlauben 16 Zeichen oder weniger; cpgen kürzt in der Mitte
+  (`~`), dadurch sind ähnliche Namen manchmal schwer zu unterscheiden.
+- **Landesgrenzen.** Eine in Deutschland erlaubte Frequenz ist es in der Schweiz vielleicht
+  nicht; länderübergreifende Zonen verlieren solche Kanäle mit einer Warnung.
+- **Roaming nur mit BrandMeister-DMR-Relais**, bei Hytera nicht mit Simplex-Relais.
+  Scanlisten enthalten nur FM-Kanäle.
+- **Gehörte Kontakte.** „Gehörte Kontakte sammeln“ kann Tausende DMR-IDs finden (ganze
+  Talkgroups werden abgefragt); cpgen behält zuerst die über die Relais der eigenen Zonen
+  gehörten, dann die häufigsten, bis der freie Kontaktspeicher des Geräts voll ist.
+- **AnyTone OptionalSetting.** Der Import setzt den Einschalttext, stellt aber im CPS alle
+  programmierbaren Tasten zurück (standardmäßig aus).
+- **Der erste Lauf ist langsam.** Listen und Geländekacheln laden und die Abdeckung
+  berechnen kann lange dauern; spätere Läufe nutzen die Caches.
+
+### Gerätegrenzen
+
+Jedes Gerät hat harte Grenzen: Anzahl Kanäle, Zonen, Kanäle je Zone, Kontakte, Scanlisten,
+Roamingkanäle und -zonen, Namenslänge. cpgen kennt sie je Modell (aus Herstellerangaben oder,
+wo es keine gibt, als vom Nutzer bestätigt gekennzeichnet) und prüft den fertigen Codeplug
+direkt vor dem Schreiben dagegen. Über einer Grenze wird die Erzeugung mit einer Meldung
+verweigert, die Grenze, Anzahl und Abhilfe nennt (kleinere Zonen, weniger Länder, weniger
+DOKs, ...). Es wird nie ein Codeplug geschrieben, den das Gerät oder sein CPS abschneiden
+würde. Die GUI zeigt die Zahlen gegen die Grenzen schon beim Bearbeiten.
+
+### Was die Vorberechnung macht
+
+Die Abdeckungsprüfung (oben) ist aufwendig: Eine Zone kann Hunderttausende Geländeprofile
+brauchen. cpgen rechnet deshalb im Hintergrund, solange die GUI offen ist (der Balken rechts in
+der Werkzeugleiste, „Start/Pause“):
+
+- Es geht alle Codeplugs der aktuellen Konfiguration durch, auch ungespeicherte Änderungen,
+  und berechnet die Abdeckung jeder Geo-, DOK- und Distrikt-Zone in den Cache. Eine spätere
+  Erzeugung oder Kartenvorschau findet das Ergebnis dann fertig vor.
+- Ergebnisse werden nach Inhalt gecacht (Zonenform, Relaiskandidaten, Geräteparameter):
+  Dieselbe Zone mit denselben Einstellungen in zwei Codeplugs wird einmal berechnet. Heute
+  schon fertige Codeplugs werden beim nächsten Durchlauf übersprungen.
+- Parallel holt es den BrandMeister-Last-Heard-Verlauf und löst DMR-IDs bei radioid.net auf,
+  langsam genug, um die Grenzen der Dienste einzuhalten.
+- Vordergrundarbeit (Erzeugen, eine Kartenberechnung, das Radiohorizont-Werkzeug) hält es an,
+  damit sie den ganzen Rechner bekommt; danach geht es von selbst weiter. Die Worker-Zahl
+  legt fest, wie viele CPU-Kerne es nutzen darf; der Log-Knopf zeigt, was es tut.
+
+## Informationsquellen
+
+**Für Einsteiger:** cpgen funktioniert sofort, ohne sich irgendwo anzumelden. Am besten ohne
+API-Schlüssel anfangen und sie später ergänzen, wenn man mehr Relais haben möchte, vor allem
+außerhalb von Deutschland, Österreich und der Schweiz.
+
+| Quelle | Einrichtung | Was man bekommt |
+|---|---|---|
+| Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
+| radioid.net, BrandMeister | keine | DMR-Relais und DMR-IDs weltweit, Talkgroups, Last Heard |
+| ÖVSV, USKA, DL3EL/DF6AX | keine | nationale Listen für Österreich, Schweiz, Deutschland (FM mit Tönen) |
+| SRAL, ukrepeater.net, przemienniki.net | keine | Finnland, Vereinigtes Königreich, Polen und Nachbarländer |
+| HearHam, ircDDB | keine | weltweite Listen (alle Betriebsarten, D-Star) |
+| EchoLink, FM-Funknetz | keine | Netze und Online-Status bekannter Relais |
+| geoapi.world | keine | Koordinaten für Ortsnamen in Geo-Zonen |
+| Copernicus DEM | keine | Geländehöhen für die Erreichbarkeitsberechnung |
+| repeatermap.de | API-Schlüssel, auf Anfrage (siehe unten) | große europäische Liste, viele FM- und Digitalrelais |
+| RepeaterBook | API-Schlüssel (Verfahren noch unklar, siehe unten) | große Liste, stark in Nordamerika, auch Europa |
+| Open Repeater | kostenloser API-Schlüssel, Registrierung auf openrepeater.org | weitere Relais, 30 Abfragen am Tag |
+
+Schlüssel werden im Tab „Allgemein“ eingetragen. Dort lässt sich auch jede Quelle abschalten.
+
+### Fest eingebaut
+
+- Liste aller DARC-DOKs und -Distrikte mit OV-Frequenzen und Locatoren
+- Bandpläne je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
+  CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa) und
+  FM-Anruffrequenzen 2 m und 70 cm (25 kHz). Das Rufzeichen des Codeplugs bestimmt das Land;
+  die genutzten Pläne werden in `cpgen-config.yaml` unter `bandplans:` kopiert und lassen
+  sich dort ändern
+- Relaisablagen aus den Bandplänen (IARU Region 1 2 m, DARC 70 cm für Deutschland): Listet
+  eine Quelle ein Relais ohne Eingabe, wird sie ergänzt, wenn die Ausgabe in genau einem
+  Relaisbereich liegt; sonst bleibt die Eingabe leer - nie geraten
+
+### Abfragen öffentlicher Datenbanken per API
+
+Für repeaterbook und repeatermap braucht man API-Tokens. Alle anderen von cpgen genutzten
+APIs funktionieren ohne Schlüssel.
+
+#### Repeatermap
+
+API hier beantragen: <https://repeatermap.de/Imprint.php>. Dabei angeben, dass man die
+Anwendung cpgen zum Erzeugen eines Codeplugs nutzt.
+
+Die Antwort kann mehrere Länder enthalten. cpgen ordnet feste Relaisrufzeichen ihrem Land zu,
+bevor die Quellen der gewählten Länder zusammengeführt und die alphabetischen Zonen (`#DL`,
+`#OE`, `#HB9` usw.) gebildet werden. Vorhandene Caches werden automatisch behandelt.
+Rufzeichen mit unbekannter oder mehrdeutiger Zuteilung werden gemeldet statt Deutschland
+zugeordnet.
+
+#### Repeaterbook
+
+Das genaue Verfahren ist noch unklar. Informationen zu RepeaterBook-API-Schlüsseln folgen
+hier, sobald verfügbar.
+
+#### Radioid.net
+
+Die API ist ohne Anmeldung nutzbar.
+
+#### Brandmeister
+
+Die API ist ohne Anmeldung nutzbar.
+
+#### geoapi.world
+
+Die API ist ohne Anmeldung nutzbar.
+
+#### Copernicus DEM (Gelände)
+
+Das Copernicus DEM GLO-30, das weltweite Höhenmodell des Copernicus-Programms der ESA (etwa
+30-m-Raster). cpgen lädt die benötigten 1° × 1°-Kacheln als öffentliche GeoTIFF-Dateien von
+AWS Open Data (<https://registry.opendata.aws/copernicus-dem/>) - einfacher Download, ohne
+Konto, ohne Schlüssel. Eine Kachel ist einige MB bis einige zehn MB groß und bleibt dauerhaft
+im Cache, weil sich Gelände nicht ändert; nur die erste Berechnung in einer neuen Gegend lädt
+herunter.
+
+#### ÖVSV (Österreich) und USKA (Schweiz)
+
+Die nationalen Relaislisten der österreichischen und Schweizer Verbände, genutzt für Relais in
+Österreich und der Schweiz. Ohne Anmeldung. ÖVSV-Daten: repeater.oevsv.at, CC BY 4.0.
+USKA-Daten: uska.ch. Ihre Frequenzen, Töne und ihr Status haben Vorrang vor den anderen
+Quellen; Relais, die sie als QRT oder geplant melden, bekommen keinen Kanal (per Mehrheit,
+siehe „Wie die Daten geprüft und zusammengeführt werden“).
+
+#### DF6AX-Relaiskarte (Deutschland)
+
+df6ax.de veröffentlicht die DL3EL-Liste (die DARC-Relaisliste: FM-Kanäle mit Eingabefrequenz
+und CTCSS-Ton) zusammen mit dem, was es von BrandMeister, DMR+, FM-Funknetz und EchoLink
+sammelt. Ohne Anmeldung. cpgen nutzt die DL3EL-Kanäle als normale Quelle und den Netzteil nur,
+um Netze, Online-Status und einen fehlenden Ton zu ergänzen.
+
+#### EchoLink und FM-Funknetz
+
+Die EchoLink-Knotenliste (echolink.org) und das FM-Funknetz-Dashboard (fmdash.dg7aa.de). Ohne
+Anmeldung, alle 4 Stunden aktualisiert. Sie kennen nur die Ausgabefrequenz eines Knotens,
+erzeugen also nie einen Kanal; sie ergänzen Netz, Online-Status und einen fehlenden CTCSS-Ton
+(für Ein- und Ausgabe) bei einem Relais, das eine andere Quelle listet.
+
+#### SRAL, ukrepeater.net, przemienniki.net, HearHam, ircDDB
+
+Ohne Anmeldung. SRAL (automatic.sral.fi, Finnland; nur nichtkommerzielle Nutzung) und
+ukrepeater.net (Vereinigtes Königreich) sind nationale Listen. przemienniki.net deckt Polen
+und Nachbarländer ab (teils Kopien anderer nationaler Listen), HearHam (hearham.com) die ganze
+Welt. ircDDB (status.ircddb.net) listet die weltweit im ircDDB-Netz registrierten
+D-Star-Relais.
+
+#### Open Repeater
+
+Braucht einen kostenlosen API-Schlüssel: auf openrepeater.org registrieren und im Tab
+„Allgemein“ eintragen. Jeder Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land
+und Cache-Alter.
+
+Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
+
 Jede Relaisquelle lässt sich im Tab „Allgemein“ („Repeater-Datenquellen“) abschalten,
 gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. Das Menü „Über“
 und der Über-Dialog nennen die Quellen.
