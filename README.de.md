@@ -21,7 +21,7 @@ können? Das hängt vom Gerät ab:
 | Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die entlang unserer Fahrrouten |
 | Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die entlang unserer Fahrrouten |
 | Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, ohne Roaming; die entlang unserer Fahrrouten |
-| Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder mehrere Orte, an denen wir uns aufhalten |
+| Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Orte, an denen wir uns aufhalten |
 
 Das alles, ohne einen einzigen Kanal abzutippen: cpgen erzeugt den Codeplug
 **vollautomatisch** aus aktuellen öffentlichen Relaisdaten und hält ihn **aktuell** - jeder
