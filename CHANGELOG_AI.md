@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README: real example with picture of one AnyTone roaming channel shared by ten German repeaters (two only 14 km apart); country zones: whether to use them from outside that country is the operator's own decision, cpgen does not check it.
 ## v0.0.27 (2026-12-22)
 
 - README: new section "Reporting problems" - where a problem belongs (source, DOK list, cpgen) and what an issue should contain; remove API tokens and own name/email before attaching the configuration.

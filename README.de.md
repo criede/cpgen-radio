@@ -421,6 +421,14 @@ etwas anderes bedeutet:
   wichtig ist, in die normale Zone wechseln - deren Kanäle tragen das Rufzeichen. Bei Hytera
   verweist eine Roamliste auf die normalen Kanäle, dort bleibt das Rufzeichen sichtbar.
 
+  Ein echtes Beispiel (BrandMeister-Geräteliste, 22.12.2026): Zehn deutsche Relais senden auf
+  439,9500 MHz mit Eingabe 9,4 MHz darunter und Color Code 1 - von Lübeck bis Sonthofen. Auf
+  dem AnyTone sind sie alle der eine Roamingkanal `R439,9500-9,4-1`. Zwei davon, DO0NMD
+  (Neumagen-Dhron) und DO0PD (Wittlich), stehen nur 14 km auseinander: Roamt man an der Mosel,
+  sagt das Display nicht, welches der beiden man erreicht hat.
+
+  ![Zehn deutsche BrandMeister-Relais auf 439,9500 MHz, Color Code 1, werden ein AnyTone-Roamingkanal; DO0NMD und DO0PD stehen nur 14 km auseinander, und nach dem Roamen zeigt das Display nur R439,9500-9,4-1](assets/readme/roaming-shared-channel.de.png)
+
 #### Zonen über Grenzen
 
 Im Ausland funkt man nach den Regeln des Gastlandes (CEPT-Lizenz), und die unterscheiden
@@ -434,7 +442,7 @@ die Relais und Land nennt). Nicht das Land des Relais entscheidet, sondern wo ma
 
 | Zonenart | Wo man steht | Geprüft gegen |
 |---|---|---|
-| Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts zu prüfen: Die Zone enthält nur die Relais dieses Landes, und deren Eingabefrequenzen sind dort erlaubt. |
+| Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts wird geprüft: Die Zone enthält nur die Relais dieses Landes, deren Eingabefrequenzen dort erlaubt sind. Ob man sie von einem Standort außerhalb dieses Landes nutzen darf - etwa nahe der Grenze -, muss jeder OM selbst entscheiden; bei Länderzonen hilft cpgen dabei nicht. |
 | DOK-/Distrikt-Zone | In Deutschland (DARC-Ortsverbände). | Deutschland. Die eigenen Relais der Zone sind deutsch; ein ausländisches Relais, das die Abdeckungsprüfung von jenseits der Grenze hinzufügt, braucht eine in Deutschland erlaubte Eingabefrequenz. |
 | Geo-Zone, Kreis oder `area` | Irgendwo im Gebiet. | Jedes Land, in dem das Gebiet liegt. Ein Gebiet über eine Grenze (ein Kreis um Flensburg, der nach Dänemark reicht) behält nur Relais, deren Eingabefrequenz in beiden Ländern erlaubt ist. Ein Relais, das die Abdeckungsprüfung von außen hinzufügt, bringt sein Land nicht mit - dort steht man nicht. |
 | Geo-Zone, Route (`waypoints`) | Irgendwo entlang der Route. | Jedes Stück für sich: die Länder, in denen sein Teil der Route liegt. Ein Stück nur in Deutschland behält alles, was in Deutschland erlaubt ist. |
@@ -475,7 +483,8 @@ für Routen.
   kleinerer Radius oder ein Punkt weiter im Landesinneren. Erreichbare Relais jenseits der
   Grenze kommen trotzdem über die Abdeckungsprüfung dazu, wenn ihre Eingabefrequenz dort erlaubt ist,
   wo man ist.
-- Im Ausland enthalten die Länderzonen des Landes (`#OZ ...`) immer alle seine Relais.
+- Im Ausland enthalten die Länderzonen des Landes (`#OZ ...`) immer alle seine Relais -
+  ungeprüft: Sie von außerhalb dieses Landes zu nutzen, entscheidet man selbst.
 - Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
 
 Roamingzonen und AnyTone-Scanlisten werden immer nach Land getrennt - dort wechselt das Gerät

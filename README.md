@@ -401,6 +401,14 @@ different:
   zone - its channels carry the callsign. On Hytera, a roam list refers to the normal
   channels, so the callsign stays visible there.
 
+  A real example (BrandMeister device list, 22 Dec 2026): ten German repeaters send on
+  439.9500 MHz with input 9.4 MHz below and color code 1 - from Lübeck to Sonthofen. On the
+  AnyTone they are all the one roaming channel `R439,9500-9,4-1`. Two of them, DO0NMD
+  (Neumagen-Dhron) and DO0PD (Wittlich), stand only 14 km apart: roaming along the Moselle,
+  the display does not tell you which of the two you reached.
+
+  ![Ten German BrandMeister repeaters on 439.9500 MHz, color code 1, become one AnyTone roaming channel; DO0NMD and DO0PD are only 14 km apart, and after roaming the display shows only R439,9500-9,4-1](assets/readme/roaming-shared-channel.en.png)
+
 #### Zones across borders
 
 Abroad you transmit under the host country's rules (CEPT licence), and they differ, most
@@ -415,7 +423,7 @@ decide; where you are does.
 
 | Zone type | Where you stand | Checked against |
 |---|---|---|
-| Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing to check: the zone holds only that country's own repeaters, and their input frequencies are legal there. |
+| Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing is checked: the zone holds only that country's own repeaters, whose input frequencies are legal there. Whether you may use them from a place outside that country - near the border, say - every operator decides for themselves; for country zones cpgen gives no help with that. |
 | DOK/Distrikt zone | In Germany (DARC Ortsverbände). | Germany. The zone's own repeaters are German; a foreign repeater the coverage check adds from across the border must have an input frequency legal in Germany. |
 | Geo-zone, circle or `area` | Anywhere in the area. | Every country the area lies in. An area that reaches over a border (a circle around Flensburg reaching into Denmark) keeps only repeaters whose input frequency is legal in both countries. A repeater the coverage check adds from outside does not bring its country in - you do not stand there. |
 | Geo-zone, route (`waypoints`) | Somewhere along the route. | Each piece separately: the countries its part of the route lies in. A piece only in Germany keeps everything legal in Germany. |
@@ -454,7 +462,8 @@ routes only.
 - Keep a circle or area on one side of the border if you only stay on that side - a smaller
   radius or a point further inland. Repeaters across the border that you can reach still
   come in through the coverage check, if their input frequency is legal where you are.
-- Abroad, the country zones of that country (`#OZ ...`) always hold all its repeaters.
+- Abroad, the country zones of that country (`#OZ ...`) always hold all its repeaters - unchecked:
+  using them from outside that country is your own decision.
 - The log lists every repeater left out, with the country it would be illegal in.
 
 Roaming zones and AnyTone scan lists are always split per country - the radio switches

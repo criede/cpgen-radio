@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import importlib.util
 import random
 from pathlib import Path
 
@@ -463,6 +464,89 @@ def dok_voronoi(t: dict[str, str]) -> str:
 '''
 
 
+TEXT["en"].update({
+    "rm_title": "Ten repeaters, one roaming channel: R439,9500-9,4-1",
+    "rm_sub": "BrandMeister repeaters in Germany with output 439.9500 MHz, input 9.4 MHz below, color code 1",
+    "rm_zoom": "Moselle: two of them 14 km apart",
+    "rm_disp": "after roaming the display shows", "rm_which": "DO0NMD or DO0PD?",
+    "rm_src": "Data: BrandMeister device list, 22 Dec 2026",
+})
+TEXT["de"].update({
+    "rm_title": "Zehn Relais, ein Roamingkanal: R439,9500-9,4-1",
+    "rm_sub": "BrandMeister-Relais in Deutschland mit Ausgabe 439,9500 MHz, Eingabe 9,4 MHz darunter, Color Code 1",
+    "rm_zoom": "Mosel: zwei davon 14 km auseinander",
+    "rm_disp": "nach dem Roamen zeigt das Display", "rm_which": "DO0NMD oder DO0PD?",
+    "rm_src": "Daten: BrandMeister-Geräteliste, 22.12.2026",
+})
+
+# Real BrandMeister repeaters (6-digit 262xxx IDs, status connected) sharing one frequency/
+# offset/color code - snapshot of the public device list, 22 Dec 2026 (owner-requested
+# example from real data). Place names cleaned from the list's "city" field.
+SHARED_ROAMING_REPEATERS = [
+    ("DO0NMD", "Neumagen-Dhron", 49.8567, 6.9073), ("DO0PD", "Wittlich", 49.9849, 6.8889),
+    ("DB0DWL", "Lübeck", 53.8568, 10.6698), ("DM0DOS", "Osnabrück", 52.1773, 8.0448),
+    ("DB0ANT", "Wolfenbüttel", 52.1776, 10.5641), ("DB0WE", "Essen", 51.4093, 6.9899),
+    ("DB0KH", "Knüll", 50.9125, 9.4179), ("DB0HM", "Pforzheim", 48.8785, 8.7183),
+    ("DB0PUC", "Puchheim", 48.1692, 11.3517), ("DM0ESS", "Sonthofen", 47.5121, 10.2803),
+]
+
+
+def roaming_shared(t: dict[str, str]) -> str:
+    # The repo's own Natural Earth outline; loaded by path, the script is not run from python/.
+    spec = importlib.util.spec_from_file_location("germany_border", HERE.parents[1] / "python" / "germany_border.py")
+    assert spec is not None and spec.loader is not None
+    germany_border = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(germany_border)
+
+    lon0, lat0, sx, sy = 5.8, 55.1, 62 * math.cos(math.radians(51)), 62.0
+
+    def xy(lat: float, lon: float) -> Point:
+        return (30 + (lon - lon0) * sx, 75 + (lat0 - lat) * sy)
+
+    outline = "".join(f'<path d="{path_d([xy(la, lo) for la, lo in ring])} Z" fill="#eef2e6" stroke="#90a4ae" '
+                      f'stroke-width="1"/>' for ring in germany_border.POLYGONS)
+    marks = ""
+    for call, place, lat, lon in SHARED_ROAMING_REPEATERS:
+        x, y = xy(lat, lon)
+        left = call in ("DO0NMD", "DB0WE", "DM0DOS")
+        marks += dot(x, y, BLUE, 5) + text(x + (-8 if left else 8), y + 4, call, 11, True, "end" if left else "start")
+    # zoom box around the Moselle pair
+    (x1, y1), (x2, y2) = xy(50.06, 6.78), xy(49.79, 7.02)
+    zoom_frame = (f'<rect x="{x1:.1f}" y="{y1:.1f}" width="{x2 - x1:.1f}" height="{y2 - y1:.1f}" fill="none" '
+                  f'stroke="{RED}" stroke-width="1.5"/>')
+
+    zx, zy, zs = 470, 120, 9.0  # px per km in the zoom
+    pair = SHARED_ROAMING_REPEATERS[:2]
+    clat, clon = 49.921, 6.898
+
+    def zxy(lat: float, lon: float) -> Point:
+        return (zx + 120 + (lon - clon) * 71.7 * zs, zy + 120 - (lat - clat) * 111.2 * zs)
+
+    zoom = (f'<rect x="{zx}" y="{zy}" width="240" height="240" fill="#eef2e6" stroke="{RED}" stroke-width="1.5"/>'
+            + f'<line x1="{x2:.1f}" y1="{y1:.1f}" x2="{zx}" y2="{zy}" stroke="{RED}" stroke-width="1" stroke-dasharray="4 3"/>'
+            + f'<line x1="{x2:.1f}" y1="{y2:.1f}" x2="{zx}" y2="{zy + 240}" stroke="{RED}" stroke-width="1" stroke-dasharray="4 3"/>'
+            + text(zx + 120, zy - 10, t["rm_zoom"], 13, True, "middle"))
+    for call, place, lat, lon in pair:
+        x, y = zxy(lat, lon)
+        zoom += dot(x, y, BLUE, 8) + text(x + 12, y + 4, call, 13, True) + text(x + 12, y + 19, place, 11)
+    (ax, ay), (bx, by) = (zxy(*pair[0][2:])), (zxy(*pair[1][2:]))
+    zoom += (f'<line x1="{ax:.1f}" y1="{ay:.1f}" x2="{bx:.1f}" y2="{by:.1f}" stroke="{INK}" stroke-width="1.2" '
+             f'stroke-dasharray="4 3"/>' + text((ax + bx) / 2 - 8, (ay + by) / 2, "14 km", 12, anchor="end"))
+    display = (text(zx + 120, zy + 278, t["rm_disp"], 13, anchor="middle")
+               + f'<rect x="{zx + 20}" y="{zy + 290}" width="200" height="46" rx="6" fill="#263238"/>'
+               + f'<text x="{zx + 120}" y="{zy + 320}" text-anchor="middle" font-family="Consolas, monospace" '
+                 f'font-size="17" fill="#b9f6ca">R439,9500-9,4-1</text>'
+               + text(zx + 120, zy + 362, t["rm_which"], 15, True, "middle", RED))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="760" height="600" viewBox="0 0 760 600">
+<rect width="760" height="600" fill="#f4f8ef"/>
+{text(380, 30, t["rm_title"], 19, True, "middle")}
+{text(380, 52, t["rm_sub"], 12, anchor="middle")}
+{outline}{zoom_frame}{marks}{zoom}{display}
+{text(750, 588, t["rm_src"], 11, anchor="end", color="#607d8b")}
+</svg>
+'''
+
+
 def tower(x: float, y: float, color: str) -> str:
     return (f'<path d="M{x-7},{y} L{x},{y-26} L{x+7},{y} Z" fill="none" stroke="{color}" stroke-width="2.5"/>'
             f'<circle cx="{x}" cy="{y-29}" r="4" fill="{color}"/>')
@@ -664,7 +748,8 @@ def main() -> None:
                             ("border-route", border_route),
                             ("geo-shapes", geo_shapes), ("waypoints-placement", waypoints_bk),
                             ("circle-distance-sort", circle_sort), ("data-flow", data_flow),
-                            ("route-split", route_split), ("dok-voronoi", dok_voronoi)):
+                            ("route-split", route_split), ("dok-voronoi", dok_voronoi),
+                            ("roaming-shared-channel", roaming_shared)):
             path = HERE / f"{stem}.{lang}.svg"
             path.write_text(draw(t), encoding="utf-8")
             render_png(path)
