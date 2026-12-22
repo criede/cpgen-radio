@@ -19367,8 +19367,8 @@ class VgcBluetoothWidget(QWidget):
 
         return tr(
             "APRS: Rufzeichen {callsign}, SSID {ssid}, Symbol {symbol}, Pfad {path}, Kommentar {comment}, "
-            "Sendekanal Platz {slot}."
-        ).format(callsign=shown(aprs.callsign), ssid=shown(aprs.ssid), symbol=shown(aprs.symbol),
+            "Sendekanal Platz {slot}, Paketformat {format}."
+        ).format(format="APRS" if aprs.packet_format_aprs else keep,callsign=shown(aprs.callsign), ssid=shown(aprs.ssid), symbol=shown(aprs.symbol),
                  path=aprs.path if aprs.path else (keep if aprs.path is None else tr("ohne")),
                  comment=shown(aprs.comment), slot=keep if aprs.channel_slot is None else aprs.channel_slot + 1)
 

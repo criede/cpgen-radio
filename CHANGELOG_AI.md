@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
+  beacons reach APRS receivers.
+
 ## v0.0.30 (2026-12-23)
 
 - **VR-N76: APRS over Bluetooth.** "Transfer codeplug" now also sets callsign, SSID,

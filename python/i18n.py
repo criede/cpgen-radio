@@ -2339,8 +2339,8 @@ _CATALOG_EN: dict[str, str] = {
         'unchanged',
     'ohne':
         'none',
-    'APRS: Rufzeichen {callsign}, SSID {ssid}, Symbol {symbol}, Pfad {path}, Kommentar {comment}, Sendekanal Platz {slot}.':
-        'APRS: callsign {callsign}, SSID {ssid}, symbol {symbol}, path {path}, comment {comment}, transmit channel slot {slot}.',
+    'APRS: Rufzeichen {callsign}, SSID {ssid}, Symbol {symbol}, Pfad {path}, Kommentar {comment}, Sendekanal Platz {slot}, Paketformat {format}.':
+        'APRS: callsign {callsign}, SSID {ssid}, symbol {symbol}, path {path}, comment {comment}, transmit channel slot {slot}, packet format {format}.',
     'Die APRS-Einstellungen gehen ebenfalls auf diesen Stand zurück.':
         'The APRS settings go back to that state as well.',
     'Breche nach dem aktuellen Kanal ab…':

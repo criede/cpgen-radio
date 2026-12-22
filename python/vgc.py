@@ -214,7 +214,7 @@ def radio_aprs(codeplug: Codeplug, config: VgcConfig, model: VgcModel) -> benshi
         path = None
     return benshi_protocol.AprsSettings(
         callsign=callsign, ssid=ssid, symbol=symbol, comment=comment or None, path=path,
-        channel_slot=model.slots_per_zone - 1,
+        channel_slot=model.slots_per_zone - 1, packet_format_aprs=True,
     )
 
 

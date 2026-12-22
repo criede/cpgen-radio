@@ -33,7 +33,8 @@ then uses the serial (SPP) connection and keeps BLE as fallback.
 
 The transfer also sets APRS: callsign, SSID and symbol of the codeplug, the comment and
 digipeater path from "APRS comment"/"APRS digipeater path" (the shared generic settings),
-and slot 32 as the APRS channel. The radio takes a callsign of up to 6 letters/digits (no
+slot 32 as the APRS channel, and the packet format APRS (not the radio's own BSS format,
+which APRS receivers do not decode). The radio takes a callsign of up to 6 letters/digits (no
 "/"-prefix), SSID 0-15, a comment of 18 characters (longer ones are cut, with a warning;
 empty keeps the radio's own comment) and up to 8 path hops; the path may be written
 "WIDE1-1WIDE2-1" or "WIDE1-1,WIDE2-1". A value the radio cannot take is not sent - the

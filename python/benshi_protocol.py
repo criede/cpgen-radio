@@ -520,6 +520,9 @@ class AprsSettings:
     comment: str | None = None
     path: str | None = None
     channel_slot: int | None = None
+    # True: send APRS packets, not BSS (benlink's PacketFormat: BSS 0, APRS 1) - an APRS
+    # identity is useless while the radio beacons in its proprietary BSS format.
+    packet_format_aprs: bool | None = None
 
 
 def read_settings_request() -> bytes:
@@ -609,6 +612,7 @@ def aprs_summary(settings: bytes, bss: bytes, path: bytes) -> AprsSettings:
         symbol=_text_field(b["aprs_symbol"], _APRS_SYMBOL_BYTES),
         comment=_text_field(b["beacon_message"], _BEACON_MESSAGE_BYTES),
         path=aprs_path_text(path), channel_slot=raw_channel - 1 if raw_channel else None,
+        packet_format_aprs=bool(b["packet_format"]),
     )
 
 
@@ -628,6 +632,8 @@ def apply_aprs(settings: bytes, bss: bytes, path: bytes, wanted: AprsSettings) -
         bss_changes["aprs_ssid"] = wanted.ssid
     if wanted.symbol is not None:
         bss_changes["aprs_symbol"] = _text_value(wanted.symbol, _APRS_SYMBOL_BYTES)
+    if wanted.packet_format_aprs is not None:
+        bss_changes["packet_format"] = int(wanted.packet_format_aprs)
     if wanted.comment is not None:
         bss_changes["beacon_message"] = _text_value(wanted.comment, _BEACON_MESSAGE_BYTES)
     new_path = path
