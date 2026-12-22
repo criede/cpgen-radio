@@ -293,8 +293,8 @@ QUICKSTART.md. Each language version names GUI elements by their labels in that 
 
 (See "Hard rules" above for the commit/push-every-change convention.)
 
-Releases are cut by pushing an annotated git tag matching `v*` (see the existing `v0.0.1`
-through `v0.0.6`) - `.github/workflows/release.yml` then builds portable + installer
+Releases are cut by pushing an annotated git tag matching `v*` (e.g. `v0.0.29`)
+- `.github/workflows/release.yml` then builds portable + installer
 packages for Windows/Linux/macOS and publishes them as a GitHub Release. There's no
 in-repo version file to bump; the tag itself is the version.
 
