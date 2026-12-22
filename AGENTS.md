@@ -243,7 +243,9 @@ part of the same piece of work - not as a follow-up you mention but don't do:
 - **[QUICKSTART.md](QUICKSTART.md)** / **[QUICKSTART.de.md](QUICKSTART.de.md)** - download,
   wizard, loading into the radio, next steps; for a beginner, linked from both READMEs. Keep
   both in sync, and current whenever the release packages, the wizard or a GUI label they
-  name changes.
+  name changes. README, QUICKSTART and FEATURES are also shown inside the app (Hilfe menu,
+  `DocumentViewerDialog`, bundled by `build_portable.py`): keep their links relative, so
+  they work there as well as on GitHub.
 - **[FEATURES.md](FEATURES.md)** - user documentation of individual features in detail
   (qdmr export, VR-N76 Bluetooth, progress, contacts, map, Radio Horizon model, AnyTone
   options). Technical feature detail goes here, not into README.md; code internals go to

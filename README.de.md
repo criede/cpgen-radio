@@ -19,7 +19,8 @@ englischen gepflegt.*
 3. Die Dateien ins Funkgerät laden. Sie liegen unter `~/Documents/cpgen-Radio` (änderbar im
    Tab „Allgemein“).
 
-Schritt für Schritt, mit den nächsten Schritten danach: **[QUICKSTART.de.md](QUICKSTART.de.md)**.
+Schritt für Schritt, mit den nächsten Schritten danach: **[QUICKSTART.de.md](QUICKSTART.de.md)** -
+auch im Programm unter Hilfe → Schnellstart (F1), neben diesem Handbuch (Hilfe → Handbuch).
 Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: Tools →
 Neuer-Codeplug-Assistent.
 
@@ -503,8 +504,8 @@ und Cache-Alter.
 Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
 
 Jede Relaisquelle lässt sich im Tab „Allgemein“ („Repeater-Datenquellen“) abschalten,
-gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. Das Menü „Über“
-und der Über-Dialog nennen die Quellen.
+gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. Das Menü „Hilfe“
+(„Datenquellen“) und der Über-Dialog nennen die Quellen.
 
 ## Expert-Modus
 

@@ -17,7 +17,8 @@ current public repeater data and your own configuration. GUI and command line.
 3. Load the files into your radio. They are in `~/Documents/cpgen-Radio` (changeable in the
    "General" tab).
 
-Step by step, with the next steps after that: **[QUICKSTART.md](QUICKSTART.md)**. The
+Step by step, with the next steps after that: **[QUICKSTART.md](QUICKSTART.md)** - also in
+the app under Help → Quick Start (F1), next to this manual (Help → Manual). The
 wizard can be started again at any time for another radio: Tools → New Codeplug Wizard.
 
 ### Linux release packages
@@ -476,8 +477,8 @@ Each key allows 30 requests per day; cpgen asks once per country and cache age.
 Every generated codeplug contains a `SOURCES.txt` naming the sources of its repeater data.
 
 Every repeater source can be switched off in the "General" tab ("Repeater data sources"),
-saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "About" menu and
-the About dialog name the sources.
+saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Help" menu ("Data
+Sources") and the About dialog name the sources.
 
 ## Expert mode
 

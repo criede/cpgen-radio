@@ -1,6 +1,6 @@
 # cpgen Radio - Quick start
 
-From download to a first codeplug in a few minutes. Background and details:
+From download to a first codeplug in a few minutes. In the app: Help → Quick Start (F1). Background and details:
 [README.md](README.md).
 
 *Deutsche Fassung: [QUICKSTART.de.md](QUICKSTART.de.md)*

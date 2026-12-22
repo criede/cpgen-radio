@@ -1,6 +1,6 @@
 # cpgen Radio - Schnellstart
 
-Vom Download zum ersten Codeplug in wenigen Minuten. Hintergründe und Einzelheiten:
+Vom Download zum ersten Codeplug in wenigen Minuten. Im Programm: Hilfe → Schnellstart (F1). Hintergründe und Einzelheiten:
 [README.de.md](README.de.md).
 
 *English version: [QUICKSTART.md](QUICKSTART.md)*

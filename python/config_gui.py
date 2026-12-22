@@ -3141,7 +3141,8 @@ DATA_SOURCE_URLS = {
 
 # cpgen Radio's own GitHub repository - "Über" menu's "Über cpgen Radio" popup (see
 # MainWindow._show_about_dialog()).
-REPOSITORY_URL = "github.com/criede/cpgen-radio"
+GITHUB_REPOSITORY = "criede/cpgen-radio"
+REPOSITORY_URL = f"github.com/{GITHUB_REPOSITORY}"
 
 
 # --------------------------------------------------------------------------------------
@@ -3152,8 +3153,10 @@ REPOSITORY_URL = "github.com/criede/cpgen-radio"
 # config.APP_VERSION (the same value build_portable.py bakes in / git describe reports).
 # --------------------------------------------------------------------------------------
 
-GITHUB_RELEASES_LATEST_URL = f"https://api.github.com/repos/{REPOSITORY_URL}/releases/latest"
-GITHUB_RELEASES_PAGE_URL = f"https://github.com/{REPOSITORY_URL}/releases"
+# Owner/name only: these used to embed REPOSITORY_URL ("github.com/..."), which gave
+# "api.github.com/repos/github.com/..." - the update check could never succeed.
+GITHUB_RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
+GITHUB_RELEASES_PAGE_URL = f"https://{REPOSITORY_URL}/releases"
 
 # How often the automatic startup check may re-hit the network at most (manual menu clicks
 # are never throttled - they always check) - GitHub's rate limit for unauthenticated API
@@ -20893,6 +20896,94 @@ def _open_radiohorizon_background_log(owner: QWidget) -> None:
     window.activateWindow()
 
 
+# The user documents shown from the "Hilfe" menu, bundled by build_portable.py ("docs/") and
+# read from the repository root in a source checkout.
+DOCS_DIR = (
+    Path(getattr(sys, "_MEIPASS")) / "docs" if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
+DOCS_REPOSITORY_BLOB_URL = f"https://{REPOSITORY_URL}/blob/main/"
+
+
+def _heading_slug(text: str) -> str:
+    """GitHub's heading anchor: lower case, punctuation dropped, spaces to "-" - so the
+    documents' own "#..." links (written for GitHub) also work in DocumentViewerDialog."""
+    kept = "".join(ch for ch in text.strip().lower() if ch.isalnum() or ch in " -_")
+    return kept.replace(" ", "-")
+
+
+def localized_doc_name(base: str) -> str:
+    """"README.md" -> "README.de.md" while the GUI is German and that file exists."""
+    if i18n.current_language() == "de":
+        german = base[:-3] + ".de.md"
+        if (DOCS_DIR / german).is_file():
+            return german
+    return base
+
+
+class DocumentViewerDialog(QDialog):
+    """Shows one of the Markdown user documents (README, QUICKSTART, FEATURES) inside the
+    app (owner: "aus dem Hilfe-Menü anzeigbar"). Links to another bundled document open in
+    this viewer, "#heading" links scroll to it, everything else opens in the browser -
+    repository files that are not bundled via their GitHub page."""
+
+    def __init__(self, name: str, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QTextBrowser
+
+        self.resize(900, 760)
+        self.browser = QTextBrowser()
+        self.browser.setOpenLinks(False)
+        self.browser.anchorClicked.connect(self._on_link)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.browser)
+        layout.addWidget(buttons)
+        self._name = ""
+        self.show_document(name)
+
+    def show_document(self, name: str, anchor: str = "") -> None:
+        path = DOCS_DIR / name
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            QDesktopServices.openUrl(QUrl(DOCS_REPOSITORY_BLOB_URL + name))
+            return
+        self._name = name
+        self.setWindowTitle(f"cpgen Radio - {name}")
+        self.browser.setMarkdown(text)
+        if anchor:
+            self._scroll_to_heading(anchor)
+
+    def _scroll_to_heading(self, anchor: str) -> None:
+        document = self.browser.document()
+        block = document.begin()
+        while block.isValid():
+            if block.blockFormat().headingLevel() > 0 and _heading_slug(block.text()) == anchor:
+                cursor = QTextCursor(block)
+                self.browser.setTextCursor(cursor)
+                self.browser.ensureCursorVisible()
+                # Heading at the top, not wherever ensureCursorVisible() left it.
+                bar = self.browser.verticalScrollBar()
+                bar.setValue(min(bar.maximum(), int(self.browser.cursorRect(cursor).top()) + bar.value()))
+                return
+            block = block.next()
+
+    def _on_link(self, url: QUrl) -> None:
+        if url.scheme() in ("http", "https", "mailto"):
+            QDesktopServices.openUrl(url)
+            return
+        target, anchor = url.path(), url.fragment()
+        if not target:
+            self._scroll_to_heading(anchor)
+            return
+        if target.endswith(".md") and (DOCS_DIR / target).is_file():
+            self.show_document(target, anchor)
+            return
+        QDesktopServices.openUrl(QUrl(DOCS_REPOSITORY_BLOB_URL + target + (f"#{anchor}" if anchor else "")))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -21318,7 +21409,15 @@ class MainWindow(QMainWindow):
 
         self._build_language_menu(tools_menu)
 
-        about_menu = self.menuBar().addMenu(tr("&Über"))
+        about_menu = self.menuBar().addMenu(tr("&Hilfe"))
+        quickstart_action = about_menu.addAction(tr("📘 Schnellstart"))
+        quickstart_action.setShortcut(QKeySequence(QKeySequence.StandardKey.HelpContents))
+        quickstart_action.triggered.connect(lambda: self._show_document("QUICKSTART.md"))
+        readme_action = about_menu.addAction(tr("📖 Handbuch (README)"))
+        readme_action.triggered.connect(lambda: self._show_document("README.md"))
+        features_action = about_menu.addAction(tr("🔧 Funktionen im Detail (FEATURES, englisch)"))
+        features_action.triggered.connect(lambda: self._show_document("FEATURES.md"))
+        about_menu.addSeparator()
         update_action = about_menu.addAction(tr("🔄 Auf Updates prüfen"))
         update_action.triggered.connect(self._update_menu_action)
         about_menu.addSeparator()
@@ -21370,6 +21469,12 @@ class MainWindow(QMainWindow):
             tr("Sprache"),
             tr("Die Sprachänderung wird erst nach einem Neustart von cpgen wirksam."),
         )
+
+    def _show_document(self, base_name: str) -> None:
+        """Non-modal, so the document stays open next to the window it explains."""
+        dialog = DocumentViewerDialog(localized_doc_name(base_name), self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
 
     def _show_about_dialog(self) -> None:
         """"&Über" -> "ℹ️ Über cpgen Radio" - a small, static popup (name, GitHub link,

@@ -175,6 +175,9 @@ def build_exe() -> Path:
         f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
         "--add-binary", f"{rust_worker}{';' if sys.platform == 'win32' else ':'}.",
     ]
+    # The user documents the GUI's "Hilfe" menu shows (config_gui.DOCS_DIR).
+    for doc in ("README.md", "README.de.md", "QUICKSTART.md", "QUICKSTART.de.md", "FEATURES.md"):
+        args += ["--add-data", f"{ROOT / doc}{';' if sys.platform == 'win32' else ':'}docs"]
     preload_dir = ROOT / "radiohorizon_preload"
     if preload_dir.is_dir():
         # Optional precomputed terrain path-loss data, bundled like DARC-DOK.yaml/

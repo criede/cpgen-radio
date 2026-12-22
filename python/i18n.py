@@ -220,7 +220,10 @@ _CATALOG_EN: dict[str, str] = {
     "English": "English",
     "Die Sprachänderung wird erst nach einem Neustart von cpgen wirksam.":
         "The language change will only take effect after restarting cpgen.",
-    "&Über": "&About",
+    "&Hilfe": "&Help",
+    "📘 Schnellstart": "📘 Quick Start",
+    "📖 Handbuch (README)": "📖 Manual (README)",
+    "🔧 Funktionen im Detail (FEATURES, englisch)": "🔧 Features in Detail (FEATURES)",
     "ℹ️ Über cpgen Radio": "ℹ️ About cpgen Radio",
     "Datenquellen": "Data Sources",
     "Daten bereitgestellt von {url}": "Data courtesy of {url}",

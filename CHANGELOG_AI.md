@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Help menu (was "Über"/"About"): Quick Start (F1), Manual (README) and Features open inside the app, in the GUI language; links between them work there too. The documents are bundled in the packages.
+- Fixed: "Check for updates" asked GitHub for a wrong URL ("repos/github.com/..."), so it could never find a release.
 - GUI language: Qt's own buttons and texts (wizard Back/Next/Finish, OK/Cancel, ...) now follow the selected language instead of always being English. The default "system language" now reads the OS display language via Qt, so a Windows locale such as "German_Germany" is recognized as German.
 - New Codeplug Wizard: no longer asks for API keys - a first codeplug needs no registration anywhere.
 - Docs: new QUICKSTART.md / QUICKSTART.de.md (download, wizard, loading into the radio, next steps); README starts with "Getting started" and now explains expert mode and the command line.
