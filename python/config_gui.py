@@ -6662,8 +6662,10 @@ class _ToggleList(QListWidget):
 
 class _CollapsibleGroupBox(QGroupBox):
     """A QGroupBox whose contents fold away: click the title (▾ open / ▸ closed) or use
-    set_collapsed(). Drop-in for QGroupBox - build it and its layout the usual way; the layout
-    is moved into a content widget the first time the box is collapsed. A box that is disabled
+    set_collapsed(). Build its layout on `body` (QVBoxLayout(box.body)), never on the box
+    itself: the content widget exists from the start, so folding only hides it. Moving a
+    finished layout into a content widget on the first fold reparented every child - about a
+    fifth of a codeplug tab's build time, since most sections start folded. A box that is disabled
     (e.g. inside an inherited-values view) does not receive title clicks - use the
     "Alle auf-/zuklappen" buttons there (_set_all_sections_collapsed())."""
 
@@ -6674,7 +6676,10 @@ class _CollapsibleGroupBox(QGroupBox):
         super().__init__(parent)
         self._base_title = title
         self._collapsed = False
-        self._content: QWidget | None = None
+        self._content = QWidget(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._content)
         self._saved_height_limits: tuple[int, int] | None = None
         # Identifies the section in the per-codeplug stored state; derived from the title
         # (language dependent) unless given.
@@ -6691,22 +6696,17 @@ class _CollapsibleGroupBox(QGroupBox):
     def _refresh_title(self) -> None:
         super().setTitle(("▸ " if self._collapsed else "▾ ") + self._base_title)
 
+    @property
+    def body(self) -> QWidget:
+        """The widget to build the box's layout on - see the class docstring."""
+        return self._content
+
     def is_collapsed(self) -> bool:
         return self._collapsed
 
     def set_collapsed(self, collapsed: bool) -> None:
         if collapsed == self._collapsed:
             return
-        if self._content is None:
-            layout = self.layout()
-            if layout is None:
-                return
-            content = QWidget(self)
-            content.setLayout(layout)  # takes the layout over from this box
-            outer = QVBoxLayout(self)
-            outer.setContentsMargins(0, 0, 0, 0)
-            outer.addWidget(content)
-            self._content = content
         self._collapsed = collapsed
         if collapsed:
             # A box with a fixed/large height (e.g. the channel map's 450 px) must not keep it.
@@ -6873,6 +6873,13 @@ class DokZonesEditor(QWidget):
         # standalone DokZonesEditor never wired up) just means the map pickers show every
         # zone as un-roaming-flagged and their context menu can't actually change anything.
         self._roaming_zones_editor: "RoamingZonesEditor | None" = None
+        # The ~1000 per-Ortsverband entries are built only when this editor is first shown
+        # (_ensure_dok_lists()) - most codeplug tabs never open their DOK section, and building
+        # them was the largest single part of preparing a tab. Until then the individual DOK
+        # selection lives here; afterwards the lists hold it.
+        self._pending_doks: set[str] = set()
+        self._dok_row_layouts: dict[str, QHBoxLayout] = {}
+        self._dok_lists_built = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -7004,44 +7011,61 @@ class DokZonesEditor(QWidget):
             )
             row_layout.addWidget(dok_off_btn)
 
-            # To the right of the two buttons above, in the SAME row - not a separate
-            # popup, not a row of its own below - explicitly requested. _FlowLayout wraps
-            # to as many lines as this column's own available width needs, adapting to a
-            # window resize instead of a column count picked once (e.g. Hessen's 70 OVs
-            # need several lines at a typical window width; a wider window fits more per
-            # line automatically). Always enabled, regardless of zone_check's own state -
-            # explicitly requested: an individual OV zone must be selectable without also
-            # building the Distrikt zone itself.
-            dok_list = _DokCheckList()
-            dok_list.changed.connect(self.changed.emit)
-            for dok, label in self._dok_entries_by_distrikt.get(distrikt, ()):
-                dok_list.add_entry(dok, label)
-            dok_checks = dok_list.checks
-            row_layout.addWidget(dok_list, 1)
+            # The per-OV list goes to the right of the two buttons above, in the SAME row
+            # (explicitly requested) - added by _ensure_dok_lists(), see __init__.
 
-            def _on_dok_on_clicked(_checked: bool = False, dok_list: _DokCheckList = dok_list) -> None:
-                if dok_list.set_all_checked(True):
+            def _on_dok_on_clicked(_checked: bool = False, distrikt: str = distrikt) -> None:
+                self._ensure_dok_lists()
+                if self._dok_lists[distrikt].set_all_checked(True):
                     self.changed.emit()
 
-            def _on_dok_off_clicked(_checked: bool = False, dok_list: _DokCheckList = dok_list) -> None:
-                if dok_list.set_all_checked(False):
+            def _on_dok_off_clicked(_checked: bool = False, distrikt: str = distrikt) -> None:
+                self._ensure_dok_lists()
+                if self._dok_lists[distrikt].set_all_checked(False):
                     self.changed.emit()
 
             dok_on_btn.clicked.connect(_on_dok_on_clicked)
             dok_off_btn.clicked.connect(_on_dok_off_clicked)
             zone_check.toggled.connect(lambda _checked: self.changed.emit())
             self._zone_checks[distrikt] = zone_check
-            self._individual_dok_checks[distrikt] = dok_checks
-            self._dok_lists[distrikt] = dok_list
-            self._check_by_dok.update(dok_checks)
+            self._dok_row_layouts[distrikt] = row_layout
 
             layout.addWidget(row_widget)
+
+    def _ensure_dok_lists(self) -> None:
+        """Builds the per-Distrikt Ortsverband lists (see __init__) with the pending selection.
+        A list wraps to as many lines as its column's width needs (e.g. Hessen's 70 OVs) and
+        is always enabled, regardless of the Distrikt's "Zone erzeugen" (explicitly
+        requested: an OV zone must be selectable without the Distrikt zone)."""
+        if self._dok_lists_built:
+            return
+        self._dok_lists_built = True
+        for distrikt, row_layout in self._dok_row_layouts.items():
+            dok_list = _DokCheckList()
+            for dok, label in self._dok_entries_by_distrikt.get(distrikt, ()):
+                dok_list.add_entry(dok, label)
+            dok_list.set_checked_keys(self._pending_doks)
+            dok_list.changed.connect(self.changed.emit)
+            row_layout.addWidget(dok_list, 1)
+            self._individual_dok_checks[distrikt] = dok_list.checks
+            self._dok_lists[distrikt] = dok_list
+            self._check_by_dok.update(dok_list.checks)
+        self._pending_doks = set()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._ensure_dok_lists()
+        super().showEvent(event)
 
     def _set_all_zone_checked(self, checked: bool) -> None:
         for check in self._zone_checks.values():
             check.setChecked(checked)
 
     def _turn_off_all_dok_zones(self) -> None:
+        if not self._dok_lists_built:
+            if self._pending_doks:
+                self._pending_doks = set()
+                self.changed.emit()
+            return
         changed = False
         for dok_list in self._dok_lists.values():
             changed = dok_list.set_all_checked(False) or changed
@@ -7063,6 +7087,7 @@ class DokZonesEditor(QWidget):
         self._roaming_zones_editor = roaming_zones_editor
 
     def _open_dok_map_picker(self) -> None:
+        self._ensure_dok_lists()  # the picker toggles the list entries themselves
         if self._dok_picker_cells is None:
             # Computed once, cached for the rest of this editor's own lifetime - a fresh
             # Voronoi tessellation of ~982 sites isn't free, and it never changes (same
@@ -7179,6 +7204,8 @@ class DokZonesEditor(QWidget):
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
 
     def selected_doks(self) -> list[str]:
+        if not self._dok_lists_built:
+            return sorted(self._pending_doks)
         doks: set[str] = set()
         for dok_checks in self._individual_dok_checks.values():
             doks.update(dok for dok, check in dok_checks.items() if check.isChecked())
@@ -7189,6 +7216,9 @@ class DokZonesEditor(QWidget):
         distrikte_set = set(distrikte)
         for distrikt, check in self._zone_checks.items():
             check.setChecked(distrikt in distrikte_set)
+        if not self._dok_lists_built:
+            # Only DOKs that exist - same as the lists, which ignore unknown keys.
+            self._pending_doks = doks_set & set(self._ortsverband_by_dok)
         for dok_list in self._dok_lists.values():
             dok_list.set_checked_keys(doks_set)
         # Unconditional, not just relying on the individual setChecked() calls above's own
@@ -7388,7 +7418,7 @@ def _build_roaming_checklist_box(title: str, checklist: _RoamingNameChecklist) -
     __init__) checklist itself - shared by all six DMR-/GPS-Roamingzone checklists
     (Geo-/DOK-/Distrikt-Zonen x DMR/GPS) so the button wiring isn't repeated six times."""
     box = _CollapsibleGroupBox(title)
-    layout = QVBoxLayout(box)
+    layout = QVBoxLayout(box.body)
     buttons_row = QHBoxLayout()
     select_all_btn = QPushButton(tr("Alle aktivieren"))
     select_all_btn.clicked.connect(checklist.select_all)
@@ -7633,7 +7663,7 @@ class RoamingZonesEditor(QWidget):
             "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, Zuordnung zu konkreten "
             "Relais folgt als separater Schritt)"
         ))
-        cluster_layout = QVBoxLayout(cluster_box)
+        cluster_layout = QVBoxLayout(cluster_box.body)
         cluster_layout.addLayout(cluster_header)
         cluster_layout.addWidget(self.cluster_columns_container)
         self._cluster_box = cluster_box
@@ -8701,7 +8731,7 @@ class ZonesEditor(QWidget):
         coverage_explanation.setTextFormat(Qt.TextFormat.RichText)
         coverage_explanation.setStyleSheet("color: gray;")
         coverage_explanation.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        coverage_box_layout = QHBoxLayout(coverage_box)
+        coverage_box_layout = QHBoxLayout(coverage_box.body)
         coverage_box_layout.addWidget(coverage_form, 0, Qt.AlignmentFlag.AlignTop)
         coverage_box_layout.addWidget(coverage_explanation, 1)
 
@@ -8903,7 +8933,7 @@ class ZonesEditor(QWidget):
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
             "mindestens ein Land muss aktiv sein)"
         ))
-        countries_layout = QVBoxLayout(countries_box)
+        countries_layout = QVBoxLayout(countries_box.body)
         countries_layout.addWidget(self.countries_editor)
 
         filter_box = _CollapsibleGroupBox(tr(
@@ -8917,14 +8947,14 @@ class ZonesEditor(QWidget):
             "innerhalb einer einzelnen Geo-Zone (kann diesen globalen Filter weiter "
             "einschränken, aber nie aufweiten) siehe deren eigenes Filter-Feld."
         ))
-        filter_form = QFormLayout(filter_box)
+        filter_form = QFormLayout(filter_box.body)
         filter_form.addRow(tr("Bänder:"), self.bands_editor)
         filter_form.addRow(tr("Modi:"), self.modes_editor)
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
         self._filter_box = filter_box
 
         split_box = _CollapsibleGroupBox(tr("Aufteilung der Zonen"))
-        split_form = QFormLayout(split_box)
+        split_form = QFormLayout(split_box.body)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
         split_form.addRow(self.manual_channels_zone_check)
@@ -8942,14 +8972,14 @@ class ZonesEditor(QWidget):
         self._marine_scan_list_note.setVisible(False)
 
         marine_box = _CollapsibleGroupBox(tr("Marine (VHF) (Listen-Only)"))
-        marine_layout = QHBoxLayout(marine_box)
+        marine_layout = QHBoxLayout(marine_box.body)
         marine_layout.addWidget(self.marine_check)
         marine_layout.addWidget(self.marine_scan_list_check)
         marine_layout.addWidget(self._marine_scan_list_note)
         marine_layout.addStretch(1)
 
         license_free_box = _CollapsibleGroupBox(tr("Lizenzfreie Zonen (Listen-only)"))
-        license_free_layout = QGridLayout(license_free_box)
+        license_free_layout = QGridLayout(license_free_box.body)
         zones_header = QLabel(tr("Zonen erzeugen"))
         zones_header.setStyleSheet("font-weight: bold;")
         scan_lists_header = QLabel(tr("Scanlists erzeugen"))
@@ -8969,15 +8999,15 @@ class ZonesEditor(QWidget):
         self._license_free_box = license_free_box
 
         dok_box = _CollapsibleGroupBox(tr("DOK-Zonen (Voronoi)"))
-        dok_layout = QVBoxLayout(dok_box)
+        dok_layout = QVBoxLayout(dok_box.body)
         dok_layout.addWidget(self.dok_zones_editor)
 
         geo_zones_box = _CollapsibleGroupBox(tr("Geo-Zonen"))
-        geo_zones_layout = QVBoxLayout(geo_zones_box)
+        geo_zones_layout = QVBoxLayout(geo_zones_box.body)
         geo_zones_layout.addWidget(self.geo_zones_editor)
 
         hotspot_zones_box = _CollapsibleGroupBox(tr("Hotspot-Zonen"))
-        hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
+        hotspot_zones_layout = QVBoxLayout(hotspot_zones_box.body)
         hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
         self._hotspot_zones_box = hotspot_zones_box
 
@@ -8997,7 +9027,7 @@ class ZonesEditor(QWidget):
                 "Einstellungen, z. B. Roaming-/Scanlist-Auswahl, Aktiv/Deaktiviert, Funkhorizont). "
                 "Nur Zonen, die global tatsächlich existieren, werden übernommen."
             ))
-            include_global_layout = QVBoxLayout(include_global_box)
+            include_global_layout = QVBoxLayout(include_global_box.body)
             include_global_layout.addWidget(self.include_global_zones_editor)
 
         layout = QVBoxLayout(self)
@@ -9019,11 +9049,11 @@ class ZonesEditor(QWidget):
             layout.addWidget(include_global_box)
         if self.zone_content_editor is not None:
             zone_content_box = _CollapsibleGroupBox(tr("Zoneninhalt: Relais- und Anruf/OV-Frequenzen"))
-            QVBoxLayout(zone_content_box).addWidget(self.zone_content_editor)
+            QVBoxLayout(zone_content_box.body).addWidget(self.zone_content_editor)
             layout.addWidget(zone_content_box)
         if self.roaming_zones_editor is not None:
             roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
-            roaming_zones_layout = QVBoxLayout(roaming_zones_box)
+            roaming_zones_layout = QVBoxLayout(roaming_zones_box.body)
             roaming_zones_layout.addWidget(self.roaming_zones_editor)
             layout.addWidget(roaming_zones_box)
         # Spare height goes below the last section, not into gaps between folded ones
@@ -9462,7 +9492,7 @@ class OverridableSection(QWidget):
             # editor's own boxes below it, not their parent.
             header_box = _CollapsibleGroupBox(boxed_title)
             header_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-            QVBoxLayout(header_box).addLayout(header)
+            QVBoxLayout(header_box.body).addLayout(header)
             layout.addWidget(header_box)
         else:
             layout.addLayout(header)
@@ -11395,7 +11425,7 @@ class CodeplugWidget(QScrollArea):
         self.channels_map_panel = CodeplugChannelsMapPanel()
         channels_map_box = _CollapsibleGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
         channels_map_box.setFixedHeight(520)  # map + the device-limits table below it
-        channels_map_layout = QVBoxLayout(channels_map_box)
+        channels_map_layout = QVBoxLayout(channels_map_box.body)
         channels_map_layout.addWidget(self.channels_map_panel)
 
         # latitude/longitude (AnyTone-only, YAML-only - no GUI field for either, used for
@@ -11622,10 +11652,10 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.pack_to_top()
         zones_container_layout.addWidget(self.zones_override)
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
-        roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
+        roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box.body)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
         self.zone_content_box = _CollapsibleGroupBox(tr("Zoneninhalt: Relais- und Anruf/OV-Frequenzen"))
-        QVBoxLayout(self.zone_content_box).addWidget(self.zone_content_editor)
+        QVBoxLayout(self.zone_content_box.body).addWidget(self.zone_content_editor)
         zones_container_layout.addWidget(self.zone_content_box)
         zones_container_layout.addWidget(self.roaming_zones_box)
         zones_container_layout.addStretch(1)  # collapsed sections stay packed at the top

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Faster start: each codeplug tab is prepared about a third faster (DOK lists are built when first opened; folding sections no longer moves their content).
 - Fixed: windows no longer flash up briefly while the codeplug tabs are being prepared at start.
 - Fixed: the GUI could hang at start ("Codeplug-Tabs werden vorbereitet") when a background task finished at the wrong moment.
 - Maps: a note at the top says how many channel names are hidden for lack of room and that hovering or zooming in shows them.

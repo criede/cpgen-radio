@@ -8698,3 +8698,13 @@ executable is never in the way.
     `removeConnection` (the single-shot connection on `QThread::finished` removes itself)
     and waited for the GIL in PySide's disconnect hook. `_LowPriorityThread.start()` now
     connects `finished` normally, once per worker.
+
+470. **Codeplug tabs build less up front.** Owner asked to speed up preparing the tabs
+    (~0.4 s each, measured). Two changes, ~35 % less per tab: `_CollapsibleGroupBox` creates
+    its content widget (`body`) at construction and callers lay out into it - moving a
+    finished layout into a new content widget on the first fold reparented every child, and
+    most sections start folded. `DokZonesEditor` builds its ~1000 Ortsverband entries only
+    when first shown; until then the individual DOK selection is a plain set. Sharing the
+    entries between tabs is not possible (a Qt item/widget has one owner); the catalog data
+    behind them was already shared (`_dok_catalog()`). The per-codeplug zones editor stays
+    eager: its zone names feed the roaming lists, map and values.
