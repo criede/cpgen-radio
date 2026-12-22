@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The map's zone list also names the generated zones without a map area (license-free,
+  CALL/APRS, country, ...) with their channel counts, so such a codeplug's list is not empty.
 - A failed channel calculation shows its error in a red line above the map (full log one
   click away) instead of a pop-up.
 - Codeplug tabs can be reordered by dragging; the saved codeplug order follows.

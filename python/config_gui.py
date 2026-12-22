@@ -10216,6 +10216,21 @@ class _ErrorLogDialog(QDialog):
         layout.addLayout(button_row)
 
 
+def _zones_without_map_shape(zones: list) -> list[tuple[str, int]]:
+    """(name, channel count) of every generated zone that zone_select_list has no shape
+    row for: everything except geo-zones ("+", also with a "$"/"." prefix) and OV/Distrikt
+    zones."""
+    import codeplug as codeplug_module
+
+    return [
+        (zone.name, len(zone.channels))
+        for zone in zones
+        if not zone.name.lstrip("$.").startswith(
+            (codeplug_module.GEO_ZONE_NAME_MARKER, codeplug_module.OV_ZONE_NAME_MARKER)
+        )
+    ]
+
+
 class CodeplugChannelsMapPanel(QWidget):
     """Map of exactly which channels one "codeplugs:" entry would actually generate, plus
     its effective geo-zones' shapes - reuses cpgen.build_codeplug_channels() (the same
@@ -10291,6 +10306,10 @@ class CodeplugChannelsMapPanel(QWidget):
         # geo_zone_counts()/_on_built()'s own docstring.
         self._geo_zone_counts: dict[str, tuple[list[int], list[int]]] = {}
         self._alphabetical_zone_names: list[str] = []
+        # (name, channel count) of generated zones with no map shape (license-free,
+        # CALL/APRS, country, hotspot, manual ...) - listed in zone_select_list for
+        # information only, so a build with only such zones doesn't look empty there.
+        self._other_zones: list[tuple[str, int]] = []
         # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
         # this codeplug - only drawn (as gray dots) when "Kanäle anzeigen" has FILTER_ALL
         # checked - see _on_built()/_visible_channels()/_render_map().
@@ -10624,6 +10643,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._unused_repeaters = unused_repeaters
         self._alphabetical_zone_names = alphabetical_zone_names
         self._geo_zone_channel_map = geo_zone_channel_map
+        self._other_zones = _zones_without_map_shape(self._worker.codeplug.zones) if self._worker is not None else []
         self._channels_ever_built = True
         self._refresh_zone_select_list()
         self._update_filter_availability()
@@ -10871,6 +10891,21 @@ class CodeplugChannelsMapPanel(QWidget):
                     Qt.CheckState.Checked if previously_checked.get(key, default_checked) else Qt.CheckState.Unchecked
                 )
                 self.zone_select_list.addItem(item)
+        if self._other_zones:
+            header_item = QListWidgetItem(tr("Weitere Zonen (nicht auf der Karte)"))
+            header_font = header_item.font()
+            header_font.setBold(True)
+            header_item.setFont(header_font)
+            header_item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.zone_select_list.addItem(header_item)
+            for name, count in self._other_zones:
+                item = QListWidgetItem(f"{name} ({count})")
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                item.setToolTip(_wrapped_tooltip(tr(
+                    "Diese Zone hat keine Fläche auf der Karte; ihre Kanäle ohne Position "
+                    "stehen in der Liste „Ohne Geoposition“."
+                )))
+                self.zone_select_list.addItem(item)
         self.zone_select_list.blockSignals(False)
 
     def _set_zones_selected(self, keys: set[tuple[str, str]], selected: bool) -> None:
@@ -11000,6 +11035,7 @@ class CodeplugChannelsMapPanel(QWidget):
         zones: list[dict[str, Any]], channel_filter: set[str], missing_geo_names: list[str] | None = None,
         unused_repeaters: list[tuple[str, float, float]] | None = None, label_filter: set[str] | None = None,
         alphabetical_zone_names: list[str] | None = None, geo_zone_channel_map: dict[str, list[str]] | None = None,
+        other_zones: list[tuple[str, int]] | None = None,
     ) -> None:
         """Pre-fill already-computed data (from another panel's own last successful build)
         and draw it immediately, without a redundant live re-fetch - used when opening the
@@ -11013,6 +11049,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._unused_repeaters = unused_repeaters or []
         self._alphabetical_zone_names = alphabetical_zone_names or []
         self._geo_zone_channel_map = geo_zone_channel_map or {}
+        self._other_zones = other_zones or []
         # Real, already-computed data - not the "never built" empty-zone-list state
         # __init__ leaves this panel in until "Kanäle berechnen" actually runs once.
         self._channels_ever_built = True
@@ -11040,7 +11077,7 @@ class CodeplugChannelsMapPanel(QWidget):
                     self._channels, self._geo_zone_channel_names, self._zones,
                     self.channel_filter_button.selected(), self._missing_geo_names,
                     self._unused_repeaters, self.show_labels_button.selected(),
-                    self._alphabetical_zone_names, self._geo_zone_channel_map,
+                    self._alphabetical_zone_names, self._geo_zone_channel_map, self._other_zones,
                 )
             layout = QVBoxLayout(self._window)
             layout.addWidget(panel)
