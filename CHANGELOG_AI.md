@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tabs can be reordered by dragging; the saved codeplug order follows.
 - Closing the generation window while it runs no longer freezes the GUI: the run is
   cancelled in the background and its Rust worker is stopped.
 - Callsigns with extra text after a space (BrandMeister "DB0AFZ DARC HQ") are cut to the

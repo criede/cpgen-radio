@@ -12156,6 +12156,10 @@ class CodeplugsEditor(QWidget):
         _disable_tab_wheel_scroll(self.tabs)
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
+        # Drag to reorder: values() reads tabs in visual order, so the saved codeplug list
+        # follows (is_dirty() sees the new order).
+        self.tabs.setMovable(True)
+        self.tabs.tabBar().tabMoved.connect(lambda _from, _to: self.names_changed.emit(self.current_names()))
         self.tabs.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tabs.tabBar().customContextMenuRequested.connect(self._show_tab_context_menu)
         # The currently selected codeplug's own tab label in bold - plain QSS rather than a
