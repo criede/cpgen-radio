@@ -281,7 +281,9 @@ different:
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
   radius could drop exactly the repeater it was built around. With "Sort channels by distance
   to this point" on, the channels are ordered nearest first and the farthest ones
-  are dropped until the zone fits. Without it, generation stops with a message.
+  are dropped until the zone fits. Without it, generation stops with a message. So with
+  that option, pick a generous radius (e.g. 200 km): the zone then fills up with the
+  nearest repeaters until it is full, in a dense area as well as in an empty one.
 - **An `area` with several points** is not changed automatically; generation stops with
   the device-limit message. Reduce the radius or the points, or add a band/mode filter.
 - **Several countries**: see "Zones across borders" below.
@@ -375,7 +377,7 @@ band of that band plan is made receive-only.
 
 | You want | Choose |
 |---|---|
-| Repeaters around home or a holiday place | `area` with one point, "Sort channels by distance to this point" on - always fits, nearest first. |
+| Repeaters around home or a holiday place | `area` with one point and a large radius (e.g. 200 km), "Sort channels by distance to this point" on - the zone fills up with the nearest repeaters until it is full. |
 | Repeaters along a trip | `waypoints` with the stops as points; let cpgen cut the route into pieces. |
 | A trip abroad with one zone set per country | `waypoints` plus "For routes, split by country first". |
 | A whole region | `area` with several points and a moderate radius, or a band/mode filter if it gets too big. |

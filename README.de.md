@@ -295,7 +295,9 @@ etwas anderes bedeutet:
   ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
   „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
   und die entferntesten weggelassen, bis die Zone passt. Ohne diese Option bricht die
-  Erzeugung mit einer Meldung ab.
+  Erzeugung mit einer Meldung ab. Mit der Option also einen großzügigen Radius wählen
+  (z. B. 200 km): Die Zone füllt sich dann mit den nächsten Relais, bis sie voll ist - in
+  dichten Gegenden wie in leeren.
 - **Ein `area` mit mehreren Punkten** wird nicht automatisch verändert; die Erzeugung bricht
   mit der Meldung zur Gerätegrenze ab. Radius oder Punkte verkleinern oder einen
   Band-/Betriebsartfilter setzen.
@@ -393,7 +395,7 @@ angelegt.
 
 | Ziel | Wahl |
 |---|---|
-| Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt, „Kanäle nach Abstand zu diesem Punkt sortieren“ an - passt immer, nächste zuerst. |
+| Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt und großem Radius (z. B. 200 km), „Kanäle nach Abstand zu diesem Punkt sortieren“ an - die Zone füllt sich mit den nächsten Relais, bis sie voll ist. |
 | Relais entlang einer Reise | `waypoints` mit den Stationen als Punkte; cpgen teilt die Route in Stücke. |
 | Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
 | Eine ganze Region | `area` mit mehreren Punkten und maßvollem Radius, oder ein Band-/Betriebsartfilter, wenn es zu groß wird. |
