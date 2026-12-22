@@ -1993,7 +1993,7 @@ _CATALOG_EN: dict[str, str] = {
     "Heimat-DOK:": "Home Ortsverband:",
     "Was passiert?": "What happens?",
     "Neuer Codeplug": "New Codeplug",
-    "Rechnet im Hintergrund vor - das ist normal.": "Precomputing in the background - this is normal.",
+    "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
     "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "
     "Lüfter kann anlaufen, das ist normal. Erzeugen und Karten gehen danach schneller.":

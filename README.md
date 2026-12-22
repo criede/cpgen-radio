@@ -790,8 +790,8 @@ Also when off:
 - Changes are saved without asking - when opening another file, quitting or generating.
   Only "Reload configuration" still asks, since it throws changes away.
 - The background computation always runs, on half the processor cores at low priority. The
-  toolbar shows only its progress and the note "Precomputing in the background - this is
-  normal."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
+  toolbar shows only its progress and the note "High CPU load is normal - cpgen is
+  precomputing radio coverage in the background."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
 - "+ New Codeplug" (and the wizard from the Tools menu) asks only for device name,
   manufacturer and model and reuses the callsign of the existing codeplug; with expert mode
   on it also asks for the callsign. The new codeplug uses the global zones either way.

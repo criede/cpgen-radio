@@ -392,7 +392,7 @@ class _BackgroundControlsWidget(QWidget):
         # Without expert mode only the progress and this note show (owner: "stillschweigend
         # mit 50% der Kerne rechnen. hier nur erklärender Text, dass das passiert und man
         # sich nicht wundern soll") - see MainWindow._apply_background_settings_from_form().
-        self.simple_label = QLabel(tr("Rechnet im Hintergrund vor - das ist normal."))
+        self.simple_label = QLabel(tr("Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor."))
         self.simple_label.setToolTip(tr(
             "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
             "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "

@@ -828,8 +828,8 @@ Außerdem, wenn ausgeschaltet:
   Beenden und beim Erzeugen. Nur „Konfiguration neu einlesen“ fragt noch, denn es verwirft
   Änderungen.
 - Die Hintergrundberechnung läuft immer, mit der Hälfte der Prozessorkerne und niedriger
-  Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Rechnet im
-  Hintergrund vor - das ist normal.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
+  Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Hohe CPU-Last
+  ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
   Expert-Modus.
 - „+ Neuer Codeplug“ (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
   und Modell ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
