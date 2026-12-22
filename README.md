@@ -328,6 +328,17 @@ right of the toolbar, "Start/Pause"):
 keys; add them later when you want more repeaters, especially outside Germany, Austria and
 Switzerland.
 
+**What is an API key?** cpgen fetches repeater lists from websites of other operators. It
+does not read their web pages like a person does; it asks their servers directly for the
+data. That access is called an *API* ("application programming interface"). Most sources
+allow it to anyone. A few want to know who is asking, so that they can keep the load on
+their - often volunteer-run - server under control: they hand out an *API key*, a long
+string of letters and digits that works like a personal password for this access. You get
+it from the source (by registering on its website or asking its operator), copy it into
+cpgen's "General" tab, and from then on cpgen sends it with every request. Treat it like a
+password: do not share it or post it publicly. Without the key cpgen simply skips that
+source; everything else still works.
+
 | Source | Setup | What you get |
 |---|---|---|
 | Fixed data (band plans, DARC DOK list, CEPT list, license-free plans) | none | calling/APRS channels, DOK zones, legality checks |
@@ -357,7 +368,7 @@ Keys are entered in the "General" tab. Every source can be switched off there to
 
 ### Queries to public databases via API
 
-To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
+RepeaterBook, repeatermap.de and Open Repeater need an API key (see above); all other sources work without one.
 
 #### Repeatermap
 

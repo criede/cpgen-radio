@@ -342,6 +342,18 @@ der Werkzeugleiste, „Start/Pause“):
 API-Schlüssel anfangen und sie später ergänzen, wenn man mehr Relais haben möchte, vor allem
 außerhalb von Deutschland, Österreich und der Schweiz.
 
+**Was ist ein API-Schlüssel?** cpgen holt Relaislisten von Webseiten anderer Betreiber. Es
+liest dabei nicht deren Webseiten wie ein Mensch, sondern fragt ihre Server direkt nach den
+Daten. Diesen Zugang nennt man *API* („Programmierschnittstelle“). Die meisten Quellen
+erlauben ihn jedem. Einige wollen wissen, wer fragt, damit sie die Last auf ihrem - oft
+ehrenamtlich betriebenen - Server im Griff behalten: Sie vergeben einen *API-Schlüssel*
+(englisch „API key“), eine lange Folge aus Buchstaben und Ziffern, die wie ein persönliches
+Passwort für diesen Zugang wirkt. Man bekommt ihn von der Quelle (Registrierung auf ihrer
+Webseite oder Anfrage beim Betreiber), kopiert ihn in cpgen in den Tab „Allgemein“, und ab
+dann schickt cpgen ihn bei jeder Abfrage mit. Wie ein Passwort behandeln: nicht weitergeben
+und nicht öffentlich posten. Ohne Schlüssel lässt cpgen diese Quelle einfach weg; alles
+andere funktioniert trotzdem.
+
 | Quelle | Einrichtung | Was man bekommt |
 |---|---|---|
 | Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
@@ -372,8 +384,8 @@ Schlüssel werden im Tab „Allgemein“ eingetragen. Dort lässt sich auch jede
 
 ### Abfragen öffentlicher Datenbanken per API
 
-Für repeaterbook und repeatermap braucht man API-Tokens. Alle anderen von cpgen genutzten
-APIs funktionieren ohne Schlüssel.
+RepeaterBook, repeatermap.de und Open Repeater brauchen einen API-Schlüssel (siehe oben);
+alle anderen Quellen funktionieren ohne.
 
 #### Repeatermap
 
