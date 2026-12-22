@@ -230,7 +230,7 @@ das ist keine Rechtsberatung.
 Geo-, DOK- und Distrikt-Zonen bekommen zusätzlich die Anruffrequenzen. Für jede wählt man
 den **Inhalt**: Relais und Anruf-/OV-Kanäle in einer Zone, in zwei Zonen oder nur eines von
 beiden. Jede Zone kann außerdem **DMR-Roamingzone**, **GPS-Roamingzone** und/oder
-**Scanliste** sein, je Zone wählbar.
+**Scanliste** sein, je Zone wählbar - siehe [Scannen und Roaming am Gerät](#scannen-und-roaming-am-gerät).
 
 **Funkabdeckung außerhalb der Zonengrenze**: Ein Relais knapp außerhalb einer Geo-Zone kann
 trotzdem das beste darin sein (ein Bergstandort 60 km entfernt). Ist „Funkabdeckung außerhalb
@@ -498,6 +498,41 @@ angelegt.
 | Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
 | Eine ganze Region | `area` mit mehreren Punkten und maßvollem Radius, oder ein Band-/Betriebsartfilter, wenn es zu groß wird. |
 | Alles eines Landes, sortiert | Länder-/Präfixzonen; nach `mode` trennen, wenn man FM und DMR getrennt nutzt. |
+
+#### Scannen und Roaming am Gerät
+
+Was cpgen einrichtet und was man am Gerät tut. Für beide Hersteller gilt: Je Geo-, DOK- oder
+Distrikt-Zone wählt man, ob sie zusätzlich Scanliste, DMR-Roamingzone und (AnyTone)
+GPS-Roamingzone wird; ohne diese Wahl entsteht nichts davon. Scanlisten enthalten nur
+FM-Kanäle; ins Roaming kommen nur BrandMeister-DMR-Relais (Hytera: keine Simplex-Relais).
+Reine Empfangskanäle roamen nie.
+
+**AnyTone** - Roamingzone und Scanliste wählt man am Gerät, **unabhängig von der gewählten
+Zone**:
+
+- **Scanlisten**: cpgen schreibt sie und trägt bei jedem FM-Kanal seine Scanliste als Vorgabe
+  im Feld „Scan List“ ein; „Auto Scan“ bleibt aus. Den Scan startet man am Gerät und wählt
+  dort die Scanliste; sie folgt nicht der gewählten Zone.
+- **DMR-Roaming**: Roamingkanäle (Frequenz + Color Code) und Roamingzonen sind eigene
+  Listen, getrennt von Kanälen und Zonen. Roaming am Gerät einschalten und die Roamingzone
+  wählen; cpgen setzt dafür keine Geräteeinstellung („Optional Settings mit importieren“ ist
+  standardmäßig aus und setzt nur den Einschalttext). Das Gerät wechselt dann von selbst
+  zum stärksten Relais dieser Roamingzone, egal welche normale Zone gewählt ist.
+- **GPS-Roaming**: cpgen trägt die Kreise ein, jeden eingeschaltet. Bringt GPS das Gerät in
+  einen Kreis, schaltet es von selbst auf die zugehörige normale Zone. GPS muss im Gerät an
+  sein.
+
+**Hytera** - Scanliste und Roaming hängen am Kanal; was passiert, hängt davon ab, auf welchem
+Kanal man steht:
+
+| Kanal | Von cpgen gesetzt | Was passiert |
+|---|---|---|
+| DMR-Kanal einer Roamingzone | Roam List = diese Zone, „Auto Start Roam“ an, „IP Multi-site Connect“ an | Roaming startet von selbst: Wird das Relais schwach, wechselt das Gerät zum stärksten der Liste. DMR-Kanäle bekommen keine Scanliste. |
+| DMR-Kanal ohne Roamingzone | nichts davon | Kein Roaming, kein Scan. |
+| Analoger Kanal | Scan List = die Scanliste seiner Zone, falls diese eine ist | Kein Roaming (FM roamt nie). Den Scan startet man selbst („Auto Scan“ wird nicht gesetzt); gescannt wird die Liste dieses Kanals. |
+
+Die Roaming-Schwellen (ab wann gewechselt wird) bleiben, wie im CPS eingestellt; cpgen fasst
+sie nicht an.
 
 ### Grundsätze
 

@@ -218,7 +218,7 @@ Other countries have their own rules; this is not legal advice.
 Geo-, DOK- and Distrikt zones also get the calling frequencies. For each of them you choose
 the **content**: repeaters and calling/OV channels in one zone, in two zones, or only one of
 the two. Each zone can additionally be a **DMR roaming zone**, a **GPS roaming zone** and/or
-a **scan list**, chosen per zone.
+a **scan list**, chosen per zone - see [Scanning and roaming on the radio](#scanning-and-roaming-on-the-radio).
 
 **Coverage outside the zone border**: a repeater just outside a geo-zone can still be the
 best one inside it (a mountain-top site 60 km away). With "Radio coverage outside zone
@@ -477,6 +477,39 @@ band of that band plan is made receive-only.
 | A trip abroad with one zone set per country | `waypoints` plus "For routes, split by country first". |
 | A whole region | `area` with several points and a moderate radius, or a band/mode filter if it gets too big. |
 | Everything of a country, sorted | Country/prefix zones; split by `mode` if you use FM and DMR separately. |
+
+#### Scanning and roaming on the radio
+
+What cpgen sets up and what you do on the radio. Common to both makes: you choose per geo-,
+DOK or Distrikt zone whether it also becomes a scan list, a DMR roaming zone and (AnyTone) a
+GPS roaming zone; without that, nothing of it is generated. Scan lists hold only FM
+channels; roaming takes only BrandMeister DMR repeaters (Hytera: no simplex repeaters).
+Receive-only channels never roam.
+
+**AnyTone** - roaming zone and scan list are chosen on the radio, **independently of the
+zone you have selected**:
+
+- **Scan lists**: cpgen writes them and enters each FM channel's own scan list in its "Scan
+  List" field as the default; "Auto Scan" stays off. You start the scan on the radio and
+  pick the scan list there; it does not follow the selected zone.
+- **DMR roaming**: roaming channels (frequency + color code) and roaming zones are lists of
+  their own, separate from channels and zones. Switch roaming on and pick the roaming zone on
+  the radio; cpgen sets no radio settings for it ("Import Optional Settings" is off by
+  default and only sets the boot text). The radio then changes by itself to the strongest
+  repeater of that roaming zone, whichever normal zone is selected.
+- **GPS roaming**: cpgen enters the circles, each switched on. When GPS puts the radio inside
+  a circle, it switches to the matching normal zone by itself. GPS must be on in the radio.
+
+**Hytera** - scan list and roaming hang on the channel; what happens depends on the channel
+you are on:
+
+| Channel | Set by cpgen | What happens |
+|---|---|---|
+| DMR channel of a roaming zone | Roam List = that zone, "Auto Start Roam" on, "IP Multi-site Connect" on | Roaming starts by itself: when the repeater gets weak, the radio changes to the strongest one in the list. DMR channels get no scan list. |
+| DMR channel of no roaming zone | none of these | No roaming, no scanning. |
+| Analog channel | Scan List = the scan list of its zone, if that zone is one | No roaming (FM never roams). You start the scan yourself ("Auto Scan" is not set); it scans this channel's list. |
+
+The roaming thresholds (when to change) stay as set in the CPS; cpgen does not touch them.
 
 ### Ground rules
 
