@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New Codeplug Wizard: no longer asks for API keys - a first codeplug needs no registration anywhere.
+- Docs: new QUICKSTART.md / QUICKSTART.de.md (download, wizard, loading into the radio, next steps); README starts with "Getting started" and now explains expert mode and the command line.
 - Merge: a source without a repeater input no longer overrides another source's listed input (the channel used to become simplex). A channel with no input from any source is shown in the source comparison.
 - Geo-zones: repeaters added from outside a route by the coverage check now count when the route is split and go only to the nearest piece instead of every piece; with "split by country first" they are no longer dropped.
 - English GUI: the zone content choices ("Repeaters + calls/OV in one zone", "Repeaters and calls/OV separate (2 zones)", ...) and their "Default (...)" entries are now translated. README.md names GUI elements by their English labels, README.de.md by the German ones.

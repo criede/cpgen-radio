@@ -7,8 +7,33 @@ Kommandozeile.
 *English version: [README.md](README.md). Diese deutsche Fassung wird parallel zur
 englischen gepflegt.*
 
-Erzeugte Codeplugs landen standardmäßig in `~/Documents/cpgen-Radio`. Ein anderer Ort lässt
-sich mit `output_dir:` in `cpgen-config.yaml` (oder im GUI-Tab „Allgemein“) einstellen.
+## Erste Schritte
+
+1. Das Paket für das eigene System aus dem
+   [neuesten Release](https://github.com/criede/cpgen-radio/releases/latest) herunterladen -
+   Windows-Installer oder portables Zip, macOS-`.dmg`, Linux-`.deb`/`.rpm`/portables Zip.
+   Python braucht man nicht.
+2. cpgen starten. Beim ersten Start fragt der **Neuer-Codeplug-Assistent** nach Rufzeichen,
+   Funkgerät und (in Deutschland) dem DARC-Ortsverband und baut dann einen ersten Codeplug -
+   ohne Anmeldung, ohne API-Schlüssel.
+3. Die Dateien ins Funkgerät laden. Sie liegen unter `~/Documents/cpgen-Radio` (änderbar im
+   Tab „Allgemein“).
+
+Schritt für Schritt, mit den nächsten Schritten danach: **[QUICKSTART.de.md](QUICKSTART.de.md)**.
+Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: Tools →
+Neuer-Codeplug-Assistent.
+
+### Linux-Pakete
+
+Die zur Distribution und x86_64-Architektur passende Datei unter „Releases“ herunterladen:
+Debian 12/13 und Ubuntu 22.04/24.04/26.04 nutzen `.deb`; openSUSE Leap 16.0 und Tumbleweed
+nutzen `.rpm`. Installieren mit `sudo apt install ./cpgen_*.deb` oder
+`sudo zypper install ./cpgen-*.rpm` (nur die passende heruntergeladene Datei wählen). Das
+gemeinsame `cpgen-linux-portable.zip` braucht dieselben Systembibliotheken wie das native
+Paket. Gebaut wird direkt auf Ubuntu 22.04; andere Zieldistributionen werden nicht einzeln
+getestet. Siehe [Linux-Paketierung](packaging/linux/README.md) für Umfang und
+Bauanleitung.
+
 
 ## So arbeitet cpgen
 
@@ -481,30 +506,65 @@ Jede Relaisquelle lässt sich im Tab „Allgemein“ („Repeater-Datenquellen�
 gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. Das Menü „Über“
 und der Über-Dialog nennen die Quellen.
 
-## Erste Schritte
+## Expert-Modus
 
-- GUI: `python python/config_gui.py`
-- Kommandozeile: `python python/cpgen.py` (liest `cpgen-config.yaml` aus dem
-  Konfigurationsordner der Plattform)
+Ein Kästchen im Tab „Allgemein“: „Expert-Modus (zeigt Codeplug-eigene Überschreibungen der
+globalen Einstellungen und macht sie bei der Codeplug-Generierung nutzbar)“. Standardmäßig
+ist er an; ausgeschaltet wird die Oberfläche einfacher.
 
-In VS Code den Python-Interpreter mit den Abhängigkeiten des Projekts wählen, dann unter
-„Ausführen und Debuggen“ `cpgen: GUI` oder `cpgen: CLI` wählen und F5 drücken. Diese
-Startkonfigurationen brauchen die Erweiterung „Python Debugger“ und bauen vor dem Start die
-Rust-Release mit Cargo. Die Rust-Beispiel-Debugkonfiguration bleibt verfügbar.
+**Ausgeschaltet** zeigt und nutzt cpgen nur die globalen Einstellungen:
 
-### Linux-Pakete
+- Jeder Codeplug-Tab zeigt nur seine Grunddaten. Seine eigenen Überschreibungen der globalen
+  Einstellungen sind ausgeblendet und werden beim Erzeugen nicht genutzt - bleiben aber
+  gespeichert und sind nach dem Einschalten wieder da.
+- Der Tab „Zonen (global)“ blendet den Band-/Modus-/Netzfilter, „Aufteilung der Zonen“ und die
+  lizenzfreien Zonen aus; sie gelten als nicht gesetzt (kein Filter, keine zusätzliche
+  Aufteilung, keine PMR446-/Freenet-/LPD433-Zonen).
+- Der Tab „Allgemein“ blendet „Cache-Verzeichnis“, „Max. Cache-Alter“, „HTTP-Timeout“,
+  „User-Agent-Override“, die Schlüssel für radioid.net und geoapi.world und das Log-Level aus.
+- Der AnyTone-Kasten in „Geräte-Standardwerte“ ist ausgeblendet und „Optional Settings mit
+  importieren“ ausgeschaltet (es kann Starttext und Tastenbelegung des Geräts überschreiben).
 
-Die zur Distribution und x86_64-Architektur passende Datei unter „Releases“ herunterladen:
-Debian 12/13 und Ubuntu 22.04/24.04/26.04 nutzen `.deb`; openSUSE Leap 16.0 und Tumbleweed
-nutzen `.rpm`. Installieren mit `sudo apt install ./cpgen_*.deb` oder
-`sudo zypper install ./cpgen-*.rpm` (nur die passende heruntergeladene Datei wählen). Das
-gemeinsame `cpgen-linux-portable.zip` braucht dieselben Systembibliotheken wie das native
-Paket. Gebaut wird direkt auf Ubuntu 22.04; andere Zieldistributionen werden nicht einzeln
-getestet. Siehe [Linux-Paketierung](packaging/linux/README.md) für Umfang und
-Bauanleitung.
+**Wann man ihn eingeschaltet braucht:**
+
+- Mehrere Geräte, die unterschiedliche Einstellungen brauchen - eines nur mit DMR, eines mit
+  eigenen Zonen, Kontakten oder Talkgroups.
+- Eigener Band-/Modus-/Netzfilter, Zonengröße und Aufteilung, oder lizenzfreie Zonen.
+- Ein kürzeres max. Cache-Alter (neue Relais früher), ein längeres „HTTP-Timeout“ bei langsamer
+  Verbindung oder das Log-Level DEBUG, wenn etwas schiefgeht.
+- Der Import der AnyTone-Optional-Settings.
+
+Mit einem Gerät und den Standardwerten kann man ihn ausgeschaltet lassen.
+
+## Kommandozeile
+
+Die Download-Pakete enthalten nur die GUI. Die Kommandozeile läuft aus dem Quellcode und
+braucht Python (die Releases werden mit 3.12 gebaut):
+
+```
+git clone https://github.com/criede/cpgen-radio.git
+cd cpgen-radio
+pip install -r requirements.txt
+python python/cpgen.py
+```
+
+`cpgen.py` hat keine Optionen. Es liest dieselbe Konfiguration, die die GUI schreibt
+(`~/.config/cpgen/cpgen-config.yaml`), baut jeden Codeplug darin - je einen Ordner `<name>/`
+und eine `<name>.zip` im eingestellten `output_dir:` - und gibt seinen Fortschritt aus. Der
+Exit-Code ist 0, wenn alle Codeplugs gebaut wurden. Auch der Expert-Modus kommt aus der
+Konfiguration. So richtet man einmal alles in der GUI ein und baut dann per Skript oder
+geplanter Aufgabe neu, etwa um neue Relaisdaten zu übernehmen.
+
+Die GUI aus dem Quellcode: `python python/config_gui.py`. Die Abdeckungsberechnung ist mit
+ihrem Rust-Helfer viel schneller: `cargo build --release` in `rust/` (optional; ohne ihn
+rechnet cpgen in Python). In VS Code den Python-Interpreter mit den Abhängigkeiten des
+Projekts wählen, dann unter „Ausführen und Debuggen“ `cpgen: GUI` oder `cpgen: CLI` wählen und
+F5 drücken. Diese Startkonfigurationen brauchen die Erweiterung „Python Debugger“ und bauen
+vor dem Start die Rust-Release mit Cargo.
 
 ## Weitere Dokumentation
 
+- [QUICKSTART.de.md](QUICKSTART.de.md) - vom Download zum ersten Codeplug.
 - [FEATURES.md](FEATURES.md) (englisch) - einzelne Funktionen im Detail: qdmr-Export,
   Bluetooth-Programmierung des VR-N76, Quellenkonflikte, Erzeugungsfortschritt, Kontakte und
   Last Heard, Karte, Radiohorizont-Modell, AnyTone-Optionen.

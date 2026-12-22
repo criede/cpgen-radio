@@ -8734,3 +8734,10 @@ executable is never in the way.
     pieces overflowed; with "split by country first" they were dropped. They now count in
     the split decision and each goes to the nearest piece (`_extras_by_piece()`), and the
     by-country path includes them.
+
+473. **The New Codeplug Wizard no longer asks for API keys.** Supersedes #358. Owner: enough
+    sources work without a key (radioid.net, BrandMeister, the national lists, HearHam,
+    ...), and a beginner does not know what an API key is. The mandatory token page blocked
+    a first start until two manually issued tokens had arrived. Keys are added later in the
+    "Allgemein" tab; the README explains them. `_WizardTokensPage` and its strings were
+    removed.

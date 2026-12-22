@@ -5,9 +5,32 @@ current public repeater data and your own configuration. GUI and command line.
 
 *Deutsche Fassung: [README.de.md](README.de.md)*
 
-Generated codeplugs are written to `~/Documents/cpgen-Radio` by default. Change the
-`output_dir:` setting in `cpgen-config.yaml` (or the General tab in the GUI) to use another
-location.
+## Getting started
+
+1. Download the package for your system from the
+   [latest release](https://github.com/criede/cpgen-radio/releases/latest) - Windows
+   installer or portable zip, macOS `.dmg`, Linux `.deb`/`.rpm`/portable zip. No Python
+   needed.
+2. Start cpgen. On the first start the **New Codeplug Wizard** asks for your callsign, your
+   radio and (in Germany) your DARC Ortsverband, then builds a first codeplug - no
+   registration, no API key.
+3. Load the files into your radio. They are in `~/Documents/cpgen-Radio` (changeable in the
+   "General" tab).
+
+Step by step, with the next steps after that: **[QUICKSTART.md](QUICKSTART.md)**. The
+wizard can be started again at any time for another radio: Tools → New Codeplug Wizard.
+
+### Linux release packages
+
+Download the file matching your distribution and x86_64 architecture from Releases:
+Debian 12/13 and Ubuntu 22.04/24.04/26.04 use `.deb`; openSUSE Leap 16.0 and
+Tumbleweed use `.rpm`. Install with `sudo apt install ./cpgen_*.deb` or
+`sudo zypper install ./cpgen-*.rpm` (select only the matching downloaded file).
+The shared `cpgen-linux-portable.zip` requires the same system libraries as the
+native package. Builds run directly on Ubuntu 22.04; other target distributions
+are not individually smoke-tested. See [Linux packaging](packaging/linux/README.md)
+for scope and build instructions.
+
 
 ## How cpgen works
 
@@ -456,29 +479,65 @@ Every repeater source can be switched off in the "General" tab ("Repeater data s
 saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "About" menu and
 the About dialog name the sources.
 
-## Getting started
+## Expert mode
 
-- GUI: `python python/config_gui.py`
-- CLI: `python python/cpgen.py` (reads `cpgen-config.yaml` from the platform config folder)
+A checkbox in the "General" tab: "Expert mode (shows codeplug-specific overrides of the
+global settings and makes them usable during codeplug generation)". It is on by default;
+switch it off for a simpler view.
 
-In VS Code, select the Python interpreter containing the project's dependencies, then
-choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These launch
-configurations require the Python Debugger extension and build the Rust release with
-Cargo before starting. The Rust sample debug configuration remains available.
+**When off**, cpgen shows and uses only the global settings:
 
-### Linux release packages
+- Each codeplug tab shows only its basic data. Its own overrides of the global settings are
+  hidden and ignored when generating - but stay saved, and come back when you switch it on.
+- The "Zones (global)" tab hides the band/mode/network filter, "Zone splitting" and the license-free
+  zones; they count as not set (no filter, no extra splitting, no PMR446/Freenet/LPD433
+  zones).
+- The "General" tab hides "Cache Directory", "Max. Cache Age", "HTTP Timeout", "User-Agent
+  Override", the
+  radioid.net and geoapi.world keys and the log level.
+- The AnyTone box in "Device defaults" is hidden and "Import Optional Settings" is switched
+  off (it can overwrite the radio's own boot text and key assignments).
 
-Download the file matching your distribution and x86_64 architecture from Releases:
-Debian 12/13 and Ubuntu 22.04/24.04/26.04 use `.deb`; openSUSE Leap 16.0 and
-Tumbleweed use `.rpm`. Install with `sudo apt install ./cpgen_*.deb` or
-`sudo zypper install ./cpgen-*.rpm` (select only the matching downloaded file).
-The shared `cpgen-linux-portable.zip` requires the same system libraries as the
-native package. Builds run directly on Ubuntu 22.04; other target distributions
-are not individually smoke-tested. See [Linux packaging](packaging/linux/README.md)
-for scope and build instructions.
+**When you need it on:**
+
+- Several radios that need different settings - one with only DMR, one with its own zones,
+  contacts or talkgroups.
+- Your own band/mode/network filter, zone size and split settings, or license-free zones.
+- A shorter max. cache age (new repeaters sooner), a longer "HTTP Timeout" on a slow connection, or
+  the DEBUG log level when something goes wrong.
+- AnyTone's optional settings import.
+
+With one radio and the defaults, you can leave it off.
+
+## Command line
+
+The download packages contain only the GUI. The command line runs from the source code and
+needs Python (the releases are built with 3.12):
+
+```
+git clone https://github.com/criede/cpgen-radio.git
+cd cpgen-radio
+pip install -r requirements.txt
+python python/cpgen.py
+```
+
+`cpgen.py` takes no options. It reads the same configuration the GUI writes
+(`~/.config/cpgen/cpgen-config.yaml`), builds every codeplug in it - one `<name>/` folder and
+one `<name>.zip` each, in the configured `output_dir:` - and prints its progress. The exit
+code is 0 when all codeplugs were built. "Expert mode" is taken from the configuration as
+well. So set things up once in the GUI, then rebuild from a script or a scheduled task, for
+example to pick up new repeater data.
+
+The GUI from source: `python python/config_gui.py`. The coverage calculation is much faster
+with its Rust helper: `cargo build --release` in `rust/` (optional; without it cpgen
+calculates in Python). In VS Code, select the Python interpreter with the project's
+dependencies, then choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5.
+These launch configurations require the Python Debugger extension and build the Rust release
+with Cargo before starting.
 
 ## Further documentation
 
+- [QUICKSTART.md](QUICKSTART.md) - from download to a first codeplug.
 - [FEATURES.md](FEATURES.md) - individual features in detail: qdmr export, VR-N76 Bluetooth
   programming, source conflicts, generation progress, contacts and Last Heard, map, Radio
   Horizon model, AnyTone optional settings.

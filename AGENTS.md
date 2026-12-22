@@ -240,6 +240,10 @@ part of the same piece of work - not as a follow-up you mention but don't do:
   or a `max_*` limit changes.
 - **[README.de.md](README.de.md)** - the German version of README.md, owner-requested. Every
   README.md change goes into README.de.md in the same commit, so both always say the same.
+- **[QUICKSTART.md](QUICKSTART.md)** / **[QUICKSTART.de.md](QUICKSTART.de.md)** - download,
+  wizard, loading into the radio, next steps; for a beginner, linked from both READMEs. Keep
+  both in sync, and current whenever the release packages, the wizard or a GUI label they
+  name changes.
 - **[FEATURES.md](FEATURES.md)** - user documentation of individual features in detail
   (qdmr export, VR-N76 Bluetooth, progress, contacts, map, Radio Horizon model, AnyTone
   options). Technical feature detail goes here, not into README.md; code internals go to
@@ -252,8 +256,9 @@ If you're unsure whether a change is doc-worthy: a change that fixes a real bug,
 device-capacity number, changes what a config option does, or changes how two subsystems
 talk to each other almost always is. A pure refactor with no behavior change usually isn't.
 
-All `.md` files must be in English; translate them when necessary. The one exception is
-README.de.md, the owner-requested German mirror of README.md.
+All `.md` files must be in English; translate them when necessary. The exceptions are
+README.de.md and QUICKSTART.de.md, the owner-requested German mirrors of README.md and
+QUICKSTART.md. Each language version names GUI elements by their labels in that language.
 
 ## Versioning and releases
 

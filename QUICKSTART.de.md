@@ -1,0 +1,73 @@
+# cpgen Radio - Schnellstart
+
+Vom Download zum ersten Codeplug in wenigen Minuten. Hintergründe und Einzelheiten:
+[README.de.md](README.de.md).
+
+*English version: [QUICKSTART.md](QUICKSTART.md)*
+
+## 1. Herunterladen und installieren
+
+Das Paket für das eigene System aus dem
+[neuesten Release](https://github.com/criede/cpgen-radio/releases/latest) herunterladen.
+Python oder anderes braucht man nicht.
+
+| System | Datei | So geht's |
+|---|---|---|
+| Windows | `cpgen-windows-setup.exe` | Ausführen; cpgen steht danach im Startmenü. |
+| Windows, ohne Installation | `cpgen-windows-portable.zip` | Irgendwohin entpacken und `cpgen.exe` starten. |
+| macOS | `cpgen.dmg` | Öffnen und cpgen in „Programme“ ziehen. |
+| Debian, Ubuntu | `cpgen_..._amd64.deb` (passende Version wählen) | `sudo apt install ./cpgen_*.deb` |
+| openSUSE | `cpgen-....x86_64.rpm` | `sudo zypper install ./cpgen-*.rpm` |
+| Linux, ohne Installation | `cpgen-linux-portable.zip` | Entpacken und `cpgen` starten. |
+
+## 2. Erster Start: der Assistent
+
+Beim allerersten Start öffnet cpgen von selbst den **Neuer-Codeplug-Assistenten**. Er fragt
+zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
+
+1. **Codeplug** - Rufzeichen, ein Name für das Gerät, Hersteller und Modell.
+2. **Heimat-DOK** - in Deutschland den eigenen DARC-Ortsverband wählen: Man bekommt eine
+   Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
+   wählen; dann entsteht eine Beispielzone um Bayreuth, die man durch den eigenen Ort ersetzt
+   (siehe „Wie es weitergeht“). Außerdem wählen, ob das nur für dieses Gerät gilt („Lokal - nur für dieses
+   Gerät“) oder für alle Codeplugs („Global - für alle Codeplugs“); der Kasten „Was
+   passiert?“ zeigt die Wirkung vor dem Abschluss.
+
+„Next“ und dann **Finish** klicken (die Knöpfe des Assistenten sind englisch beschriftet): cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
+den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die
+erreichbaren Relais berechnet werden.
+
+Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: **Tools →
+Neuer-Codeplug-Assistent** oder derselbe Knopf in der Werkzeugleiste.
+
+## 3. Ins Funkgerät laden
+
+Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Windows als
+„Dokumente“ angezeigt), ein Ordner je Codeplug (änderbar im Tab
+„Allgemein“). **Tools → Codeplugs anzeigen** zeigt sie mit Karte, Kanallisten und einem Tab
+„Actions“.
+
+| Gerät | So geht's |
+|---|---|
+| AnyTone | In die AnyTone-CPS importieren (die `.LST`-Datei lädt den CSV-Satz). |
+| OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren. |
+| Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Actions“ die Hytera-CPS befüllen. |
+| VGC VR-N76 | Über Bluetooth aus dem Tab „Actions“ übertragen. |
+| qdmr-Nutzer | `qdmr/codeplug.yaml` für die unterstützten AnyTone- und OpenGD77-Modelle. |
+
+Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
+
+## 4. Wie es weitergeht
+
+- **Eigene Zonen**: Tab „Zonen (global)“ → Geo-Zonen. Ein Kreis um Zuhause, ein Gebiet um
+  mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden:
+  [README](README.de.md#wie-aus-den-daten-zonen-werden).
+- **Neu erzeugen** nach Änderungen: **Tools → Alle Codeplugs generieren**.
+- **Konflikte prüfen** zwischen den Quellen und eine Korrektur melden, wo man sicher weiß,
+  was stimmt („Daten korrigieren“):
+  [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).
+- **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen (was ein
+  API-Schlüssel ist: [README](README.de.md#informationsquellen)).
+- **Expert-Modus** (Tab „Allgemein“) zeigt eigene Einstellungen je Codeplug und die feineren
+  Optionen; man braucht ihn erst für mehrere Geräte mit unterschiedlichen Einstellungen:
+  [README](README.de.md#expert-modus).

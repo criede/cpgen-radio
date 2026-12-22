@@ -20420,69 +20420,6 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
 # New Codeplug Wizard
 # --------------------------------------------------------------------------------------
 
-# Suggested contact-form message for repeatermap.de's manual API-token request (see
-# _WizardTokensPage._copy_request_text()) - repeatermap.de has no self-service signup or
-# confirmed mailto:/URL-prefill support (a real HTML contact form, verified live), so this
-# is offered for the user to copy into that form themselves rather than attempting to
-# pre-fill it.
-_REPEATERMAP_REQUEST_TEXT = "Bitte um API-Key für cpgen-radio Codeplug-Generator."
-
-
-class _WizardTokensPage(QWizardPage):
-    """Step 1 (only shown when NEITHER repeaterbook.com NOR repeatermap.de already has a
-    stored token - see NewCodeplugWizard.__init__): both fields are mandatory
-    (registerField(...*)), so QWizard's own built-in Next-button gating already implements
-    "nicht weiter ohne Eingabe" without any custom validation code."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setTitle(tr("API-Zugänge"))
-        self.setSubTitle(tr(
-            "cpgen lädt Relais-Daten von repeaterbook.com und repeatermap.de - beide "
-            "vergeben ihre Zugänge nur manuell, nicht per Selbstregistrierung im Programm. "
-            "Bitte zuerst beide besorgen, dann hier eintragen."
-        ))
-
-        self.repeaterbook_edit = QLineEdit()
-        repeaterbook_link = QLabel(
-            f'<a href="https://www.repeaterbook.com/user/api_apps.php">{tr("Token anfordern")}</a>'
-        )
-        repeaterbook_link.setOpenExternalLinks(True)
-        repeaterbook_row = QHBoxLayout()
-        repeaterbook_row.addWidget(self.repeaterbook_edit)
-        repeaterbook_row.addWidget(repeaterbook_link)
-
-        self.repeatermap_edit = QLineEdit()
-        repeatermap_open_btn = QPushButton(tr("🌐 Seite öffnen"))
-        repeatermap_open_btn.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://repeatermap.de/Imprint.php"))
-        )
-        repeatermap_copy_btn = QPushButton(tr("📋 Anfrage-Text kopieren"))
-        repeatermap_copy_btn.setToolTip(_REPEATERMAP_REQUEST_TEXT)
-        repeatermap_copy_btn.clicked.connect(self._copy_request_text)
-        repeatermap_row = QHBoxLayout()
-        repeatermap_row.addWidget(self.repeatermap_edit)
-        repeatermap_row.addWidget(repeatermap_open_btn)
-        repeatermap_row.addWidget(repeatermap_copy_btn)
-
-        form = QFormLayout()
-        form.addRow(tr("repeaterbook.com-Token:"), repeaterbook_row)
-        form.addRow(tr("repeatermap.de-Token:"), repeatermap_row)
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(_wrapped_label(tr(
-            "repeatermap.de vergibt Zugänge nur auf Anfrage über das Kontaktformular - "
-            "\"Seite öffnen\" öffnet es, \"Anfrage-Text kopieren\" legt einen Vorschlag "
-            "dafür in die Zwischenablage, zum Einfügen in das Formular."
-        )))
-
-        self.registerField("repeaterbook_token*", self.repeaterbook_edit)
-        self.registerField("repeatermap_token*", self.repeatermap_edit)
-
-    def _copy_request_text(self) -> None:
-        QApplication.clipboard().setText(_REPEATERMAP_REQUEST_TEXT)
-
-
 def _default_wizard_device_name(existing: set[str]) -> str:
     """"Funkgerät" (tr()'d - "Radio" in English) - the Gerätename field's own prefill for a
     brand-new codeplug, explicitly requested as a friendlier starting point than an empty
@@ -20742,7 +20679,8 @@ class NewCodeplugWizard(QWizard):
     (MainWindow.__init__, replacing the old plain-callsign QInputDialog), or reachable any
     time via the Tools menu/toolbar. Explicitly requested: "New Codeplug Wizard... Fragt ab:
     0/1. API-Key (falls fehlend), 2. Name/Rufzeichen/Hersteller/Gerät, 3. Heimat-DOK - dann
-    Codeplug mit diesen Einstellungen und ansonsten Default anlegen, bauen, anzeigen."
+    Codeplug mit diesen Einstellungen und ansonsten Default anlegen, bauen, anzeigen." The
+    API-key step was dropped later (DECISIONS #473)."
 
     Two Finish modes, decided once here (not per-page): `_fresh` (main_window's own
     "codeplugs:" list is empty when the wizard opens) rebuilds a WHOLE starter config via
@@ -20777,15 +20715,8 @@ class NewCodeplugWizard(QWizard):
         self._main_window = main_window
         self._fresh = main_window.codeplugs_tab.tabs.count() == 0
 
-        # "wenn kein API-Key für repeatermap UND repeaterbook vorhanden" - both missing, not
-        # just one; a config with at least one of the two already has SOME repeater data
-        # access and doesn't need this step forced on it again.
-        stored = main_window.general_tab._stored_secrets
-        self._tokens_page: _WizardTokensPage | None = None
-        if not stored.get("repeaterbook") and not stored.get("repeatermap"):
-            self._tokens_page = _WizardTokensPage()
-            self.addPage(self._tokens_page)
-
+        # No API-key page any more (owner): enough sources work without a key, and keys
+        # are added later in the "Allgemein" tab - see DECISIONS #473.
         existing_device_names = main_window.codeplugs_tab.device_ids()
         self._identity_page = _WizardIdentityPage(existing_device_names)
         self.addPage(self._identity_page)
@@ -20846,16 +20777,6 @@ class NewCodeplugWizard(QWizard):
                 ):
                     geo_editor = zones_tab.geo_zones_editor
                     geo_editor.set_values(geo_editor.values() + [dict(_WIZARD_FALLBACK_GEO_ZONE)])
-
-        # Written AFTER _populate() above (which would otherwise overwrite these fields from
-        # `data`, which never carries token info) - works identically for the "existing
-        # config" branch too, since general_tab isn't touched by _add_tab() at all. The
-        # normal "unsaved until Save" flow (values()'s own _resolve_secret() fallback,
-        # save_file() -> collect() -> encrypt_secret_fields()) takes it from here, same as
-        # if the user had typed it into the "Allgemein" tab directly.
-        if self._tokens_page is not None:
-            main_window.general_tab.repeaterbook_token_edit.setText(self.field("repeaterbook_token"))
-            main_window.general_tab.repeatermap_token_edit.setText(self.field("repeatermap_token"))
 
         super().accept()
         # _generate_codeplugs() already handles the "never saved yet" case itself (its own
