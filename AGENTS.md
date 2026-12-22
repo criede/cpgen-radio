@@ -233,9 +233,17 @@ part of the same piece of work - not as a follow-up you mention but don't do:
   done, grouped under the "Unreleased" heading at the top (see "Versioning and releases"
   below for who actually cuts a release, and for why that heading has to be renamed to the
   real `## vX.Y.Z (date)` *before* the tag is pushed, not after).
-- **[README.md](README.md)** - keep it accurate for a human setting the project up for the
-  first time; if a change adds, removes, or renames something README.md describes (an API,
-  a file, a setup step), fix it there too.
+- **[README.md](README.md)** - the idea, data sources, device overview and setup, for a
+  human meeting the project for the first time; if a change adds, removes, or renames
+  something README.md describes (an API, a file, a setup step), fix it there too. Keep its
+  device table ("What the radios implement") current whenever a model, a capability flag
+  or a `max_*` limit changes.
+- **[README.de.md](README.de.md)** - the German version of README.md, owner-requested. Every
+  README.md change goes into README.de.md in the same commit, so both always say the same.
+- **[FEATURES.md](FEATURES.md)** - user documentation of individual features in detail
+  (qdmr export, VR-N76 Bluetooth, progress, contacts, map, Radio Horizon model, AnyTone
+  options). Technical feature detail goes here, not into README.md; code internals go to
+  ARCHITECTURE.md.
 - **AGENTS.md** (this file) - update it when a genuinely new convention, hard rule, or
   testing wrinkle emerges, not for a one-off, and not by just restating what a docstring
   already says.
@@ -244,7 +252,8 @@ If you're unsure whether a change is doc-worthy: a change that fixes a real bug,
 device-capacity number, changes what a config option does, or changes how two subsystems
 talk to each other almost always is. A pure refactor with no behavior change usually isn't.
 
-All `.md` files must be in English; translate them when necessary.
+All `.md` files must be in English; translate them when necessary. The one exception is
+README.de.md, the owner-requested German mirror of README.md.
 
 ## Versioning and releases
 

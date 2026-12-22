@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Docs: README explains how cpgen works (the reachability idea, data sources, checking and merging, channels/zones/scan lists/roaming, a device table, how zones are built, ground rules, pitfalls, device limits, the precalculation). German version README.de.md. Feature details moved to FEATURES.md.
 - Background calculation: skips codeplugs already computed today and continues with the missing ones; progress continues from there instead of starting at 0; Start reacts at once.
 - Codeplug roaming/scan lists: a note says when the shown zones are global zones (and when the codeplug has no zones of its own); global zones are italic, and a list with only global zones says so in its title and drops its Alle-buttons.
 - Faster start: each codeplug tab is prepared about a third faster (DOK lists are built when first opened; folding sections no longer moves their content).
