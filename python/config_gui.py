@@ -9505,12 +9505,14 @@ class OverridableSection(QWidget):
         assert factory is not None
         widget = factory()
         widget.setEnabled(self._inner_enabled)
-        widget.setVisible(self._inner_visible)
         self._inner = widget
         placeholder, self._placeholder = self._placeholder, None
         if placeholder is not None:
             self.layout().replaceWidget(placeholder, widget)
             placeholder.deleteLater()
+        # Only after it sits in the layout: setVisible(True) on the still parentless widget
+        # showed it as its own window for a moment - the flicker while codeplugs load.
+        widget.setVisible(self._inner_visible)
         operations, self._pending_ops = self._pending_ops, []
         for operation in operations:
             operation(widget)
@@ -10466,7 +10468,10 @@ class CodeplugChannelsMapPanel(QWidget):
         # even disagree with it if the global config changed since that run. Still
         # constructed either way (not conditionally skipped) so every other reference to
         # self.build_btn elsewhere in this class keeps working unchanged.
-        self.build_btn.setVisible(show_build_button)
+        # Only ever hidden here, never setVisible(True): the button has no parent yet, and a
+        # parentless widget made visible is its own window for a moment (start-up flicker).
+        if not show_build_button:
+            self.build_btn.hide()
         top.addWidget(self.build_btn)
         top.addWidget(QLabel(tr("Kanäle anzeigen:")))
         self.channel_filter_button = MultiSelectFilterButton(
