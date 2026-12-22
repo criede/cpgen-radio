@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 
 TEXT = {
     "en": {
-        "you": "You", "a": "Repeater A", "a_d": "10 km, behind the ridge", "b": "Repeater B",
+        "you": "You", "you_where": "where you usually are", "you_point": "= the zone's point", "a": "Repeater A", "a_d": "10 km, behind the ridge", "b": "Repeater B",
         "b_d": "60 km, on a mountain", "ok": "reachable", "no": "blocked by the ridge",
         "ridge": "ridge", "hill": "hill", "zone": "your geo-zone (radius)",
         "in": "inside the zone - always in", "out_ok": "outside, free line to you - added",
@@ -19,7 +19,7 @@ TEXT = {
         "title_p": "Terrain decides, not distance", "title_m": "Zone = what you reach from there",
     },
     "de": {
-        "you": "Du", "a": "Relais A", "a_d": "10 km, hinter dem Kamm", "b": "Relais B",
+        "you": "Du", "you_where": "wo du dich aufhältst", "you_point": "= Punkt der Zone", "a": "Relais A", "a_d": "10 km, hinter dem Kamm", "b": "Relais B",
         "b_d": "60 km, auf einem Berg", "ok": "erreichbar", "no": "vom Kamm verdeckt",
         "ridge": "Kamm", "hill": "Hügel", "zone": "deine Geo-Zone (Radius)",
         "in": "in der Zone - immer drin", "out_ok": "außen, freie Sicht zu dir - kommt dazu",
@@ -59,6 +59,7 @@ def profile(t: dict[str, str]) -> str:
 <text x="790" y="80" text-anchor="end" {FONT} font-size="16" font-weight="600" fill="{RED}">{t["a"]}: {t["no"]}</text>
 <text x="790" y="100" text-anchor="end" {FONT} font-size="14" fill="{INK}">{t["a_d"]}</text>
 <text x="{you[0]}" y="{you[1]+24}" text-anchor="middle" {FONT} font-size="16" font-weight="600" fill="{INK}">{t["you"]}</text>
+<text x="{you[0]}" y="{you[1]+42}" text-anchor="middle" {FONT} font-size="13" fill="{INK}">{t["you_where"]}</text>
 <text x="670" y="150" text-anchor="middle" {FONT} font-size="13" fill="#5d4a2a">{t["ridge"]}</text>
 </svg>
 '''
@@ -104,7 +105,10 @@ def map_view(t: dict[str, str]) -> str:
 <text x="200" y="358" text-anchor="end" {FONT} font-size="13" fill="#5d4a2a">{t["hill"]}</text>
 <circle cx="{cx}" cy="{cy}" r="{r}" fill="#dcebf7" fill-opacity="0.6" stroke="#1565c0" stroke-width="2.5" stroke-dasharray="9 6"/>
 {paths}{dots}{person(*you)}
-<text x="{you[0]}" y="{you[1]+20}" text-anchor="middle" {FONT} font-size="14" font-weight="600" fill="{INK}">{t["you"]}</text>
+<line x1="210" y1="300" x2="{you[0]-8}" y2="{you[1]-14}" stroke="{INK}" stroke-width="1.2" stroke-dasharray="3 3"/>
+<rect x="6" y="278" width="204" height="44" rx="5" fill="white" stroke="{INK}" stroke-width="1"/>
+<text x="108" y="296" text-anchor="middle" {FONT} font-size="14" font-weight="600" fill="{INK}">{t["you"]} - {t["you_where"]}</text>
+<text x="108" y="314" text-anchor="middle" {FONT} font-size="12" fill="{INK}">{t["you_point"]}</text>
 <text x="{cx}" y="{cy-r-10}" text-anchor="middle" {FONT} font-size="13" fill="#1565c0">{t["zone"]}</text>
 {legend}
 </svg>
