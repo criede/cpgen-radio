@@ -160,8 +160,8 @@ box "Source conflicts of this codeplug's channels") or in general in the "Channe
 Comparison)" tab. Where you **know for sure** what is right - you use the repeater, you are
 its sysop, or the sysop's own page says so - click the conflict, then "Correct data" at the
 source with the wrong entry. cpgen opens that source's correction page or a prepared email;
-your name and email for it are set once in the "General" tab ("Your name (update mails)",
-"Your email address (update mails)"). Do not report a guess: a wrong correction does more
+your name and email for it are set once in the "General" tab ("Own name (update mails)",
+"Own email address (update mails)"). Do not report a guess: a wrong correction does more
 harm than the conflict.
 
 ### What the radios implement

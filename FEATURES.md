@@ -24,9 +24,9 @@ been tested on physical radios.
 ## VGC VR-N76: Bluetooth programming
 
 VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: open the
-codeplug's "Actions" tab after generation, pair the radio once ("Neues Gerät koppeln…" -
+codeplug's "Actions" tab after generation, pair the radio once ("Pair new device…" -
 on the radio enable General Settings → Connection → Pairing and switch the phone's
-Bluetooth off), then "Codeplug übertragen". cpgen first saves a backup of the whole radio
+Bluetooth off), then "📡 Transfer codeplug". cpgen first saves a backup of the whole radio
 to `funkgeraet-sicherungen/` in the output folder. On Windows, pairing the radio also in the
 Windows Bluetooth settings (classic Bluetooth) makes the transfer several times faster: cpgen
 then uses the serial (SPP) connection and keeps BLE as fallback. Uses [bleak](https://github.com/hbldh/bleak);
@@ -78,7 +78,7 @@ can remove snapshots for one day, one repeater, or the complete Last Heard histo
 
 ## Map
 
-When first viewing the map and after every change, for a full display in the map, click on "calculate channels".
+When first viewing the map and after every change, for a full display in the map, click on "🛰️ Calculate Channels".
 
 ## Radio Horizon
 

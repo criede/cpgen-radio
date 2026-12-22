@@ -254,8 +254,6 @@ _CATALOG_EN: dict[str, str] = {
     "Datenquellen": "Data Sources",
     "Daten bereitgestellt von {url}": "Data courtesy of {url}",
     # --- Source corrections: owner details, per-codeplug conflicts ---
-    "Eigener Name (Update-Mails):": "Your name (update mails):",
-    "Eigene E-Mail-Adresse (Update-Mails):": "Your email address (update mails):",
     "Quellenkonflikte der Kanäle dieses Codeplugs": "Source conflicts of this codeplug's channels",
     # --- Zone content (ZoneContentEditor, _ZONE_CONTENT_LABELS) ---
     "Relais + Anruf/OV in einer Zone": "Repeaters + calls/OV in one zone",
@@ -619,7 +617,7 @@ _CATALOG_EN: dict[str, str] = {
     "(neuer, eindeutiger Name) - praktisch als Ausgangspunkt für eine ähnliche Zone.":
         "Creates a copy of the selected geo-zone with all its settings (a new, "
         "unique name) - a handy starting point for a similar zone.",
-    "🛰️ Kanäle berechnen": "🛰️ Calculate channels",
+    "🛰️ Kanäle berechnen": "🛰️ Calculate Channels",
     "Lädt live alle Relais der konfigurierten Länder und berechnet für jede "
     "Zone eine geräteunabhängige Kanalzahl sowie, ob sie damit schon für "
     "einzelne Anytone-/OpenGD77-Gerätetypen zu groß ist (\"Warnung\"-Spalte).":
@@ -645,7 +643,6 @@ _CATALOG_EN: dict[str, str] = {
     "Zonen liegen, mit Kanalnamen an.":
         "Loads all repeaters of the configured countries live (can take a few "
         "seconds depending on cache) and shows those within any of the zones, with channel names.",
-    "Schließen": "Close",
 
     # --- DOK/Distrikt zones (DokMapPickerDialog / DistriktMapPickerDialog / DokZonesEditor) ---
     "Normal": "Normal",
@@ -949,7 +946,6 @@ _CATALOG_EN: dict[str, str] = {
     "Ordner öffnen fehlgeschlagen": "Failed to open folder",
     "Codeplug {only!r} wird erzeugt…": "Generating codeplug {only!r}…",
     "Codeplugs werden erzeugt…": "Generating codeplugs…",
-    "Fehler": "Error",
     "\n--- Fertig (Exit-Code {exit_code}) ---\n": "\n--- Done (exit code {exit_code}) ---\n",
     "\n--- Abgebrochen ---\n": "\n--- Cancelled ---\n",
 
@@ -980,7 +976,7 @@ _CATALOG_EN: dict[str, str] = {
     "gemeinsame Datei) und wird deshalb immer fett angezeigt.":
         "\"Invalidate\" only deletes the cache file(s) - that source is re-fetched "
         "only the next time it's actually used (generating a codeplug, "
-        "\"Calculate channels\", channel source comparison, ...). \"Refresh\" "
+        "\"Calculate Channels\", channel source comparison, ...). \"Refresh\" "
         "fetches the data live right now. RepeaterBook's rate-limit protection "
         "stays unaffected either way. Multi-select in the country lists via "
         "Ctrl/Shift-click. Font style in the country lists: <b>bold</b> = "
@@ -1674,7 +1670,6 @@ _CATALOG_EN: dict[str, str] = {
         "Pinned talkgroups as Receive Group List/TG List:",
     "Eigene Talkgroup-Liste (statt der globalen)": "Own talkgroup list (instead of the global one)",
     "Geräte-Standardwerte": "Device defaults",
-    "Zonen": "Zones",
     "Kontakte": "Contacts",
     "Talkgroups": "Talkgroups",
     "APRS-Talkgroups": "APRS talkgroups",
@@ -1728,7 +1723,6 @@ _CATALOG_EN: dict[str, str] = {
     "Kontakte (global)": "Contacts (global)",
     "Talkgroups (global)": "Talkgroups (global)",
     "APRS-Talkgroups (global)": "APRS Talkgroups (global)",
-    "Codeplugs": "Codeplugs",
     "Kanäle (Quellenvergleich)": "Channels (Source Comparison)",
     "Keine Datei geladen.": "No file loaded.",
     "Kein Codeplug gefunden": "No codeplug found",
@@ -1886,7 +1880,6 @@ _CATALOG_EN: dict[str, str] = {
     "Seite {number}": "Page {number}",
     "Keine": "None",
     "{title} (Fortsetzung)": "{title} (continued)",
-    "Relais": "Repeaters",
     "Mode": "Mode",
 
     # --- Radio Horizon dialog (RadioHorizonDialog and friends) ---
