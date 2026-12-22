@@ -12498,6 +12498,37 @@ class CodeplugsEditor(QWidget):
             suffix += 1
         return f"{base}-{suffix}"
 
+    # The target's identity: kept when another codeplug's settings are copied over it.
+    _COPY_KEEP_KEYS = (
+        "callsign", "device_id", "manufacturer", "model", "dmr_id",
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "ui_expanded_sections",
+    )
+
+    def _copy_settings_to(self, source_index: int, target_index: int) -> None:
+        """Replaces every setting of codeplug `target_index` with those of `source_index`,
+        except the target's identity (_COPY_KEEP_KEYS). Asks first; defaults to cancel."""
+        source = self._values_at(source_index)
+        target = self._values_at(target_index)
+        source_name, target_name = self._tab_title(source), self._tab_title(target)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("Einstellungen kopieren"))
+        box.setText(tr(
+            'Alle Einstellungen von "{target}" mit denen von "{source}" überschreiben?\n\n'
+            "Erhalten bleiben nur Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und "
+            "APRS-SSID/-Symbol von \"{target}\"."
+        ).format(source=source_name, target=target_name))
+        overwrite_btn = box.addButton(tr("Überschreiben"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel_btn = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel_btn)
+        box.exec()
+        if box.clickedButton() is not overwrite_btn:
+            return
+        merged = {key: value for key, value in source.items() if key not in self._COPY_KEEP_KEYS}
+        merged.update({key: target[key] for key in self._COPY_KEEP_KEYS if key in target})
+        self._remove_tab(target_index)
+        self._add_tab(merged, insert_at=target_index)
+
     def _clone_tab(self, index: int) -> None:
         clone = self._values_at(index)
         clone["device_id"] = self._next_clone_device_id(str(clone.get("device_id", "")))
@@ -12512,8 +12543,18 @@ class CodeplugsEditor(QWidget):
         pdf_action = menu.addAction(tr("PDF-Dokumentation anzeigen"))
         view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
         clone_action = menu.addAction(tr("Codeplug klonen"))
+        copy_menu = menu.addMenu(tr("Einstellungen kopieren nach"))
+        copy_targets = {}
+        for target_index in range(self.tabs.count()):
+            if target_index != index:
+                target_action = copy_menu.addAction(self.tabs.tabText(target_index))
+                copy_targets[target_action] = target_index
+        copy_menu.setEnabled(bool(copy_targets))
         delete_action = menu.addAction(tr("Codeplug löschen"))
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
+        if action in copy_targets:
+            self._copy_settings_to(index, copy_targets[action])
+            return
         if action is generate_action:
             self.generate_requested.emit(self._tab_title(self._values_at(index)))
         elif action is pdf_action:

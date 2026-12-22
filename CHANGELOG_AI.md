@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tab context menu "Einstellungen kopieren nach": overwrites another codeplug's
+  settings with this one's after a confirmation; the target keeps its callsign, device ID,
+  manufacturer, model, DMR ID and APRS SSID/symbol.
 - "Zonen (global)": folded sections sit together instead of spread over the tab, and the
   country list no longer cuts its entries in half (also in the codeplug tabs).
 - Channel map: the zone list has a "Zonen im Codeplug" group with every generated zone;
