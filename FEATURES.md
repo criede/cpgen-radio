@@ -40,7 +40,7 @@ All available sources are used. API keys might be necessary, see above. Accessib
 - Status: sources vote. A repeater gets no channel when more sources report it as QRT
   (inactive) or planned than as active; a dashboard seeing it online counts as active. On a
   tie the most trusted source decides. The comparison tab shows every disagreement; a
-  click on a row opens all source records, each with a "Daten korrigieren" button that opens
+  click on a row opens all source records, each with a "Correct data" button that opens
   the source's correction page or a prepared email.
 - Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code a channel is generated.
 - Only channels for bands and modes are generated that are supported by the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.

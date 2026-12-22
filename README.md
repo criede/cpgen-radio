@@ -126,6 +126,17 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
 The "Channels (Source Comparison)" tab shows every remaining disagreement; a click opens all
 source records of a channel, each with a button to report a correction to that source.
 
+**Please help keep the databases right.** cpgen resolves conflicts for your codeplug, but the
+wrong entry stays in the source - for you next time and for everyone else using it. Check
+the conflicts either after generating a codeplug (Tools → View Codeplugs, tab "Actions",
+box "Source conflicts of this codeplug's channels") or in general in the "Channels (Source
+Comparison)" tab. Where you **know for sure** what is right - you use the repeater, you are
+its sysop, or the sysop's own page says so - click the conflict, then "Correct data" at the
+source with the wrong entry. cpgen opens that source's correction page or a prepared email;
+your name and email for it are set once in the "General" tab ("Your name (update mails)",
+"Your email address (update mails)"). Do not report a guess: a wrong correction does more
+harm than the conflict.
+
 ### What the radios implement
 
 Numbers are per radio; "–" means the radio has no such function. Where no vendor

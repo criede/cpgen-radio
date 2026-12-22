@@ -134,6 +134,18 @@ Der Tab „Kanäle (Quellenvergleich)“ zeigt jeden verbliebenen Widerspruch; e
 alle Quelldatensätze eines Kanals, jeweils mit einem Knopf, um der Quelle eine Korrektur zu
 melden.
 
+**Bitte helft, die Datenbanken richtig zu halten.** cpgen löst Konflikte für den eigenen
+Codeplug auf, aber der falsche Eintrag bleibt in der Quelle - beim nächsten Mal und für alle
+anderen, die sie nutzen. Die Konflikte entweder nach dem Erzeugen eines Codeplugs prüfen
+(„Tools → Codeplugs anzeigen“, Tab „Actions“, Kasten „Quellenkonflikte der Kanäle dieses
+Codeplugs“) oder allgemein im Tab „Kanäle (Quellenvergleich)“. Wo man **sicher weiß**, was
+stimmt - man nutzt das Relais, ist sein Sysop, oder die eigene Seite des Sysops sagt es -,
+den Konflikt anklicken und bei der Quelle mit dem falschen Eintrag „Daten korrigieren“
+wählen. cpgen öffnet die Korrekturseite der Quelle oder eine vorbereitete E-Mail; Name und
+E-Mail dafür stehen einmalig im Tab „Allgemein“ („Eigener Name (Update-Mails):“, „Eigene
+E-Mail-Adresse (Update-Mails):“). Keine Vermutung melden: Eine falsche Korrektur schadet
+mehr als der Konflikt.
+
 ### Was die Geräte können
 
 Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
