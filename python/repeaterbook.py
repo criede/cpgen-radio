@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 import i18n
 import secret_store
@@ -213,9 +213,11 @@ class RepeaterBook:
         if not path.exists():
             return None
         try:
-            return float(json.loads(path.read_text(encoding="utf-8"))["until"])
-        except (json.JSONDecodeError, KeyError, ValueError, OSError):
+            until = float(json.loads(path.read_text(encoding="utf-8"))["until"])
+        except (json.JSONDecodeError, KeyError, ValueError, TypeError, OSError):
             return None
+        # A marker beyond the cap (or NaN/inf) is from before it or tampered with.
+        return until if until == until and until <= time.time() + _MAX_RETRY_AFTER_SECONDS else None
 
     def _mark_rate_limited(self, retry_after_seconds: float | None = None) -> None:
         """The API terms ask to honor Retry-After; without one the fixed default applies."""
@@ -296,7 +298,7 @@ class RepeaterBook:
         headers = {"User-Agent": self.config.user_agent()}
         if self.config.api_token:
             headers["X-RB-App-Token"] = self.config.api_token
-        request = urllib.request.Request(url, headers=headers)
+        request = api_request(url, headers)
         try:
             with _NO_REDIRECT_OPENER.open(request, timeout=self.config.request_timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -395,13 +397,19 @@ def _retry_after_seconds(value: str | None) -> float | None:
         return None
     value = value.strip()
     if value.isdigit():
-        return float(value)
+        return min(float(value), _MAX_RETRY_AFTER_SECONDS)
     try:
         from email.utils import parsedate_to_datetime
 
-        return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
-    except (TypeError, ValueError):
+        return min(max(0.0, parsedate_to_datetime(value).timestamp() - time.time()), _MAX_RETRY_AFTER_SECONDS)
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+# A server-sent Retry-After beyond this is not believed: a huge value would block
+# RepeaterBook for good (the marker survives "clear cache"), inf even crashes the
+# block message's time formatting (DECISIONS #518).
+_MAX_RETRY_AFTER_SECONDS = 7 * 86400
 
 
 def _is_rate_limited(status_code: int, body: str) -> bool:

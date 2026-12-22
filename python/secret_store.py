@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import os
+from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -67,6 +68,48 @@ def decrypt_bytes(blob: bytes) -> bytes:
         return AESGCM(_KEY).decrypt(raw[:12], raw[12:], None)
     except Exception as exc:  # noqa: BLE001 - InvalidTag and friends: a damaged file
         raise ValueError("encrypted cache file cannot be decrypted") from exc
+
+
+# Marks a blob of encrypt_local(): authenticated with this installation's own random key.
+_LOCAL_MAGIC = b"CPGENL1\n"
+
+
+def _local_key(key_path: Path) -> bytes:
+    """This installation's random key, created on first use. It lives in the user's own
+    settings folder, never in cache_dir: cache_dir comes from a config file that may be
+    shared, so a file planted there must not pass as cpgen's own (DECISIONS #518)."""
+    try:
+        key = key_path.read_bytes()
+        if len(key) == 32:
+            return key
+    except OSError:
+        pass
+    key = os.urandom(32)
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    key_path.write_bytes(key)
+    try:
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+    return key
+
+
+def encrypt_local(data: bytes, key_path: Path) -> bytes:
+    """For data cpgen itself reads back as code-bearing objects (the channel-preview pickle):
+    only a blob this installation wrote decrypts, so a foreign file is rejected unread."""
+    nonce = os.urandom(12)
+    return _LOCAL_MAGIC + nonce + AESGCM(_local_key(key_path)).encrypt(nonce, data, None)
+
+
+def decrypt_local(blob: bytes, key_path: Path) -> bytes:
+    """Reverses encrypt_local(); ValueError for anything else - legacy, foreign or damaged."""
+    if not blob.startswith(_LOCAL_MAGIC):
+        raise ValueError("not written by this installation")
+    raw = blob[len(_LOCAL_MAGIC):]
+    try:
+        return AESGCM(_local_key(key_path)).decrypt(raw[:12], raw[12:], None)
+    except Exception as exc:  # noqa: BLE001 - InvalidTag: foreign key or tampered file
+        raise ValueError("not written by this installation") from exc
 
 
 def encrypt(plaintext: str) -> str:

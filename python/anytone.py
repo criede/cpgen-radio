@@ -66,7 +66,7 @@ from codeplug import (
     normalize_device_modes,
     sanitize_zone_name,
 )
-from repeaters import Repeater, country_prefix
+from repeaters import Repeater, country_prefix, plain_text
 
 
 
@@ -618,7 +618,8 @@ def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     rows = [
         {
             "Group Name": group.name,
-            "Contact": "|".join(name for _tg_id, name in group.members),
+            # "|" separates members here - one inside a talkgroup name would split it.
+            "Contact": "|".join(name.replace("|", "/") for _tg_id, name in group.members),
             "Contact TG/DMR ID": "|".join(str(tg_id) for tg_id, _name in group.members),
         }
         for group in build_receive_group_lists(codeplug)
@@ -1586,7 +1587,13 @@ def _csv_safe_value(value: str) -> str:
 
 
 def _sanitize_csv_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    return [{key: _csv_safe_value(value) for key, value in row.items()} for row in rows]
+    """Also one line per value: a line break from source data (a radioid name, a city)
+    inside a quoted field is valid CSV but not something the CPS import is known to
+    handle (DECISIONS #518)."""
+    return [
+        {key: _csv_safe_value(plain_text(value) if isinstance(value, str) else value) for key, value in row.items()}
+        for row in rows
+    ]
 
 
 def _write_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:

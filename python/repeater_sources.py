@@ -709,6 +709,7 @@ class PrzemiennikiSource(_SingleFileSource):
         2026-12-22: a GET with the id shows an empty form, the POST a pre-filled one). So the
         entry page is read once, and a local page that posts that same form is opened - the
         browser lands in the pre-filled change form. Any failure: the entry page as before."""
+        import os
         import re
         import tempfile
         from html import escape
@@ -716,7 +717,9 @@ class PrzemiennikiSource(_SingleFileSource):
 
         from source_cache import http_get
 
-        if "/repeaters/" not in correction.url:
+        import przemienniki
+
+        if "/repeaters/" not in correction.url or not przemienniki.is_trusted_url(correction.url):
             return correction.url
         try:
             page = http_get(correction.url, self.config.user_agent(), 10, self.label).decode("utf-8", "replace")
@@ -729,15 +732,19 @@ class PrzemiennikiSource(_SingleFileSource):
         if match is None:
             return correction.url
         action, repeater_id = match.groups()
+        if not przemienniki.is_trusted_url(action):
+            return correction.url
         document = (
             "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>"
             f"<body onload=\"document.forms[0].submit()\"><form action=\"{escape(action)}\" method=\"post\">"
             f"<input type=\"hidden\" name=\"repeater_id\" value=\"{repeater_id}\">"
             f"<noscript><button type=\"submit\">{escape(action)}</button></noscript></form></body></html>"
         )
-        path = Path(tempfile.gettempdir()) / f"cpgen-przemienniki-{repeater_id}.html"
-        path.write_text(document, encoding="utf-8")
-        return path.as_uri()
+        # A fresh, unpredictable name: a fixed one in the shared temp dir could be pre-planted.
+        handle, name = tempfile.mkstemp(prefix=f"cpgen-przemienniki-{repeater_id}-", suffix=".html")
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(document)
+        return Path(name).as_uri()
 
     def module(self) -> Any:
         import przemienniki
@@ -909,12 +916,22 @@ class OpenRepeaterSource(RepeaterSource):
 
 
 def _converted(records, convert, country: str) -> list[Any]:
+    """Converted records; a single malformed one is skipped with a warning, not fatal."""
+    import warnings
+
     repeaters = []
+    skipped = 0
     for record in records:
-        repeater = convert(record)
+        try:
+            repeater = convert(record)
+        except repeaters_module._MALFORMED_DATA_ERRORS:
+            skipped += 1
+            continue
         if repeater is not None:
             repeater.country = country
             repeaters.append(repeater)
+    if skipped:
+        warnings.warn(f"{skipped} malformed record(s) for {country!r} skipped.")
     return repeaters
 
 
@@ -1023,7 +1040,7 @@ def record_links(repeater: Any) -> list[tuple[str, str]]:
             continue
         seen.add(owner)
         correction = source_class(None).correction(repeater)
-        if correction is not None and correction.url.startswith("http"):
+        if correction is not None and correction.url.startswith(("https://", "http://")):
             links.append((source_class.label, correction.url))
         elif source_class.url:
             links.append((source_class.label, f"https://{source_class.url}"))

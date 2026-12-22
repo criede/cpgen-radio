@@ -15,9 +15,24 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from typing import Any
+from urllib.parse import urlparse
 
 import repeaters
 from ov_frequenzen import maidenhead_to_latlon
+
+# The export's <link> is opened by "Daten korrigieren" and fetched for the change form:
+# only an https page on przemienniki.net's own sites may come from it (DECISIONS #518).
+TRUSTED_HOSTS = frozenset({"przemienniki.net", "www.przemienniki.net", "przemienniki.eu", "www.przemienniki.eu",
+                           "repeate.rs", "www.repeate.rs"})
+
+
+def is_trusted_url(url: Any) -> bool:
+    parsed = urlparse(str(url or ""))
+    return parsed.scheme == "https" and (parsed.hostname or "") in TRUSTED_HOSTS
+
+
+def _trusted_link(value: Any) -> str:
+    return str(value) if is_trusted_url(value) else ""
 from source_cache import SourceConfig, SourceFetchError, http_get
 
 URL = "https://przemienniki.net/export/rxf.xml"
@@ -99,7 +114,7 @@ def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
             ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
             ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
             sources={"przemienniki": record.get("id")},
-            entry_url=str(record.get("link") or ""),
+            entry_url=_trusted_link(record.get("link")),
             status=_STATUS.get(str(record.get("status") or "").upper()),
         ))
     return result

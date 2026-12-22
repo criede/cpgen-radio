@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Security hardening against hostile source data.** Repeater records are sanitised on
+  construction (callsigns, control characters, URLs, NaN/inf frequencies and coordinates);
+  a malformed record or source is skipped with a warning. Map tooltips escape all source
+  text (no script injection); links open only as http/https/mailto; CSV exports cannot be
+  broken by line breaks or separators in source text; API tokens are never forwarded on a
+  redirect; the channel-preview cache is authenticated with a per-installation key; the
+  update check only accepts GitHub download links; unsafe output names are refused.
+
 ## v0.0.28 (2026-12-22)
 
 - Cached RepeaterBook data (its country lists, the source comparison and the saved channel preview, which contain it) is stored encrypted with the key built into cpgen, like the API key. Older plaintext files are still read and re-encrypted.

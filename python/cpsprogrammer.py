@@ -95,6 +95,7 @@ real CPSProgrammer import if anything here turns out wrong:
 from __future__ import annotations
 
 from anytone import _csv_safe_value, build_roaming_channel_rows
+from repeaters import plain_text
 from codeplug import (
     MAX_RECEIVE_GROUP_LIST_MEMBERS,
     RX_GROUP_PINNED,
@@ -476,8 +477,15 @@ def _write_semicolon_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> s
     likely just become part of the value as far as CPSProgrammer's own parser is concerned,
     since nothing in its documentation mentions quote-stripping."""
     lines = [";".join(fieldnames)]
-    lines.extend(";".join(row.get(name, "") for name in fieldnames) for row in rows)
+    lines.extend(";".join(_semicolon_field(row.get(name, "")) for name in fieldnames) for row in rows)
     return "\r\n".join(lines) + "\r\n"
+
+
+def _semicolon_field(value: str) -> str:
+    """No quoting exists in this dialect, so a ";" shifts columns, a line break starts a
+    new row (a channel with a TX frequency of the source's choosing - verified) and a '"'
+    makes a csv reader swallow rows: all three leave source text here (DECISIONS #518)."""
+    return plain_text(str(value)).replace(";", ",").replace('"', "'")
 
 
 def build_files(

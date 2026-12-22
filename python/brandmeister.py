@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 from radioid import Radioid, RadioidConfig
 import i18n
@@ -569,7 +569,7 @@ class Brandmeister:
 
     def _download_static_talkgroups(self, device_id: int) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(f"{DEVICE_API_URL}/{device_id}/talkgroup", headers=headers)
+        request = api_request(f"{DEVICE_API_URL}/{device_id}/talkgroup", headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -616,7 +616,7 @@ class Brandmeister:
 
     def _download_talkgroups(self) -> dict[str, str]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(TALKGROUP_API_URL, headers=headers)
+        request = api_request(TALKGROUP_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -631,7 +631,7 @@ class Brandmeister:
 
     def _download_masters(self) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(MASTER_API_URL, headers=headers)
+        request = api_request(MASTER_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -646,7 +646,7 @@ class Brandmeister:
 
     def _download_clusters(self) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(CLUSTER_API_URL, headers=headers)
+        request = api_request(CLUSTER_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -661,7 +661,7 @@ class Brandmeister:
 
     def _download_cluster_members(self, cluster_id: int) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(f"{CLUSTER_API_URL}/{cluster_id}/members", headers=headers)
+        request = api_request(f"{CLUSTER_API_URL}/{cluster_id}/members", headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
@@ -736,7 +736,7 @@ class Brandmeister:
 
     def _download_devices_live(self) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}
-        request = urllib.request.Request(DEVICE_API_URL, headers=headers)
+        request = api_request(DEVICE_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 devices = json.loads(response.read().decode("utf-8"))

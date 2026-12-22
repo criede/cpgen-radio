@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import math
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -401,6 +402,57 @@ class Repeater:
     # True when the source gave no input (tx == rx) and tx_frequency was filled from the
     # band plan's repeater ranges (complete_missing_inputs()).
     tx_from_bandplan: bool = False
+
+    def __post_init__(self) -> None:
+        """Every source builds its records through here, so this is the one gate for
+        hostile source data (DECISIONS #518): markup/CSV/shell characters leave the callsign,
+        control characters (line breaks inject rows into CSV exports) leave every text, and
+        a frequency or coordinate that is not a finite, plausible number never gets in.
+        Escaping for HTML and CSV still happens at each output - this only removes what
+        no real record contains."""
+        self.callsign = _CALLSIGN_FORBIDDEN.sub("", plain_text(self.callsign))
+        self.city, self.state, self.country = plain_text(self.city), plain_text(self.state), plain_text(self.country)
+        self.notes, self.grid_square = plain_text(self.notes), plain_text(self.grid_square)
+        self.modes = {plain_text(mode) for mode in self.modes if plain_text(mode)}
+        self.networks = {plain_text(network) for network in self.networks if plain_text(network)}
+        if not self.entry_url.startswith("https://"):
+            self.entry_url = ""
+        for name in ("rx_frequency", "tx_frequency"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or not 0 <= value < 1e6:
+                raise ValueError(f"implausible {name} {getattr(self, name)!r} for {self.callsign!r}")
+            setattr(self, name, value)
+        if self.latitude is not None or self.longitude is not None:
+            if _valid_coordinates(self.latitude, self.longitude) is None:
+                self.latitude = self.longitude = None
+
+
+# Characters no callsign contains but HTML, JS, CSV and shells give meaning to.
+_CALLSIGN_FORBIDDEN = re.compile(r"[<>&\"'`;|\\=]")
+# C0/C1 control characters, line and paragraph separators: a line break in a city name
+# would start a new row in a semicolon CSV (cpsprogrammer.py).
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
+def plain_text(value: Any) -> str:
+    """`value` as one line of text: control characters become a space, the rest is
+    trimmed; a non-string (a source sending a number) is converted, None is ""."""
+    if value is None:
+        return ""
+    return _CONTROL_CHARS.sub(" ", str(value)).strip()
+
+
+def _valid_coordinates(lat: Any, lon: Any) -> tuple[float, float] | None:
+    """(lat, lon) when both are finite numbers on the globe, else None."""
+    try:
+        lat_value, lon_value = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat_value) and math.isfinite(lon_value)):
+        return None
+    if not (-90 <= lat_value <= 90 and -180 <= lon_value <= 180):
+        return None
+    return lat_value, lon_value
 
 
 @dataclass
@@ -812,6 +864,10 @@ def complete_missing_inputs(repeaters: list[Repeater], country: str) -> int:
     return filled
 
 
+# What parsing hostile or broken source data raises - never a network or program state error.
+_MALFORMED_DATA_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, OverflowError)
+
+
 def _fetch_sources(
     country: str, sources: Sequence[Any], force_refresh: bool,
 ) -> tuple[dict[str, list[Repeater]], dict[str, dict[str, list[ChannelConflict]]]]:
@@ -831,6 +887,11 @@ def _fetch_sources(
             fetched = source.fetch(country, force_refresh=force_refresh)
         except SourceFetchError as exc:
             warnings.warn(str(exc))
+            continue
+        except _MALFORMED_DATA_ERRORS as exc:
+            # A source answering with malformed data (wrong JSON types, broken encoding)
+            # costs only that source, like an unreachable one (DECISIONS #518).
+            warnings.warn(f"{source.label}: malformed data for {country!r} ({type(exc).__name__}: {exc}); source skipped.")
             continue
         complete_missing_inputs(fetched.repeaters, country)
         conflicts = {callsign: list(found) for callsign, found in (fetched.conflicts or {}).items()}
@@ -2162,14 +2223,16 @@ def estimate_missing_locations(repeaters: list[Repeater], geoapi_world_client: A
 
 
 def _plausible_coordinates(lat: float | None, lon: float | None) -> tuple[float | None, float | None]:
-    """Treat the common (0, 0) "no location set" sentinel as missing data."""
-    if lat == 0 and lon == 0:
+    """Treat the common (0, 0) "no location set" sentinel, NaN/inf and anything off the
+    globe as missing data."""
+    coordinates = _valid_coordinates(lat, lon)
+    if coordinates is None or coordinates == (0.0, 0.0):
         return None, None
-    return lat, lon
+    return coordinates
 
 
 def _clean_callsign(value: Any) -> str:
-    return (value or "").strip().upper()
+    return plain_text(value).upper()
 
 
 def _truthy(value: Any) -> bool:
@@ -2181,10 +2244,12 @@ def _truthy(value: Any) -> bool:
 
 
 def _to_float(value: Any) -> float | None:
+    """None for anything that is not a finite number ("nan", "inf", 1e999 from a source)."""
     try:
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError):
         return None
+    return result if math.isfinite(result) else None
 
 
 # Standard CTCSS range (EIA tone set, 67.0-254.1 Hz). A placeholder like "000.0" is no
@@ -2221,5 +2286,5 @@ def parse_ctcss(value: Any) -> float | None:
 def _to_int(value: Any) -> int | None:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None

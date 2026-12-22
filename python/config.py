@@ -6,6 +6,7 @@ import os
 import platform
 import shutil
 import sys
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -139,6 +140,20 @@ def headers_for_log(headers: dict[str, str]) -> dict[str, str]:
             value = f"***{value[-4:]}" if len(value) > 8 else "***"
         masked[name] = value
     return masked
+
+
+def api_request(url: str, headers: dict[str, str]) -> urllib.request.Request:
+    """A GET request whose credential headers (same markers as headers_for_log()) are
+    "unredirected": urllib copies normal headers to wherever a redirect points, so a
+    redirect - a compromised server or CDN, or an https->http downgrade - would hand the
+    user's token to another host (DECISIONS #518)."""
+    request = urllib.request.Request(url)
+    for name, value in headers.items():
+        if any(marker in name.lower() for marker in _SECRET_HEADER_MARKERS):
+            request.add_unredirected_header(name, value)
+        else:
+            request.add_header(name, value)
+    return request
 
 
 class CpgenConfigError(RuntimeError):

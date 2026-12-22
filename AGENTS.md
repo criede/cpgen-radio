@@ -192,6 +192,9 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
   A country name is an English data key: show it with `i18n.country()`, read a typed one
   back with `i18n.country_key()` (#480). Backend log and exception texts (print, logging,
   warnings, raise) are English and not translated - only what the GUI itself shows is.
+- Repeater source data (and every cache of it) is untrusted input (DECISIONS #518): escape
+  it at each sink - `esc()`/`_script_json()` in map HTML, `plain_text()` in files,
+  `_open_external_url()` for links - even though `Repeater.__post_init__` already cleans it.
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.

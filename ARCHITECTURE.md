@@ -1092,6 +1092,33 @@ Each implements `fetch(country)`, returning a `SourceFetch` (the repeaters plus 
 source reports itself), and the cache operations. `_fetch_sources()` then fixes a reversed
 offset sign for every source alike (`fix_offset_sign()`).
 
+### Source data is untrusted
+
+Every record from a source (or its cache) is hostile input until proven otherwise
+(DECISIONS #518). Sanitising happens once at the gate and again at each sink:
+
+- Gate: `Repeater.__post_init__()` - callsigns lose markup/separator characters, every text
+  field loses control characters (`repeaters.plain_text()`), `entry_url` must be `https://`,
+  RX/TX must be finite and in range (else `ValueError`), invalid coordinates become `None`.
+  `repeater_sources._converted()` and `_fetch_sources()` skip a malformed record or source
+  (`_MALFORMED_DATA_ERRORS`) with a warning instead of failing the run.
+- Map HTML (QWebEngine/Leaflet tooltips render HTML): every source text goes through the
+  JS `esc()` (`config_gui._JS_ESC`), and data embedded in an inline `<script>` through
+  `_script_json()` (escapes `<`, `>`, `&`), so a `</script>` in a callsign cannot break out.
+- Opening links: `config_gui._open_external_url()` allows only http/https/mailto - a
+  `file:`/UNC/custom scheme would reach ShellExecute. przemienniki pages are fetched only
+  from its trusted hosts (`przemienniki.is_trusted_url()`).
+- Output files: the CSV writers (AnyTone, OpenGD77, CPSProgrammer) strip control
+  characters; CPSProgrammer's unquoted semicolon format also replaces `;` and `"`. A
+  codeplug's output name (`callsign-device_id`) must pass `cpgen.is_safe_output_name()`.
+- HTTP: `config.api_request()` attaches token/key headers with
+  `add_unredirected_header`, so a redirect never forwards them. Server-sent counters are
+  capped (RepeaterBook `Retry-After` at 7 days, radioid.net at 1000 pages).
+- Pickles: the channel-preview cache is a pickle, and `cache_dir` can come from a shared
+  config, so it is encrypted with a per-installation random key
+  (`secret_store.encrypt_local()`, `local-cache.key` next to the user config); a pickle
+  written by anyone else fails authentication and is never unpickled.
+
 Every consumer iterates the registry instead of naming sources:
 
 - `build_country_repeaters()` and `compare_country_channels()` (shared `_fetch_sources()`; a

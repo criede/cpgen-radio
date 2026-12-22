@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 import i18n
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
@@ -263,7 +263,7 @@ class Radioid:
             headers = {"User-Agent": self.config.user_agent()}
             if self.config.api_token:
                 headers["X-API-Token"] = self.config.api_token
-            request = urllib.request.Request(url, headers=headers)
+            request = api_request(url, headers)
             try:
                 with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
@@ -296,10 +296,16 @@ class Radioid:
                 raise RadioidError(f"Unexpected radioid.net response: {payload}")
             results.extend(page_results)
 
-            if page >= payload.get("pages", page):
+            # The page count comes from the server: a non-number or an absurd value must not
+            # loop forever (DECISIONS #518).
+            pages = payload.get("pages", page)
+            if not isinstance(pages, int) or page >= min(pages, _MAX_PAGES):
                 break
             page += 1
         return results
+
+
+_MAX_PAGES = 1000
 
 
 def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, Any]:

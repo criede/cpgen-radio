@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from cache_lock import cross_process_file_lock
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 
 # GUI, CLI and the background planner can fetch the same source at once; a download takes
 # seconds, so waiting a minute for the other writer is plenty.
@@ -50,7 +50,7 @@ def http_get(
     """GET `url`; every failure becomes SourceFetchError naming the source and the headers
     sent (credentials masked)."""
     headers = {"User-Agent": user_agent, **(extra_headers or {})}
-    request = urllib.request.Request(url, headers=headers)
+    request = api_request(url, headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.read()

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR
+from config import DEFAULT_CACHE_DIR, headers_for_log
 import i18n
 
 SEARCH_API_URL = "https://geoapi.world/api/search.php"
@@ -103,7 +103,7 @@ class GeoApiWorld:
         # geoapi.world takes its (optional) api_key as a "key" query parameter, not a
         # header - included here too so an error message shows everything that identified
         # this request, not just the headers.
-        sent = {**headers, "query_params": params}
+        sent = {**headers, "query_params": headers_for_log(params)}  # masks "key"
         request = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:

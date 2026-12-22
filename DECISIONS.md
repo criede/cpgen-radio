@@ -9186,3 +9186,19 @@ executable is never in the way.
     (every source's records) and the channel-preview pickles. Other sources' caches stay
     plaintext - none of their terms ask for it. A damaged blob is a cache miss
     (RepeaterBook: refetched), never a failed run.
+
+518. **Repeater source data is treated as hostile; sanitise at the gate and at every sink.**
+    A full security review (owner request) found that source text reached HTML (Leaflet
+    tooltips are innerHTML; `json.dumps` inside `<script>` allows a `</script>` breakout),
+    ShellExecute (`QDesktopServices.openUrl` with a source `file:`/UNC URL), unquoted CSV
+    (CPSProgrammer semicolons, row breaks), and that NaN/inf/wrong types crashed a whole
+    run. Fix: one gate (`Repeater.__post_init__`) plus escaping at each sink - not one or
+    the other, since cached comparisons and hand-built Repeaters bypass parsers, and a sink
+    cannot know every upstream. Further: tokens are `add_unredirected_header` (urllib
+    forwards ordinary headers to a redirect target); the channel-preview pickle is
+    encrypted with a per-installation random key, not the built-in one, because the
+    built-in key is public and `cache_dir` can come from a shared config - unpickling
+    someone else's file is code execution; output names must match
+    `cpgen._SAFE_OUTPUT_NAME` (path traversal through `callsign-device_id`). Do not
+    remove an escape because "the gate already cleaned it". Lower-risk findings are in
+    TODO.md ("Security").

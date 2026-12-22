@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 import threading
@@ -749,6 +750,16 @@ class _TeeStream:
         self.original.flush()
 
 
+_SAFE_OUTPUT_NAME = re.compile(r"[A-Za-z0-9_+\-][A-Za-z0-9 _.+\-]*")
+
+
+def is_safe_output_name(name: str) -> bool:
+    """`name` (callsign-device_id) as a plain child folder/zip name of output_dir: no path
+    separator, drive, ".." or leading dot - it comes from a config file someone may have
+    shared (DECISIONS #518)."""
+    return bool(_SAFE_OUTPUT_NAME.fullmatch(name)) and ".." not in name and not name.endswith((" ", "."))
+
+
 def _write_failure_log(
     base_dir: Path, name: str, log_text: str, snapshot: dict[str, Any] | None = None,
     error_message: str | None = None,
@@ -782,6 +793,8 @@ def _write_failure_log(
     part of the free-text log is the real failure. None only for a caller that genuinely has
     no single message to point to (there is currently none - every real failure path has one)."""
     files_dir = base_dir / name
+    if not is_safe_output_name(name) or files_dir.resolve().parent != base_dir.resolve():
+        raise ValueError(f"refusing to clean {files_dir}: not a direct child of {base_dir}")
     files_dir.mkdir(parents=True, exist_ok=True)
     for existing in files_dir.iterdir():
         if existing.name == LOG_FILENAME:
@@ -2143,6 +2156,16 @@ def main(
             return 1
         codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
         label = f"FOREGROUND | {codeplug_label}"
+        if not is_safe_output_name(codeplug.name):
+            # Checked before anything is written or deleted: a shared config with a callsign
+            # like "x" and device ID "/../.." would otherwise empty a folder outside output_dir.
+            print(
+                f"[{label}] callsign/device ID {codeplug.name!r} cannot be a folder name "
+                f"(only letters, digits, space, _ . + -; no '..'); codeplug skipped.",
+                file=sys.stderr,
+            )
+            exit_code = 1
+            continue
 
         # Captures everything printed/warned while generating THIS codeplug (via _TeeStream,
         # which also still forwards to the real stdout/stderr - a CLI run keeps seeing output

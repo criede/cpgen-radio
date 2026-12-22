@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 import i18n
 
@@ -155,7 +155,7 @@ class RepeaterMap:
 
     def _download(self) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent(), "X-API-Token": self.config.api_token.lower()}
-        request = urllib.request.Request(API_URL, headers=headers)
+        request = api_request(API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))

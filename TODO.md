@@ -508,6 +508,24 @@ Researched and not worth adding:
 - [ ] More radios (owner, planned): further analog radios, D-Star and C4FM radios, classic
   radios, Chinese radios - each needs a verified export format and verified capacity limits.
 
+## Security
+
+Open findings of the security review (DECISIONS #518), all low risk:
+
+- [ ] Shared `http_get` with a response size limit and an overall deadline for every source.
+- [ ] Validate PDF map tiles (`Image.open` formats, `DecompressionBombError`, delete bad tile).
+- [ ] Validate Copernicus DEM tiles (Python and Rust prewarmer).
+- [ ] Atomic cache writes (temp file + replace) for brandmeister/radioid/repeatermapde/geoapi/repeaterbook.
+- [ ] Validate geoapi.world results; cap long slug names.
+- [ ] CI: pin GitHub actions to SHAs, pip lock file, pinned Inno Setup.
+- [ ] Verify update downloads (signature or SHA256SUMS).
+- [ ] Qt tooltips/labels with source data: force `Qt.PlainText` instead of AutoText.
+- [ ] QWebEngine maps: Content-Security-Policy, block navigation (`acceptNavigationRequest`), Leaflet SRI.
+- [ ] `os.startfile(output_dir)`: check `is_dir()` first.
+- [ ] Shared configs carry encrypted secrets with a public key: strip on export or use the OS keyring.
+- [ ] Single-file source parsers drop the whole source on one malformed record: per-record guard.
+- [ ] Update check: parse asset `size` inside the try.
+
 ## Bugs & Open Questions
 
 - [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.

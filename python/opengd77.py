@@ -74,7 +74,7 @@ from codeplug import (
     normalize_device_modes,
     sanitize_channel_name,
 )
-from repeaters import Repeater
+from repeaters import Repeater, plain_text
 
 
 class OpenGD77Error(RuntimeError):
@@ -497,12 +497,17 @@ def _tone(value: float | None) -> str:
     return f"{value:.1f}" if value else "None"
 
 
+def _plain_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Every text value on one line - see anytone._sanitize_csv_rows() (DECISIONS #518)."""
+    return [{key: plain_text(value) if isinstance(value, str) else value for key, value in row.items()} for row in rows]
+
+
 def _channels_to_csv(channels: list[dict[str, str]]) -> str:
     header = CHANNELS_CSV_HEADER + CHANNELS_CSV_GPS_COLUMNS
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(channels)
+    writer.writerows(_plain_rows(channels))
     return output.getvalue()
 
 
@@ -532,7 +537,7 @@ def _zones_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=ZONES_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows(_plain_rows(rows))
     return output.getvalue()
 
 
@@ -540,7 +545,7 @@ def _contacts_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=CONTACTS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows(_plain_rows(rows))
     return output.getvalue()
 
 
@@ -548,7 +553,7 @@ def _tg_lists_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=TG_LIST_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows(_plain_rows(rows))
     return output.getvalue()
 
 
@@ -556,7 +561,7 @@ def _dtmf_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=DTMF_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows(_plain_rows(rows))
     return output.getvalue()
 
 
@@ -564,5 +569,5 @@ def _aprs_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=APRS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows(_plain_rows(rows))
     return output.getvalue()
