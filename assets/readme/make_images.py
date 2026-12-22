@@ -1,10 +1,13 @@
-"""Draws the README's pictures (terrain profile, map view, cross-border route) in English and
+"""Draws the README's pictures (terrain, coverage map, zone shapes, route split, DOK cells, data
+flow, cross-border route) in English and
 German as SVG and renders each to PNG - PNG because the in-app document viewer
 (QTextBrowser) shows it without the SVG plugin. Run: python assets/readme/make_images.py"""
 
 from __future__ import annotations
 
+import math
 import os
+import random
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +46,414 @@ TEXT = {
 }
 FONT = 'font-family="Segoe UI, Helvetica, Arial, sans-serif"'
 GREEN, RED, BLUE, INK, ORANGE = "#2e7d32", "#c62828", "#1565c0", "#263238", "#ef6c00"
+
+
+TEXT["en"].update({
+    "gs_title": "Three shapes from the same three points",
+    "gs_1": "area, one point", "gs_1s": "a circle around the point",
+    "gs_2": "area, several points", "gs_2s": "one outline around all points",
+    "gs_3": "waypoints", "gs_3s": "a corridor along the legs",
+    "in_zone": "in the zone", "not_zone": "not in the zone", "pt": "point",
+    "bk_title": "Route Bayreuth → Karlsruhe, radius 25 km",
+    "bk_without": "Without a point at Walldorf: the last leg cuts across country",
+    "bk_with": "With the point at Walldorf (49.30, 8.66): the corridor follows the road",
+    "road": "motorway A9 / A6 / A5", "near_out": "next to the road, but outside the corridor",
+    "far": "away from the road",
+    "cs_title": "Circle 200 km, “Sort channels by distance to this point”",
+    "cs_dense": "Dense region", "cs_sparse": "Sparse region",
+    "cs_full": "zone full at {km} km", "cs_kept": "nearest 31 - in the zone (e.g. VR-N76)",
+    "cs_drop": "farther - left out",
+    "df_title": "From your situation to the codeplug",
+    "df_you": "Your configuration", "df_you2": "callsign, radios, where you are,|Ortsverband, trips",
+    "df_data": "Public data", "df_data2": "repeater lists, BrandMeister, band plans,|DOK list, terrain",
+    "df_1": "Check and merge", "df_1s": "clean records,|sources vote",
+    "df_2": "Build zones", "df_2s": "geo, DOK, country, …|+ coverage check",
+    "df_3": "Device limits", "df_3s": "too big → refuse,|never cut silently",
+    "df_4": "Files per radio", "df_4s": "AnyTone, OpenGD77,|Hytera, VR-N76, qdmr",
+    "rs_title": "Route 600 km, 120 channels, on a VR-N76 (31 per zone)",
+    "rs_piece": "{n} piece", "rs_pieces": "{n} pieces", "rs_km": "of {km} km",
+    "rs_fits": "fits", "rs_toobig": "too big", "rs_any": "AnyTone (250): fits as one zone",
+    "rs_city": "city", "rs_ch": "channels along the route",
+    "dv_title": "DOK zones: every repeater belongs to its nearest Ortsverband",
+    "dv_ov": "OV zone (Voronoi cell)", "dv_dist": "Distrikt zone = union of its OV cells",
+    "dv_site": "OV centre (locator from the DOK list)", "dv_member": "repeater of the zone",
+    "dv_other": "repeater of another OV", "dv_foreign": "abroad - in no DOK cell",
+    "dv_de": "Germany", "dv_abroad": "abroad",
+})
+TEXT["de"].update({
+    "gs_title": "Drei Formen aus denselben drei Punkten",
+    "gs_1": "area, ein Punkt", "gs_1s": "ein Kreis um den Punkt",
+    "gs_2": "area, mehrere Punkte", "gs_2s": "ein Umriss um alle Punkte",
+    "gs_3": "waypoints", "gs_3s": "ein Schlauch entlang der Teilstücke",
+    "in_zone": "in der Zone", "not_zone": "nicht in der Zone", "pt": "Punkt",
+    "bk_title": "Route Bayreuth → Karlsruhe, Radius 25 km",
+    "bk_without": "Ohne Punkt bei Walldorf: Das letzte Stück läuft querfeldein",
+    "bk_with": "Mit Punkt bei Walldorf (49.30, 8.66): Der Schlauch folgt der Straße",
+    "road": "Autobahn A9 / A6 / A5", "near_out": "an der Straße, aber außerhalb des Schlauchs",
+    "far": "abseits der Straße",
+    "cs_title": "Kreis 200 km, „Kanäle nach Abstand zu diesem Punkt sortieren“",
+    "cs_dense": "Dichte Gegend", "cs_sparse": "Dünne Gegend",
+    "cs_full": "Zone voll bei {km} km", "cs_kept": "die nächsten 31 - in der Zone (z. B. VR-N76)",
+    "cs_drop": "weiter weg - weggelassen",
+    "df_title": "Von deiner Situation zum Codeplug",
+    "df_you": "Deine Konfiguration", "df_you2": "Rufzeichen, Geräte, wo du bist,|Ortsverband, Reisen",
+    "df_data": "Öffentliche Daten", "df_data2": "Relaislisten, BrandMeister, Bandpläne,|DOK-Liste, Gelände",
+    "df_1": "Prüfen und zusammenführen", "df_1s": "Datensätze bereinigen,|Quellen stimmen ab",
+    "df_2": "Zonen bauen", "df_2s": "Geo, DOK, Land, …|+ Abdeckungsprüfung",
+    "df_3": "Gerätegrenzen", "df_3s": "zu groß → verweigern,|nie still abschneiden",
+    "df_4": "Dateien je Gerät", "df_4s": "AnyTone, OpenGD77,|Hytera, VR-N76, qdmr",
+    "rs_title": "Route 600 km, 120 Kanäle, auf einem VR-N76 (31 je Zone)",
+    "rs_piece": "{n} Stück", "rs_pieces": "{n} Stücke", "rs_km": "zu {km} km",
+    "rs_fits": "passt", "rs_toobig": "zu groß", "rs_any": "AnyTone (250): passt als eine Zone",
+    "rs_city": "Stadt", "rs_ch": "Kanäle entlang der Route",
+    "dv_title": "DOK-Zonen: Jedes Relais gehört zum nächsten Ortsverband",
+    "dv_ov": "OV-Zone (Voronoi-Zelle)", "dv_dist": "Distrikt-Zone = Vereinigung ihrer OV-Zellen",
+    "dv_site": "OV-Mittelpunkt (Locator aus der DOK-Liste)", "dv_member": "Relais der Zone",
+    "dv_other": "Relais eines anderen OVs", "dv_foreign": "Ausland - in keiner DOK-Zelle",
+    "dv_de": "Deutschland", "dv_abroad": "Ausland",
+})
+GREY = "#9e9e9e"
+Point = tuple[float, float]
+
+
+def dot(x: float, y: float, color: str, r: float = 7) -> str:
+    return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{color}" stroke="white" stroke-width="2"/>'
+
+
+def text(x: float, y: float, s: str, size: int = 13, bold: bool = False, anchor: str = "start",
+         color: str = INK) -> str:
+    weight = ' font-weight="600"' if bold else ""
+    return (f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" {FONT} font-size="{size}"{weight} '
+            f'fill="{color}">{s}</text>')
+
+
+def lines(x: float, y: float, s: str, size: int = 12, anchor: str = "middle") -> str:
+    """Several lines, split at "|"."""
+    return "".join(text(x, y + i * (size + 3), part, size, anchor=anchor) for i, part in enumerate(s.split("|")))
+
+
+def legend_row(y: float, mark: str, label: str) -> str:
+    return mark + text(58, y + 5, label, 14)
+
+
+def path_d(points: list[Point]) -> str:
+    return " ".join(f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(points))
+
+
+def seg_dist(p: Point, a: Point, b: Point) -> float:
+    (px, py), (ax, ay), (bx, by) = p, a, b
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    s = 0.0 if length2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return ((px - ax - s * dx) ** 2 + (py - ay - s * dy) ** 2) ** 0.5
+
+
+def route_dist(p: Point, route: list[Point]) -> float:
+    return min(seg_dist(p, a, b) for a, b in zip(route, route[1:]))
+
+
+def convex_hull(points: list[Point]) -> list[Point]:
+    pts = sorted(set(points))
+
+    def cross(o: Point, a: Point, b: Point) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[Point] = []
+    upper: list[Point] = []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def clip_half_plane(poly: list[Point], keep) -> list[Point]:
+    """Sutherland-Hodgman against one half-plane; keep(p) is a linear function, >= 0 inside."""
+    out: list[Point] = []
+    for i, cur in enumerate(poly):
+        prev = poly[i - 1]
+        fc, fp = keep(cur), keep(prev)
+        if (fc >= 0) != (fp >= 0):
+            s = fp / (fp - fc)
+            out.append((prev[0] + (cur[0] - prev[0]) * s, prev[1] + (cur[1] - prev[1]) * s))
+        if fc >= 0:
+            out.append(cur)
+    return out
+
+
+def voronoi_cell(site: Point, sites: list[Point], box: list[Point]) -> list[Point]:
+    cell = box
+    for other in sites:
+        if other == site:
+            continue
+        mx, my = (site[0] + other[0]) / 2, (site[1] + other[1]) / 2
+        nx, ny = site[0] - other[0], site[1] - other[1]
+        cell = clip_half_plane(cell, lambda p, mx=mx, my=my, nx=nx, ny=ny: (p[0] - mx) * nx + (p[1] - my) * ny)
+    return cell
+
+
+def geo_shapes(t: dict[str, str]) -> str:
+    """The three geo-zone shapes from the same points, membership computed, not drawn by hand."""
+    pts: list[Point] = [(55, 205), (110, 95), (185, 170)]
+    r = 34
+    reps: list[Point] = [(40, 150), (85, 160), (150, 120), (135, 200), (80, 245), (200, 115),
+                         (175, 235), (60, 70), (215, 205), (120, 140), (30, 225), (155, 60)]
+    hull = convex_hull([(x + r * math.cos(a / 18 * math.pi), y + r * math.sin(a / 18 * math.pi))
+                        for x, y in pts for a in range(36)])
+
+    def inside_hull(p: Point) -> bool:
+        return all((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0
+                   for a, b in zip(hull, hull[1:] + hull[:1]))
+
+    shapes = [
+        (f'<circle cx="{pts[0][0]}" cy="{pts[0][1]}" r="{r}" fill="#dcebf7" stroke="{BLUE}" stroke-width="2"/>',
+         lambda p: math.dist(p, pts[0]) <= r, pts[:1]),
+        (f'<path d="{path_d(hull)} Z" fill="#dcebf7" stroke="{BLUE}" stroke-width="2"/>', inside_hull, pts),
+        (f'<path d="{path_d(pts)}" fill="none" stroke="#dcebf7" stroke-width="{2 * r}" stroke-linecap="round" '
+         f'stroke-linejoin="round"/>', lambda p: route_dist(p, pts) <= r, pts),
+    ]
+    body = ""
+    for i, (shape, inside, used) in enumerate(shapes):
+        ox = 15 + i * 240
+        title, sub = t[f"gs_{i + 1}"], t[f"gs_{i + 1}s"]
+        marks = "".join(dot(x, y, BLUE if inside((x, y)) else GREY, 6) for x, y in reps)
+        points = "".join(f'<rect x="{x - 5}" y="{y - 5}" width="10" height="10" fill="{INK}"/>' for x, y in used)
+        unused = "".join(f'<rect x="{x - 5}" y="{y - 5}" width="10" height="10" fill="none" stroke="{GREY}" '
+                         f'stroke-width="1.5"/>' for x, y in pts if (x, y) not in used)
+        route = (f'<path d="{path_d(pts)}" fill="none" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>'
+                 if i == 2 else "")
+        body += (f'<g transform="translate({ox},70)">{text(115, -12, title, 15, True, "middle")}'
+                 f'{text(115, 6, sub, 12, anchor="middle")}<g transform="translate(0,-15)">'
+                 f'{shape}{route}{marks}{unused}{points}</g></g>')
+    legend = (legend_row(340, dot(40, 340, BLUE), t["in_zone"]) + legend_row(364, dot(40, 364, GREY), t["not_zone"])
+              + f'<rect x="35" y="383" width="10" height="10" fill="{INK}"/>' + text(58, 393, t["pt"], 14))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="740" height="410" viewBox="0 0 740 410">
+<rect width="740" height="410" fill="#f4f8ef"/>
+{text(370, 30, t["gs_title"], 19, True, "middle")}
+<line x1="250" y1="50" x2="250" y2="320" stroke="#b0bec5"/><line x1="490" y1="50" x2="490" y2="320" stroke="#b0bec5"/>
+{body}{legend}
+</svg>
+'''
+
+
+def waypoints_bk(t: dict[str, str]) -> str:
+    """Bayreuth-Karlsruhe with and without the Walldorf point; distances in km, computed."""
+    lat0, lon0, scale = 50.05, 7.95, 2.0  # px per km
+
+    def xy(lat: float, lon: float) -> Point:
+        return ((lon - lon0) * 111.32 * math.cos(math.radians(49.4)) * scale, (lat0 - lat) * 110.57 * scale)
+
+    road = [xy(*p) for p in ((49.946, 11.578), (49.76, 11.55), (49.52, 11.30), (49.40, 11.18), (49.30, 10.60),
+                              (49.16, 10.10), (49.15, 9.30), (49.25, 8.88), (49.30, 8.66), (49.01, 8.40))]
+    places = {"Bayreuth": (49.946, 11.578), "Nürnberg": (49.45, 11.08), "Heilbronn": (49.14, 9.22),
+              "Walldorf": (49.30, 8.66), "Karlsruhe": (49.01, 8.40)}
+    repeaters = [xy(*p) for p in (
+        (49.95, 11.60), (49.76, 11.54), (49.51, 11.28), (49.45, 11.08), (49.33, 11.02), (49.30, 10.57),
+        (49.14, 10.07), (49.11, 9.74), (49.20, 9.50), (49.14, 9.22), (49.25, 8.88), (49.29, 8.70),
+        (49.41, 8.69), (49.32, 8.55), (49.12, 8.60), (49.01, 8.40), (49.04, 8.71), (49.48, 8.47),
+        (49.60, 10.20), (48.90, 9.60))]
+    radius = 25 * scale
+    variants = [(t["bk_without"], ["Bayreuth", "Nürnberg", "Heilbronn", "Karlsruhe"]),
+                (t["bk_with"], ["Bayreuth", "Nürnberg", "Heilbronn", "Walldorf", "Karlsruhe"])]
+    body = ""
+    for row, (title, stops) in enumerate(variants):
+        oy = 62 + row * 335
+        route = [xy(*places[s]) for s in stops]
+        marks = ""
+        for p in repeaters:
+            if route_dist(p, route) <= radius:
+                color = BLUE
+            elif route_dist(p, road) <= radius:
+                color = RED
+            else:
+                color = GREY
+            marks += dot(*p, color, 6)
+        labels = "".join(
+            f'<rect x="{x - 5:.1f}" y="{y - 5:.1f}" width="10" height="10" fill="{INK}"/>'
+            + text(x + (8 if name != "Karlsruhe" else -8), y + (-10 if name != "Karlsruhe" else 20), name, 12, True,
+                   "start" if name != "Karlsruhe" else "end")
+            for name in stops for x, y in [xy(*places[name])])
+        body += (f'{text(20, oy, title, 15, True)}<g transform="translate(20,{oy + 55})">'
+                 f'<path d="{path_d(route)}" fill="none" stroke="#dcebf7" stroke-width="{2 * radius:.1f}" '
+                 f'stroke-linecap="round" stroke-linejoin="round"/>'
+                 f'<path d="{path_d(road)}" fill="none" stroke="#757575" stroke-width="4"/>'
+                 f'<path d="{path_d(route)}" fill="none" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 4"/>'
+                 f'{marks}{labels}</g>')
+    legend = (f'<line x1="30" y1="737" x2="50" y2="737" stroke="#757575" stroke-width="4"/>' + text(58, 742, t["road"], 14)
+              + legend_row(765, dot(40, 765, BLUE), t["in_zone"])
+              + legend_row(789, dot(40, 789, RED), t["near_out"]) + legend_row(813, dot(40, 813, GREY), t["far"]))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="660" height="835" viewBox="0 0 660 835">
+<rect width="660" height="835" fill="#f4f8ef"/>
+{text(330, 30, t["bk_title"], 19, True, "middle")}
+{body}{legend}
+</svg>
+'''
+
+
+def circle_sort(t: dict[str, str]) -> str:
+    """Nearest 31 kept in a dense and in a sparse region; the fill radius is computed."""
+    r_px, km = 135, 200
+
+    def scatter(seed: int, n: int, spread: float) -> list[Point]:
+        rng = random.Random(seed)
+        out: list[Point] = []
+        while len(out) < n:
+            d = abs(rng.gauss(0, spread)) if spread else rng.uniform(0, 1) ** 0.5 * r_px
+            a = rng.uniform(0, 2 * math.pi)
+            if d <= r_px:
+                out.append((d * math.cos(a), d * math.sin(a)))
+        return out
+
+    body = ""
+    for i, (title, pts) in enumerate(((t["cs_dense"], scatter(3, 110, 80)), (t["cs_sparse"], scatter(5, 45, 0)))):
+        cx, cy = 190 + i * 360, 225
+        ranked = sorted(pts, key=lambda p: math.hypot(*p))
+        full = math.hypot(*ranked[30])
+        marks = "".join(dot(cx + x, cy + y, BLUE if k < 31 else GREY, 5) for k, (x, y) in enumerate(ranked))
+        body += (text(cx, 70, title, 15, True, "middle")
+                 + f'<circle cx="{cx}" cy="{cy}" r="{r_px}" fill="#eef5fb" stroke="{BLUE}" stroke-width="2"/>'
+                 + f'<circle cx="{cx}" cy="{cy}" r="{full:.1f}" fill="#dcebf7" stroke="{BLUE}" stroke-width="2" '
+                   f'stroke-dasharray="6 4"/>' + marks
+                 + f'<path d="M{cx - 6},{cy} l12,0 M{cx},{cy - 6} l0,12" stroke="{INK}" stroke-width="2.5"/>'
+                 + text(cx, cy + r_px + 22, "200 km", 12, anchor="middle")
+                 + text(cx, cy + r_px + 40, t["cs_full"].format(km=round(full / r_px * km / 5) * 5), 13, True,
+                        "middle", BLUE))
+    legend = legend_row(440, dot(40, 440, BLUE), t["cs_kept"]) + legend_row(464, dot(40, 464, GREY), t["cs_drop"])
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="740" height="485" viewBox="0 0 740 485">
+<rect width="740" height="485" fill="#f4f8ef"/>
+{text(370, 30, t["cs_title"], 19, True, "middle")}
+{body}{legend}
+</svg>
+'''
+
+
+def data_flow(t: dict[str, str]) -> str:
+    def box(x: float, y: float, w: float, h: float, title: str, sub: str, fill: str) -> str:
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="{INK}" stroke-width="1.5"/>'
+                + text(x + w / 2, y + 22, title, 13, True, "middle") + lines(x + w / 2, y + 42, sub))
+
+    def arrow(x1: float, y1: float, x2: float, y2: float) -> str:
+        a = math.atan2(y2 - y1, x2 - x1)
+        hx = [x2 - 10 * math.cos(a - s) for s in (0.4, -0.4)]
+        hy = [y2 - 10 * math.sin(a - s) for s in (0.4, -0.4)]
+        return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{INK}" stroke-width="2"/>'
+                f'<path d="M{x2},{y2} L{hx[0]:.1f},{hy[0]:.1f} L{hx[1]:.1f},{hy[1]:.1f} Z" fill="{INK}"/>')
+
+    top = box(100, 55, 300, 80, t["df_you"], t["df_you2"], "#fff3e0") + box(510, 55, 300, 80, t["df_data"],
+                                                                            t["df_data2"], "#e3f2fd")
+    steps = [(t["df_1"], t["df_1s"]), (t["df_2"], t["df_2s"]), (t["df_3"], t["df_3s"]), (t["df_4"], t["df_4s"])]
+    chain = "".join(box(20 + i * 220, 195, 200, 80, a, b, "#e8f5e9" if i < 3 else "#f3e5f5")
+                    for i, (a, b) in enumerate(steps))
+    arrows = arrow(250, 135, 112, 193) + arrow(660, 135, 128, 193)
+    arrows += "".join(arrow(220 + i * 220, 235, 238 + i * 220, 235) for i in range(3))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="900" height="295" viewBox="0 0 900 295">
+<rect width="900" height="295" fill="#f4f8ef"/>
+{text(450, 30, t["df_title"], 19, True, "middle")}
+{top}{chain}{arrows}
+</svg>
+'''
+
+
+# 120 channel positions (km along a 600 km route) whose largest piece for 2, 3, 4, 5 equal
+# pieces is 70, 48, 36, 29 - exactly the README's example numbers.
+ROUTE_CHANNELS = [1, 2, 5, 9, 10, 14, 17, 24, 31, 38, 40, 74, 91, 93, 94, 104, 136, 153, 164, 167, 169, 170, 172,
+                  181, 181, 190, 191, 203, 210, 210, 212, 214, 224, 228, 232, 234, 237, 238, 247, 248, 256, 261, 265,
+                  274, 275, 283, 287, 290, 296, 297, 302, 303, 310, 324, 325, 325, 328, 339, 340, 342, 352, 353, 354,
+                  361, 363, 367, 373, 373, 375, 377, 379, 383, 388, 392, 399, 413, 422, 423, 424, 426, 436, 436, 436,
+                  439, 443, 449, 456, 458, 460, 466, 475, 480, 480, 488, 491, 497, 501, 507, 507, 512, 516, 517, 519,
+                  522, 524, 526, 528, 540, 547, 550, 552, 554, 561, 561, 565, 574, 577, 583, 583, 591]
+
+
+def route_split(t: dict[str, str]) -> str:
+    x0, limit = 175, 31
+    ticks = "".join(f'<line x1="{x0 + p}" y1="68" x2="{x0 + p}" y2="84" stroke="{INK}" stroke-width="1.2"/>'
+                    for p in ROUTE_CHANNELS)
+    rows = ""
+    for n in range(1, 6):
+        y = 105 + (n - 1) * 52
+        length = 600 / n
+        counts = [0] * n
+        for p in ROUTE_CHANNELS:
+            counts[min(int(p // length), n - 1)] += 1
+        label = (t["rs_piece"] if n == 1 else t["rs_pieces"]).format(n=n)
+        rows += text(x0 - 12, y + 18, label, 13, True, "end") + text(x0 - 12, y + 33, t["rs_km"].format(km=round(length)),
+                                                                     11, anchor="end")
+        for k, c in enumerate(counts):
+            fits = c <= limit
+            rows += (f'<rect x="{x0 + k * length + 2:.1f}" y="{y}" width="{length - 4:.1f}" height="38" rx="5" '
+                     f'fill="{"#c8e6c9" if fits else "#ffcdd2"}" stroke="{GREEN if fits else RED}" stroke-width="1.5"/>'
+                     + text(x0 + (k + 0.5) * length, y + 24, str(c), 14, True, "middle", GREEN if fits else RED))
+        verdict = t["rs_fits"] if max(counts) <= limit else t["rs_toobig"]
+        rows += text(x0 + 612, y + 24, verdict, 13, True, color=GREEN if max(counts) <= limit else RED)
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="395" viewBox="0 0 880 395">
+<rect width="880" height="395" fill="#f4f8ef"/>
+{text(440, 30, t["rs_title"], 18, True, "middle")}
+{text(x0 - 12, 81, t["rs_ch"], 11, anchor="end")}
+<line x1="{x0}" y1="76" x2="{x0 + 600}" y2="76" stroke="{INK}" stroke-width="2"/>{ticks}
+{rows}
+{text(x0, 383, t["rs_any"], 13, color=INK)}
+</svg>
+'''
+
+
+def dok_voronoi(t: dict[str, str]) -> str:
+    """Schematic Voronoi cells, clipped at a (straight) border; membership by nearest centre."""
+    border = 290.0
+    box: list[Point] = [(0, 0), (border, 0), (border, 330), (0, 330)]
+    sites: list[Point] = [(45, 60), (140, 40), (235, 75), (70, 165), (165, 150), (255, 200), (40, 280), (130, 260),
+                          (215, 295)]
+    ov, district = 4, {3, 4, 6, 7}
+    rng = random.Random(11)
+    repeaters = [(rng.uniform(8, border - 8), rng.uniform(8, 322)) for _ in range(34)]
+    foreign = [(318.0, 120.0), (330.0, 250.0)]
+    cells = [voronoi_cell(s, sites, box) for s in sites]
+
+    def nearest(p: Point) -> int:
+        return min(range(len(sites)), key=lambda k: math.dist(p, sites[k]))
+
+    def panel(chosen: set[int], title: str) -> str:
+        fill = "".join(f'<path d="{path_d(cells[k])} Z" fill="#dcebf7"/>' for k in chosen)
+        edges = "".join(f'<path d="{path_d(c)} Z" fill="none" stroke="#90a4ae" stroke-width="1.2"/>' for c in cells)
+        outline = ""
+        if len(chosen) > 1:
+            outline = "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="{BLUE}" stroke-width="5"/>'
+                              for k in chosen)
+            outline += "".join(f'<path d="{path_d(cells[k])} Z" fill="#dcebf7" stroke="none"/>' for k in chosen)
+            outline += "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="#90a4ae" stroke-width="1.2"/>'
+                               for k in chosen)
+        else:
+            outline = "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="{BLUE}" stroke-width="3"/>'
+                              for k in chosen)
+        links = ""
+        if len(chosen) == 1:
+            k = next(iter(chosen))
+            links = "".join(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{sites[k][0]}" y2="{sites[k][1]}" stroke="{BLUE}" '
+                            f'stroke-width="1" stroke-dasharray="3 3"/>' for x, y in repeaters if nearest((x, y)) == k)
+        marks = "".join(dot(x, y, BLUE if nearest((x, y)) in chosen else GREY, 5) for x, y in repeaters)
+        marks += "".join(f'<circle cx="{x}" cy="{y}" r="5" fill="white" stroke="{GREY}" stroke-width="2"/>'
+                         for x, y in foreign)
+        centres = "".join(f'<rect x="{x - 5}" y="{y - 5}" width="10" height="10" fill="{INK}"/>' for x, y in sites)
+        return (text(170, -14, title, 15, True, "middle") + fill + edges + outline + links + marks + centres
+                + f'<line x1="{border}" y1="-4" x2="{border}" y2="334" stroke="#6d4c41" stroke-width="2.5" '
+                  f'stroke-dasharray="10 5"/>' + text(border - 6, 346, t["dv_de"], 11, anchor="end", color="#6d4c41")
+                + text(border + 6, 346, t["dv_abroad"], 11, color="#6d4c41"))
+
+    legend = (f'<rect x="35" y="467" width="10" height="10" fill="{INK}"/>' + text(58, 477, t["dv_site"], 14)
+              + legend_row(496, dot(40, 496, BLUE), t["dv_member"]) + legend_row(520, dot(40, 520, GREY), t["dv_other"])
+              + f'<circle cx="40" cy="544" r="5" fill="white" stroke="{GREY}" stroke-width="2"/>'
+              + text(58, 549, t["dv_foreign"], 14))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="760" height="565" viewBox="0 0 760 565">
+<rect width="760" height="565" fill="#f4f8ef"/>
+{text(380, 30, t["dv_title"], 19, True, "middle")}
+<g transform="translate(25,85)">{panel({ov}, t["dv_ov"])}</g>
+<g transform="translate(400,85)">{panel(district, t["dv_dist"])}</g>
+{legend}
+</svg>
+'''
 
 
 def tower(x: float, y: float, color: str) -> str:
@@ -89,12 +500,9 @@ def map_view(t: dict[str, str]) -> str:
     outside_no = [((490, 175), (428, 196)), ((505, 300), (433, 286)), ((185, 388), (228, 330))]
     ridge = "M410,110 C440,160 445,220 438,270 C432,310 420,330 400,345"
 
-    def dot(x: float, y: float, color: str) -> str:
-        return f'<circle cx="{x}" cy="{y}" r="9" fill="{color}" stroke="white" stroke-width="2"/>'
-
     def entry(row: int, color: str, text: str) -> str:
         y = 470 + row * 24
-        return f'{dot(40, y, color)}<text x="56" y="{y+5}" {FONT} font-size="14" fill="{INK}">{text}</text>'
+        return f'{dot(40, y, color, 9)}<text x="56" y="{y+5}" {FONT} font-size="14" fill="{INK}">{text}</text>'
 
     def edge(x: float, y: float) -> tuple[float, float]:
         """Where the line toward (x, y) leaves the zone - stands for "somewhere in the zone"."""
@@ -111,8 +519,8 @@ def map_view(t: dict[str, str]) -> str:
         paths += (f'<line x1="{ex:.0f}" y1="{ey:.0f}" x2="{bx}" y2="{by}" stroke="{RED}" stroke-width="2.5"/>'
                   f'<line x1="{bx}" y1="{by}" x2="{x}" y2="{y}" stroke="{RED}" stroke-width="1.8" stroke-dasharray="5 4"/>'
                   f'<path d="M{bx-7},{by-7} l14,14 m0,-14 l-14,14" stroke="{RED}" stroke-width="3.5"/>')
-    dots = "".join(dot(x, y, BLUE) for x, y in inside)
-    dots += "".join(dot(x, y, GREEN) for (x, y), _ in outside_ok) + "".join(dot(x, y, RED) for (x, y), _ in outside_no)
+    dots = "".join(dot(x, y, BLUE, 9) for x, y in inside)
+    dots += "".join(dot(x, y, GREEN, 9) for (x, y), _ in outside_ok) + "".join(dot(x, y, RED, 9) for (x, y), _ in outside_no)
     legend = entry(0, BLUE, t["in"]) + entry(1, GREEN, t["out_ok"]) + entry(2, RED, t["out_no"])
     mountains = "M80,140 l30,-46 l30,46 Z M375,445 l30,-46 l30,46 Z"
     hill = "M210,340 l18,-26 l18,26 Z"
@@ -172,9 +580,6 @@ def border_route(t: dict[str, str]) -> str:
     dk_rep = [(98, 158), (150, 112), (196, 80)]
     crossing = fl[0] + (cph[0] - fl[0]) * (fl[1] - border_y) / (fl[1] - cph[1])
     cross_dist = legs[0] + ((crossing - fl[0]) ** 2 + (fl[1] - border_y) ** 2) ** 0.5
-
-    def dot(x: float, y: float, color: str) -> str:
-        return f'<circle cx="{x}" cy="{y}" r="7" fill="{color}" stroke="white" stroke-width="2"/>'
 
     def dropped(x: float, y: float) -> str:
         return (f'<circle cx="{x}" cy="{y}" r="7" fill="white" stroke="#9e9e9e" stroke-width="2"/>'
@@ -249,7 +654,10 @@ def render_png(svg_path: Path) -> None:
 def main() -> None:
     for lang, t in TEXT.items():
         for stem, draw in (("radio-horizon-profile", profile), ("radio-horizon-map", map_view),
-                            ("border-route", border_route)):
+                            ("border-route", border_route),
+                            ("geo-shapes", geo_shapes), ("waypoints-placement", waypoints_bk),
+                            ("circle-distance-sort", circle_sort), ("data-flow", data_flow),
+                            ("route-split", route_split), ("dok-voronoi", dok_voronoi)):
             path = HERE / f"{stem}.{lang}.svg"
             path.write_text(draw(t), encoding="utf-8")
             render_png(path)

@@ -24,6 +24,8 @@ generate codeplugs that reflect exactly this situation - from current public rep
 every time you generate. The same configuration yields the same codeplug for the same data, so a new
 codeplug is one click instead of an evening.
 
+![From your situation to the codeplug: your configuration and public data are checked and merged, zones are built, device limits checked, files written per radio](assets/readme/data-flow.en.png)
+
 **The key point: say where you are, and cpgen works out which repeaters you can reach** - instead
 of the classic "tell me which repeaters lie in this area". A repeater 60 km away on a
 mountain can be the best one for your valley, while the one 10 km away behind the ridge is
@@ -238,6 +240,8 @@ coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel,
 | `area`, several points | One outline around the circles of all points (convex hull) - a single region that also covers the space between the points. | A region: a county, a group of valleys. |
 | `waypoints`, two or more points | A corridor of the radius along each leg from point to point. A repeater belongs to the zone if any leg reaches it; land far beside the route is not included. | A route: a drive, a tour. |
 
+![The same three points as a circle (area, one point), an outline around all points (area, several points) and a corridor along the legs (waypoints)](assets/readme/geo-shapes.en.png)
+
 `waypoints` with only one point is a circle, like `area` with one point. Each geo-zone can
 also have its own band/mode/network filter; the codeplug-wide filters always apply first.
 
@@ -262,6 +266,42 @@ Example Bayreuth → Karlsruhe (A9, A6, A5, about 290 km), radius 25 km:
 
 On an AnyTone the route usually stays one zone; on a radio with small zones cpgen cuts it
 into pieces along the way (`+BT-KA 1`, `+BT-KA 2`, ...).
+
+![Bayreuth to Karlsruhe: without a point at Walldorf the last leg cuts across country and repeaters along the motorway fall outside; with it the corridor follows the road](assets/readme/waypoints-placement.en.png)
+
+#### DOK and Distrikt zones
+
+For the German DARC Ortsverbände (tab "DOK zones (Voronoi)"; pick them in a list or by
+clicking cells on the map). Every German repeater belongs to exactly one Ortsverband: the
+nearest one. Drawn on a map, this cuts Germany into **Voronoi cells** - every place belongs
+to the Ortsverband centre nearest to it, and the border between two cells runs exactly
+halfway between their centres. The cells are computed over all Ortsverbände, also the ones
+you did not select, so a cell always has its true size: selecting only your own OV does not
+make its cell bigger. The cells end at the German border; a repeater abroad lies in no
+cell, because Ortsverbände are German.
+
+- **An OV zone** (`-B01BAMBERG`) holds the repeaters in its cell plus the OV's round-table
+  frequency, if the DOK list knows it.
+- **A Distrikt zone** (`-DISTRIKT-B`) is the union of the cells of all its Ortsverbände -
+  not a coarser diagram of its own, so its border follows exactly the OV borders.
+- Like a geo-zone, both take the cell as the area you are in: the coverage check adds
+  reachable repeaters from outside the cell, also from abroad if their input frequency is
+  legal in Germany ("Apply to DOK zones" / "Apply to Distrikt zones" in the Radio Horizon
+  settings switches this off).
+
+![Voronoi cells of several Ortsverbände: each repeater belongs to the nearest OV centre; a Distrikt zone is the union of the cells of its Ortsverbände; repeaters abroad are in no cell](assets/readme/dok-voronoi.en.png)
+
+**Where the centres come from.** The DOK list ([Built-in data](#built-in-data)) holds a
+6-character Maidenhead locator for every Ortsverband; cpgen uses the centre of that locator
+square (about 6 × 4.6 km). The locators were determined once, when the list was compiled,
+from the Ortsverband's name: matched against a place and postcode directory of Germany
+(GeoNames, CC BY 4.0), limited to the federal states of the Distrikt; the position is the
+mean of that place's postcode points. An Ortsverband named after a county gets the middle of
+the county, one of a city district a chosen postcode there. Nothing is guessed: an
+Ortsverband with no place in its name gets the middle of its Distrikt and is marked for
+checking. So the centre is the Ortsverband's town - not its club station or where its
+members live. A centre in the wrong place moves the cell borders: report it like a wrong
+frequency, as an [issue](https://github.com/criede/cpgen-radio/issues).
 
 #### When a zone is too big for the radio
 
@@ -300,12 +340,18 @@ different:
   - A route that runs through one dense city on most of its pieces: from some count on,
     one more piece no longer makes the fullest piece smaller, splitting stops, and the
     radius shrinks instead.
+
+  ![A 600 km route with 120 channels on a VR-N76: 1 to 4 equal pieces are still too big, 5 pieces of 120 km fit](assets/readme/route-split.en.png)
+
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
   radius could drop exactly the repeater it was built around. With "Sort channels by distance
   to this point" on, the channels are ordered nearest first and the farthest ones
   are dropped until the zone fits. Without it, generation stops with a message. So with
   that option, pick a generous radius (e.g. 200 km): the zone then fills up with the
   nearest repeaters until it is full, in a dense area as well as in an empty one.
+
+  ![A 200 km circle sorted by distance: in a dense region the zone is full at 30 km, in a sparse one at 165 km](assets/readme/circle-distance-sort.en.png)
+
 - **An `area` with several points** is not changed automatically; generation stops with
   the device-limit message. Reduce the radius or the points, or add a band/mode filter.
 - **Several countries**: see "Zones across borders" below.

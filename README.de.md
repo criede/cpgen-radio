@@ -29,6 +29,8 @@ Relaisdaten. Dieselbe Konfiguration
 ergibt mit denselben Daten denselben Codeplug - ein neuer Codeplug ist ein Klick statt ein
 Abend.
 
+![Von deiner Situation zum Codeplug: Konfiguration und öffentliche Daten werden geprüft und zusammengeführt, Zonen gebaut, Gerätegrenzen geprüft, Dateien je Gerät geschrieben](assets/readme/data-flow.de.png)
+
 **Der Clou: Sag, wo du bist, und cpgen berechnet, welche Relais du erreichst** - statt
 klassisch „sag mir, welche Relais in einem Bereich liegen“. Ein Relais 60 km entfernt auf einem
 Berg kann das beste für dein Tal sein, während das 10 km entfernte hinter dem Kamm nutzlos ist.
@@ -251,6 +253,8 @@ und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, G
 | `area`, mehrere Punkte | Ein Umriss um die Kreise aller Punkte (konvexe Hülle) - ein einziges Gebiet, das auch den Raum zwischen den Punkten abdeckt. | Eine Region: einen Landkreis, eine Gruppe von Tälern. |
 | `waypoints`, zwei oder mehr Punkte | Ein Korridor mit dem Radius entlang jeder Teilstrecke von Punkt zu Punkt. Ein Relais gehört zur Zone, wenn irgendeine Teilstrecke es erreicht; Land weit neben der Route gehört nicht dazu. | Eine Route: eine Fahrt, eine Tour. |
 
+![Dieselben drei Punkte als Kreis (area, ein Punkt), als Umriss um alle Punkte (area, mehrere Punkte) und als Schlauch entlang der Teilstücke (waypoints)](assets/readme/geo-shapes.de.png)
+
 `waypoints` mit nur einem Punkt ist ein Kreis, wie `area` mit einem Punkt. Jede Geo-Zone kann
 zusätzlich einen eigenen Band-/Betriebsart-/Netzfilter haben; die Filter des ganzen Codeplugs
 gelten immer zuerst.
@@ -277,6 +281,45 @@ Beispiel Bayreuth → Karlsruhe (A9, A6, A5, etwa 290 km), Radius 25 km:
 
 Auf einem AnyTone bleibt die Route meist eine Zone; auf einem Gerät mit kleinen Zonen teilt
 cpgen sie unterwegs in Stücke (`+BT-KA 1`, `+BT-KA 2`, ...).
+
+![Bayreuth nach Karlsruhe: Ohne Punkt bei Walldorf läuft das letzte Stück querfeldein und Relais an der Autobahn fallen heraus; mit dem Punkt folgt der Schlauch der Straße](assets/readme/waypoints-placement.de.png)
+
+#### DOK- und Distrikt-Zonen
+
+Für die deutschen DARC-Ortsverbände (Tab „DOK-Zonen (Voronoi)“; Auswahl in einer Liste oder
+per Klick auf die Zellen der Karte). Jedes deutsche Relais gehört zu genau einem
+Ortsverband: dem nächstgelegenen. Auf der Karte zerlegt das Deutschland in
+**Voronoi-Zellen** - jeder Ort gehört zum nächsten OV-Mittelpunkt, und die Grenze zwischen
+zwei Zellen liegt genau in der Mitte zwischen ihren Mittelpunkten. Die Zellen werden über
+alle Ortsverbände berechnet, auch die nicht ausgewählten, damit jede Zelle ihre wahre Größe
+hat: Wählt man nur den eigenen OV, wird seine Zelle nicht größer. Die Zellen enden an der
+deutschen Grenze; ein Relais im Ausland liegt in keiner Zelle, denn Ortsverbände sind
+deutsch.
+
+- **Eine OV-Zone** (`-B01BAMBERG`) enthält die Relais ihrer Zelle und die Trefffrequenz des
+  OVs, wenn die DOK-Liste sie kennt.
+- **Eine Distrikt-Zone** (`-DISTRIKT-B`) ist die Vereinigung der Zellen aller ihrer
+  Ortsverbände - keine eigene, gröbere Zerlegung; ihre Grenze folgt also genau den
+  OV-Grenzen.
+- Wie bei einer Geo-Zone gilt die Zelle als Aufenthaltsraum: Die Abdeckungsprüfung fügt
+  erreichbare Relais von außerhalb der Zelle hinzu, auch aus dem Ausland, wenn ihre
+  Eingabefrequenz in Deutschland erlaubt ist („Für DOK-Zonen anwenden“ / „Für
+  Distrikt-Zonen anwenden“ in den Radiohorizont-Einstellungen schaltet das ab).
+
+![Voronoi-Zellen mehrerer Ortsverbände: Jedes Relais gehört zum nächsten OV-Mittelpunkt; eine Distrikt-Zone ist die Vereinigung der Zellen ihrer Ortsverbände; Relais im Ausland liegen in keiner Zelle](assets/readme/dok-voronoi.de.png)
+
+**Woher die Mittelpunkte kommen.** Die DOK-Liste ([Fest eingebaut](#fest-eingebaut)) enthält
+für jeden Ortsverband einen 6-stelligen Maidenhead-Locator; cpgen nimmt die Mitte dieses
+Locator-Felds (etwa 6 × 4,6 km). Die Locatoren wurden einmal beim Zusammenstellen der Liste
+aus dem Namen des Ortsverbands bestimmt: abgeglichen mit einem Orts- und
+Postleitzahlenverzeichnis Deutschlands (GeoNames, CC BY 4.0), beschränkt auf die
+Bundesländer des Distrikts; die Position ist der Mittelpunkt der Postleitzahl-Punkte dieses
+Orts. Ein Ortsverband, der nach einem Landkreis heißt, bekommt die Mitte des Kreises, einer
+eines Stadtteils eine dort gewählte Postleitzahl. Geraten wird nichts: Ein Ortsverband ohne
+Ort im Namen bekommt die Mitte seines Distrikts und ist zur Prüfung markiert. Der
+Mittelpunkt ist also der Ort des Ortsverbands - nicht seine Clubstation oder die Wohnorte
+der Mitglieder. Ein falsch gesetzter Mittelpunkt verschiebt die Zellgrenzen: wie eine
+falsche Frequenz als [Issue](https://github.com/criede/cpgen-radio/issues) melden.
 
 #### Wenn eine Zone zu groß fürs Gerät ist
 
@@ -314,6 +357,9 @@ etwas anderes bedeutet:
   - Eine Route, deren Relais fast alle in einer dichten Stadt liegen: Ab einer bestimmten
     Anzahl macht ein weiteres Stück das vollste nicht mehr kleiner, das Teilen hört auf, und
     stattdessen schrumpft der Radius.
+
+  ![Eine 600-km-Route mit 120 Kanälen auf einem VR-N76: 1 bis 4 gleich lange Stücke sind noch zu groß, 5 Stücke zu 120 km passen](assets/readme/route-split.de.png)
+
 - **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
   ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
   „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
@@ -321,6 +367,9 @@ etwas anderes bedeutet:
   Erzeugung mit einer Meldung ab. Mit der Option also einen großzügigen Radius wählen
   (z. B. 200 km): Die Zone füllt sich dann mit den nächsten Relais, bis sie voll ist - in
   dichten Gegenden wie in leeren.
+
+  ![Ein 200-km-Kreis nach Abstand sortiert: In einer dichten Gegend ist die Zone bei 30 km voll, in einer dünnen bei 165 km](assets/readme/circle-distance-sort.de.png)
+
 - **Ein `area` mit mehreren Punkten** wird nicht automatisch verändert; die Erzeugung bricht
   mit der Meldung zur Gerätegrenze ab. Radius oder Punkte verkleinern oder einen
   Band-/Betriebsartfilter setzen.
