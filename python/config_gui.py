@@ -10989,6 +10989,9 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_table.customContextMenuRequested.connect(
             lambda pos: _repeater_sources_menu(self.zone_table, pos, self._zone_row_repeater(pos))
         )
+        # Owner: "Konflikte hier mit Linksklick anzeigen" - a conflict-colored row opens the
+        # channel's sources window (its conflicts) on a plain click.
+        self.zone_table.cellClicked.connect(self._on_zone_row_clicked)
         zone_table_layout.addWidget(self.zone_table, 1)
         # Legend of the row colors (owner: "Legende!"), the source comparison's own colors.
         self.zone_table_legend = QLabel()
@@ -11501,7 +11504,8 @@ class CodeplugChannelsMapPanel(QWidget):
                 cell = QTableWidgetItem(str(text))
                 if color is not None:
                     cell.setBackground(color)
-                    cell.setToolTip(tr("Konflikt in den Quellen: {severity} - Rechtsklick zeigt alle Quellen.").format(
+                    cell.setData(Qt.ItemDataRole.UserRole, True)
+                    cell.setToolTip(tr("Konflikt in den Quellen: {severity} - Klick zeigt die Quellen und den Konflikt.").format(
                         severity=tr(ChannelComparisonTab.SEVERITY_LABELS[rest[0]])
                     ))
                 self.zone_table.setItem(row_index, column, cell)
@@ -11513,9 +11517,18 @@ class CodeplugChannelsMapPanel(QWidget):
         no marker, so its row's callsign and RX are used with no country (the comparison
         then looks in every configured country)."""
         item = self.zone_table.itemAt(pos)
-        if item is None:
-            return None
-        cells = [self.zone_table.item(item.row(), column) for column in range(4)]
+        return None if item is None else self._zone_row_ref(item.row())
+
+    def _on_zone_row_clicked(self, row: int, _column: int) -> None:
+        first = self.zone_table.item(row, 0)
+        if first is None or not first.data(Qt.ItemDataRole.UserRole):
+            return
+        ref = self._zone_row_ref(row)
+        if ref:
+            open_repeater_sources(self.zone_table, str(ref[0]), float(ref[1]), str(ref[2]))
+
+    def _zone_row_ref(self, row: int) -> list[Any] | None:
+        cells = [self.zone_table.item(row, column) for column in range(4)]
         name, frequency, _mode, callsign = (cell.text() if cell is not None else "" for cell in cells)
         for marker in self._channels:
             if marker[0] == name and len(marker) > 8 and marker[8]:

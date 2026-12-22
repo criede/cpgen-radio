@@ -90,7 +90,8 @@ every source, with "Correct data" for the one that is wrong - also when no confl
 detected, for example a wrong location. Only that window opens; a source listing the
 callsign at another frequency is in the source comparison. In the zone table beside the map
 a channel with a source conflict has the conflict's color (red critical, orange medium,
-yellow harmless; legend below the table). A right-click on a channel in the zone table beside the map or
+yellow harmless; legend below the table); a click on such a row opens its sources window
+with the conflict. A right-click on a channel in the zone table beside the map or
 in the codeplug viewer's channel files ("All sources / correct data…") opens the same window.
 
 ## Radio Horizon
