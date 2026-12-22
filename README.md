@@ -48,11 +48,21 @@ Details and API keys: see [Information Sources](#information-sources).
 
 **Cache:** every source's data is stored on disk after the first download, so cpgen does not
 download everything again on each run and does not put needless load on the sources - most
-of them are run by volunteers. A country's repeater lists stay valid for
-`max_cache_age_days` (General tab), fast-changing data is refreshed more often (EchoLink and
-FM-Funknetz every 4 hours, Last Heard at most once a day per repeater/talkgroup). The cache
-management dialog (Tools → Cache-Management) can refresh or clear a cache. A source that is
-unreachable is left out with a warning, and its cached data is used where available. Every generated codeplug contains a
+of them are run by volunteers. Nothing is refreshed on a timer in the background. A source
+is only contacted when a run actually needs its data - a generation, the channel preview,
+the source comparison or the background precalculation, and only for the countries that run
+uses - and the cached copy is missing or older than its maximum age:
+
+| Data | Maximum age |
+|---|---|
+| Repeater lists of a country | `max_cache_age_days` (General tab, default 90 days) |
+| EchoLink, FM-Funknetz (online state changes quickly) | 4 hours |
+| BrandMeister Last Heard | one query per repeater/talkgroup and day |
+| Copernicus terrain tiles | never expire |
+
+If a refresh fails, cpgen keeps working with the older copy - an outdated list is better
+than none. Tools → Cache-Management refreshes or clears a cache on request. A source that is
+unreachable and has no cache yet is left out with a warning. Every generated codeplug contains a
 `SOURCES.txt` naming the sources of its channels.
 
 ### How the data is checked and merged
