@@ -767,7 +767,11 @@ statt Deutschland zugeordnet.
 
 Jede Relaisquelle lässt sich im Tab „Allgemein“ („Repeater-Datenquellen“) abschalten,
 gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`; dort werden auch
-die API-Schlüssel eingetragen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den
+die API-Schlüssel eingetragen. Eine neue Konfiguration beginnt mit ausgeschalteten Quellen,
+die einen API-Schlüssel brauchen (RepeaterBook, repeatermap.de, Open Repeater): nach dem
+Eintragen des Schlüssels „Aktiv“ anhaken. Der Tab „Kanäle (Quellenvergleich)“ folgt diesen
+Schaltern - „Gelistet in“ und „Fehlerquelle“ sind genau für die aktiven Quellen angehakt,
+sobald eine ein- oder ausgeschaltet wird. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den
 Quellen seiner Relaisdaten, und das Menü „Hilfe“ („Datenquellen“) und der Über-Dialog nennen
 sie ebenfalls.
 

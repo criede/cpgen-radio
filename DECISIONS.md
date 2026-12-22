@@ -8934,3 +8934,13 @@ executable is never in the way.
       codeplug map cannot be folded (`_CollapsibleGroupBox.set_collapsible()`) and "Alle
       aufklappen/zuklappen" is hidden: "(global)" and folding only matter next to the
       per-codeplug overrides that exist only in expert mode.
+
+490. **Key-needing sources start off; the comparison filters follow "Allgemein".** Owner:
+    "alle Quellen, die einen API-Key brauchen, bei neuer Konfiguration per default aus
+    unter Allgemein. In der Anzeige der Quellenkonflikte nur die anschalten, die auch unter
+    Allgemein aktiv sind." `build_default_cpgen_config()` writes `repeater_sources:` false
+    for every registry source with `needs_token` (derived from the registry, not a list).
+    A config without the key still means "all on", so older files are unchanged.
+    `MainWindow._sync_comparison_sources()` (debounced, one run per burst of toggles such as
+    a file load) sets "Gelistet in" and "Fehlerquelle" to exactly the active sources; the
+    user may tick more there afterwards, until the next change in "Allgemein".

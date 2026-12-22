@@ -732,7 +732,11 @@ assigned to Germany.
 
 Every repeater source can be switched off in the "General" tab ("Repeater data sources"),
 saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`; API keys are entered
-there too. Every generated codeplug contains a `SOURCES.txt` naming the sources of its
+there too. A new configuration starts with the sources that need an API key (RepeaterBook,
+repeatermap.de, Open Repeater) switched off: tick "Active" once the key is entered. The
+"Channels (source comparison)" tab follows these switches - its "Listed in" and "Fault
+source" boxes are ticked for exactly the active sources whenever one is switched on or off.
+Every generated codeplug contains a `SOURCES.txt` naming the sources of its
 repeater data, and the "Help" menu ("Data Sources") and the About dialog name them as well.
 
 ## Expert mode

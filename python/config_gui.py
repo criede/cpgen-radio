@@ -17433,6 +17433,18 @@ class ChannelComparisonTab(QWidget):
             )
             row.addWidget(button)
 
+    def set_active_sources(self, active: set[str]) -> None:
+        """Owner: "in der Anzeige der Quellenkonflikte nur die anschalten, die auch unter
+        Allgemein aktiv sind" - "Gelistet in" and "Fehlerquelle" follow the General tab's
+        source checkboxes whenever those change (MainWindow._sync_comparison_sources());
+        the user can still tick more here afterwards."""
+        for checkboxes in (self.source_checkboxes, self.fault_checkboxes):
+            for key, checkbox in checkboxes.items():
+                checkbox.blockSignals(True)
+                checkbox.setChecked(key in active)
+                checkbox.blockSignals(False)
+        self._on_source_filter_changed()
+
     def _set_filter_checkboxes(self, checkboxes: dict[str, QCheckBox], checked: bool) -> None:
         for checkbox in checkboxes.values():
             checkbox.blockSignals(True)
@@ -20666,6 +20678,13 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
         # A new config starts without expert mode: per-codeplug overrides are hidden and
         # ignored, which is what a first-time user needs (DECISIONS #483).
         "expert_mode": False,
+        # Owner: sources that need an API key start switched off - a new user has no key yet,
+        # and the keyless sources are enough to start.
+        "repeater_sources": {
+            source_class.key: False
+            for source_class, _method in repeater_sources_module.SOURCE_CLASSES
+            if source_class.needs_token
+        },
         "zones": {
             "countries": [country],
             "generate_country_zones": False,
@@ -21359,6 +21378,14 @@ class MainWindow(QMainWindow):
         self._update_global_tab_labels(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self._update_global_tab_labels)
         self.general_tab.expert_mode_check.toggled.connect(self._on_expert_mode_background)
+        # One sync per burst of toggles (loading a file sets every source checkbox).
+        self._comparison_sources_timer = QTimer(self)
+        self._comparison_sources_timer.setSingleShot(True)
+        self._comparison_sources_timer.setInterval(0)
+        self._comparison_sources_timer.timeout.connect(self._sync_comparison_sources)
+        for check in self.general_tab.repeater_source_checks.values():
+            check.toggled.connect(self._comparison_sources_timer.start)
+        self._sync_comparison_sources()
         # Restores the last-selected per-codeplug sub-tab (see _restore_codeplug_tab_selection())
         # once, the first time the "Codeplugs" tab itself becomes active - whether that's
         # right at startup (_apply_startup_tab_selection() below already jumps straight
@@ -22206,6 +22233,11 @@ class MainWindow(QMainWindow):
         # Takes effect for planning started from now on - restart it so the new count applies.
         if radiohorizon_background.status()["enabled"]:
             self._request_background_replan()
+
+    def _sync_comparison_sources(self) -> None:
+        self.channel_comparison_tab.set_active_sources({
+            key for key, check in self.general_tab.repeater_source_checks.items() if check.isChecked()
+        })
 
     def _on_expert_mode_background(self, _enabled: bool) -> None:
         import radiohorizon_background

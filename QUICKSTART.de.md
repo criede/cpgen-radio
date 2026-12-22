@@ -93,7 +93,8 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 - **Konflikte prüfen** zwischen den Quellen und eine Korrektur melden, wo man sicher weiß,
   was stimmt („Daten korrigieren“):
   [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).
-- **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen (was ein
+- **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen und bei der Quelle
+  „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen aus (was ein
   API-Schlüssel ist: [README](README.de.md#informationsquellen)).
 - **Expert-Modus** (Tab „Allgemein“; in einer neuen Konfiguration aus) zeigt eigene
   Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst für mehrere Geräte mit unterschiedlichen Einstellungen:
