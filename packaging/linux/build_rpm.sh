@@ -23,6 +23,7 @@ cp -a "$WORK/staged/." "%{buildroot}/"
 %files
 /usr/lib/cpgen
 /usr/bin/cpgen
+/usr/bin/cpgen-cli
 /usr/share/applications/cpgen.desktop
 /usr/share/pixmaps/cpgen.png
 %license /usr/share/licenses/cpgen

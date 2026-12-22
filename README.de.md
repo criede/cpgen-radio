@@ -546,8 +546,30 @@ Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und APRS-Angaben des Ziels bl
 
 ## Kommandozeile
 
-Die Download-Pakete enthalten nur die GUI. Die Kommandozeile läuft aus dem Quellcode und
-braucht Python (die Releases werden mit 3.12 gebaut):
+Jedes Download-Paket enthält auch die Kommandozeile `cpgen-cli` (unter Windows
+`cpgen-cli.exe`), im Installationsordner neben dem GUI-Programm `cpgen`; die Linux-Pakete
+legen sie als `/usr/bin/cpgen-cli` in den Suchpfad. Beispiel (Windows, Standard-
+Installationsordner):
+
+```
+"%LOCALAPPDATA%\Programs\cpgen\cpgen-cli.exe" --help
+```
+
+Sie liest dieselbe Konfiguration, die die GUI schreibt (`~/.config/cpgen/cpgen-config.yaml`),
+baut jeden Codeplug darin - je einen Ordner `<name>/` und eine `<name>.zip` im eingestellten
+`output_dir:` - und gibt ihren Fortschritt aus. Der Exit-Code ist 0, wenn alle Codeplugs
+gebaut wurden. Auch der Expert-Modus kommt aus der Konfiguration. So richtet man einmal alles
+in der GUI ein und baut dann per Skript oder geplanter Aufgabe neu, etwa um neue Relaisdaten
+zu übernehmen. Optionen:
+
+| Option | Wirkung |
+|---|---|
+| `--config DATEI` | Eine andere Konfigurationsdatei nehmen. |
+| `--output-dir ORDNER` | In einen anderen Ordner als `output_dir:` schreiben. |
+| `--only RUFZEICHEN-GERÄT` | Nur diesen Codeplug bauen, z. B. `N0CALL-GD77`. |
+
+Aus dem Quellcode (Python; die Releases werden mit 3.12 gebaut) geht dasselbe mit
+`python python/cpgen.py`:
 
 ```
 git clone https://github.com/criede/cpgen-radio.git
@@ -555,13 +577,6 @@ cd cpgen-radio
 pip install -r requirements.txt
 python python/cpgen.py
 ```
-
-`cpgen.py` hat keine Optionen. Es liest dieselbe Konfiguration, die die GUI schreibt
-(`~/.config/cpgen/cpgen-config.yaml`), baut jeden Codeplug darin - je einen Ordner `<name>/`
-und eine `<name>.zip` im eingestellten `output_dir:` - und gibt seinen Fortschritt aus. Der
-Exit-Code ist 0, wenn alle Codeplugs gebaut wurden. Auch der Expert-Modus kommt aus der
-Konfiguration. So richtet man einmal alles in der GUI ein und baut dann per Skript oder
-geplanter Aufgabe neu, etwa um neue Relaisdaten zu übernehmen.
 
 Die GUI aus dem Quellcode: `python python/config_gui.py`. Die Abdeckungsberechnung ist mit
 ihrem Rust-Helfer viel schneller: `cargo build --release` in `rust/` (optional; ohne ihn

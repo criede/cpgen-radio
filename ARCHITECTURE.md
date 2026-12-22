@@ -1474,7 +1474,10 @@ Three layers, so the byte format can be tested without a radio:
 `dist/cpgen/` folder (optionally zipped). It builds `radiohorizon_precompute` with Cargo in
 release mode and adds that native sidecar to PyInstaller's runtime directory; frozen Python
 resolves it from `sys._MEIPASS`. Every platform release job locates the bundled executable
-and verifies its JSONL hello event. Its `build_icon()`
+and verifies its JSONL hello event. `add_cli()` then builds `cpgen.py` (`cli()`) a second
+time as a console onedir `cpgen-cli`, copies only its executable beside `cpgen` (and into
+`cpgen.app/Contents/MacOS` on macOS), adds any `_internal` file the GUI build lacks, and runs
+`cpgen-cli --help` as a check; the Linux packages link it to `/usr/bin/cpgen-cli`. Its `build_icon()`
 step first converts the one committed app icon source (`assets/icon.png`) into whatever
 format the current platform's own tooling wants (`.ico` on Windows, `.icns` on macOS, via
 Pillow - not a runtime dependency of cpgen itself, only a build-time one) and passes it to

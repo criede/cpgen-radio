@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
-window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
+window - and cpgen-cli(.exe), the console command line (cpgen.py, see add_cli()), plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
 config, DARC-DOK.yaml, cept-frequencies.yaml, bandplans.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
 the native `radiohorizon_precompute` worker, plus
@@ -144,6 +144,9 @@ def build_icon() -> Path | None:
     return icon_path
 
 
+CLI_NAME = f"{APP_NAME}-cli"
+
+
 def build_exe() -> Path:
     try:
         import PyInstaller  # noqa: F401
@@ -155,14 +158,71 @@ def build_exe() -> Path:
     version_path = write_version_file()
     rust_worker = build_rust_worker()
 
+    import PyInstaller.__main__
+
+    PyInstaller.__main__.run(_pyinstaller_args(
+        APP_NAME, PYTHON_DIR / "config_gui.py", True, DIST_DIR, BUILD_DIR,
+        icon_path, version_path, rust_worker,
+    ))
+    app_dir = DIST_DIR / APP_NAME
+    verify_bundled_rust_worker(app_dir)
+    add_cli(app_dir, icon_path, version_path, rust_worker)
+    return app_dir
+
+
+def add_cli(app_dir: Path, icon_path: Path | None, version_path: Path, rust_worker: Path) -> None:
+    """Put a console executable `cpgen-cli` (cpgen.py's cli()) beside the GUI executable.
+    The GUI one is --windowed: on Windows it has no console, so a CLI run from it would
+    print nothing. The CLI is built as its own onedir with the same options; its executable
+    carries its own Python modules, and the binaries/data it needs are a subset of the GUI's
+    (config_gui imports cpgen), so only the executable moves over - plus, as insurance, any
+    file of its _internal the GUI build lacks."""
+    import PyInstaller.__main__
+
+    cli_dist = BUILD_DIR / "cli-dist"
+    PyInstaller.__main__.run(_pyinstaller_args(
+        CLI_NAME, PYTHON_DIR / "cpgen.py", False, cli_dist, BUILD_DIR / "cli",
+        icon_path, version_path, rust_worker,
+    ))
+    exe_name = f"{CLI_NAME}.exe" if sys.platform == "win32" else CLI_NAME
+    built = cli_dist / CLI_NAME
+    targets = [app_dir]
+    mac_app = DIST_DIR / f"{APP_NAME}.app" / "Contents" / "MacOS"
+    if sys.platform == "darwin" and mac_app.is_dir():
+        targets.append(mac_app)
+    for target in targets:
+        shutil.copy2(built / exe_name, target / exe_name)
+    internal = app_dir / "_internal"
+    added = 0
+    for source in (built / "_internal").rglob("*"):
+        destination = internal / source.relative_to(built / "_internal")
+        if source.is_file() and not destination.exists():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            added += 1
+    if added:
+        print(f"{CLI_NAME}: {added} file(s) the GUI build lacked were added to {internal}.")
+    completed = subprocess.run(
+        [str(app_dir / exe_name), "--help"], text=True, encoding="utf-8", errors="replace",
+        capture_output=True, timeout=120,
+    )
+    if completed.returncode != 0 or "usage" not in completed.stdout:
+        raise RuntimeError(f"Bundled {exe_name} --help failed: {completed.stdout}{completed.stderr}")
+    print(f"Verified bundled command line: {app_dir / exe_name}")
+
+
+def _pyinstaller_args(
+    name: str, entry: Path, windowed: bool, distpath: Path, workpath: Path,
+    icon_path: Path | None, version_path: Path, rust_worker: Path,
+) -> list[str]:
     args = [
-        "--name", APP_NAME,
+        "--name", name,
         "--onedir",
-        "--windowed",
+        "--windowed" if windowed else "--console",
         "--noconfirm",
-        "--distpath", str(DIST_DIR),
-        "--workpath", str(BUILD_DIR),
-        "--specpath", str(BUILD_DIR),
+        "--distpath", str(distpath),
+        "--workpath", str(workpath),
+        "--specpath", str(workpath),
         "--add-data", f"{version_path}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
@@ -230,14 +290,8 @@ def build_exe() -> Path:
         args += ["--icon", str(icon_path)]
     for module in HIDDEN_IMPORTS:
         args += ["--hidden-import", module]
-    args.append(str(PYTHON_DIR / "config_gui.py"))
-
-    import PyInstaller.__main__
-
-    PyInstaller.__main__.run(args)
-    app_dir = DIST_DIR / APP_NAME
-    verify_bundled_rust_worker(app_dir)
-    return app_dir
+    args.append(str(entry))
+    return args
 
 
 def zip_dist(app_dir: Path) -> Path:

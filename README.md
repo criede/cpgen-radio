@@ -517,8 +517,29 @@ always stay.
 
 ## Command line
 
-The download packages contain only the GUI. The command line runs from the source code and
-needs Python (the releases are built with 3.12):
+Every download package also contains the command line `cpgen-cli` (`cpgen-cli.exe` on
+Windows), next to the GUI program `cpgen` in the installation folder; the Linux packages
+put it on the path as `/usr/bin/cpgen-cli`. Example (Windows, default installation folder):
+
+```
+"%LOCALAPPDATA%\Programs\cpgen\cpgen-cli.exe" --help
+```
+
+It reads the same configuration the GUI writes (`~/.config/cpgen/cpgen-config.yaml`),
+builds every codeplug in it - one `<name>/` folder and one `<name>.zip` each, in the
+configured `output_dir:` - and prints its progress. The exit code is 0 when all codeplugs
+were built. "Expert mode" is taken from the configuration as well. So set things up once in
+the GUI, then rebuild from a script or a scheduled task, for example to pick up new repeater
+data. Options:
+
+| Option | Effect |
+|---|---|
+| `--config FILE` | Use another configuration file. |
+| `--output-dir DIR` | Write to another folder than `output_dir:`. |
+| `--only CALLSIGN-DEVICE` | Build only this codeplug, e.g. `N0CALL-GD77`. |
+
+From the source code (Python; the releases are built with 3.12) the same is
+`python python/cpgen.py`:
 
 ```
 git clone https://github.com/criede/cpgen-radio.git
@@ -526,13 +547,6 @@ cd cpgen-radio
 pip install -r requirements.txt
 python python/cpgen.py
 ```
-
-`cpgen.py` takes no options. It reads the same configuration the GUI writes
-(`~/.config/cpgen/cpgen-config.yaml`), builds every codeplug in it - one `<name>/` folder and
-one `<name>.zip` each, in the configured `output_dir:` - and prints its progress. The exit
-code is 0 when all codeplugs were built. "Expert mode" is taken from the configuration as
-well. So set things up once in the GUI, then rebuild from a script or a scheduled task, for
-example to pick up new repeater data.
 
 The GUI from source: `python python/config_gui.py`. The coverage calculation is much faster
 with its Rust helper: `cargo build --release` in `rust/` (optional; without it cpgen

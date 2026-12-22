@@ -2393,5 +2393,22 @@ def main(
     return exit_code
 
 
+def cli(argv: list[str] | None = None) -> int:
+    """Command line of `python cpgen.py` and the packaged `cpgen-cli` (build_portable.py);
+    without arguments the same run as always (configured codeplugs, configured config file
+    and output directory)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="cpgen-cli",
+        description="Builds every codeplug configured in cpgen-config.yaml (the file the GUI edits).",
+    )
+    parser.add_argument("--config", type=Path, help=f"configuration file (default: {config.USER_CONFIG_PATH})")
+    parser.add_argument("--output-dir", type=Path, help="output directory (default: output_dir from the configuration)")
+    parser.add_argument("--only", metavar="CALLSIGN-DEVICE", help="build only this codeplug, e.g. N0CALL-GD77")
+    args = parser.parse_args(argv)
+    return main(output_dir=args.output_dir, config_path=args.config, only=args.only)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cli())

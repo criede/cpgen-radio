@@ -8762,3 +8762,12 @@ executable is never in the way.
     Heard snapshots are per day anyway. `_save_state()` takes a lock since the main pass and
     the warmer thread both write that file. While units are done but the plan still runs,
     the bar shows "Coverage done – Last Heard / RadioID …" instead of a bare 100 %.
+
+476. **The packages ship the command line as a second, console executable `cpgen-cli`.**
+    The owner asked why the packages held only the GUI. The PyInstaller executable is
+    `--windowed`: on Windows it has no console, so a `--cli` switch in it would print
+    nothing (AttachConsole returns the prompt before the output). `build_portable.add_cli()`
+    builds `cpgen.py` as its own console onedir and copies only the executable into the GUI
+    folder - the executable carries its own Python modules, the shared `_internal` the
+    binaries; files the GUI build lacks are copied over, and `cpgen-cli --help` must work
+    or the build fails. One install, both programs, no second copy of Qt/numpy.

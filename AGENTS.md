@@ -291,5 +291,5 @@ releases").
 ## Running it
 
 - GUI: `python python/config_gui.py`
-- CLI: `python python/cpgen.py` (reads `cpgen-config.yaml` from the platform config dir;
+- CLI: `python python/cpgen.py` (packaged: `cpgen-cli`; options `--config`, `--output-dir`, `--only`; reads `cpgen-config.yaml` from the platform config dir;
   writes output to its configured `output_dir`, defaulting to `~/Documents/cpgen-Radio`)
