@@ -304,6 +304,20 @@ Was daraus folgt:
 - Die Gebiete enden an der deutschen Grenze. Ein Relais im Ausland gehört zu keinem
   Ortsverband, denn Ortsverbände sind deutsch.
 
+**Warum so?** Ein Ortsverband hat kein amtliches Gebiet - die DOK-Liste nennt nur seinen Ort.
+Um „die Relais meines OVs“ zu bekommen, braucht cpgen eine Regel, die jedes Relais genau
+einem Ortsverband zuordnet: keins bleibt übrig, keins zählt doppelt, und ohne eine Zahl, die
+sich jemand ausdenken müsste. „Der nächste“ ist diese Regel. Ein Kreis um jeden Ortsverband
+ginge nicht: Welcher Radius? In der Stadt würden sich die Kreise überlappen, auf dem Land
+blieben Lücken. Die Regel „nächster OV“ braucht nur den einen Ort je Ortsverband, den die
+Liste hat, liefert für alle dasselbe Ergebnis und passt zur Wirklichkeit: Das Relais, das dem
+Ort eines Ortsverbands am nächsten liegt, ist meist das, das seine Mitglieder benutzen.
+
+**Wie kommt man darauf?** Aus der Frage selbst: „Zu welchem Ortsverband gehört dieses
+Relais?“ - die naheliegende Antwort ist „zum nächsten“. Stellt man die Frage für jeden Punkt
+der Karte, entstehen die Gebiete von selbst. Die Idee ist alt und alltäglich: Das Handy bucht
+sich beim nächsten Mast ein, ein Notruf geht an die nächste Leitstelle.
+
 - **Eine OV-Zone** (`-B01BAMBERG`) enthält die Relais ihrer Zelle und die Trefffrequenz des
   OVs, wenn die DOK-Liste sie kennt.
 - **Eine Distrikt-Zone** (`-DISTRIKT-B`) legt einfach die Gebiete aller ihrer

@@ -290,6 +290,20 @@ What follows from it:
 - The areas end at the German border. A repeater abroad belongs to no Ortsverband, because
   Ortsverbände are German.
 
+**Why this way?** An Ortsverband has no official area - the DOK list only names its town. To
+get "the repeaters of my OV", cpgen needs a rule that puts every repeater into exactly one
+Ortsverband: none left over, none counted twice, and without a number someone would have to
+invent. "The nearest one" is that rule. A circle around every Ortsverband would not do: what
+radius? In a city the circles would overlap, in the countryside gaps would remain. The
+nearest-OV rule needs nothing but the one place per Ortsverband that the list has, gives the
+same result for everyone, and fits reality: the repeater nearest to an Ortsverband's town is
+usually the one its members use.
+
+**How do you come up with it?** From the question itself: "Which Ortsverband does this
+repeater belong to?" - the obvious answer is "the nearest one". Ask that for every spot on
+the map, and the areas appear by themselves. The idea is old and everyday: your mobile phone
+uses the nearest mast, an emergency call goes to the nearest station.
+
 - **An OV zone** (`-B01BAMBERG`) holds the repeaters in its cell plus the OV's round-table
   frequency, if the DOK list knows it.
 - **A Distrikt zone** (`-DISTRIKT-B`) simply puts the areas of all its Ortsverbände
