@@ -35,6 +35,11 @@ scheduled task (see [Command line](#command-line)). It pays off most with DMR ro
 keeping roaming lists for many zones current by hand is hard work, and at scale next to
 impossible.
 
+Along the way cpgen makes the best of every available source: it merges international
+repeater lists, national lists and network dashboards, fills in what one source lacks,
+settles contradictions by majority and shows them - with a ready correction report for the
+source (see [Where the data comes from](#where-the-data-comes-from)).
+
 Planned: radios with 10 m and 23 cm; more analog radios, D-Star and C4FM radios, classic
 radios and Chinese radios.
 

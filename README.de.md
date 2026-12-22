@@ -38,6 +38,11 @@ unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am m
 das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
 Arbeit und in großem Umfang kaum machbar.
 
+Dabei holt cpgen das Beste aus allen verfügbaren Quellen: Es führt internationale
+Relaislisten, nationale Listen und Netz-Dashboards zusammen, ergänzt, was einer Quelle fehlt,
+entscheidet Widersprüche per Mehrheit und zeigt sie an - mit fertiger Korrekturmeldung an die
+Quelle (siehe [Woher die Daten kommen](#woher-die-daten-kommen)).
+
 Perspektivisch: Funkgeräte mit 10 m und 23 cm; weitere Analoggeräte, D-Star- und C4FM-Geräte,
 klassische Geräte und China-Radios.
 
