@@ -11416,7 +11416,11 @@ class CodeplugChannelsMapPanel(QWidget):
             self.codeplug_zone_list.addItem(item)
         self.codeplug_zone_list.blockSignals(False)
         self.codeplug_zones_box.setVisible(bool(self._zone_channels))
-        self._show_zone_channels(None)
+        # Owner: the first zone is picked by default, so the table is never empty.
+        if self.codeplug_zone_list.count():
+            self.codeplug_zone_list.setCurrentRow(0)
+        else:
+            self._show_zone_channels(None)
 
     def _set_zone_details(self, zone_details: dict[str, Any]) -> None:
         """Takes cpgen.map_zone_details()'s dict (live build or saved snapshot). A snapshot
@@ -11476,8 +11480,6 @@ class CodeplugChannelsMapPanel(QWidget):
             self._map_splitter.setSizes([total - table, table])
             return
         self._map_splitter.setSizes([250, total - 250])
-        if self.codeplug_zone_list.count():
-            self.codeplug_zone_list.setCurrentRow(0)
 
     def _set_zones_selected(self, keys: set[tuple[str, str]], selected: bool) -> None:
         """Checks/unchecks every zone_select_list row whose own `(name, _zone_kind(zone))`
