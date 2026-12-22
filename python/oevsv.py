@@ -42,42 +42,45 @@ def download(config: SourceConfig) -> dict[str, Any]:
 def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     sites = {site.get("site_name"): site for site in data.get("site") or []}
     result = []
+    skip = repeaters.MalformedRecords("oevsv")
     for record in data.get("trx") or []:
-        if record.get("type_of_station") != "repeater_voice":
-            continue
-        rx = repeaters._to_float(record.get("frequency_tx"))
-        tx = repeaters._to_float(record.get("frequency_rx"))
-        callsign = repeaters._clean_callsign(record.get("callsign"))
-        if rx is None or tx is None or not callsign:
-            continue
-        site = sites.get(record.get("site_name")) or {}
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(site.get("latitude")), repeaters._to_float(site.get("longitude")),
-        )
-        networks = set()
-        if record.get("echolink"):
-            networks.add("EchoLink")
-        if record.get("brandmeister"):
-            networks.add("BrandMeister")
-        if record.get("ipsc2"):
-            networks.add("IPSC2")
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes={mode for flag, mode in _MODE_FLAGS.items() if record.get(flag)},
-            networks=networks,
-            city=site.get("city") or record.get("site_name") or "",
-            country=COUNTRY,
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
-            color_code=repeaters._to_int(record.get("cc")),
-            ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
-            ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
-            notes=record.get("comment") or "",
-            sources={"oevsv": record.get("uid")},
-            status=_STATUS.get(str(record.get("status") or "").lower(), "inactive"),
-        ))
+        with skip:
+            if record.get("type_of_station") != "repeater_voice":
+                continue
+            rx = repeaters._to_float(record.get("frequency_tx"))
+            tx = repeaters._to_float(record.get("frequency_rx"))
+            callsign = repeaters._clean_callsign(record.get("callsign"))
+            if rx is None or tx is None or not callsign:
+                continue
+            site = sites.get(record.get("site_name")) or {}
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(site.get("latitude")), repeaters._to_float(site.get("longitude")),
+            )
+            networks = set()
+            if record.get("echolink"):
+                networks.add("EchoLink")
+            if record.get("brandmeister"):
+                networks.add("BrandMeister")
+            if record.get("ipsc2"):
+                networks.add("IPSC2")
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes={mode for flag, mode in _MODE_FLAGS.items() if record.get(flag)},
+                networks=networks,
+                city=site.get("city") or record.get("site_name") or "",
+                country=COUNTRY,
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
+                color_code=repeaters._to_int(record.get("cc")),
+                ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
+                ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
+                notes=record.get("comment") or "",
+                sources={"oevsv": record.get("uid")},
+                status=_STATUS.get(str(record.get("status") or "").lower(), "inactive"),
+            ))
+    skip.report()
     return result

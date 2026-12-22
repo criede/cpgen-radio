@@ -38,40 +38,43 @@ def download(config: SourceConfig) -> list[dict[str, str]]:
 
 def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("ukrepeater")
     for row in data:
-        rx = repeaters._to_float(row.get("TX"))
-        tx = repeaters._to_float(row.get("RX"))
-        callsign = repeaters._clean_callsign(row.get("repeater"))
-        if rx is None or tx is None or not callsign:
-            continue
-        modes = {_MODE_LETTERS[letter] for letter in str(row.get("Modes") or "") if letter in _MODE_LETTERS}
-        access = str(row.get("ctcss/cc") or "").strip()
-        access_value = repeaters._to_float(access)
-        color_code = uplink = None
-        if access_value is not None and access_value <= _MAX_COLOR_CODE and "." not in access:
-            color_code = int(access_value)
-        else:
-            uplink = repeaters.parse_ctcss(access)
-        lat, lon = repeaters._to_float(row.get("lat")), repeaters._to_float(row.get("lon"))
-        if lat is None or lon is None:
-            position = maidenhead_to_latlon(str(row.get("QTHR") or ""))
-            lat, lon = position if position is not None else (None, None)
-        lat, lon = repeaters._plausible_coordinates(lat, lon)
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes=modes,
-            city=str(row.get("where") or "").title(),
-            state=str(row.get("region") or ""),
-            country=COUNTRY,
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters.normalize_locator(row.get("QTHR")),
-            color_code=color_code,
-            ctcss_uplink=uplink,
-            sources={"ukrepeater": callsign},
-            status="active",
-        ))
+        with skip:
+            rx = repeaters._to_float(row.get("TX"))
+            tx = repeaters._to_float(row.get("RX"))
+            callsign = repeaters._clean_callsign(row.get("repeater"))
+            if rx is None or tx is None or not callsign:
+                continue
+            modes = {_MODE_LETTERS[letter] for letter in str(row.get("Modes") or "") if letter in _MODE_LETTERS}
+            access = str(row.get("ctcss/cc") or "").strip()
+            access_value = repeaters._to_float(access)
+            color_code = uplink = None
+            if access_value is not None and access_value <= _MAX_COLOR_CODE and "." not in access:
+                color_code = int(access_value)
+            else:
+                uplink = repeaters.parse_ctcss(access)
+            lat, lon = repeaters._to_float(row.get("lat")), repeaters._to_float(row.get("lon"))
+            if lat is None or lon is None:
+                position = maidenhead_to_latlon(str(row.get("QTHR") or ""))
+                lat, lon = position if position is not None else (None, None)
+            lat, lon = repeaters._plausible_coordinates(lat, lon)
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes=modes,
+                city=str(row.get("where") or "").title(),
+                state=str(row.get("region") or ""),
+                country=COUNTRY,
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters.normalize_locator(row.get("QTHR")),
+                color_code=color_code,
+                ctcss_uplink=uplink,
+                sources={"ukrepeater": callsign},
+                status="active",
+            ))
+    skip.report()
     return result

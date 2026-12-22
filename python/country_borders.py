@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from source_cache import read_response, write_atomic
 
 _URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_{scale}_admin_0_countries.geojson"
 
@@ -49,12 +50,9 @@ def load_geojson(path: Path, scale: str) -> dict[str, Any] | None:
                     _URL.format(scale=scale), headers={"User-Agent": "cpgen-radio/1.0 (country borders)"},
                 )
                 with urllib.request.urlopen(request, timeout=60) as response:
-                    raw = response.read()
+                    raw = read_response(response)
                 json.loads(raw)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                temporary = path.with_suffix(f".{os.getpid()}.part")
-                temporary.write_bytes(raw)
-                os.replace(temporary, path)
+                write_atomic(path, raw)
             except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
                 print(f"Natural Earth country borders unavailable: {exc}")
         try:

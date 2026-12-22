@@ -60,38 +60,41 @@ def _parse_time(text: Any) -> datetime.datetime | None:
 def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     fetched = _parse_time(data.get("fetched"))
     result = []
+    skip = repeaters.MalformedRecords("ircddb")
     for record in data.get("repeaters") or []:
-        call = str(record.get("call") or "").rstrip()
-        callsign = repeaters._clean_callsign(call[:-1] if len(call) > 1 else call)
-        output = repeaters._to_float(record.get("qrg"))
-        if not output or not callsign or record.get("active") != "yes":
-            continue
-        shift = repeaters._to_float(record.get("shift")) or 0.0
-        rx = round(output, 6)
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude")),
-        )
-        qth = [part.strip() for part in str(record.get("qth1") or "").split(",")]
-        locator = next((value for value in map(repeaters.normalize_locator, qth) if value), "")
-        city = ", ".join(part for part in qth if part and not repeaters.normalize_locator(part))
-        last_traffic = _parse_time(record.get("lastact"))
-        recent = fetched is not None and last_traffic is not None and fetched - last_traffic <= ONLINE_WINDOW
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=round(output + shift, 6),
-            band=repeaters._band_for(rx),
-            modes={"D-Star"},
-            # Every module in this list is registered with ircDDB, i.e. on that network.
-            networks={"ircDDB"},
-            city=city,
-            country=repeaters.country_from_station_callsign(callsign) or "",
-            latitude=lat,
-            longitude=lon,
-            grid_square=locator or (repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else ""),
-            sources={"ircddb": call.strip()},
-            online=True if recent else None,
-        ))
+        with skip:
+            call = str(record.get("call") or "").rstrip()
+            callsign = repeaters._clean_callsign(call[:-1] if len(call) > 1 else call)
+            output = repeaters._to_float(record.get("qrg"))
+            if not output or not callsign or record.get("active") != "yes":
+                continue
+            shift = repeaters._to_float(record.get("shift")) or 0.0
+            rx = round(output, 6)
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude")),
+            )
+            qth = [part.strip() for part in str(record.get("qth1") or "").split(",")]
+            locator = next((value for value in map(repeaters.normalize_locator, qth) if value), "")
+            city = ", ".join(part for part in qth if part and not repeaters.normalize_locator(part))
+            last_traffic = _parse_time(record.get("lastact"))
+            recent = fetched is not None and last_traffic is not None and fetched - last_traffic <= ONLINE_WINDOW
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=round(output + shift, 6),
+                band=repeaters._band_for(rx),
+                modes={"D-Star"},
+                # Every module in this list is registered with ircDDB, i.e. on that network.
+                networks={"ircDDB"},
+                city=city,
+                country=repeaters.country_from_station_callsign(callsign) or "",
+                latitude=lat,
+                longitude=lon,
+                grid_square=locator or (repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else ""),
+                sources={"ircddb": call.strip()},
+                online=True if recent else None,
+            ))
+    skip.report()
     return result
 
 

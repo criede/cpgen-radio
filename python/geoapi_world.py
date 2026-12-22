@@ -14,7 +14,9 @@ Verified live: GET https://geoapi.world/api/search.php?q=Bayreuth&limit=1 return
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +27,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
 import i18n
+from source_cache import read_response, error_text, write_atomic
 
 SEARCH_API_URL = "https://geoapi.world/api/search.php"
 
@@ -107,9 +110,9 @@ class GeoApiWorld:
         request = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                payload = json.loads(read_response(response).decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
+            body = error_text(exc)
             raise GeoApiWorldError(
                 f"Failed to geocode {place_name!r}: HTTP {exc.code}: {body} (gesendet: {sent})"
             ) from exc
@@ -120,13 +123,15 @@ class GeoApiWorld:
                 f"Invalid JSON from geoapi.world for {place_name!r}: {exc} (gesendet: {sent})"
             ) from exc
 
-        results = payload.get("results") or []
+        results = payload.get("results") if isinstance(payload, dict) else None
+        results = [r for r in results if isinstance(r, dict)] if isinstance(results, list) else []
         if country_code is not None:
             results = [r for r in results if str(r.get("country_code", "")).upper() == country_code]
-        if not results:
-            return None
-        first = results[0]
-        return float(first["lat"]), float(first["lon"])
+        for result in results:
+            coordinates = _coordinates(result.get("lat"), result.get("lon"))
+            if coordinates is not None:
+                return coordinates
+        return None
 
     def _cache_path(self, place_name: str) -> Path:
         return self.config.cache_dir / f"{_slugify(place_name)}.json"
@@ -138,10 +143,14 @@ class GeoApiWorld:
         return age_seconds < self.config.max_cache_age_days * 86400
 
     def _read_cache(self, path: Path) -> list[float] | None:
-        return json.loads(path.read_text(encoding="utf-8"))
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(cached, list) and len(cached) == 2:
+            coordinates = _coordinates(cached[0], cached[1])
+            return list(coordinates) if coordinates is not None else None
+        return None
 
     def _write_cache(self, path: Path, data: list[float] | None) -> None:
-        path.write_text(json.dumps(data), encoding="utf-8")
+        write_atomic(path, json.dumps(data).encode("utf-8"))
 
 
 # A well-known, verified-live place name (see the module docstring's own example query) -
@@ -172,5 +181,26 @@ def _default_config() -> GeoApiWorldConfig:
     return CpgenConfig.load().geoapi_world_config()
 
 
+def _coordinates(lat: Any, lon: Any) -> tuple[float, float] | None:
+    """A result's position, None unless both are finite numbers on the globe - the answer
+    is untrusted (DECISIONS #518)."""
+    try:
+        latitude, longitude = float(lat), float(lon)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not (math.isfinite(latitude) and math.isfinite(longitude)
+            and -90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return None
+    return latitude, longitude
+
+
+# A place name comes from source data; a long one must not become an overlong file name.
+_MAX_SLUG_LENGTH = 80
+
+
 def _slugify(value: str) -> str:
-    return "".join(c if c.isalnum() else "_" for c in value.strip().lower())
+    slug = "".join(c if c.isalnum() else "_" for c in value.strip().lower())
+    if len(slug) <= _MAX_SLUG_LENGTH:
+        return slug
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+    return f"{slug[:_MAX_SLUG_LENGTH - 17]}_{digest}"

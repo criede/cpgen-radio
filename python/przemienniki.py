@@ -86,35 +86,38 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
 
 def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("przemienniki")
     for record in data:
-        rx = repeaters._to_float(record.get("output"))
-        tx = repeaters._to_float(record.get("input"))
-        callsign = repeaters._clean_callsign(record.get("qra"))
-        if rx is None or tx is None or not callsign:
-            continue
-        lat, lon = repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude"))
-        if not lat and not lon:
-            position = maidenhead_to_latlon(str(record.get("locator") or ""))
-            lat, lon = position if position is not None else (None, None)
-        lat, lon = repeaters._plausible_coordinates(lat, lon)
-        code = str(record.get("country") or "").lower()
-        country = repeaters.normalize_country(_COUNTRY_CODE_FIXES.get(code, code)) if code else ""
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes={_MODES[mode] for mode in record.get("modes") or [] if mode in _MODES},
-            networks={"EchoLink"} if record.get("echolink") else set(),
-            city=str(record.get("qth") or ""),
-            country=country or repeaters.country_from_station_callsign(callsign) or "",
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters.normalize_locator(record.get("locator")),
-            ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
-            ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
-            sources={"przemienniki": record.get("id")},
-            entry_url=_trusted_link(record.get("link")),
-            status=_STATUS.get(str(record.get("status") or "").upper()),
-        ))
+        with skip:
+            rx = repeaters._to_float(record.get("output"))
+            tx = repeaters._to_float(record.get("input"))
+            callsign = repeaters._clean_callsign(record.get("qra"))
+            if rx is None or tx is None or not callsign:
+                continue
+            lat, lon = repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude"))
+            if not lat and not lon:
+                position = maidenhead_to_latlon(str(record.get("locator") or ""))
+                lat, lon = position if position is not None else (None, None)
+            lat, lon = repeaters._plausible_coordinates(lat, lon)
+            code = str(record.get("country") or "").lower()
+            country = repeaters.normalize_country(_COUNTRY_CODE_FIXES.get(code, code)) if code else ""
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes={_MODES[mode] for mode in record.get("modes") or [] if mode in _MODES},
+                networks={"EchoLink"} if record.get("echolink") else set(),
+                city=str(record.get("qth") or ""),
+                country=country or repeaters.country_from_station_callsign(callsign) or "",
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters.normalize_locator(record.get("locator")),
+                ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
+                ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
+                sources={"przemienniki": record.get("id")},
+                entry_url=_trusted_link(record.get("link")),
+                status=_STATUS.get(str(record.get("status") or "").upper()),
+            ))
+    skip.report()
     return result

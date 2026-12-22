@@ -14,6 +14,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
+from source_cache import read_response, error_text, write_atomic
 import i18n
 import secret_store
 
@@ -223,7 +224,7 @@ class RepeaterBook:
         """The API terms ask to honor Retry-After; without one the fixed default applies."""
         cooldown = retry_after_seconds if retry_after_seconds is not None else RATE_LIMIT_COOLDOWN_HOURS * 3600
         until = time.time() + cooldown
-        self._rate_limit_marker_path().write_text(json.dumps({"until": until}), encoding="utf-8")
+        write_atomic(self._rate_limit_marker_path(), json.dumps({"until": until}).encode("utf-8"))
 
     def _credentials_rejected_marker_path(self) -> Path:
         return self.config.cache_dir / CREDENTIALS_REJECTED_MARKER_FILENAME
@@ -276,7 +277,7 @@ class RepeaterBook:
     def _write_cache(self, path: Path, data: list[dict[str, Any]]) -> None:
         """Encrypted with the key built into cpgen, like the API token: obfuscation on disk,
         no real secrecy (secret_store.py, DECISIONS #517)."""
-        path.write_bytes(secret_store.encrypt_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8")))
+        write_atomic(path, secret_store.encrypt_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8")))
 
     def _download(self, country: str) -> list[dict[str, Any]]:
         until = self._rate_limited_until()
@@ -301,9 +302,9 @@ class RepeaterBook:
         request = api_request(url, headers)
         try:
             with _NO_REDIRECT_OPENER.open(request, timeout=self.config.request_timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                payload = json.loads(read_response(response).decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
+            body = error_text(exc)
             if 300 <= exc.code < 400:
                 raise RepeaterBookError(
                     f"repeaterbook.com answered the request for {country} with a redirect (HTTP {exc.code} "

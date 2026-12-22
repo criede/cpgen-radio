@@ -48,30 +48,33 @@ def node_country(callsign: str, nearby: str = "") -> str:
 
 def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("echolink")
     for node in data:
-        parts = str(node.get("freq") or "").split()
-        frequency = repeaters._to_float(parts[0]) if parts else None
-        callsign = repeaters._base_callsign(repeaters._clean_callsign(node.get("c")))
-        if frequency is None or not callsign:
-            continue
-        tone = repeaters.parse_ctcss(parts[1]) if len(parts) > 1 else None
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(node.get("lat")), repeaters._to_float(node.get("lon")),
-        )
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=frequency,
-            tx_frequency=frequency,
-            band=repeaters._band_for(frequency),
-            networks={"EchoLink"},
-            city=str(node.get("loc") or ""),
-            country=node_country(callsign, str(node.get("nearby") or "")),
-            latitude=lat,
-            longitude=lon,
-            # Owner decision: a dashboard tone applies to uplink and downlink.
-            ctcss_uplink=tone,
-            ctcss_downlink=tone,
-            sources={"echolink": node.get("c")},
-            online=True,
-        ))
+        with skip:
+            parts = str(node.get("freq") or "").split()
+            frequency = repeaters._to_float(parts[0]) if parts else None
+            callsign = repeaters._base_callsign(repeaters._clean_callsign(node.get("c")))
+            if frequency is None or not callsign:
+                continue
+            tone = repeaters.parse_ctcss(parts[1]) if len(parts) > 1 else None
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(node.get("lat")), repeaters._to_float(node.get("lon")),
+            )
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=frequency,
+                tx_frequency=frequency,
+                band=repeaters._band_for(frequency),
+                networks={"EchoLink"},
+                city=str(node.get("loc") or ""),
+                country=node_country(callsign, str(node.get("nearby") or "")),
+                latitude=lat,
+                longitude=lon,
+                # Owner decision: a dashboard tone applies to uplink and downlink.
+                ctcss_uplink=tone,
+                ctcss_downlink=tone,
+                sources={"echolink": node.get("c")},
+                online=True,
+            ))
+    skip.report()
     return result

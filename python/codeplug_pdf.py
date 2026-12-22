@@ -14,9 +14,13 @@ import urllib.request
 from i18n import tr
 import map_tiles
 from map_style import contrasting_text_color, mode_network_colors, mode_network_key
+from source_cache import read_response, write_atomic
 
 
 _OSM_TILE_SIZE = 256
+_TILE_FORMATS = ("PNG", "JPEG", "WEBP")
+# Retina tiles are 512 px; anything larger is not a map tile.
+_MAX_TILE_PIXELS = 1024
 _OVERVIEW_ZONE_COLORS = (
     "#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f",
     "#ad1457", "#558b2f", "#4527a0", "#0277bd", "#9e6d00", "#37474f",
@@ -201,10 +205,8 @@ def _osm_background(
                 )
                 try:
                     with urllib.request.urlopen(request, timeout=12) as response:
-                        data = response.read()
-                    temporary = path.with_suffix(f".{os.getpid()}.part")
-                    temporary.write_bytes(data)
-                    os.replace(temporary, path)
+                        data = read_response(response)
+                    write_atomic(path, data)
                 except (OSError, urllib.error.URLError):
                     download_enabled[0] = False
                     complete = False
@@ -213,9 +215,14 @@ def _osm_background(
                 complete = False
                 continue
             try:
-                with Image.open(path) as tile:
+                # A tile server's answer is untrusted: only raster formats, only tile-sized
+                # (a decompression bomb is refused before decoding).
+                with Image.open(path, formats=_TILE_FORMATS) as tile:
+                    if tile.width > _MAX_TILE_PIXELS or tile.height > _MAX_TILE_PIXELS:
+                        raise ValueError(f"tile {path} is {tile.width}x{tile.height}")
                     mosaic.paste(tile.convert("RGB"), ((tile_x - first_x) * _OSM_TILE_SIZE, (tile_y - first_y) * _OSM_TILE_SIZE))
-            except OSError:
+            except (OSError, ValueError, Image.DecompressionBombError):
+                path.unlink(missing_ok=True)  # fetched again next time, not reused broken
                 complete = False
     crop_x = int(round(left - first_x * _OSM_TILE_SIZE))
     crop_y = int(round(top - first_y * _OSM_TILE_SIZE))

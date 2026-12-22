@@ -41,12 +41,18 @@ import tifffile
 
 from cache_lock import cross_process_file_lock
 from config import DEFAULT_CACHE_DIR
+from source_cache import read_response
 
 TILE_HOST = "https://copernicus-dem-30m.s3.amazonaws.com"
 MISSING_MARKER_SUFFIX = ".missing"
 PARTIAL_DOWNLOAD_SUFFIX = ".part"
 DOWNLOAD_LOCK_MIN_STALE_AFTER_S = 300.0
 DOWNLOAD_LOCK_GRACE_S = 30.0
+# A cached tile is checked before it is decoded (rust/copernicus_dem has the same rule):
+# a broken or hostile file must neither fill memory nor yield nonsense heights. GLO-30
+# tiles are at most 3600 x 3600 float32 (~50 MB); fewer columns at high latitudes.
+MAX_TILE_BYTES = 100 * 1024 * 1024
+MAX_TILE_SIDE = 4096
 
 
 class ElevationError(RuntimeError):
@@ -303,6 +309,18 @@ class CopernicusDem:
         path = self._tile_path(name)
         if not path.exists():
             self._download_tile(name, path)
+        try:
+            return self._decode_tile(path)
+        except Exception as exc:  # noqa: BLE001 - any decode failure means a bad file
+            # Deleted, so the next lookup downloads it again instead of failing forever.
+            path.unlink(missing_ok=True)
+            raise ElevationError(f"Copernicus DEM tile {name} is invalid and was deleted: {exc}") from exc
+
+    @staticmethod
+    def _decode_tile(path: Path) -> tuple[np.ndarray, _TileGeoTransform]:
+        size = path.stat().st_size
+        if size > MAX_TILE_BYTES:
+            raise ValueError(f"{size} bytes")
         with tifffile.TiffFile(path) as tf:
             page = tf.pages[0]
             # tifffile types TiffPageSeries.__getitem__() as TiffPage | TiffFrame in
@@ -311,7 +329,15 @@ class CopernicusDem:
             # fully-tagged TiffPage - verified against tifffile's own docs/source, not a
             # cpgen assumption.
             assert isinstance(page, tifffile.TiffPage)
+            if len(page.shape) != 2 or not all(1 <= side <= MAX_TILE_SIDE for side in page.shape):
+                raise ValueError(f"shape {page.shape}")
+            if page.dtype != np.float32:
+                raise ValueError(f"sample type {page.dtype}")
             geo = _read_geotransform(page)
+            if not (all(math.isfinite(v) for v in (geo.origin_lon, geo.origin_lat, geo.pixel_width, geo.pixel_height))
+                    and 0 < geo.pixel_width <= 1 and 0 < geo.pixel_height <= 1
+                    and -180 <= geo.origin_lon <= 180 and -90 <= geo.origin_lat <= 90):
+                raise ValueError(f"georeference {geo}")
             array = tf.asarray()
         return array, geo
 
@@ -339,7 +365,7 @@ class CopernicusDem:
         request = urllib.request.Request(_tile_url(name), headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                data = response.read()
+                data = read_response(response)
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 self._missing_marker_path(name).touch()

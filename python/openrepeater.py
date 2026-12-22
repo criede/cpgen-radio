@@ -47,29 +47,32 @@ def download(config: SourceConfig, country: str) -> list[dict[str, Any]]:
 
 def to_repeaters(data: list[dict[str, Any]], country: str) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("openrepeater")
     for record in data:
-        rx = repeaters._to_float(record.get("frequency"))
-        callsign = repeaters._clean_callsign(record.get("callsign"))
-        if rx is None or not callsign:
-            continue
-        tx = round(rx + (repeaters._to_float(record.get("offset")) or 0.0), 6)
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(record.get("lat")), repeaters._to_float(record.get("lng")),
-        )
-        status = str(record.get("status") or "").lower()
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes=modes_from_text(str(record.get("mode") or "")),
-            city=str(record.get("city") or ""),
-            country=country,
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
-            ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss")),
-            sources={"openrepeater": record.get("id")},
-            status={"active": "active", "inactive": "inactive"}.get(status),
-        ))
+        with skip:
+            rx = repeaters._to_float(record.get("frequency"))
+            callsign = repeaters._clean_callsign(record.get("callsign"))
+            if rx is None or not callsign:
+                continue
+            tx = round(rx + (repeaters._to_float(record.get("offset")) or 0.0), 6)
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(record.get("lat")), repeaters._to_float(record.get("lng")),
+            )
+            status = str(record.get("status") or "").lower()
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes=modes_from_text(str(record.get("mode") or "")),
+                city=str(record.get("city") or ""),
+                country=country,
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
+                ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss")),
+                sources={"openrepeater": record.get("id")},
+                status={"active": "active", "inactive": "inactive"}.get(status),
+            ))
+    skip.report()
     return result

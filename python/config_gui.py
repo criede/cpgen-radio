@@ -132,6 +132,7 @@ import repeater_sources as repeater_sources_module
 import country_borders
 import map_tiles
 import secret_store
+import source_cache
 import source_corrections
 import license_free
 import ov_frequenzen
@@ -583,6 +584,14 @@ _JS_ESC = (
     ".replace(/[&<>\"']/g, function(c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', "
     "'\"': '&quot;', \"'\": '&#39;'}[c]; }); }"
 )
+
+
+def _open_folder_in_explorer(path: Path) -> None:
+    """Open a folder in the Windows Explorer. os.startfile() runs whatever the path is - an
+    output_dir from a shared config could name a program - so only a directory is opened."""
+    if not Path(path).is_dir():
+        raise NotADirectoryError(f"not a folder: {path}")
+    os.startfile(str(path))  # noqa: S606 - callers run on Windows only
 
 
 def _open_external_url(url: str) -> bool:
@@ -3449,7 +3458,7 @@ class GitHubUpdateWorker(_LowPriorityThread):
         request = urllib.request.Request(GITHUB_RELEASES_LATEST_URL, headers={"User-Agent": DEFAULT_USER_AGENT})
         try:
             with urllib.request.urlopen(request, timeout=15.0) as response:
-                data = json.loads(response.read().decode("utf-8"))
+                data = json.loads(source_cache.read_response(response).decode("utf-8"))
         except urllib.error.HTTPError as exc:
             # 404 = the repository has no release yet - that is "up to date", not an
             # error worth nagging about.
@@ -3461,6 +3470,8 @@ class GitHubUpdateWorker(_LowPriorityThread):
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(tr("GitHub wird nicht erreicht: {error}").format(error=exc))
             return
+        if not isinstance(data, dict):
+            data = {}
         tag_name = str(data.get("tag_name", "")).strip()
         if not tag_name:
             self.failed.emit(tr("GitHub-Antwort unerwartet: keine Release-Angabe"))
@@ -3470,9 +3481,10 @@ class GitHubUpdateWorker(_LowPriorityThread):
                 {
                     "name": str(asset.get("name", "")),
                     "url": str(asset.get("browser_download_url", "")),
-                    "size": int(asset.get("size", 0)),
+                    "size": asset["size"] if isinstance(asset.get("size"), int) else 0,
                 }
-                for asset in data.get("assets", [])
+                for asset in _json_list(data.get("assets"))
+                if isinstance(asset, dict)
                 # The name becomes a file next to cpgen and the URL is downloaded: only a
                 # bare file name and GitHub's own https downloads (DECISIONS #518).
                 if str(asset.get("browser_download_url", "")).startswith("https://github.com/")
@@ -3482,6 +3494,15 @@ class GitHubUpdateWorker(_LowPriorityThread):
             self.checked.emit("new_release", tag_name, assets)
         else:
             self.checked.emit("up_to_date", tag_name, [])
+
+
+def _json_list(value: Any) -> list:
+    """`value` if a JSON answer really holds a list there, else [] - the answer is untrusted."""
+    return value if isinstance(value, list) else []
+
+
+# The largest release asset is well under 1 GB; a server sending more is not ours.
+_MAX_UPDATE_BYTES = 1024 * 1024 * 1024
 
 
 class GitHubAssetDownloadWorker(_LowPriorityThread):
@@ -3511,6 +3532,7 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
         request = urllib.request.Request(self._url, headers={"User-Agent": DEFAULT_USER_AGENT})
         try:
             self._target.parent.mkdir(parents=True, exist_ok=True)
+            received = 0
             with urllib.request.urlopen(request, timeout=30.0) as response, \
                     self._part.open("wb") as handle:
                 while True:
@@ -3519,6 +3541,9 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
                     chunk = response.read(1024 * 256)
                     if not chunk:
                         break
+                    received += len(chunk)
+                    if received > _MAX_UPDATE_BYTES:
+                        raise OSError(f"update larger than {_MAX_UPDATE_BYTES} bytes")
                     handle.write(chunk)
             self._part.replace(self._target)
             self.finished_ok.emit(self._target)
@@ -19710,7 +19735,7 @@ class CodeplugViewerDialog(QDialog):
             )
             return
         try:
-            os.startfile(str(target))  # noqa: S606 - Windows-only, guarded above
+            _open_folder_in_explorer(target)
         except OSError as exc:
             QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
@@ -19907,7 +19932,7 @@ class GenerationDialog(QDialog):
 
     def _open_folder(self) -> None:
         try:
-            os.startfile(str(self.output_dir))  # noqa: S606 - Windows-only, guarded above
+            _open_folder_in_explorer(self.output_dir)
         except OSError as exc:
             QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
@@ -22575,7 +22600,7 @@ class MainWindow(QMainWindow):
             return
         output_dir.mkdir(parents=True, exist_ok=True)
         try:
-            os.startfile(str(output_dir))  # noqa: S606 - Windows-only, guarded above
+            _open_folder_in_explorer(output_dir)
         except OSError as exc:
             QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 

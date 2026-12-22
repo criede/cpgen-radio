@@ -23,6 +23,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 import i18n
+from source_cache import read_response, write_atomic
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
@@ -253,7 +254,7 @@ class Radioid:
         return json.loads(path.read_text(encoding="utf-8"))
 
     def _write_cache(self, path: Path, data: list[dict[str, Any]]) -> None:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_atomic(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
     def _download(self, params: dict[str, str], base_url: str = REPEATER_API_URL) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
@@ -266,7 +267,7 @@ class Radioid:
             request = api_request(url, headers)
             try:
                 with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                    payload = json.loads(response.read().decode("utf-8"))
+                    payload = json.loads(read_response(response).decode("utf-8"))
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
                     if _start_rate_limit_cooldown():

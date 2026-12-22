@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -23,6 +24,11 @@ const TILE_HOST: &str = "https://copernicus-dem-30m.s3.amazonaws.com";
 const MISSING_MARKER_SUFFIX: &str = ".missing";
 const DOWNLOAD_LOCK_MIN_STALE_AFTER: Duration = Duration::from_secs(300);
 const DOWNLOAD_LOCK_GRACE: Duration = Duration::from_secs(30);
+/// Same check as Python's `MAX_TILE_BYTES`/`MAX_TILE_SIDE` (`_decode_tile()`): a broken or
+/// hostile tile must neither fill memory nor yield nonsense heights; it is deleted and
+/// downloaded again next time.
+const MAX_TILE_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_TILE_SIDE: u32 = 4096;
 
 pub struct CopernicusDemConfig {
     pub cache_dir: PathBuf,
@@ -92,6 +98,9 @@ fn read_geotransform(decoder: &mut Decoder<fs::File>) -> Result<GeoTransform> {
     let tiepoint = decoder
         .get_tag_f64_vec(Tag::ModelTiepointTag)
         .context("ModelTiepointTag fehlt - kein GeoTIFF?")?;
+    if scale.len() < 2 || tiepoint.len() < 5 {
+        bail!("GeoTIFF tags too short");
+    }
     let origin_lon = tiepoint[3] - tiepoint[0] * scale[0];
     let origin_lat = tiepoint[4] + tiepoint[1] * scale[1];
     let nodata = decoder
@@ -204,21 +213,49 @@ impl CopernicusDem {
         if !path.exists() && !self.download_tile(name, &path)? {
             return Ok(None);
         }
-        Ok(Some(Arc::new(self.read_tile(&path)?)))
+        match Self::read_tile(&path) {
+            Ok(tile) => Ok(Some(Arc::new(tile))),
+            Err(err) => {
+                // Deleted, so the next run downloads it again instead of failing forever.
+                let _ = fs::remove_file(&path);
+                Err(err.context(format!("Copernicus DEM tile {name} is invalid and was deleted")))
+            }
+        }
     }
 
-    fn read_tile(&self, path: &Path) -> Result<Tile> {
+    fn read_tile(path: &Path) -> Result<Tile> {
         let file = fs::File::open(path).with_context(|| format!("cannot open {path:?}"))?;
+        let size = file.metadata()?.len();
+        if size > MAX_TILE_BYTES {
+            bail!("{size} bytes");
+        }
         let mut decoder = Decoder::new(file).context("not a valid TIFF")?;
-        let (width, _height) = decoder.dimensions().context("no dimensions")?;
+        let (width, height) = decoder.dimensions().context("no dimensions")?;
+        if !(1..=MAX_TILE_SIDE).contains(&width) || !(1..=MAX_TILE_SIDE).contains(&height) {
+            bail!("dimensions {width}x{height}");
+        }
         let geo = read_geotransform(&mut decoder)?;
+        let values = [geo.origin_lon, geo.origin_lat, geo.pixel_width, geo.pixel_height];
+        if !(values.iter().all(|v| v.is_finite())
+            && geo.pixel_width > 0.0
+            && geo.pixel_width <= 1.0
+            && geo.pixel_height > 0.0
+            && geo.pixel_height <= 1.0
+            && (-180.0..=180.0).contains(&geo.origin_lon)
+            && (-90.0..=90.0).contains(&geo.origin_lat))
+        {
+            bail!("invalid georeference");
+        }
         let image = decoder
             .read_image()
             .context("decode_image failed (predictor 3?)")?;
         let samples = match image {
             DecodingResult::F32(data) => data,
-            other => bail!("unexpected sample type: {other:?}"),
+            _ => bail!("unexpected sample type (not float32)"),
         };
+        if samples.len() != width as usize * height as usize {
+            bail!("{} samples for {width}x{height}", samples.len());
+        }
         Ok(Tile {
             samples,
             width: width as usize,
@@ -263,7 +300,18 @@ impl CopernicusDem {
         if !response.status().is_success() {
             bail!("HTTP {} for {url}", response.status());
         }
-        let bytes = response.bytes().context("failed to read response body")?;
+        if response.content_length().is_some_and(|length| length > MAX_TILE_BYTES) {
+            bail!("{url}: response larger than {MAX_TILE_BYTES} bytes");
+        }
+        // The request timeout covers the whole body; the size is capped while reading.
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_TILE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .context("failed to read response body")?;
+        if bytes.len() as u64 > MAX_TILE_BYTES {
+            bail!("{url}: response larger than {MAX_TILE_BYTES} bytes");
+        }
         // Auf einen temporaeren Namen schreiben und erst dann umbenennen - ein Abbruch
         // mitten im Download hinterlaesst nur eine verwaiste ".part"-Datei, nie eine
         // abgeschnittene ".tif", die ein spaeterer Lauf faelschlich als vollstaendig werten

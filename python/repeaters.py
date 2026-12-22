@@ -869,6 +869,29 @@ def complete_missing_inputs(repeaters: list[Repeater], country: str) -> int:
 _MALFORMED_DATA_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, OverflowError)
 
 
+class MalformedRecords:
+    """Per-record guard of a source parser: `with guard:` around one record's conversion
+    skips that record when it is malformed, instead of losing the whole source to one bad
+    entry; report() warns once with the count. Shared by every single-file parser."""
+
+    def __init__(self, label: str) -> None:
+        self.label = label
+        self.skipped = 0
+
+    def __enter__(self) -> "MalformedRecords":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> bool:
+        if exc_type is not None and issubclass(exc_type, _MALFORMED_DATA_ERRORS):
+            self.skipped += 1
+            return True
+        return False
+
+    def report(self) -> None:
+        if self.skipped:
+            warnings.warn(f"{self.label}: {self.skipped} malformed record(s) skipped.")
+
+
 def _fetch_sources(
     country: str, sources: Sequence[Any], force_refresh: bool,
 ) -> tuple[dict[str, list[Repeater]], dict[str, dict[str, list[ChannelConflict]]]]:

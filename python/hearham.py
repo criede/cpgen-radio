@@ -45,36 +45,39 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
 
 def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("hearham")
     for record in data:
-        frequency = repeaters._to_float(record.get("frequency"))
-        offset = repeaters._to_float(record.get("offset")) or 0.0
-        callsign = repeaters._clean_callsign(record.get("callsign"))
-        if not frequency or not callsign:
-            continue
-        rx = round(frequency / 1e6, 6)
-        tx = round((frequency + offset) / 1e6, 6)
-        encode = str(record.get("encode") or "")
-        color_match = _COLOR_CODE.match(encode)
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude")),
-        )
-        operational = record.get("operational")
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes=modes_from_text(str(record.get("mode") or "")),
-            networks=repeaters._networks_from_text(str(record.get("group") or "")),
-            city=str(record.get("city") or ""),
-            country=repeaters.country_from_station_callsign(callsign) or "",
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
-            color_code=int(color_match.group(1)) if color_match else None,
-            ctcss_uplink=None if color_match else repeaters.parse_ctcss(encode),
-            ctcss_downlink=repeaters.parse_ctcss(record.get("decode")),
-            sources={"hearham": record.get("id")},
-            status=None if operational is None else ("active" if str(operational) == "1" else "inactive"),
-        ))
+        with skip:
+            frequency = repeaters._to_float(record.get("frequency"))
+            offset = repeaters._to_float(record.get("offset")) or 0.0
+            callsign = repeaters._clean_callsign(record.get("callsign"))
+            if not frequency or not callsign:
+                continue
+            rx = round(frequency / 1e6, 6)
+            tx = round((frequency + offset) / 1e6, 6)
+            encode = str(record.get("encode") or "")
+            color_match = _COLOR_CODE.match(encode)
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude")),
+            )
+            operational = record.get("operational")
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes=modes_from_text(str(record.get("mode") or "")),
+                networks=repeaters._networks_from_text(str(record.get("group") or "")),
+                city=str(record.get("city") or ""),
+                country=repeaters.country_from_station_callsign(callsign) or "",
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else "",
+                color_code=int(color_match.group(1)) if color_match else None,
+                ctcss_uplink=None if color_match else repeaters.parse_ctcss(encode),
+                ctcss_downlink=repeaters.parse_ctcss(record.get("decode")),
+                sources={"hearham": record.get("id")},
+                status=None if operational is None else ("active" if str(operational) == "1" else "inactive"),
+            ))
+    skip.report()
     return result

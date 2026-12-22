@@ -43,42 +43,45 @@ def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     modes_by_id = {mode.get("mode_id"): str(mode.get("mode_code") or "") for mode in data.get("radiomodes") or []}
     networks_by_id = {network.get("id"): str(network.get("network_name") or "") for network in data.get("networks") or []}
     result = []
+    skip = repeaters.MalformedRecords("sral")
     for station in data.get("stations") or []:
-        shift = repeaters._to_float(station.get("rep_shift"))
-        if shift is None and station.get("station_type") != REPEATER_STATION_TYPE:
-            continue
-        rx = repeaters._to_float(station.get("tx_freq"))
-        callsign = repeaters._clean_callsign(station.get("callsign"))
-        if rx is None or not callsign:
-            continue
-        tx = round(rx + (shift or 0.0), 6)
-        uplink = color_code = None
-        for access in station.get("repeater_access") or []:
-            if access.get("type_code") == "CTCSS":
-                uplink = repeaters.parse_ctcss(access.get("code_value"))
-            elif access.get("type_code") == "DMR_CC":
-                color_code = repeaters._to_int(access.get("code_value"))
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(station.get("wgs84_lat")), repeaters._to_float(station.get("wgs84_lon")),
-        )
-        status_code = str(station.get("status") or "UNKNOWN").upper()
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=rx,
-            tx_frequency=tx,
-            band=repeaters._band_for(rx),
-            modes={_MODE_CODES[modes_by_id[m]] for m in station.get("radio_modes") or []
-                   if modes_by_id.get(m) in _MODE_CODES},
-            networks={networks_by_id[n] for n in station.get("network_memberships") or [] if networks_by_id.get(n)},
-            city=str(station.get("qth_city") or station.get("station_name") or ""),
-            country=COUNTRY,
-            latitude=lat,
-            longitude=lon,
-            grid_square=repeaters.normalize_locator(station.get("mh_locator")),
-            color_code=color_code,
-            ctcss_uplink=uplink,
-            notes=str(station.get("remarks") or ""),
-            sources={"sral": station.get("station_id")},
-            status=_STATUS.get(status_code, "inactive"),
-        ))
+        with skip:
+            shift = repeaters._to_float(station.get("rep_shift"))
+            if shift is None and station.get("station_type") != REPEATER_STATION_TYPE:
+                continue
+            rx = repeaters._to_float(station.get("tx_freq"))
+            callsign = repeaters._clean_callsign(station.get("callsign"))
+            if rx is None or not callsign:
+                continue
+            tx = round(rx + (shift or 0.0), 6)
+            uplink = color_code = None
+            for access in station.get("repeater_access") or []:
+                if access.get("type_code") == "CTCSS":
+                    uplink = repeaters.parse_ctcss(access.get("code_value"))
+                elif access.get("type_code") == "DMR_CC":
+                    color_code = repeaters._to_int(access.get("code_value"))
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(station.get("wgs84_lat")), repeaters._to_float(station.get("wgs84_lon")),
+            )
+            status_code = str(station.get("status") or "UNKNOWN").upper()
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=rx,
+                tx_frequency=tx,
+                band=repeaters._band_for(rx),
+                modes={_MODE_CODES[modes_by_id[m]] for m in station.get("radio_modes") or []
+                       if modes_by_id.get(m) in _MODE_CODES},
+                networks={networks_by_id[n] for n in station.get("network_memberships") or [] if networks_by_id.get(n)},
+                city=str(station.get("qth_city") or station.get("station_name") or ""),
+                country=COUNTRY,
+                latitude=lat,
+                longitude=lon,
+                grid_square=repeaters.normalize_locator(station.get("mh_locator")),
+                color_code=color_code,
+                ctcss_uplink=uplink,
+                notes=str(station.get("remarks") or ""),
+                sources={"sral": station.get("station_id")},
+                status=_STATUS.get(status_code, "inactive"),
+            ))
+    skip.report()
     return result

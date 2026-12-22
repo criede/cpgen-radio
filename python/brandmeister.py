@@ -16,6 +16,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
+from source_cache import read_response, write_atomic
 from radioid import Radioid, RadioidConfig
 import i18n
 
@@ -572,7 +573,7 @@ class Brandmeister:
         request = api_request(f"{DEVICE_API_URL}/{device_id}/talkgroup", headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch static talkgroups for device {device_id}: {exc} (sent headers: {headers_for_log(headers)})"
@@ -619,7 +620,7 @@ class Brandmeister:
         request = api_request(TALKGROUP_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch BrandMeister talkgroup list: {exc} (sent headers: {headers_for_log(headers)})"
@@ -634,7 +635,7 @@ class Brandmeister:
         request = api_request(MASTER_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch BrandMeister master list: {exc} (sent headers: {headers_for_log(headers)})"
@@ -649,7 +650,7 @@ class Brandmeister:
         request = api_request(CLUSTER_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch BrandMeister cluster list: {exc} (sent headers: {headers_for_log(headers)})"
@@ -664,7 +665,7 @@ class Brandmeister:
         request = api_request(f"{CLUSTER_API_URL}/{cluster_id}/members", headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch members for BrandMeister cluster {cluster_id}: {exc} "
@@ -739,7 +740,7 @@ class Brandmeister:
         request = api_request(DEVICE_API_URL, headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                devices = json.loads(response.read().decode("utf-8"))
+                devices = json.loads(read_response(response).decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             raise BrandmeisterError(
                 f"Failed to fetch BrandMeister device list: {exc} (sent headers: {headers_for_log(headers)})"
@@ -769,7 +770,7 @@ class Brandmeister:
         return json.loads(path.read_text(encoding="utf-8"))
 
     def _write_cache(self, path: Path, data: Any) -> None:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_atomic(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 def check_connectivity(config: BrandmeisterConfig | None = None) -> tuple[str, Any]:

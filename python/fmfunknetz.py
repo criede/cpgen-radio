@@ -45,30 +45,33 @@ def download(config: SourceConfig) -> list[dict[str, str]]:
 
 def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
     result = []
+    skip = repeaters.MalformedRecords("fmfunknetz")
     for station in data:
-        text = str(station.get("data-txfreq") or "").replace(",", ".")
-        frequency = repeaters._to_float(text.split()[0]) if text.split() else None
-        callsign = repeaters._base_callsign(repeaters._clean_callsign(station.get("data-call")))
-        if frequency is None or not callsign:
-            continue
-        tone = repeaters.parse_ctcss(station.get("data-ctcss"))
-        lat, lon = repeaters._plausible_coordinates(
-            repeaters._to_float(station.get("data-lat")), repeaters._to_float(station.get("data-lon")),
-        )
-        result.append(repeaters.Repeater(
-            callsign=callsign,
-            rx_frequency=frequency,
-            tx_frequency=frequency,
-            band=repeaters._band_for(frequency),
-            networks={"FM-Funknetz"},
-            city=str(station.get("data-location") or ""),
-            country=node_country(callsign),
-            latitude=lat,
-            longitude=lon,
-            # Owner decision: a dashboard tone applies to uplink and downlink.
-            ctcss_uplink=tone,
-            ctcss_downlink=tone,
-            sources={"fmfunknetz": station.get("data-call")},
-            online=True,
-        ))
+        with skip:
+            text = str(station.get("data-txfreq") or "").replace(",", ".")
+            frequency = repeaters._to_float(text.split()[0]) if text.split() else None
+            callsign = repeaters._base_callsign(repeaters._clean_callsign(station.get("data-call")))
+            if frequency is None or not callsign:
+                continue
+            tone = repeaters.parse_ctcss(station.get("data-ctcss"))
+            lat, lon = repeaters._plausible_coordinates(
+                repeaters._to_float(station.get("data-lat")), repeaters._to_float(station.get("data-lon")),
+            )
+            result.append(repeaters.Repeater(
+                callsign=callsign,
+                rx_frequency=frequency,
+                tx_frequency=frequency,
+                band=repeaters._band_for(frequency),
+                networks={"FM-Funknetz"},
+                city=str(station.get("data-location") or ""),
+                country=node_country(callsign),
+                latitude=lat,
+                longitude=lon,
+                # Owner decision: a dashboard tone applies to uplink and downlink.
+                ctcss_uplink=tone,
+                ctcss_downlink=tone,
+                sources={"fmfunknetz": station.get("data-call")},
+                online=True,
+            ))
+    skip.report()
     return result

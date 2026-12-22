@@ -56,18 +56,21 @@ def _repeater(relay: dict[str, Any], rx: float, tx: float, source_key: str) -> r
 def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     """The DL3EL channels (`s.afm.ch`), one Repeater per channel."""
     result = []
+    skip = repeaters.MalformedRecords("df6ax")
     for relay in data.get("relais") or []:
-        if not relay.get("call"):
-            continue
-        for channel in ((relay.get("s") or {}).get("afm") or {}).get("ch") or []:
-            rx = repeaters._to_float(channel.get("tx"))
-            tx = repeaters._to_float(channel.get("rx"))
-            if rx is None or tx is None:
+        with skip:
+            if not relay.get("call"):
                 continue
-            repeater = _repeater(relay, rx, tx, "dl3el")
-            repeater.modes = {"FM"}
-            repeater.ctcss_uplink = repeaters.parse_ctcss(channel.get("ctcss"))
-            result.append(repeater)
+            for channel in ((relay.get("s") or {}).get("afm") or {}).get("ch") or []:
+                rx = repeaters._to_float(channel.get("tx"))
+                tx = repeaters._to_float(channel.get("rx"))
+                if rx is None or tx is None:
+                    continue
+                repeater = _repeater(relay, rx, tx, "dl3el")
+                repeater.modes = {"FM"}
+                repeater.ctcss_uplink = repeaters.parse_ctcss(channel.get("ctcss"))
+                result.append(repeater)
+    skip.report()
     return result
 
 
@@ -77,49 +80,52 @@ def to_enrich_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     otherwise at the relay's output frequency too (an FM link can't be pinned to one of
     several FM channels)."""
     result = []
+    skip = repeaters.MalformedRecords("df6ax")
     for relay in data.get("relais") or []:
-        parts = relay.get("s") or {}
-        top_rx = repeaters._to_float(relay.get("tx"))
-        top_tx = repeaters._to_float(relay.get("rx"))
-        fm_channels = ((parts.get("afm") or {}).get("ch")) or []
-        fm_rx, fm_tx = top_rx, top_tx
-        if len(fm_channels) == 1:
-            fm_rx = repeaters._to_float(fm_channels[0].get("tx"))
-            fm_tx = repeaters._to_float(fm_channels[0].get("rx"))
+        with skip:
+            parts = relay.get("s") or {}
+            top_rx = repeaters._to_float(relay.get("tx"))
+            top_tx = repeaters._to_float(relay.get("rx"))
+            fm_channels = ((parts.get("afm") or {}).get("ch")) or []
+            fm_rx, fm_tx = top_rx, top_tx
+            if len(fm_channels) == 1:
+                fm_rx = repeaters._to_float(fm_channels[0].get("tx"))
+                fm_tx = repeaters._to_float(fm_channels[0].get("rx"))
 
-        dmr_networks: set[str] = set()
-        if parts.get("bm"):
-            dmr_networks.add("BrandMeister")
-        if parts.get("dmrplus"):
-            dmr_networks.add("DMR+")
-        if parts.get("dmr"):
-            dmr_networks |= repeaters._networks_from_text(str(parts["dmr"].get("net") or ""))
-        fm_networks: set[str] = set()
-        if parts.get("fm"):
-            fm_networks.add("FM-Funknetz")
-        if parts.get("el"):
-            fm_networks.add("EchoLink")
+            dmr_networks: set[str] = set()
+            if parts.get("bm"):
+                dmr_networks.add("BrandMeister")
+            if parts.get("dmrplus"):
+                dmr_networks.add("DMR+")
+            if parts.get("dmr"):
+                dmr_networks |= repeaters._networks_from_text(str(parts["dmr"].get("net") or ""))
+            fm_networks: set[str] = set()
+            if parts.get("fm"):
+                fm_networks.add("FM-Funknetz")
+            if parts.get("el"):
+                fm_networks.add("EchoLink")
 
-        online_flags = [part.get("on") for part in parts.values() if isinstance(part, dict) and "on" in part]
-        online = any(bool(flag) for flag in online_flags) if online_flags else None
-        fm_tone = repeaters.parse_ctcss((parts.get("fm") or {}).get("ctcss"))
-        color_code = next(
-            (repeaters._to_int(parts[key].get("cc")) for key in ("bm", "dmrplus", "dmr") if parts.get(key)), None,
-        )
+            online_flags = [part.get("on") for part in parts.values() if isinstance(part, dict) and "on" in part]
+            online = any(bool(flag) for flag in online_flags) if online_flags else None
+            fm_tone = repeaters.parse_ctcss((parts.get("fm") or {}).get("ctcss"))
+            color_code = next(
+                (repeaters._to_int(parts[key].get("cc")) for key in ("bm", "dmrplus", "dmr") if parts.get(key)), None,
+            )
 
-        entries: dict[tuple[float, float], repeaters.Repeater] = {}
-        for rx, tx, networks in ((top_rx, top_tx, dmr_networks), (fm_rx, fm_tx, fm_networks)):
-            if rx is None or tx is None or not networks or not relay.get("call"):
-                continue
-            entry = entries.get((rx, tx))
-            if entry is None:
-                entry = entries[(rx, tx)] = _repeater(relay, rx, tx, "df6ax")
-                entry.online = online
-            entry.networks |= networks
-            if networks is dmr_networks:
-                entry.color_code = color_code
-            else:
-                # FM-Funknetz's dashboard tone: owner decision, used for uplink and downlink.
-                entry.ctcss_uplink = entry.ctcss_downlink = fm_tone
-        result.extend(entries.values())
+            entries: dict[tuple[float, float], repeaters.Repeater] = {}
+            for rx, tx, networks in ((top_rx, top_tx, dmr_networks), (fm_rx, fm_tx, fm_networks)):
+                if rx is None or tx is None or not networks or not relay.get("call"):
+                    continue
+                entry = entries.get((rx, tx))
+                if entry is None:
+                    entry = entries[(rx, tx)] = _repeater(relay, rx, tx, "df6ax")
+                    entry.online = online
+                entry.networks |= networks
+                if networks is dmr_networks:
+                    entry.color_code = color_code
+                else:
+                    # FM-Funknetz's dashboard tone: owner decision, used for uplink and downlink.
+                    entry.ctcss_uplink = entry.ctcss_downlink = fm_tone
+            result.extend(entries.values())
+    skip.report()
     return result

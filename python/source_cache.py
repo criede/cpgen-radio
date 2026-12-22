@@ -26,6 +26,61 @@ _LOCK_TIMEOUT_S = 60.0
 _LOCK_STALE_AFTER_S = 300.0
 
 
+# Every download is read through read_response(): a hostile or broken server must not fill
+# memory or disk, nor hold a run forever by sending a byte every few seconds (the socket
+# timeout restarts with each byte). The largest real download is a Copernicus DEM tile
+# (~40 MB) or the Natural Earth borders (~13 MB); API answers are far smaller.
+MAX_RESPONSE_BYTES = 200 * 1024 * 1024
+RESPONSE_DEADLINE_S = 600.0
+_CHUNK_BYTES = 256 * 1024
+# An error page is only read for its message.
+MAX_ERROR_BODY_BYTES = 64 * 1024
+
+
+def read_response(
+    response: Any, max_bytes: int = MAX_RESPONSE_BYTES, deadline_s: float = RESPONSE_DEADLINE_S,
+) -> bytes:
+    """The body of an open urllib response (or HTTPError), at most `max_bytes`, read
+    within `deadline_s` in all - OSError past either, so every caller's existing
+    network-error handling applies."""
+    length = response.headers.get("Content-Length") if getattr(response, "headers", None) else None
+    if length and length.isdigit() and int(length) > max_bytes:
+        raise OSError(f"response too large: {length} bytes (limit {max_bytes})")
+    deadline = time.monotonic() + deadline_s
+    chunks: list[bytes] = []
+    size = 0
+    while True:
+        chunk = response.read(_CHUNK_BYTES)
+        if not chunk:
+            return b"".join(chunks)
+        size += len(chunk)
+        if size > max_bytes:
+            raise OSError(f"response too large: over {max_bytes} bytes")
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"response not complete after {deadline_s:.0f} s")
+        chunks.append(chunk)
+
+
+def error_text(error: Any) -> str:
+    """An HTTP error page's text for a log message, bounded."""
+    try:
+        return read_response(error, MAX_ERROR_BODY_BYTES, 30.0).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    """Write `data` to `path` via a temporary file and os.replace(): a crash or a full disk
+    leaves the old file or the new one, never a truncated cache that a later run reads."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 class SourceFetchError(RuntimeError):
     """A source could not be downloaded or parsed. build_country_repeaters() warns and goes
     on without that source, like it always did for RepeaterBook/repeatermap.de."""
@@ -53,7 +108,7 @@ def http_get(
     request = api_request(url, headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
+            return read_response(response)
     except urllib.error.HTTPError as exc:
         raise SourceFetchError(
             f"{label}: HTTP {exc.code} for {url} (sent headers: {headers_for_log(headers)})"
@@ -100,11 +155,8 @@ class JsonFileCache:
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def write(self, data: Any) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         with cross_process_file_lock(self.path, stale_after_s=_LOCK_STALE_AFTER_S, timeout_s=_LOCK_TIMEOUT_S):
-            temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(temporary, self.path)
+            write_atomic(self.path, json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
     def mtime(self) -> float | None:
         try:
