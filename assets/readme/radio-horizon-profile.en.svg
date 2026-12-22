@@ -11,7 +11,7 @@
 <text x="150" y="75" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#263238">60 km, on a mountain</text>
 <text x="790" y="80" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#c62828">Repeater A: blocked by the ridge</text>
 <text x="790" y="100" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#263238">10 km, behind the ridge</text>
-<text x="560" y="307" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#263238">You</text>
-<text x="560" y="325" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#263238">where you usually are</text>
+<path d="M440,300 l0,8 l170,0 l0,-8" fill="none" stroke="#263238" stroke-width="2"/>
+<text x="525" y="326" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#263238">You - anywhere in your area (geo-zone)</text>
 <text x="670" y="150" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#5d4a2a">ridge</text>
 </svg>

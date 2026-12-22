@@ -11,19 +11,19 @@ HERE = Path(__file__).resolve().parent
 
 TEXT = {
     "en": {
-        "you": "You", "you_where": "where you usually are", "you_point": "= the zone's point", "a": "Repeater A", "a_d": "10 km, behind the ridge", "b": "Repeater B",
+        "you": "You", "you_room": "You - anywhere in your area (geo-zone)", "center": "centre", "radius": "radius", "a": "Repeater A", "a_d": "10 km, behind the ridge", "b": "Repeater B",
         "b_d": "60 km, on a mountain", "ok": "reachable", "no": "blocked by the ridge",
-        "ridge": "ridge", "hill": "hill", "zone": "your geo-zone (radius)",
-        "in": "inside the zone - always in", "out_ok": "outside, free line to you - added",
-        "out_no": "outside, hidden by terrain - stays out",
+        "ridge": "ridge", "hill": "hill", "zone": "your area = geo-zone", "zone2": "(centre + radius)",
+        "in": "inside the zone - always in", "out_ok": "outside, reachable from somewhere in the zone - added",
+        "out_no": "outside, hidden from everywhere in the zone - stays out",
         "title_p": "Terrain decides, not distance", "title_m": "Zone = what you reach from there",
     },
     "de": {
-        "you": "Du", "you_where": "wo du dich aufhältst", "you_point": "= Punkt der Zone", "a": "Relais A", "a_d": "10 km, hinter dem Kamm", "b": "Relais B",
+        "you": "Du", "you_room": "Du - irgendwo in deinem Aufenthaltsraum (Geo-Zone)", "center": "Mittelpunkt", "radius": "Radius", "a": "Relais A", "a_d": "10 km, hinter dem Kamm", "b": "Relais B",
         "b_d": "60 km, auf einem Berg", "ok": "erreichbar", "no": "vom Kamm verdeckt",
-        "ridge": "Kamm", "hill": "Hügel", "zone": "deine Geo-Zone (Radius)",
-        "in": "in der Zone - immer drin", "out_ok": "außen, freie Sicht zu dir - kommt dazu",
-        "out_no": "außen, vom Gelände verdeckt - bleibt draußen",
+        "ridge": "Kamm", "hill": "Hügel", "zone": "dein Aufenthaltsraum = Geo-Zone", "zone2": "(Mittelpunkt + Radius)",
+        "in": "in der Zone - immer drin", "out_ok": "außen, von irgendwo in der Zone erreichbar - kommt dazu",
+        "out_no": "außen, von überall in der Zone verdeckt - bleibt draußen",
         "title_p": "Das Gelände entscheidet, nicht die Entfernung", "title_m": "Zone = was du von dort erreichst",
     },
 }
@@ -58,8 +58,8 @@ def profile(t: dict[str, str]) -> str:
 <text x="{b[0]+40}" y="{b[1]-20}" {FONT} font-size="14" fill="{INK}">{t["b_d"]}</text>
 <text x="790" y="80" text-anchor="end" {FONT} font-size="16" font-weight="600" fill="{RED}">{t["a"]}: {t["no"]}</text>
 <text x="790" y="100" text-anchor="end" {FONT} font-size="14" fill="{INK}">{t["a_d"]}</text>
-<text x="{you[0]}" y="{you[1]+24}" text-anchor="middle" {FONT} font-size="16" font-weight="600" fill="{INK}">{t["you"]}</text>
-<text x="{you[0]}" y="{you[1]+42}" text-anchor="middle" {FONT} font-size="13" fill="{INK}">{t["you_where"]}</text>
+<path d="M440,300 l0,8 l170,0 l0,-8" fill="none" stroke="{INK}" stroke-width="2"/>
+<text x="525" y="326" text-anchor="middle" {FONT} font-size="14" font-weight="600" fill="{INK}">{t["you_room"]}</text>
 <text x="670" y="150" text-anchor="middle" {FONT} font-size="13" fill="#5d4a2a">{t["ridge"]}</text>
 </svg>
 '''
@@ -69,7 +69,6 @@ def map_view(t: dict[str, str]) -> str:
     """Repeaters inside the zone are always in it; the coverage check decides only about
     those outside: reachable ones are added, hidden ones stay out (owner)."""
     cx, cy, r = 290, 240, 85
-    you = (cx, cy + 10)
     inside = [(318, 200), (248, 215), (340, 268)]
     # (repeater, where the path hits the terrain or None when the path is clear)
     outside_ok = [((110, 118), None), ((405, 420), None)]
@@ -83,11 +82,19 @@ def map_view(t: dict[str, str]) -> str:
         y = 470 + row * 24
         return f'{dot(40, y, color)}<text x="56" y="{y+5}" {FONT} font-size="14" fill="{INK}">{text}</text>'
 
+    def edge(x: float, y: float) -> tuple[float, float]:
+        """Where the line toward (x, y) leaves the zone - stands for "somewhere in the zone"."""
+        dx, dy = x - cx, y - cy
+        length = (dx * dx + dy * dy) ** 0.5
+        return cx + dx / length * r, cy + dy / length * r
+
     paths = ""
     for (x, y), _ in outside_ok:
-        paths += f'<line x1="{you[0]}" y1="{you[1]-20}" x2="{x}" y2="{y}" stroke="{GREEN}" stroke-width="2.5"/>'
+        ex, ey = edge(x, y)
+        paths += f'<line x1="{ex:.0f}" y1="{ey:.0f}" x2="{x}" y2="{y}" stroke="{GREEN}" stroke-width="2.5"/>'
     for (x, y), (bx, by) in outside_no:
-        paths += (f'<line x1="{you[0]}" y1="{you[1]-20}" x2="{bx}" y2="{by}" stroke="{RED}" stroke-width="2.5"/>'
+        ex, ey = edge(bx, by)
+        paths += (f'<line x1="{ex:.0f}" y1="{ey:.0f}" x2="{bx}" y2="{by}" stroke="{RED}" stroke-width="2.5"/>'
                   f'<line x1="{bx}" y1="{by}" x2="{x}" y2="{y}" stroke="{RED}" stroke-width="1.8" stroke-dasharray="5 4"/>'
                   f'<path d="M{bx-7},{by-7} l14,14 m0,-14 l-14,14" stroke="{RED}" stroke-width="3.5"/>')
     dots = "".join(dot(x, y, BLUE) for x, y in inside)
@@ -104,12 +111,14 @@ def map_view(t: dict[str, str]) -> str:
 <text x="452" y="250" {FONT} font-size="13" fill="#5d4a2a">{t["ridge"]}</text>
 <text x="200" y="358" text-anchor="end" {FONT} font-size="13" fill="#5d4a2a">{t["hill"]}</text>
 <circle cx="{cx}" cy="{cy}" r="{r}" fill="#dcebf7" fill-opacity="0.6" stroke="#1565c0" stroke-width="2.5" stroke-dasharray="9 6"/>
-{paths}{dots}{person(*you)}
-<line x1="210" y1="300" x2="{you[0]-8}" y2="{you[1]-14}" stroke="{INK}" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="6" y="278" width="204" height="44" rx="5" fill="white" stroke="{INK}" stroke-width="1"/>
-<text x="108" y="296" text-anchor="middle" {FONT} font-size="14" font-weight="600" fill="{INK}">{t["you"]} - {t["you_where"]}</text>
-<text x="108" y="314" text-anchor="middle" {FONT} font-size="12" fill="{INK}">{t["you_point"]}</text>
-<text x="{cx}" y="{cy-r-10}" text-anchor="middle" {FONT} font-size="13" fill="#1565c0">{t["zone"]}</text>
+{paths}{dots}
+<path d="M{cx-6},{cy} l12,0 M{cx},{cy-6} l0,12" stroke="{INK}" stroke-width="2.5"/>
+<text x="{cx+8}" y="{cy-6}" {FONT} font-size="12" fill="{INK}">{t["center"]}</text>
+<line x1="{cx}" y1="{cy}" x2="{cx}" y2="{cy+r}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="{cx+6}" y="{cy+r-22}" {FONT} font-size="12" fill="{INK}">{t["radius"]}</text>
+<text x="{cx}" y="72" text-anchor="middle" {FONT} font-size="15" font-weight="600" fill="#1565c0">{t["zone"]}</text>
+<text x="{cx}" y="90" text-anchor="middle" {FONT} font-size="13" fill="#1565c0">{t["zone2"]}</text>
+<line x1="{cx}" y1="97" x2="{cx}" y2="{cy-r-3}" stroke="#1565c0" stroke-width="1.5" stroke-dasharray="3 3"/>
 {legend}
 </svg>
 '''

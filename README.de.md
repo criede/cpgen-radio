@@ -36,9 +36,9 @@ cpgen rechnet das Gelände zwischen deinem Gebiet und jedem Relais ringsum durch
 Rückweg, siehe [Radiohorizont](FEATURES.md#radio-horizon)) und nimmt die erreichbaren in deine
 Zonen auf - auch von außerhalb der Gebietsgrenze.
 
-![Geländeschnitt: Relais B 60 km entfernt auf einem Berg ist erreichbar, Relais A 10 km entfernt hinter einem Kamm nicht](assets/readme/radio-horizon-profile.de.png)
+![Geländeschnitt: Von deinem Aufenthaltsraum im Tal aus ist Relais B 60 km entfernt auf einem Berg erreichbar, Relais A 10 km entfernt hinter einem Kamm nicht](assets/readme/radio-horizon-profile.de.png)
 
-![Karte: Relais in der Geo-Zone sind immer drin; außerhalb kommen die mit freier Sicht zu dir dazu, die hinter Kamm oder Hügel verdeckten bleiben draußen](assets/readme/radio-horizon-map.de.png)
+![Karte: Die Geo-Zone (Mittelpunkt und Radius) ist dein Aufenthaltsraum; Relais darin sind immer in der Zone; außerhalb kommen die dazu, die von irgendwo im Raum erreichbar sind, die von überall verdeckten bleiben draußen](assets/readme/radio-horizon-map.de.png)
 
 ### Kanäle und Zonen im Funkgerät
 
