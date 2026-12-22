@@ -15879,6 +15879,13 @@ class GeneralTab(QWidget):
             "abgerufen. Quellen, die einen API-Key brauchen, werden ohne Key übersprungen. "
             "Ein neuer Key gilt erst nach dem Speichern der Konfiguration."
         )))
+        # Owner: caching hints here, where people decide about the sources. The age follows
+        # the "Max. Cache-Alter" field (visible only in expert mode), so it is always the
+        # value a run will actually use; details in README "Cache".
+        self._cache_hint_label = _wrapped_label("")
+        sources_layout.addWidget(self._cache_hint_label)
+        self.max_cache_age_spin.valueChanged.connect(self._update_cache_hint)
+        self._update_cache_hint()
         sources_grid = QGridLayout()
         sources_grid.setHorizontalSpacing(12)
         sources_grid.setColumnStretch(3, 1)
@@ -15934,6 +15941,17 @@ class GeneralTab(QWidget):
         # value silently in effect.
         self.expert_mode_check.toggled.connect(self.set_expert_mode)
         self.set_expert_mode(self.expert_mode_check.isChecked())
+
+    def _update_cache_hint(self, *_args: Any) -> None:
+        self._cache_hint_label.setText(tr(
+            "Zwischenspeicher (Cache): Jede Quelle wird nach dem ersten Abruf auf der Festplatte "
+            "gespeichert. Abgerufen wird sie erst wieder, wenn ein Lauf (Erzeugen, Vorschau, "
+            "Quellenvergleich, Hintergrundberechnung) ihre Daten braucht und die gespeicherte Kopie "
+            "älter ist als: Relaislisten {days} Tage („Max. Cache-Alter“, im Expert-Modus "
+            "einstellbar), EchoLink und FM-Funknetz 4 Stunden. Neue, geänderte oder abgeschaltete "
+            "Relais erscheinen deshalb bis zu {days} Tage später - vorher von Hand aktualisieren: "
+            "Tools → 🗄️ Cache-Management. Schlägt ein Abruf fehl, nutzt cpgen die ältere Kopie."
+        ).format(days=self.max_cache_age_spin.value()))
 
     def update_background_status(self, background: dict[str, Any]) -> None:
         self.background_status.update_from_status(background)

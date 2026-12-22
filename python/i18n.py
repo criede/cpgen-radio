@@ -2878,4 +2878,6 @@ _CATALOG_EN: dict[str, str] = {
         '{where}: {value} (new)',
     '{where}: {value} (statt {old})':
         '{where}: {value} (was {old})',
+    'Zwischenspeicher (Cache): Jede Quelle wird nach dem ersten Abruf auf der Festplatte gespeichert. Abgerufen wird sie erst wieder, wenn ein Lauf (Erzeugen, Vorschau, Quellenvergleich, Hintergrundberechnung) ihre Daten braucht und die gespeicherte Kopie älter ist als: Relaislisten {days} Tage („Max. Cache-Alter“, im Expert-Modus einstellbar), EchoLink und FM-Funknetz 4 Stunden. Neue, geänderte oder abgeschaltete Relais erscheinen deshalb bis zu {days} Tage später - vorher von Hand aktualisieren: Tools → 🗄️ Cache-Management. Schlägt ein Abruf fehl, nutzt cpgen die ältere Kopie.':
+        'Cache: every source is stored on disk after the first download. It is downloaded again only when a run (generation, preview, source comparison, background computation) needs its data and the stored copy is older than: repeater lists {days} days ("Max. Cache Age", adjustable in expert mode), EchoLink and FM-Funknetz 4 hours. New, changed or switched-off repeaters therefore show up up to {days} days later - refresh by hand before that: Tools → 🗄️ Cache Management. If a download fails, cpgen uses the older copy.',
 }
