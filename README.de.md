@@ -23,7 +23,8 @@ erreichbaren Relais funken:
   RepeaterBook.
 - **Was geht von hier aus?** Ich will wissen, welche Relais ich von meinem Standort aus
   realistisch probieren kann - auch das ferne auf dem Berg, nicht aber das nahe hinter dem
-  Hügel.
+  Hügel. Und ich will je nach Standort über genau diese potenziell erreichbaren Relais
+  scannen können.
 
 Die ganze Welt passt in kein Funkgerät. Was ich darin haben will, hängt vom Gerät ab:
 

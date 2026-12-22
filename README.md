@@ -20,6 +20,7 @@ I want to pull out my radio almost anywhere in the world and work the repeaters 
   RepeaterBook.
 - **What works from here?** I want to know which repeaters I can realistically try from
   where I am - the distant one on a mountain too, but not the nearby one behind the hill.
+  And I want to scan exactly these potentially reachable repeaters, depending on where I am.
 
 No radio holds the whole world. What I want in it depends on the radio:
 
