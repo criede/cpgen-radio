@@ -833,6 +833,35 @@ def _resolved_frequency_primary(group: dict[str, Repeater], priorities: dict[str
     return max(group.values(), key=lambda repeater: repeater.rx_frequency)
 
 
+def _has_listed_input(repeater: Repeater) -> bool:
+    """Whether the source itself lists an input (TX) different from the output - not left
+    empty (TX == RX) and not filled from the band plan (complete_missing_inputs())."""
+    return abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6 and not repeater.tx_from_bandplan
+
+
+def _resolved_input(primary: Repeater, voting: dict[str, Repeater], priorities: dict[str, Any]) -> tuple[float, bool]:
+    """(tx_frequency, tx_from_bandplan) for the merged channel. Owner: only sources with a
+    real input decide the input - a higher-ranked source without one (TX == RX) used to
+    win over a lower-ranked source that lists it, which made a duplex repeater a simplex
+    channel. A listed input beats a band-plan-filled one, which beats none; among equals
+    the frequency ranking decides. Records with another output (a reversed pair) are
+    skipped, so the orientation _resolved_frequency_primary() chose stays."""
+    if _has_listed_input(primary):
+        return primary.tx_frequency, False
+    same_output = [
+        voting[source] for source in _ordered_sources(voting, priorities, "frequency")
+        if abs(voting[source].rx_frequency - primary.rx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
+    ]
+    listed = next((record for record in same_output if _has_listed_input(record)), None)
+    if listed is not None:
+        return listed.tx_frequency, False
+    if not primary.tx_from_bandplan:
+        filled = next((record for record in same_output if record.tx_from_bandplan), None)
+        if filled is not None:
+            return filled.tx_frequency, True
+    return primary.tx_frequency, primary.tx_from_bandplan
+
+
 def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Repeater | None:
     """Collapse one _cluster_by_source() group (one or more sources' own record of the same
     real channel) into a single Repeater for build_country_repeaters(). Each disputed field
@@ -859,10 +888,11 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
     located = next((r for r in ordered("location") if r.latitude is not None and r.longitude is not None), None)
     latitude = located.latitude if located is not None else None
     longitude = located.longitude if located is not None else None
+    tx_frequency, tx_from_bandplan = _resolved_input(frequency_primary, voting, priorities)
     result = Repeater(
         callsign=primary.callsign,
         rx_frequency=frequency_primary.rx_frequency,
-        tx_frequency=frequency_primary.tx_frequency,
+        tx_frequency=tx_frequency,
         band=_band_for(frequency_primary.rx_frequency),
         color_code=next((r.color_code for r in ordered("color_code") if r.color_code is not None), None),
         ctcss_uplink=tones.uplink,
@@ -871,7 +901,7 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
     )
-    result.tx_from_bandplan = frequency_primary.tx_from_bandplan
+    result.tx_from_bandplan = tx_from_bandplan
     result.status = _status_decision(group, priorities)[0]
     onlines = [repeater.online for repeater in group.values() if repeater.online is not None]
     result.online = any(onlines) if onlines else None
@@ -1059,6 +1089,19 @@ def _compare_group(
         note = checker.unconfirmed_mode(representative.callsign, representative.country)
         if note:
             conflicts.append(ChannelConflict("modes", "low", f"{note} - {', '.join(listing)}", tuple(listing)))
+    # No source gives an input and the band plan could not fill it: the channel becomes
+    # simplex (TX = RX). Right for a real simplex repeater, unusable for a duplex one - so
+    # shown, "low" because it may well be correct (owner). Hotspots are simplex by nature.
+    if group and not any(abs(r.tx_frequency - r.rx_frequency) > 1e-6 for r in group.values()):
+        missing = sorted(source for source, repeater in group.items() if not repeater.is_hotspot)
+        if missing:
+            conflicts.append(ChannelConflict(
+                "tx_frequency", "low",
+                f"Keine Eingabefrequenz gelistet ({', '.join(missing)}), der Bandplan ergibt keine "
+                "eindeutige - Kanal wird simplex (TX = RX) erzeugt. Ist es kein Simplex-Relais, der "
+                "Quelle die Eingabe melden.",
+                tuple(missing),
+            ))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
     if len(set(normalized_callsigns.values())) > 1:
@@ -1094,7 +1137,19 @@ def _compare_group(
                     "rx_frequency", "critical", f"Unterschiedliche RX-Frequenz (keine Mehrheit) - {detail}"
                 ))
 
-        tx_values = {source: repeater.tx_frequency for source, repeater in group.items()}
+        # A source without an input (TX == RX) does not disagree about it - it lacks it, and
+        # _resolved_input() takes it from the others; reported as "low", not as a TX conflict.
+        with_input = {source: repeater for source, repeater in group.items()
+                      if abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6}
+        without_input = sorted(source for source in group if source not in with_input)
+        if with_input and without_input:
+            conflicts.append(ChannelConflict(
+                "tx_frequency", "low",
+                f"Keine Eingabefrequenz gelistet ({', '.join(without_input)}) - von "
+                f"{', '.join(sorted(with_input))} übernommen.",
+                tuple(without_input),
+            ))
+        tx_values = {source: repeater.tx_frequency for source, repeater in (with_input or group).items()}
         if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
             detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(tx_values.items()))
             majority = _majority_value(tx_values, FREQUENCY_MATCH_TOLERANCE_MHZ)

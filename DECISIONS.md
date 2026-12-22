@@ -8721,3 +8721,16 @@ executable is never in the way.
     now matches by zone name (units of one codeplug can differ in quality since #467).
     Also: a plan request shows "running" immediately, unpausing during foreground work shows
     "wartet", and progress reports carry "running" - Start no longer looked dead.
+
+472. **Only sources with an input decide the input; coverage extras follow route pieces.**
+    Owner-approved. (1) `_resolve_group()` took TX from the frequency-ranked source even when
+    that source listed no input (TX == RX), so a lower-ranked source's real input was lost
+    and a duplex repeater became a simplex channel. `_resolved_input()` now prefers a listed
+    input, then a band-plan-filled one, then none; among equals the frequency ranking
+    decides. A missing input next to a listed one is a "low" conflict, not a TX
+    disagreement; no input anywhere is a "low" conflict (the channel is simplex - right for
+    a real simplex repeater, so not higher). (2) The coverage check's outside repeaters of a
+    route were added to every split piece and not counted when deciding the split, so
+    pieces overflowed; with "split by country first" they were dropped. They now count in
+    the split decision and each goes to the nearest piece (`_extras_by_piece()`), and the
+    by-country path includes them.

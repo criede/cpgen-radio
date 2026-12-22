@@ -116,7 +116,9 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
    own - they only add networks, online state and a missing tone.
 3. **Decide each field**: frequencies and color code by majority of the sources, on a tie by
    the source ranked best for that field; an exactly swapped RX/TX pair by majority
-   orientation; the CTCSS tone by majority first. Status (active / QRT / planned) is a vote
+   orientation; the input only from sources that list one (a listed input beats one filled
+   from the band plan; with none at all the channel becomes simplex and the comparison shows
+   it); the CTCSS tone by majority first. Status (active / QRT / planned) is a vote
    too: a repeater gets no channel when more sources report it QRT or planned than active; a
    dashboard seeing it online counts as active.
 4. **Filter for the radio**: only bands and modes the selected radio supports (no D-Star on
@@ -229,7 +231,9 @@ different:
   length until each piece fits: `+A9 1`, `+A9 2`, ... The pieces follow the route in driving
   order, so you switch to the next zone as you go. If more pieces stop helping (all
   repeaters sit close together), the radius is reduced in 5 km steps instead, and the
-  new radius is written back into the configuration.
+  new radius is written back into the configuration. Repeaters added from outside the
+  border (coverage check) count too, and each goes to the piece whose part of the route
+  passes nearest.
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
   radius could drop exactly the repeater it was built around. With "Sort channels by distance
   to this point" on, the channels are ordered nearest first and the farthest ones

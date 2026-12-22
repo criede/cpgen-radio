@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Merge: a source without a repeater input no longer overrides another source's listed input (the channel used to become simplex). A channel with no input from any source is shown in the source comparison.
+- Geo-zones: repeaters added from outside a route by the coverage check now count when the route is split and go only to the nearest piece instead of every piece; with "split by country first" they are no longer dropped.
 - English GUI: the zone content choices ("Repeaters + calls/OV in one zone", "Repeaters and calls/OV separate (2 zones)", ...) and their "Default (...)" entries are now translated. README.md names GUI elements by their English labels, README.de.md by the German ones.
 - Docs: README source overview for beginners - which sources work without setup, which need an API key later.
 - Docs: README explains how cpgen works (the reachability idea, data sources, checking and merging, channels/zones/scan lists/roaming, a device table, how zones are built, ground rules, pitfalls, device limits, the precalculation). German version README.de.md. Feature details moved to FEATURES.md.

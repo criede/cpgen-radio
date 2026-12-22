@@ -2980,8 +2980,15 @@ def _project_distance_along_route(lat: float, lon: float, points: list[tuple[flo
     for just that subset - see _resolve_geo_zone_by_country() and _build_roaming()'s own
     oversized-roaming-zone split. 0.0 if `points` has fewer than 2 points (nothing to
     project onto)."""
+    return _route_projection(lat, lon, points)[1]
+
+
+def _route_projection(lat: float, lon: float, points: list[tuple[float, float]]) -> tuple[float, float]:
+    """(distance from the route in km, cumulative km along it) of (lat, lon)'s nearest point
+    on the polyline through `points` - see _project_distance_along_route(). (0.0, 0.0) for
+    fewer than 2 points."""
     if len(points) < 2:
-        return 0.0
+        return 0.0, 0.0
     origin_lat = sum(p[0] for p in points) / len(points)
     origin_lon = sum(p[1] for p in points) / len(points)
     xy = [_local_xy(plat, plon, origin_lat, origin_lon) for plat, plon in points]
@@ -3003,7 +3010,25 @@ def _project_distance_along_route(lat: float, lon: float, points: list[tuple[flo
         if best_dist is None or dist_to_seg < best_dist:
             best_dist = dist_to_seg
             best_cum = cumulative[i] + t * leg_length
-    return best_cum
+    return best_dist or 0.0, best_cum
+
+
+def _extras_by_piece(extras: Sequence[Repeater], pieces: list[GeoZoneSpec]) -> dict[str, list[Repeater]]:
+    """The coverage check's outside repeaters of one geo-zone (cpgen: extra_repeaters, keyed by
+    the configured zone) handed to the pieces it was split into - each to the piece whose route
+    passes nearest. Every piece used to get all of them, so a long route's piece 1 also held
+    the repeaters reaching only its far end and overflowed the device's zone (owner)."""
+    if len(pieces) <= 1:
+        return {piece.name: list(extras) for piece in pieces}
+    result: dict[str, list[Repeater]] = {piece.name: [] for piece in pieces}
+    for repeater in extras:
+        if repeater.latitude is None or repeater.longitude is None:
+            continue
+        lat, lon = repeater.latitude, repeater.longitude
+        nearest = min(pieces, key=lambda piece: _route_projection(lat, lon, piece.points)[0]
+                      if len(piece.points) >= 2 else math.hypot(*_local_xy(lat, lon, *piece.points[0])))
+        result[nearest.name].append(repeater)
+    return result
 
 
 def _project_distance_along_spread_axis(repeaters: list[Repeater]) -> dict[int, float]:
@@ -3091,7 +3116,8 @@ def _letter_suffix(index: int) -> str:
 
 
 def _count_matched_channels(
-    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], call_channel_count: int = 0
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], call_channel_count: int = 0,
+    extras: Sequence[Repeater] = (),
 ) -> tuple[int, int]:
     """(geographic_count, total_count) - geographic_count is how many channels actually
     matched `spec` geographically (repeater-derived only); total_count additionally
@@ -3105,8 +3131,10 @@ def _count_matched_channels(
     message here exactly matches the real, final zone size instead of undercounting it by
     however many calling channels the device supports (0-2) - which could otherwise both
     hide a genuinely-oversized zone that "looks like it fits" by a couple of channels and
-    report a slightly wrong count in GeoZoneAdjustment.message."""
+    report a slightly wrong count in GeoZoneAdjustment.message. `extras`: the coverage check's
+    outside repeaters for this piece - they land in the zone too, so they count."""
     matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(repeaters, spec)}
+    matched_ids.update(id(repeater) for repeater in extras)
     geographic_count = sum(1 for channel in channels if id(channel.repeater) in matched_ids)
     return geographic_count, geographic_count + call_channel_count
 
@@ -3121,7 +3149,8 @@ _GEO_ZONE_RADIUS_STEP_KM = 5.0
 
 
 def _resolve_oversized_geo_zone(
-    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channel_count: int = 0
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channel_count: int = 0,
+    extras: Sequence[Repeater] = (),
 ) -> tuple[list[GeoZoneSpec], GeoZoneAdjustment | None]:
     """`spec`'s own single-zone channel count (see _count_matched_channels()'s own
     total_count, which already exceeds model.max_channels_per_zone by the time this is
@@ -3136,14 +3165,19 @@ def _resolve_oversized_geo_zone(
     just `[spec]` - if nothing helped) and, if anything changed, a single GeoZoneAdjustment
     summarizing it for the caller to report/persist - never more than one even when several
     pieces came out of a split, since they all still trace back to editing this one
-    original geo_zones entry."""
-    _, original_total = _count_matched_channels(spec, repeaters, channels, call_channel_count)
+    original geo_zones entry. `extras` (the coverage check's outside repeaters) count too,
+    each piece with its share (_extras_by_piece())."""
+    _, original_total = _count_matched_channels(spec, repeaters, channels, call_channel_count, extras)
 
     if spec.mode == "waypoints" and len(spec.points) >= 2 and _path_length_km(spec.points) > 0:
         best_worst_total = original_total
         for pieces in range(2, _GEO_ZONE_SPLIT_MAX_PIECES + 1):
             sub_specs = _split_waypoints_into(spec, pieces)
-            totals = [_count_matched_channels(sub, repeaters, channels, call_channel_count)[1] for sub in sub_specs]
+            extras_for = _extras_by_piece(extras, sub_specs)
+            totals = [
+                _count_matched_channels(sub, repeaters, channels, call_channel_count, extras_for[sub.name])[1]
+                for sub in sub_specs
+            ]
             worst = max(totals) if totals else 0
             if worst <= model.max_channels_per_zone:
                 message = (
@@ -3166,7 +3200,7 @@ def _resolve_oversized_geo_zone(
             collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
         )
-        geographic_count, total = _count_matched_channels(shrunk, repeaters, channels, call_channel_count)
+        geographic_count, total = _count_matched_channels(shrunk, repeaters, channels, call_channel_count, extras)
         # geographic_count > 0 is deliberate, not just total <= the limit: a radius shrunk
         # all the way down to matching no REAL repeater "fits" in the trivial sense (the
         # two calling channels alone are already <= any positive limit), but that's not a
@@ -3193,7 +3227,8 @@ def _resolve_oversized_geo_zone(
 
 
 def _resolve_geo_zone_by_country(
-    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channels: list[GeneratedChannel]
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model,
+    call_channels: list[GeneratedChannel], extras: Sequence[Repeater] = (),
 ) -> tuple[list[tuple[GeoZoneSpec, list[GeneratedChannel]]], GeoZoneAdjustment | None]:
     """The GeoZoneSpec.split_by_country=True counterpart to _resolve_oversized_geo_zone():
     split `spec` by country FIRST, size permitting only afterward - "wie bei Roamingzonen",
@@ -3217,8 +3252,12 @@ def _resolve_geo_zone_by_country(
       further split into contiguous route segments via _project_distance_along_route() +
       _split_sorted_into_chunks(), instead of _split_waypoints_into() (which splits the
       whole, still-multi-country route, not one country's own subset of it).
+
+    `extras` (the coverage check's outside repeaters) join before the country split - they
+    used to be left out on this path entirely.
     """
     matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(repeaters, spec)}
+    matched_ids.update(id(repeater) for repeater in extras)
     zone_channels = sorted(
         (channel for channel in channels if id(channel.repeater) in matched_ids),
         key=_zone_channel_sort_key(spec),
@@ -3280,6 +3319,7 @@ def _resolve_geo_zone_by_country(
                     bands=spec.bands, modes=spec.modes, networks=spec.networks,
                 )
                 shrunk_matched = {id(r) for r in _repeaters_in_geo_zone(repeaters, shrunk)}
+                shrunk_matched.update(id(r) for r in extras)
                 shrunk_kept = [c for c in kept if id(c.repeater) in shrunk_matched]
                 if shrunk_kept and len(shrunk_kept) <= max_count:
                     messages.append(
@@ -3445,9 +3485,10 @@ def _build_geo_zones(
         # which returns already-matched (spec, channels) pieces directly rather than bare
         # specs for the loop below to re-match geometrically (a country isn't expressible
         # as geometry - see _resolve_geo_zone_by_country()'s own docstring).
+        zone_extras = (extra_repeaters or {}).get(spec.name, [])
         if spec.split_by_country and spec.mode == "waypoints":
             country_pieces, adjustment = _resolve_geo_zone_by_country(
-                spec, unique_repeaters, channels, model, call_channels
+                spec, unique_repeaters, channels, model, call_channels, zone_extras
             )
             pieces.extend(
                 (sub_spec, zone_channels, spec.name, None, None) for sub_spec, zone_channels in country_pieces
@@ -3465,10 +3506,13 @@ def _build_geo_zones(
         is_route_spec = spec.mode == "waypoints" and len(spec.points) >= 2
         specs_to_build = [spec]
         if is_route_spec:
-            _, spec_total = _count_matched_channels(spec, unique_repeaters, channels, len(call_channels))
+            _, spec_total = _count_matched_channels(
+                spec, unique_repeaters, channels, len(call_channels), zone_extras
+            )
             if model.max_channels_per_zone and spec_total > model.max_channels_per_zone:
                 specs_to_build, adjustment = _resolve_oversized_geo_zone(
-                    spec, unique_repeaters, channels, model, call_channel_count=len(call_channels)
+                    spec, unique_repeaters, channels, model, call_channel_count=len(call_channels),
+                    extras=zone_extras,
                 )
                 if adjustment is not None:
                     adjustment.sub_zones = list(specs_to_build)
@@ -3481,9 +3525,10 @@ def _build_geo_zones(
             # point falls through to the new center-point
             # handling in the loop below, same as any other center-point zone.
 
+        extras_for_piece = _extras_by_piece(zone_extras, specs_to_build)
         for sub_spec in specs_to_build:
             matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(unique_repeaters, sub_spec)}
-            matched_ids.update(id(repeater) for repeater in (extra_repeaters or {}).get(spec.name, ()))
+            matched_ids.update(id(repeater) for repeater in extras_for_piece.get(sub_spec.name, ()))
             zone_channels = sorted(
                 (channel for channel in channels if id(channel.repeater) in matched_ids),
                 key=_zone_channel_sort_key(sub_spec),

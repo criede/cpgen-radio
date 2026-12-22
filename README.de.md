@@ -122,7 +122,9 @@ ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen
    eigenen Kanal - sie ergänzen nur Netze, Online-Status und einen fehlenden Ton.
 3. **Jedes Feld entscheiden**: Frequenzen und Color Code per Mehrheit der Quellen, bei
    Gleichstand nach der für dieses Feld am besten bewerteten Quelle; ein genau vertauschtes
-   RX/TX-Paar per Mehrheit der Richtung; den CTCSS-Ton zuerst per Mehrheit. Auch der Status
+   RX/TX-Paar per Mehrheit der Richtung; die Eingabe nur aus Quellen, die eine nennen (eine
+   gelistete Eingabe schlägt eine aus dem Bandplan ergänzte; gibt es gar keine, wird der Kanal
+   simplex, und der Quellenvergleich zeigt das); den CTCSS-Ton zuerst per Mehrheit. Auch der Status
    (aktiv / QRT / geplant) wird abgestimmt: Ein Relais bekommt keinen Kanal, wenn mehr Quellen
    es als QRT oder geplant melden als aktiv; ein Dashboard, das es online sieht, zählt als
    aktiv.
@@ -239,7 +241,9 @@ etwas anderes bedeutet:
   Stücke geteilt, bis jedes passt: `+A9 1`, `+A9 2`, ... Die Stücke folgen der Route in
   Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht
   mehr (alle Relais liegen dicht beieinander), wird stattdessen der Radius in 5-km-Schritten
-  verkleinert und der neue Radius in die Konfiguration zurückgeschrieben.
+  verkleinert und der neue Radius in die Konfiguration zurückgeschrieben. Relais von außerhalb
+  der Grenze (Abdeckungsprüfung) zählen mit; jedes kommt in das Stück, dessen Routenabschnitt
+  am nächsten vorbeiführt.
 - **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
   ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
   „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
