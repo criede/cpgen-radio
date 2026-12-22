@@ -50,6 +50,9 @@ things - no registration and no API key needed:
    ("Global - all codeplugs"); the box "What
    happens?" shows the effect before you finish.
 
+![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
+![Wizard, page 2: home Ortsverband, local or global, and what will happen](assets/readme/gui-wizard-2.en.png)
+
 Click Next, then **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
 which repeaters you can reach.
@@ -74,6 +77,8 @@ tab "Actions".
 Details: [FEATURES.md](FEATURES.md).
 
 ## 4. Next steps
+
+![The "Codeplugs" tab: the map shows the channels actually generated, the zones on the left, the limits of the radio below](assets/readme/gui-codeplug-map.en.png)
 
 - **Your own zones**: tab "Zones (global)" → geo-zones. A circle around home, an area
   around several places, or a route for a trip. How they are built and split:

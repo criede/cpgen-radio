@@ -192,12 +192,10 @@ def tour(work: Path, lang: str, out: Path) -> None:
         config_gui.NewCodeplugWizard(w).exec()
 
     def generate() -> None:
-        grab_dialog_later(150, config_gui.GenerationDialog, "gui-generation")
+        # Once done, the dialog shows the finished codeplug - the same view as
+        # "📄 Codeplugs anzeigen", with its source conflicts.
+        grab_dialog_later(150, config_gui.GenerationDialog, "gui-codeplug-viewer")
         click("▶ Alle Codeplugs generieren")
-
-    def viewer() -> None:
-        grab_dialog_later(10, config_gui.CodeplugViewerDialog, "gui-codeplug-viewer")
-        click("📄 Codeplugs anzeigen")
 
     # (seconds to wait before the step, step)
     steps = [
@@ -205,14 +203,11 @@ def tour(work: Path, lang: str, out: Path) -> None:
         (3, build_channels),
         (70, lambda: grab(w, "gui-codeplug-map")),
         (1, lambda: main_tab("Zonen (global)")),
-        (4, lambda: grab(w, "gui-zones-global")),
-        (1, geo_dialog),
+        (4, geo_dialog),
         (3, dok_picker),
         (3, wizard),
         (3, generate),
-        (160, viewer),
-        (15, lambda: main_tab("Kanäle (Quellenvergleich)")),
-        (25, lambda: grab(w, "gui-source-comparison")),
+        (160, lambda: None),
     ]
 
     def run(i: int = 0) -> None:

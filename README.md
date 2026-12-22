@@ -164,6 +164,8 @@ your name and email for it are set once in the "General" tab ("Own name (update 
 "Own email address (update mails)"). Do not report a guess: a wrong correction does more
 harm than the conflict.
 
+![A generated codeplug with its source conflicts: severity, sources and what they disagree on, for example a repeater BrandMeister knows but radioid.net does not](assets/readme/gui-codeplug-viewer.en.png)
+
 ### What the radios implement
 
 Numbers are per radio; "–" means the radio has no such function. Where no vendor
@@ -234,6 +236,8 @@ plus a radius in km. Examples of points: `Bayreuth, Germany`, `Innsbruck, Austri
 coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel, Germany` →
 `55.6761, 12.5683` (Copenhagen). The mode decides the shape drawn around them:
 
+![The geo-zone dialog: name, mode, radius and points on the left, the zone with the repeaters it finds on the map](assets/readme/gui-geo-zone-dialog.en.png)
+
 | Mode | Shape | Good for |
 |---|---|---|
 | `area`, one point | A circle of the radius around the point. | Home, a holiday place. |
@@ -273,6 +277,8 @@ into pieces along the way (`+BT-KA 1`, `+BT-KA 2`, ...).
 
 For the German DARC Ortsverbände (tab "DOK zones (Voronoi)"; pick them in a list or by
 clicking cells on the map).
+
+![The DOK map: one cell per Ortsverband; a click selects it, a right-click adds roaming or a scan list](assets/readme/gui-dok-map.en.png)
 
 An OV zone is built like a geo-zone: you say **where you are** - "in the area of my
 Ortsverband" - and cpgen works out which repeaters you reach from there. Only, an

@@ -51,6 +51,9 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Gerät“) oder für alle Codeplugs („Global - für alle Codeplugs“); der Kasten „Was
    passiert?“ zeigt die Wirkung vor dem Abschluss.
 
+![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
+![Assistent, Seite 2: Heimat-DOK, lokal oder global und was passiert](assets/readme/gui-wizard-2.de.png)
+
 „Weiter“ und dann **Abschließen** klicken: cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die
 erreichbaren Relais berechnet werden.
@@ -76,6 +79,8 @@ Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Window
 Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 
 ## 4. Wie es weitergeht
+
+![Der Tab „Codeplugs“: Die Karte zeigt die tatsächlich erzeugten Kanäle, links die Zonen, unten die Grenzen des Geräts](assets/readme/gui-codeplug-map.de.png)
 
 - **Eigene Zonen**: Tab „Zonen (global)“ → Geo-Zonen. Ein Kreis um Zuhause, ein Gebiet um
   mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden:

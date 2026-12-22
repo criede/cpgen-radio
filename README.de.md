@@ -175,6 +175,8 @@ E-Mail dafür stehen einmalig im Tab „Allgemein“ („Eigener Name (Update-Ma
 E-Mail-Adresse (Update-Mails):“). Keine Vermutung melden: Eine falsche Korrektur schadet
 mehr als der Konflikt.
 
+![Ein erzeugter Codeplug mit seinen Quellenkonflikten: Schweregrad, Quellen und worin sie sich widersprechen, z. B. ein Relais, das BrandMeister kennt, radioid.net aber nicht](assets/readme/gui-codeplug-viewer.de.png)
+
 ### Was die Geräte können
 
 Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
@@ -247,6 +249,8 @@ Eine Geo-Zone ist eine Liste von Punkten - ein Ort („Stadt, Land“) oder Koor
 und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, Germany` →
 `Kiel, Germany` → `55.6761, 12.5683` (Kopenhagen). Der Modus bestimmt die Form um diese Punkte:
 
+![Der Geo-Zonen-Dialog: links Name, Modus, Radius und Punkte, rechts die Zone mit den gefundenen Relais auf der Karte](assets/readme/gui-geo-zone-dialog.de.png)
+
 | Modus | Form | Gut für |
 |---|---|---|
 | `area`, ein Punkt | Ein Kreis mit dem Radius um den Punkt. | Zuhause, einen Urlaubsort. |
@@ -288,6 +292,8 @@ cpgen sie unterwegs in Stücke (`+BT-KA 1`, `+BT-KA 2`, ...).
 
 Für die deutschen DARC-Ortsverbände (Tab „DOK-Zonen (Voronoi)“; Auswahl in einer Liste oder
 per Klick auf die Zellen der Karte).
+
+![Die DOK-Karte: eine Zelle je Ortsverband; Klick wählt sie aus, Rechtsklick ergänzt Roaming oder Scanliste](assets/readme/gui-dok-map.de.png)
 
 Eine OV-Zone entsteht wie eine Geo-Zone: Man sagt, **wo man ist** - „im Gebiet meines
 Ortsverbands“ -, und cpgen berechnet, welche Relais man von dort erreicht. Nur hat ein
