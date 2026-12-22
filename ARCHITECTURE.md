@@ -234,7 +234,8 @@ repeater-data fetch or channel build.
   calling channels); OV/Distrikt groups are split before packing
   (`_split_groups_by_content()`). The GUI's `ZoneContentEditor` follows the roaming
   selection's ownership: the global tab has its own, each codeplug has its own next to the
-  zones override.
+  zones override - shown and saved only while that codeplug has its own zone set
+  ("Eigene Zonen-Einstellung"); otherwise roaming and content come from global (#486).
 - **Compact device names** (`compact_names`, VR-N76): `vgc.Vgc.build_codeplug()` writes its
   files from a copy whose zones come from `codeplug.compact_zones()` - no marker in front,
   R/S at the end of a split zone's halves, shortened in the middle from

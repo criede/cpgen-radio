@@ -8872,3 +8872,14 @@ executable is never in the way.
     roaming boxes remain. Checking "Eigene Zonen-Einstellung" shows the editor as before.
     The other override tabs (contacts, talkgroups, manual channels, device defaults) keep
     showing the inherited values grayed out.
+
+486. **Zone content and DMR/GPS roaming of a codeplug follow its zone set: with the global
+    zones they come from global.** Owner: "zoneninhalt und dmr und gps roamingzonen
+    übernehmen wir, wenn globale einstellungen übernommen, auch von global, da ist lokal
+    nichts zu tun. also ausblenden". This overturns the earlier request that roaming stays
+    locally choosable while the geo-zones are inherited ("die Aktivierung als Roamingzone
+    ist lokal"). The codeplug tab now hides "Zoneninhalt" and "DMR- und GPS-Roamingzonen"
+    unless "Eigene Zonen-Einstellung" is on, and `CodeplugWidget.values()` writes their keys
+    only then. Consequence for an existing file: a codeplug that inherits the global zones
+    but had its own roaming/content selection loses it at the next save from the GUI and
+    uses the global one; the CLI still honors such keys in a hand-edited file.

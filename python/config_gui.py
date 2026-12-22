@@ -11785,6 +11785,12 @@ class CodeplugWidget(QScrollArea):
         zones_container_layout.addWidget(self.zone_content_box)
         zones_container_layout.addWidget(self.roaming_zones_box)
         zones_container_layout.addStretch(1)  # collapsed sections stay packed at the top
+        # Zone content and roaming belong to the zone set: with the global zones they come
+        # from the global tab too, so both boxes show only with "Eigene Zonen-Einstellung"
+        # (DECISIONS #486). _roaming_supported is set per manufacturer below.
+        self._roaming_supported = True
+        self.zones_override.checkbox.toggled.connect(lambda _checked: self._update_local_zone_boxes())
+        self._update_local_zone_boxes()
         self.contacts_override = OverridableSection(
             tr("Eigene Kontaktliste (statt der globalen)"), ContactsEditor(), show_inherited_values=True,
         )
@@ -11996,7 +12002,8 @@ class CodeplugWidget(QScrollArea):
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
         # picker that would silently do nothing for this manufacturer.
         # VGC (FM-only) has no roaming either.
-        self.roaming_zones_box.setVisible(manufacturer not in ("OpenGD77", "VGC"))
+        self._roaming_supported = manufacturer not in ("OpenGD77", "VGC")
+        self._update_local_zone_boxes()
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
@@ -12032,6 +12039,11 @@ class CodeplugWidget(QScrollArea):
             self._aprs_ssid_label.setVisible(supported)
         self.aprs_ssid_edit.setVisible(supported)
         self._aprs_symbol_row_widget.setVisible(supported)
+
+    def _update_local_zone_boxes(self) -> None:
+        local = self.zones_override.enabled()
+        self.zone_content_box.setVisible(local)
+        self.roaming_zones_box.setVisible(local and self._roaming_supported)
 
     def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
@@ -12265,25 +12277,18 @@ class CodeplugWidget(QScrollArea):
             zones_result.update(
                 self.zones_override.inner.values(include_false_booleans=True, include_empty_lists=True)
             )
-        # roaming_zone_names/roaming_clusters (self.roaming_zones_editor, NOT nested inside
-        # zones_override - see its own __init__ comment) are independently overridable per
-        # codeplug EVEN WHILE geo_zones itself stays fully inherited from global - explicitly
-        # requested (see RoamingZonesEditor's own docstring): "wenn die geozonen im codeplug
-        # global und die roamingzonen lokal sind, dann kommt die liste der roamingzonen von
-        # global und die aktivierung als Roamingzone ist lokal". Merged in unconditionally
-        # (whether or not zones_override itself is enabled) so a "zones:" mapping containing
-        # ONLY these two keys still deep-merges cleanly onto the global one when the rest of
-        # zones_override is off, replacing just the roaming selection and leaving geo_zones
-        # (and everything else) to keep coming from global. Only actually written into
-        # `result` at all if the operator made a real roaming selection - otherwise an
-        # untouched codeplug keeps inheriting the global default (usually none) instead of
-        # silently locking in "no roaming zones at all" forever.
-        roaming_values = self.roaming_zones_editor.values()
-        if any(roaming_values.values()):
-            zones_result.update(roaming_values)
-        # Only explicit choices (see ZoneContentEditor.values()), so an untouched codeplug
-        # keeps the global zones' settings.
-        zones_result.update(self.zone_content_editor.values())
+        # roaming_* / scan_* (self.roaming_zones_editor) and the zone content live outside
+        # zones_override's editor (see its construction comment). They used to be saved even
+        # with the global zones ("die aktivierung als Roamingzone ist lokal"); a roaming
+        # selection is written only if one was made, so an untouched one keeps the global.
+        # Superseded by DECISIONS #486: written only with the codeplug's own zone set; with the
+        # global zones, roaming and zone content come from the global tab as well.
+        if self.zones_override.enabled():
+            roaming_values = self.roaming_zones_editor.values()
+            if any(roaming_values.values()):
+                zones_result.update(roaming_values)
+            # Only explicit choices (see ZoneContentEditor.values()).
+            zones_result.update(self.zone_content_editor.values())
         if zones_result:
             result["zones"] = zones_result
         if self.contacts_override.enabled():
