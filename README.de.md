@@ -159,16 +159,17 @@ die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.
 cpgen bildet aus demselben Kanalbestand mehrere unabhängige Zonenarten. Ein Zeichen vor dem
 Namen zeigt im Gerät die Art:
 
-| Zeichen | Zone | Gebildet aus |
-|---|---|---|
-| `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). |
-| `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort oder Korridor entlang einer Route aus Wegpunkten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. |
-| `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. |
-| `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen. |
-| `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne. |
-| `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen. |
-| `$` | (Vorsatz) | Die Zone ist zugleich eine Scanliste. |
-| `~` | (im Namen) | Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt. |
+| Zeichen | Zone | Gebildet aus | Beispiel (AnyTone, 16 Zeichen) |
+|---|---|---|---|
+| `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). Der Name nennt Landespräfix, Trennmerkmal und Rufzeichenbereich. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
+| `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort oder Korridor entlang einer Route aus Wegpunkten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
+| `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. | `-B01BAMBERG`, `-DISTRIKT-B` |
+| `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
+| `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden. | `_PMR446`, `_FREENET`, `_MARINE` |
+| `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
+| `!` | Manuelle Kanäle | Optional: alle eigenen Kanäle aus der Konfiguration in einer Zone. | `!MANUELLE KANALE` |
+| `$` | (Vorsatz) | Die Zone ist zugleich eine Scanliste. | `$+BAYREUTH` |
+| `~` | (im Namen) | Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt. | `+NUERNBE~ALZBURG` (aus `+Nuernberg-Muenchen-Salzburg`), `#DL DMR~0A-DB0K` |
 
 Geo-, DOK- und Distrikt-Zonen bekommen zusätzlich die Anruffrequenzen. Für jede wählt man
 den **Inhalt**: Relais und Anruf-/OV-Kanäle in einer Zone, in zwei Zonen oder nur eines von

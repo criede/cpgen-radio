@@ -151,16 +151,17 @@ the model definitions in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.p
 cpgen builds several independent kinds of zone from the same channel pool. A marker in
 front of the name shows the kind on the radio:
 
-| Marker | Zone | Built from |
-|---|---|---|
-| `#` | Country/prefix zones | All repeaters of a configured country, sorted by callsign and cut into zones that fit the radio (optionally split by mode or network). |
-| `+` | Geo-zones | Repeaters inside an area: a circle around a place, or a corridor along a route of waypoints. Optional own band/mode/network filter. |
-| `-` | DOK/Distrikt zones | The German DARC Ortsverbände: every repeater belongs to its nearest Ortsverband (Voronoi cell, Germany only); a Distrikt zone is the union of its Ortsverbände. Plus the OV round-table frequency. |
-| `*` | Hotspot zones | Your BrandMeister hotspots, by callsign. |
-| `_` | License-free zones | PMR446, Freenet, LPD433, marine VHF - fixed channel plans. |
-| `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country. |
-| `$` | (prefix) | The zone is also a scan list. |
-| `~` | (inside the name) | The name was shortened in the middle to fit the radio. |
+| Marker | Zone | Built from | Example (AnyTone, 16 characters) |
+|---|---|---|---|
+| `#` | Country/prefix zones | All repeaters of a configured country, sorted by callsign and cut into zones that fit the radio (optionally split by mode or network). The name gives the country prefix, the split key and the callsign range. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
+| `+` | Geo-zones | Repeaters inside an area: a circle around a place, or a corridor along a route of waypoints. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
+| `-` | DOK/Distrikt zones | The German DARC Ortsverbände: every repeater belongs to its nearest Ortsverband (Voronoi cell, Germany only); a Distrikt zone is the union of its Ortsverbände. Plus the OV round-table frequency. | `-B01BAMBERG`, `-DISTRIKT-B` |
+| `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
+| `_` | License-free zones | PMR446, Freenet, LPD433, marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them. | `_PMR446`, `_FREENET`, `_MARINE` |
+| `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Relais und Anruf/OV getrennt (2 Zonen)". | `.CALL APRS`, `.+BAYREUTH` |
+| `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
+| `$` | (prefix) | The zone is also a scan list. | `$+BAYREUTH` |
+| `~` | (inside the name) | The name was shortened in the middle to fit the radio. | `+NUERNBE~ALZBURG` (from `+Nuernberg-Muenchen-Salzburg`), `#DL DMR~0A-DB0K` |
 
 Geo-, DOK- and Distrikt zones also get the calling frequencies. For each of them you choose
 the **content**: repeaters and calling/OV channels in one zone, in two zones, or only one of
