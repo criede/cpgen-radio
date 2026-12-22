@@ -7,25 +7,24 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Motivation
 
-I want to be able to pull out my radio almost anywhere in the world and work the repeaters
-that are there. Anywhere in the world does not fit into a radio - so what is the best we can
-do? That depends on how many channels the radio holds:
+I want to pull out my radio almost anywhere in the world and work the repeaters there. No
+radio holds the whole world - so what is the best we can do? That depends on the radio:
 
 | Channel memory | Example | Bands | What cpgen puts in |
 |---|---|---|---|
-| Large | AnyTone | 2 m and 70 cm, FM and DMR | All repeaters of several countries; the repeaters at the places where we stay, with automatic DMR roaming; the repeaters along our travel routes |
-| Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (one per variant), FM and DMR | The repeaters at the places where we stay, with automatic DMR roaming (a Roam List per zone); the repeaters along our travel routes |
-| Medium | GD77 (OpenGD77) | 2 m and 70 cm, FM and DMR | The repeaters at the places where we stay; the repeaters along our travel routes (no roaming) |
-| Small | VGC VR-N76 | 2 m and 70 cm, FM only | The repeaters at one or a few places where we stay |
+| Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where we stay, with automatic DMR roaming; those along our travel routes |
+| Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where we stay, with automatic DMR roaming (a Roam List per zone); those along our travel routes |
+| Medium | GD77 (OpenGD77) | 2 m and 70 cm; FM, DMR | Those around the places where we stay, without roaming; those along our travel routes |
+| Small | VGC VR-N76 | 2 m and 70 cm; FM only | Those around one or a few places where we stay |
 
-DMR roaming is where the automation pays off most: keeping roaming lists for many zones
-current by hand is hard work, and at scale next to impossible. Planned for later: radios with
-10 m and 23 cm.
+All of this without typing a single channel: cpgen builds the codeplug **fully
+automatically** from current public repeater data and keeps it **current** - every new run
+picks up new, changed and switched-off repeaters, by hand in the GUI or unattended as a
+scheduled task (see [Command line](#command-line)). It pays off most with DMR roaming:
+keeping roaming lists for many zones current by hand is hard work, and at scale next to
+impossible.
 
-And all of it without typing channels: the codeplug is built **fully automatically** from the
-current public repeater data and your configuration, and it **stays current** - a new build
-picks up new, changed and switched-off repeaters, by hand in the GUI or unattended from a
-scheduled task with the command line (see [Command line](#command-line)).
+Planned: radios with 10 m and 23 cm.
 
 ## Getting started
 

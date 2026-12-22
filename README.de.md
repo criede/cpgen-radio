@@ -9,25 +9,25 @@ englischen gepflegt.*
 
 ## Motivation
 
-Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und mit den Relais
-funken können, die dort sind. Jeder Ort der Welt passt in kein Funkgerät - was ist also das
-Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät fasst:
+Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und mit den Relais dort
+funken. Die ganze Welt passt in kein Funkgerät - was ist also das Beste, was wir machen
+können? Das hängt vom Gerät ab:
 
 | Kanalspeicher | Beispiel | Bänder | Was cpgen hineinlegt |
 |---|---|---|---|
-| Groß | AnyTone | 2 m und 70 cm, FM und DMR | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die Relais entlang unserer Fahrrouten |
-| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante), FM und DMR | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die Relais entlang unserer Fahrrouten |
-| Mittel | GD77 (OpenGD77) | 2 m und 70 cm, FM und DMR | Die Relais an den Orten, an denen wir uns aufhalten; die Relais entlang unserer Fahrrouten (ohne Roaming) |
-| Klein | VGC VR-N76 | 2 m und 70 cm, nur FM | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
+| Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die entlang unserer Fahrrouten |
+| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die entlang unserer Fahrrouten |
+| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, ohne Roaming; die entlang unserer Fahrrouten |
+| Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder mehrere Orte, an denen wir uns aufhalten |
 
-Beim DMR-Roaming zahlt sich die Automatik am meisten aus: Roaming-Listen für viele Zonen von
-Hand aktuell zu halten ist harte Arbeit und in großem Umfang kaum machbar. Perspektivisch:
-Funkgeräte mit 10 m und 23 cm.
-
-Und das alles, ohne Kanäle abzutippen: Der Codeplug entsteht **vollautomatisch** aus den
-aktuellen öffentlichen Relaisdaten und deiner Konfiguration, und er **bleibt aktuell** - jeder
+Das alles, ohne einen einzigen Kanal abzutippen: cpgen erzeugt den Codeplug
+**vollautomatisch** aus aktuellen öffentlichen Relaisdaten und hält ihn **aktuell** - jeder
 neue Lauf übernimmt neue, geänderte und abgeschaltete Relais, von Hand in der GUI oder
-unbeaufsichtigt als geplanter Task über die Kommandozeile (siehe [Kommandozeile](#kommandozeile)).
+unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am meisten bringt
+das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
+Arbeit und in großem Umfang kaum machbar.
+
+Perspektivisch: Funkgeräte mit 10 m und 23 cm.
 
 ## Erste Schritte
 
