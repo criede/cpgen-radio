@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel map: after cancelling a calculation (closing its log window) the "Kanäle berechnen"
+  button works again instead of staying greyed out.
 - Heard contacts: instead of dropping all of them when they exceed the device's contact memory,
   the best ones (heard via your own repeaters, then most often heard) fill the free budget;
   only those are looked up on radioid.net. A log line explains where the many IDs come from.

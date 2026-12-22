@@ -10678,6 +10678,7 @@ class CodeplugChannelsMapPanel(QWidget):
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
         )
         self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
+        self._worker.finished.connect(lambda gen=generation: self._on_worker_ended(gen))
         log_dialog = _ChannelCalculationLogDialog(
             tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
         )
@@ -10710,6 +10711,14 @@ class CodeplugChannelsMapPanel(QWidget):
         finishes."""
         if generation == self._generation:
             self._on_built(*args)
+
+    def _on_worker_ended(self, generation: int) -> None:
+        """The thread ended. A cancelled build (log window closed) sends neither
+        finished_build nor failed, so the button would stay greyed on "Berechne…" for good -
+        give it back. A built/failed build already re-enabled it."""
+        if generation == self._generation and not self.build_btn.isEnabled():
+            self.build_btn.setEnabled(True)
+            self.build_btn.setText(tr("🛰️ Kanäle berechnen"))
 
     def _on_failed_if_current(self, generation: int, message: str) -> None:
         if generation == self._generation:
@@ -11105,6 +11114,9 @@ class CodeplugChannelsMapPanel(QWidget):
         worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
         worker.finished_build.connect(lambda *_args: loop.quit())
         worker.failed.connect(lambda *_args: loop.quit())
+        # A cancelled build sends neither signal - without this the loop would never end.
+        worker.finished.connect(loop.quit)
+        worker.finished.connect(lambda gen=generation: self._on_worker_ended(gen))
         worker.start()
         loop.exec()
         return self.known_callsigns()
