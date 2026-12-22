@@ -683,8 +683,9 @@ no parent to inherit from at that level, so omission and an explicit `[]` mean t
 thing. Generic text fields also preserve a deliberate clear as an explicit empty value.
 `config_gui.py`'s `OverridableSection` widget is the GUI counterpart: Zones, Contacts,
 Talkgroups, APRS-Talkgroups, Manual Channels and Generic settings use side-by-side
-per-codeplug tabs; unchecked Zones, Contacts, Talkgroups, APRS-Talkgroups, and Manual
-Channels display their inherited global values in a disabled form, while checking reveals
+per-codeplug tabs; unchecked Contacts, Talkgroups, APRS-Talkgroups, and Manual Channels
+display their inherited global values in a disabled form, unchecked Zones hide the editor
+below "Zonen-Einstellung" entirely (DECISIONS #485), while checking reveals
 the remembered local override (initialized from global values the first time it is
 enabled). Normal and APRS talkgroups are separate global main-editor tabs, too. Manual
 Channels' own effective (local-or-inherited) values additionally drive `ZonesEditor`'s

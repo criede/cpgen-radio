@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tab "Zones": while the global zone settings are used, the zone settings below "Zone settings" are hidden instead of grayed out.
 - "General" tab, "Repeater data sources": a note on caching - when a source is downloaded again, the current max. cache age, how long a new repeater can take to show up, and where to refresh by hand.
 - README and Quick Start show screenshots of the program (English and German): the wizard, the channel map of a codeplug, the geo-zone dialog, the DOK map and a generated codeplug with its source conflicts. `assets/readme/make_screenshots.py` regenerates them for a new version.
 - English GUI completed: progress rows, map legends, geo-zone table columns and tooltips, VR-N76 Bluetooth dialogs, cache management, source names, connectivity check, APRS SSID list, FM quality labels and many messages were still German. Source-comparison conflicts and warnings now show in the GUI language (and stay in the source's language in correction mails). German labels no longer mix in English ("Hintergrund ruht" instead of "Background idle", "Farbcode").

@@ -11691,7 +11691,10 @@ class CodeplugWidget(QScrollArea):
                 show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False,
                 include_global_zones_editor=True,
             ),
-            show_inherited_values=True, boxed_title=tr("Zonen-Einstellung"),
+            # Hidden, not grayed, while the global zones are used (owner: "wenn global
+            # übernommen, dann unten alles außer Zonen-Einstellung weg, nicht grau") - a
+            # dozen disabled boxes read as broken settings; the global ones are one tab away.
+            show_inherited_values=False, boxed_title=tr("Zonen-Einstellung"),
         )
         # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
         # zones_override (see ZonesEditor's own include_roaming_zones_editor docstring for

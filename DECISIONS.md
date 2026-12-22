@@ -8862,3 +8862,13 @@ executable is never in the way.
     `i18n.render(separator=" ")` joins a list of sentences. Catalog strings stay German by
     design. `cpgen.FATAL_ERROR_MARKER` is now English; the viewer still finds the old German
     marker (`LEGACY_FATAL_ERROR_MARKERS`) in generate.log files written before.
+
+485. **A codeplug's Zones tab hides the zones editor while the global zones are used, instead
+    of showing it grayed out.** Owner: "wenn global übernommen, dann unten alles ausser
+    Zonen-Einstellung weg, nicht grau". The inherited zones editor is a dozen collapsible
+    boxes; disabled, it read as broken settings rather than "comes from global". The
+    zones `OverridableSection` now uses `show_inherited_values=False`: only the
+    "Zonen-Einstellung" box (the override checkbox) and the always-local "Zoneninhalt" and
+    roaming boxes remain. Checking "Eigene Zonen-Einstellung" shows the editor as before.
+    The other override tabs (contacts, talkgroups, manual channels, device defaults) keep
+    showing the inherited values grayed out.
