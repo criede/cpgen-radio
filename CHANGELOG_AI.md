@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel map: "Distrikt" is its own entry under "Show channels"/"Show channel names" (was part of "DOK"); Geo-zone, DOK and Distrikt are on by default when present.
 - Channel map: after a configuration change the shown channels are cleared and the button reads "Calculate channels (configuration changed)" - no outdated result, no automatic recalculation.
 - Channel map: the first codeplug zone is selected by default, so its channels show in the table right away.
 - "Calculate channels" log window closes by itself after a successful run without [ERROR] lines.

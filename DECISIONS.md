@@ -9060,3 +9060,9 @@ executable is never in the way.
     a live fetch per keystroke). The VS Code cargo tasks got an inline rustc problem
     matcher: `$rustc` needs the rust-analyzer extension and failed the launch without it.
 
+504. **Distrikt zones get their own channel-filter tier.** Owner: "Default aktiv: GEO, DOK,
+    Distrikt" and asked whether Distrikt zones were missing - they were folded into the
+    "DOK" tier, invisible as such. `FILTER_DISTRICT` matches by `is_dok_distrikt` shape
+    coordinates, `FILTER_OV` now only by `is_dok_voronoi`; the default selection is one
+    classmethod (`default_channel_filter()`) for the live build and the codeplug viewer.
+

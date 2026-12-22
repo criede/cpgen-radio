@@ -10669,9 +10669,24 @@ class CodeplugChannelsMapPanel(QWidget):
     FILTER_GEO_ZONE = "Geo-Zone"
     FILTER_ROAMING_ZONE = "Roaming-Zone"
     FILTER_OV = "DOK"
+    # Own tier since the owner asked for it ("Default aktiv: GEO, DOK, Distrikt"); Distrikt
+    # zones used to fold into FILTER_OV.
+    FILTER_DISTRICT = "Distrikt"
     FILTER_CODEPLUG = "Codeplug"
     FILTER_ALL = "Alle"
-    FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_CODEPLUG, FILTER_ALL]
+    FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_DISTRICT, FILTER_CODEPLUG, FILTER_ALL]
+
+    @classmethod
+    def default_channel_filter(cls, zones: list[dict[str, Any]]) -> set[str]:
+        """Geo-zones, plus DOK/Distrikt when such a shape exists - set_selected() ignores the
+        enabled state, so an absent tier must not be selected (it would stay checked while
+        greyed out)."""
+        selection = {cls.FILTER_GEO_ZONE}
+        if any(zone.get("is_dok_voronoi") for zone in zones):
+            selection.add(cls.FILTER_OV)
+        if any(zone.get("is_dok_distrikt") for zone in zones):
+            selection.add(cls.FILTER_DISTRICT)
+        return selection
     # codeplug_zone_list role holding a row's index into _zone_channels;
     # separate from UserRole, which marks the checkable map-shape rows.
     _ZONE_INDEX_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -11174,14 +11189,7 @@ class CodeplugChannelsMapPanel(QWidget):
             # set_selected() is silent (no `changed` signal) by design - seeding a selection
             # programmatically should never look like a user's own click - so this render
             # has to be triggered explicitly here instead of relying on that signal.
-            # FILTER_OV only added when genuinely available (same "has_dok" check
-            # _update_filter_availability() itself uses, called just above) - set_selected()
-            # doesn't consult the enabled/disabled state at all, so blindly including it
-            # regardless would leave it checked while also greyed out.
-            default_selection = {self.FILTER_GEO_ZONE}
-            if any(zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt") for zone in self._zones):
-                default_selection.add(self.FILTER_OV)
-            self.channel_filter_button.set_selected(default_selection)
+            self.channel_filter_button.set_selected(self.default_channel_filter(self._zones))
         self._render_map()
         self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
         self.limits_bar.update_stats(self._limits_row_name, stats)
@@ -11241,11 +11249,10 @@ class CodeplugChannelsMapPanel(QWidget):
         return self._zone_coords_for("is_roaming")
 
     def _ov_voronoi_zone_coords(self) -> set[tuple[float, float]]:
-        """Coordinates behind a selected per-OV OR per-Distrikt Voronoi zone shape - both
-        fold into the same FILTER_OV channel-filter tier (see _channels_for_tiers()) rather
-        than getting a separate tier of their own, keeping the map's channel-filter UI
-        unchanged while still making Distrikt-zone channels visible/filterable."""
-        return self._zone_coords_for("is_dok_voronoi") | self._zone_coords_for("is_dok_distrikt")
+        return self._zone_coords_for("is_dok_voronoi")
+
+    def _district_zone_coords(self) -> set[tuple[float, float]]:
+        return self._zone_coords_for("is_dok_distrikt")
 
     def _channels_for_tiers(self, tiers: set[str]) -> list[tuple[str, float, float, str, str | None, str, str]]:
         """Every codeplug channel belonging to ANY of `tiers` (see the FILTER_* class
@@ -11280,6 +11287,8 @@ class CodeplugChannelsMapPanel(QWidget):
             allowed_coords |= self._roaming_zone_coords()
         if self.FILTER_OV in tiers:
             allowed_coords |= self._ov_voronoi_zone_coords()
+        if self.FILTER_DISTRICT in tiers:
+            allowed_coords |= self._district_zone_coords()
         return [
             channel for channel in self._channels
             if channel[0] in allowed_names or (channel[1], channel[2]) in allowed_coords
@@ -11511,10 +11520,12 @@ class CodeplugChannelsMapPanel(QWidget):
         no-longer-meaningful selection silently still in effect the way a removed combo
         item's own text could."""
         has_roaming = any(zone.get("is_roaming") for zone in self._zones)
-        has_dok = any(zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt") for zone in self._zones)
+        has_dok = any(zone.get("is_dok_voronoi") for zone in self._zones)
+        has_district = any(zone.get("is_dok_distrikt") for zone in self._zones)
         for button in (self.channel_filter_button, self.show_labels_button):
             button.set_option_enabled(self.FILTER_ROAMING_ZONE, has_roaming)
             button.set_option_enabled(self.FILTER_OV, has_dok)
+            button.set_option_enabled(self.FILTER_DISTRICT, has_district)
 
     def known_callsigns(self) -> list[str]:
         """Every repeater callsign among the last-computed full channel list (the callsign
@@ -19320,12 +19331,7 @@ class CodeplugViewerWidget(QWidget):
                 map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
                 if isinstance(map_data, dict):
                     saved_zones = list(map_data.get("zones") or [])
-                    # FILTER_OV by default when this saved snapshot actually has an OV/
-                    # Distrikt shape, same "show OV channels by default" as a live build's
-                    # own _on_built() - explicitly requested.
-                    default_selection = {map_panel.FILTER_GEO_ZONE}
-                    if any(zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt") for zone in saved_zones):
-                        default_selection.add(map_panel.FILTER_OV)
+                    default_selection = map_panel.default_channel_filter(saved_zones)
                     map_panel.seed(
                         [tuple(channel) for channel in map_data.get("channels") or []],
                         set(map_data.get("geo_zone_channel_names") or []),
