@@ -1205,8 +1205,15 @@ def _collect_geo_zone_heard_contacts(
     now: float | None = None,
     cancel_event: "threading.Event | None" = None,
     min_live_interval_s: float = 0.0,
+    max_contacts: int | None = None,
 ) -> list[tuple[str, int]]:
     """Collect known operators heard via selected geo-zones or TGs active there.
+
+    `max_contacts` (see heard_contact_budget()): the most contacts to return. IDs are ranked -
+    heard through the zones' own repeaters first, then by how often they were heard - and
+    resolved through radioid.net in that order only until the budget is filled, so a wide
+    TG's thousands of distant users neither cost a lookup each nor make the whole list get
+    dropped for not fitting the device (owner: "C bauen" - trim to the budget, don't discard).
 
     `cancel_event` / `min_live_interval_s`: background use, see _LivePacer and
     _collect_geo_zone_static_talkgroups() - stops early when the event is set (returning []
@@ -1247,6 +1254,10 @@ def _collect_geo_zone_heard_contacts(
     static_talkgroups: set[int] = set()
     active_talkgroups: set[int] = set()
     source_ids: set[int] = set()
+    # How often each SourceID was heard (rows within 90 days), and which were heard through
+    # the zones' own repeaters - the ranking for max_contacts.
+    heard_counts: dict[int, int] = {}
+    local_ids: set[int] = set()
     cutoff = (time.time() if now is None else now) - 90 * 86400
 
     pacer = _LivePacer(cancel_event, min_live_interval_s)
@@ -1280,6 +1291,7 @@ def _collect_geo_zone_heard_contacts(
             if started >= cutoff:
                 if source_id > 0:
                     query_source_ids.add(source_id)
+                    heard_counts[source_id] = heard_counts.get(source_id, 0) + 1
                 if destination_id > 0:
                     query_talkgroups.add(destination_id)
         source_ids.update(query_source_ids)
@@ -1316,6 +1328,8 @@ def _collect_geo_zone_heard_contacts(
                 f"[{label}] could not read static talkgroups for {callsigns} ({device_id}): {exc}",
                 file=sys.stderr,
             )
+    # Everything collected so far came from the repeater queries: heard locally.
+    local_ids.update(source_ids)
     queried_talkgroups = static_talkgroups | active_talkgroups
     dynamic_talkgroups = active_talkgroups - static_talkgroups
     if queried_talkgroups:
@@ -1356,32 +1370,59 @@ def _collect_geo_zone_heard_contacts(
     # though nearly all of them were already same-day cache hits.
     contacts: list[tuple[str, int]] = []
     if source_ids:
-        total_sources = len(source_ids)
+        # Ranking for the budget: heard through the zones' own repeaters first, then most
+        # often heard; ID last for a stable order.
+        ranked_ids = sorted(
+            source_ids, key=lambda sid: (sid not in local_ids, -heard_counts.get(sid, 0), sid)
+        )
+        budget_text = "kein Limit" if max_contacts is None else f"Budget {max_contacts} Kontakte"
+        print(
+            f"[{label}] Gehörte Kontakte: {len(source_ids)} DMR-IDs ({len(local_ids)} über die "
+            f"{len(device_callsigns)} eigenen Relais gehört, der Rest über TG-weite Abfragen der "
+            f"{len(queried_talkgroups)} dort aktiven TGs - deshalb so viele, meist weit entfernt). "
+            f"{budget_text}: aufgelöst werden zuerst die über eigene Relais gehörten, dann die "
+            f"am häufigsten gehörten, bis das Budget voll ist."
+        )
+        if max_contacts is not None and max_contacts <= 0:
+            print(f"[{label}] Kein Platz für gehörte Kontakte im Kontaktspeicher des Geräts.")
+            return []
+        total_sources = len(ranked_ids)
         # Wall-clock cadence, not a fixed step count - see radiohorizon_zones._time_gated()'s
         # own docstring/AGENTS.md's "Hard rules": a genuine cache-miss run can take long enough
         # on a slow/rate-limited connection that a step-count-based cadence would go silent for
         # minutes at a time.
         report_due = radiohorizon_zones._time_gated()
-        print(f"[{label}] RadioID-Auflösung startet: {total_sources} DMR-IDs, sequenziell.")
+        print(f"[{label}] RadioID-Auflösung startet: bis zu {total_sources} DMR-IDs, sequenziell.")
+        checked_before = 0
 
-        def report(completed_count: int, total: int, known_count: int) -> None:
-            if completed_count == total or report_due():
+        def report(completed_count: int, _total: int, _known_count: int) -> None:
+            if report_due():
                 print(
-                    f"[{label}] RadioID-Auflösung: {completed_count}/{total} geprüft, "
-                    f"{known_count} bekannte Kontakte."
+                    f"[{label}] RadioID-Auflösung: {checked_before + completed_count}/{total_sources} "
+                    f"geprüft, {len(contacts)} bekannte Kontakte."
                 )
 
-        sorted_source_ids = sorted(source_ids)
-        records = radioid_client.get_users_by_ids(
-            sorted_source_ids, progress=report, on_error=on_resolve_error, cancel_event=cancel_event,
-            min_miss_interval_s=RADIOID_BACKGROUND_MIN_INTERVAL_S if min_live_interval_s > 0 else 0.0,
-        )
-        if pacer.cancelled():
-            return []
-        for source_id in sorted_source_ids:
-            contact = contact_from_record(source_id, records.get(source_id))
-            if contact is not None:
-                contacts.append(contact)
+        # In chunks, in rank order, until the budget is filled - the rest is never looked up.
+        chunk_size = 200
+        for start in range(0, total_sources, chunk_size):
+            chunk = ranked_ids[start:start + chunk_size]
+            records = radioid_client.get_users_by_ids(
+                chunk, progress=report, on_error=on_resolve_error, cancel_event=cancel_event,
+                min_miss_interval_s=RADIOID_BACKGROUND_MIN_INTERVAL_S if min_live_interval_s > 0 else 0.0,
+            )
+            if pacer.cancelled():
+                return []
+            for source_id in chunk:
+                contact = contact_from_record(source_id, records.get(source_id))
+                if contact is not None and (max_contacts is None or len(contacts) < max_contacts):
+                    contacts.append(contact)
+            checked_before += len(chunk)
+            if max_contacts is not None and len(contacts) >= max_contacts:
+                print(
+                    f"[{label}] Kontakt-Budget voll ({max_contacts}) nach {checked_before}/"
+                    f"{total_sources} geprüften IDs; die übrigen werden nicht aufgelöst."
+                )
+                break
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "
@@ -1389,6 +1430,36 @@ def _collect_geo_zone_heard_contacts(
         f"({len(dynamic_talkgroups)} dynamically active)."
     )
     return contacts
+
+
+def heard_contact_budget(codeplug, model, static_talkgroup_sources) -> int | None:
+    """How many heard contacts fit: the device's contact memory (model.max_contacts, shared
+    by contacts and talkgroups) minus the manual contacts and the talkgroups that are always
+    written (manual, 8/9, the geo-zone repeaters' static ones). Owner's shrink order: heard
+    contacts give way first, talkgroups keep their room. None: no device limit."""
+    device_max = getattr(model, "max_contacts", None)
+    if device_max is None:
+        return None
+    manual = max(len(codeplug.resolved_contacts), len(codeplug.contacts or []))
+    talkgroups = len(set(codeplug.talkgroups) | {8, 9} | set(static_talkgroup_sources))
+    return max(0, device_max - manual - talkgroups)
+
+
+def add_heard_contacts(
+    codeplug, model, static_talkgroup_sources, brandmeister_client, radioid_client, label: str,
+    **pacing: Any,
+) -> None:
+    """Collects the geo-zones' heard contacts within heard_contact_budget() and adds them to
+    codeplug.resolved_contacts - the one path for generation, the live preview and the
+    background warm-up (`pacing`: cancel_event/min_live_interval_s, see
+    _collect_geo_zone_heard_contacts())."""
+    heard = _collect_geo_zone_heard_contacts(
+        codeplug.zones, brandmeister_client, radioid_client, label,
+        max_contacts=heard_contact_budget(codeplug, model, static_talkgroup_sources), **pacing,
+    )
+    existing = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
+    codeplug.resolved_contacts.extend(contact for contact in heard if contact[1] not in existing)
+    codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
 
 
 def _build_cluster_roaming_zones(
@@ -2125,33 +2196,10 @@ def main(
             static_talkgroup_sources, repeater_device_names = _collect_geo_zone_static_talkgroups(
                 codeplug.zones, brandmeister_client, label
             )
-            heard_contacts = _collect_geo_zone_heard_contacts(
-                codeplug.zones, brandmeister_client, radioid_client, label
+            add_heard_contacts(
+                codeplug, model, static_talkgroup_sources, brandmeister_client, radioid_client, label
             )
-            existing_contact_ids = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
-            new_heard_contacts = [
-                contact for contact in heard_contacts if contact[1] not in existing_contact_ids
-            ]
-            # Explicitly requested shrink order when a device's own combined contact/talkgroup
-            # budget doesn't fit everything: drop the BrandMeister/radioid.net "heard contacts"
-            # first (they're the more disposable, automatically-collected half of "contacts:"),
-            # and only fall through to _resolve_talkgroups()'s own existing budget-based
-            # talkgroup drop below if that alone still isn't enough.
             device_max_contacts = getattr(model, "max_contacts", None)
-            if (
-                device_max_contacts is not None
-                and len(codeplug.resolved_contacts) + len(new_heard_contacts) > device_max_contacts
-            ):
-                print(
-                    f"[{label}] {len(codeplug.resolved_contacts)} manuelle Kontakte + "
-                    f"{len(new_heard_contacts)} von BrandMeister/radioid.net gehörte Kontakte "
-                    f"überschreiten das {device_max_contacts}-Kontakt-Budget des Geräts; "
-                    "verzichte auf die gehörten Kontakte.",
-                    file=sys.stderr,
-                )
-                new_heard_contacts = []
-            codeplug.resolved_contacts.extend(new_heard_contacts)
-            codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
             # A catalog-less static TG that's actually a known repeater's own device ID
             # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
             # a wasted network call and a worse name than the repeater's own real callsign.

@@ -240,7 +240,7 @@ Log = Callable[..., None]
 
 
 def _warm_last_heard(
-    cpgen_config: Any, codeplug: Any, label: str, codeplug_label: str, cancel: threading.Event,
+    cpgen_config: Any, codeplug: Any, model: Any, label: str, codeplug_label: str, cancel: threading.Event,
     report: Report, log: Log,
 ) -> None:
     """Last Heard TG determination and heard-contact collection for this codeplug's geo-zone
@@ -253,7 +253,7 @@ def _warm_last_heard(
     try:
         client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
         report(message=f"{codeplug_label}: Last Heard", zone="")
-        cpgen._collect_geo_zone_static_talkgroups(
+        static_talkgroup_sources, _names = cpgen._collect_geo_zone_static_talkgroups(
             codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
         if cancel.is_set():
@@ -264,8 +264,10 @@ def _warm_last_heard(
         # and the pacing above.
         import radioid
 
-        cpgen._collect_geo_zone_heard_contacts(
-            codeplug.zones, client, radioid.Radioid(cpgen_config.radioid_config()), label,
+        # Same budget as generation, so only the IDs generation would resolve are looked up.
+        cpgen.add_heard_contacts(
+            codeplug, model, static_talkgroup_sources, client,
+            radioid.Radioid(cpgen_config.radioid_config()), label,
             cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
     except Exception as exc:  # noqa: BLE001 - optional warm-up
@@ -299,9 +301,10 @@ def _warm_cached_codeplugs_first(
             codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
             label = f"HINTERGRUND | {codeplug_label}"
             report(message=f"{codeplug_label}: Last Heard (vorab)", zone="")
+            model = backend.resolved_model()
             try:
                 result = cpgen.build_codeplug_channels(
-                    codeplug, backend.resolved_model(), cpgen_config.repeater_sources(),
+                    codeplug, model, cpgen_config.repeater_sources(),
                     cpgen_config.brandmeister_config(),
                     geo_client, ov_channels, ov_sites, cept_data, label,
                     coverage_cpgen_config=cpgen_config, cancel_event=cancel, failure_messages=[],
@@ -317,7 +320,7 @@ def _warm_cached_codeplugs_first(
                 continue
             if result is None:
                 continue
-            _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
+            _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
             if cancel.is_set():
                 log("Hintergrundplanung abgebrochen.")
                 return None
@@ -327,7 +330,7 @@ def _warm_cached_codeplugs_first(
 
 def _last_heard_warmer(
     cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any, cept_data: Any,
-    warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]",
+    warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]",
     cancel: threading.Event, report: Report, log: Log,
 ) -> None:
     """Thread beside the main pass (owner: "geht statt vorher auch parallel?"): warms the
@@ -343,9 +346,9 @@ def _last_heard_warmer(
                 if item is None or cancel.is_set():
                     return
                 continue
-            index, codeplug, label, codeplug_label = item
+            index, codeplug, model, label, codeplug_label = item
             if index not in warmed:
-                _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
+                _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
             log(f"Last-Heard-Vorbereitung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
@@ -413,7 +416,7 @@ def _run_plan(
         with radiohorizon_precompute.worker_priority("background"),                 radiohorizon_zones.worker_limit(worker_count):
             # Last Heard/RadioID run in parallel (network-bound, beside the CPU-bound Radio
             # Horizon work): cached codeplugs first, then each codeplug as this pass builds it.
-            warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]" = queue.Queue()
+            warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]" = queue.Queue()
             warm_thread = threading.Thread(
                 target=_last_heard_warmer,
                 args=(cpgen_config, geo_client, ov_channels, ov_sites, cept_data, warm_queue, cancel, report, log),
@@ -447,7 +450,7 @@ def _run_main_pass(
     definitions: list, cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any,
     cept_data: Any, codeplug_units: "dict[int, set[tuple[str, str]]]",
     mark_units: Callable[[set[tuple[str, str]]], None],
-    warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]",
+    warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]",
     cancel: threading.Event, report: Report, log: Log, config_path: Any, fingerprint: str,
 ) -> None:
     """Builds every codeplug (computing Radio Horizon results) and hands each built one to
@@ -529,7 +532,7 @@ def _run_main_pass(
             )
         mark_units(current_units)
         if result is not None:
-            warm_queue.put((index, codeplug, label, codeplug_label))
+            warm_queue.put((index, codeplug, model, label, codeplug_label))
         report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
         log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
         _save_state(cpgen_config.cache_dir, {

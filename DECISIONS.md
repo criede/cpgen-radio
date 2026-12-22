@@ -8664,3 +8664,13 @@ executable is never in the way.
     subclass, so every caller already stops quietly - instead of computing), then each codeplug
     the main pass finishes. Owner: codeplugs that do not build are skipped and the others go on;
     an exception in one codeplug's build no longer ends the whole plan.
+
+466. **Heard contacts are trimmed to the device budget, not dropped.** Owner: "C bauen" after
+    a PD985 run collected 8078 DMR IDs (360 TG-wide Last Heard queries) and then, over the
+    1024-entry contact memory, discarded every heard contact. `cpgen.heard_contact_budget()`:
+    model.max_contacts minus manual contacts minus the always-written talkgroups (manual, 8/9,
+    the repeaters' static ones) - talkgroups keep priority, as before. IDs are ranked (heard
+    through the zones' own repeaters first, then most often heard) and resolved via
+    radioid.net in that order only until the budget is filled, so the rest costs no lookup.
+    `cpgen.add_heard_contacts()` is the one path for generation, preview and background
+    warm-up; a log line explains where the many IDs come from (TG-wide queries).

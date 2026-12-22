@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Heard contacts: instead of dropping all of them when they exceed the device's contact memory,
+  the best ones (heard via your own repeaters, then most often heard) fill the free budget;
+  only those are looked up on radioid.net. A log line explains where the many IDs come from.
 - Background planning prepares Last Heard TGs and RadioID contacts in parallel with the Radio
   Horizon computation, starting with codeplugs whose zones are already cached. A codeplug that
   fails to build is skipped; the others continue.

@@ -10097,14 +10097,10 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             static_talkgroup_sources, repeater_device_names = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
             )
-            heard_contacts = cpgen_module._collect_geo_zone_heard_contacts(
-                self.codeplug.zones, brandmeister_client, radioid_client, self.label
+            cpgen_module.add_heard_contacts(
+                self.codeplug, self.model, static_talkgroup_sources, brandmeister_client,
+                radioid_client, self.label,
             )
-            existing_contact_ids = {dmr_id for _name, dmr_id in self.codeplug.resolved_contacts}
-            self.codeplug.resolved_contacts.extend(
-                contact for contact in heard_contacts if contact[1] not in existing_contact_ids
-            )
-            self.codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
             # A catalog-less static TG that's actually a known repeater's own device ID
             # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
             # a wasted network call and a worse name than the repeater's own real callsign.
