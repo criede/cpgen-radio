@@ -9051,3 +9051,12 @@ executable is never in the way.
     names `config_gui.py` (PowerShell `Win32_Process` filter, `pkill -f` elsewhere), then runs
     the cargo build. Unsaved edits in the old window are lost - accepted for development.
 
+503. **An outdated channel-map result is cleared, never silently kept (amends #499).** Owner
+    turned on a global DOK zone and the map still showed the cached result: "Cache
+    invalidieren, Anzeige leer, nur auf Knopfdruck neu berechnen". The panel remembers the
+    `_channels_cache_config()` of the result on display and compares it on showEvent and
+    enterEvent (no config-changed signal exists; `collect()` measured at 0.3 ms). A mismatch
+    empties the map; it never starts a build (#-old: auto-rebuild on edits was rejected as
+    a live fetch per keystroke). The VS Code cargo tasks got an inline rustc problem
+    matcher: `$rustc` needs the rust-analyzer extension and failed the launch without it.
+

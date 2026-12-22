@@ -869,7 +869,9 @@ below) - only "Generic" is shared across both manufacturers now.
   the codeplug's own entry plus global settings (fold state stripped), the source-cache
   mtimes of its countries (`_country_source_fingerprint()`) and the program files' mtime;
   opening a codeplug tab shows a matching result (younger than `max_cache_age_days`)
-  without computing - a file read, no fetch.
+  without computing - a file read, no fetch. A shown result whose config part no longer
+  matches the current form (checked on show and when the mouse enters the panel - there is
+  no config-changed signal) is cleared; a new build again needs the button.
 - The Codeplugs tab bar has a context menu for cloning or deleting an entry. A clone is
   inserted directly after its source, copies its complete current in-memory settings, and
   receives the first free `device_id` of the form `<old-id>-2`, `<old-id>-3`, ... so its

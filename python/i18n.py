@@ -1161,6 +1161,7 @@ _CATALOG_EN: dict[str, str] = {
     "global - das Ziel übernimmt dann auch die globalen": "global - the target then uses the global ones too",
     "Auf der Karte zeigen": "Show on the map",
     "🛰️ Kanäle berechnen ({count} gespeichert)": "🛰️ Calculate channels ({count} saved)",
+    "🛰️ Kanäle berechnen (Konfiguration geändert)": "🛰️ Calculate channels (configuration changed)",
     "Ergebnis der letzten Berechnung mit derselben Konfiguration und denselben Quelldaten - neu berechnen ist nur nach einer Änderung nötig.": "Result of the last calculation with the same configuration and the same source data - recalculating is only needed after a change.",
     "Haken an/aus blendet die Zone und ihre Kanäle auf der Karte ein oder aus.": "The checkbox shows or hides the zone and its channels on the map.",
     "Zonen im Codeplug → Tabelle": "Codeplug zones → table",

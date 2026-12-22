@@ -11,7 +11,14 @@
                 "cwd": "${workspaceFolder}/rust",
                 "env": { "PATH": "C:\\msys64\\mingw64\\bin;${env:PATH}" }
             },
-            "problemMatcher": "$rustc",
+            "problemMatcher": {
+                "owner": "rust",
+                "fileLocation": ["relative", "${workspaceFolder}/rust"],
+                "pattern": [
+                    { "regexp": "^(warning|error)(?:\\[\\w+\\])?: (.*)$", "severity": 1, "message": 2 },
+                    { "regexp": "^\\s+-->\\s+(.*):(\\d+):(\\d+)$", "file": 1, "line": 2, "column": 3 }
+                ]
+            },
             "group": "build"
         },
         {
@@ -24,7 +31,14 @@
                 "cwd": "${workspaceFolder}/rust",
                 "env": { "PATH": "C:\\msys64\\mingw64\\bin;${env:PATH}" }
             },
-            "problemMatcher": "$rustc",
+            "problemMatcher": {
+                "owner": "rust",
+                "fileLocation": ["relative", "${workspaceFolder}/rust"],
+                "pattern": [
+                    { "regexp": "^(warning|error)(?:\\[\\w+\\])?: (.*)$", "severity": 1, "message": 2 },
+                    { "regexp": "^\\s+-->\\s+(.*):(\\d+):(\\d+)$", "file": 1, "line": 2, "column": 3 }
+                ]
+            },
             "group": "build"
         },
         {

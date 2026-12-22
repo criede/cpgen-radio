@@ -10745,6 +10745,9 @@ class CodeplugChannelsMapPanel(QWidget):
         # caller (seed(), a live build, provider_combo's own tile-provider switch, ...)
         # triggered that render.
         self._shown_since_last_render = False
+        # _channels_cache_config() of the result on display (live build or cache hit); None
+        # for a seeded one (viewer, popup) or none at all. See _drop_outdated_result().
+        self._shown_inputs: dict[str, Any] | None = None
 
         top = QHBoxLayout()
         top.addWidget(QLabel(tr("Karte:")))
@@ -11022,6 +11025,7 @@ class CodeplugChannelsMapPanel(QWidget):
         if cached is None or self._channels_ever_built:
             return
         self._on_built(*cached)
+        self._shown_inputs = cache_config
         self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gespeichert)").format(count=len(cached[0])))
         self.build_btn.setToolTip(tr(
             "Ergebnis der letzten Berechnung mit derselben Konfiguration und denselben "
@@ -11132,6 +11136,7 @@ class CodeplugChannelsMapPanel(QWidget):
         finishes."""
         if generation == self._generation:
             self._on_built(*args)
+            self._shown_inputs = self._worker.cache_config if self._worker is not None else None
 
     def _on_worker_ended(self, generation: int) -> None:
         """The thread ended. A cancelled build (log window closed) sends neither
@@ -11600,6 +11605,7 @@ class CodeplugChannelsMapPanel(QWidget):
         without discarding the user's since-changed filter selections (uses
         _render_map_preserving_view(), not a full _render_map())."""
         super().showEvent(event)
+        QTimer.singleShot(0, self._drop_outdated_result)
         if self._channels_ever_built and not self._shown_since_last_render:
             self._shown_since_last_render = True
             self._render_map_preserving_view()
@@ -11633,6 +11639,44 @@ class CodeplugChannelsMapPanel(QWidget):
             self.show_labels_button.set_selected(label_filter)
         self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
         self._set_build_btn_bold(False)
+        self._render_map()
+
+    def enterEvent(self, event) -> None:  # noqa: N802 - Qt override
+        # An edit in the same codeplug tab sends no showEvent; the mouse reaching the map is
+        # the next moment the result is looked at.
+        super().enterEvent(event)
+        self._drop_outdated_result()
+
+    def _drop_outdated_result(self) -> None:
+        """Empties the map when the configuration changed since the result on display was
+        computed (owner: "Cache invalidieren, Anzeige leer, nur auf Knopfdruck neu
+        berechnen") - there is no config-changed signal, so this compares on show/enter;
+        a collect() is well under a millisecond. Never starts a build itself."""
+        if (
+            self._shown_inputs is None or self._config_provider is None or self._match_provider is None
+            or (self._worker is not None and self._worker.isRunning())
+        ):
+            return
+        if _channels_cache_config(self._config_provider(), self._match_provider()) == self._shown_inputs:
+            return
+        self._shown_inputs = None
+        self._channels = []
+        self._geo_zone_channel_names = set()
+        self._set_zone_details({})
+        self._zones = []
+        self._geo_zone_counts = {}
+        self._unused_repeaters = []
+        self._alphabetical_zone_names = []
+        self._geo_zone_channel_map = {}
+        self._full_channels = []
+        self._channels_ever_built = False
+        self._refresh_zone_select_list()
+        self._update_filter_availability()
+        self._apply_map_size()
+        self.limits_bar.setVisible(False)
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen (Konfiguration geändert)"))
+        self.build_btn.setToolTip(self._build_btn_tooltip)
+        self._set_build_btn_bold(True)
         self._render_map()
 
     def _open_in_window(self) -> None:
