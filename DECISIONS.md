@@ -8977,3 +8977,13 @@ executable is never in the way.
     itself is skipped. No border data: no check, never a guessed finding; the border file's
     mtime and comparison_version 26 are in the cache fingerprint. The PDF's own loader moved
     into the same module (one download/match implementation).
+
+494. **przemienniki.net pages in the GUI language.** Owner: "bei Links auf przemienniki die
+    Sprache korrekt setzen gem. Sprache der GUI, notfalls Englisch". The entry page's own
+    hreflang links (checked 2026-12-22) put German at repeate.rs/de/repeaters/<band>/<call>
+    and British English at repeate.rs/uk/repeaters/...; their correction buttons ("Korrektur
+    melden", "Report correction") post to repeate.rs/de/neuer-repeater/ and
+    repeate.rs/uk/report-a-change/, whose field labels the fill-in help now uses.
+    `PrzemiennikiSource.correction()` rewrites the export's przemienniki.net link at click
+    time (cached comparisons keep the raw link); any language other than German gets
+    English. The report text stays English - przemienniki's team reads it.

@@ -644,20 +644,41 @@ class PrzemiennikiSource(_SingleFileSource):
     # countries only a copy of a national list.
     priority = {"frequency": 25, "ctcss": 25, "color_code": 25, "location": 25, "status": 25}
 
+    # The site's own language versions (verified 2026-12-22 from the entry page's
+    # hreflang links and their "Korrektur melden"/"Report correction" forms): German on
+    # repeate.rs/de, English on repeate.rs/uk, Polish on przemienniki.net. Owner: "bei
+    # Links auf przemienniki die Sprache korrekt setzen gem. Sprache der GUI, notfalls
+    # Englisch" - the GUI has German and English, so Polish is never chosen.
+    _ENTRY_PREFIX = "https://przemienniki.net/przemienniki/"
+    _LANGUAGE_SITES = {
+        "de": ("https://repeate.rs/de/repeaters/", "https://repeate.rs/de/neuer-repeater/",
+               'przemienniki.net-Eintrag (deutsche Seite); dort "Korrektur melden".',
+               {"RX MHz (Ausgabe)": "Sendefrequenz [MHz]", "TX MHz (Eingabe)": "Empfangsfrequenz [MHz]",
+                "CTCSS TX": "RX CTCSS", "CTCSS RX": "TX CTCSS", "Farbcode": "Color Code (CC)",
+                "Status": "Status", "Koordinaten": "Breitengrad (Lat) / Längengrad (Lng)",
+                "Locator": "Maidenhead-Locator"}),
+        "en": ("https://repeate.rs/uk/repeaters/", "https://repeate.rs/uk/report-a-change/",
+               'przemienniki.net-Eintrag (englische Seite); dort "Report correction".',
+               {"RX MHz (Ausgabe)": "TX Frequency [MHz]", "TX MHz (Eingabe)": "RX Frequency [MHz]",
+                "CTCSS TX": "RX CTCSS", "CTCSS RX": "TX CTCSS", "Farbcode": "Color Code (CC)",
+                "Status": "Status", "Koordinaten": "Latitude (Lat) / Longitude (Lng)",
+                "Locator": "Maidenhead Locator"}),
+    }
+
     def correction(self, repeater: Any) -> Correction | None:
         # Its correction form keys on an internal id the export does not carry, so the
-        # entry page (export <link>) with its "Zgłoś poprawkę" button; else the blank form.
-        fields = {
-            # Named from the repeater's side: it sends (TX) our RX and receives our TX.
-            "RX MHz (Ausgabe)": "Częstotliwość Nadawania (TX)", "TX MHz (Eingabe)": "Częstotliwość Odbioru (RX)",
-            "CTCSS TX": "CTCSS RX (Odbiorczy)", "CTCSS RX": "CTCSS TX (Nadawczy)", "Farbcode": "Color Code (CC)",
-            "Status": "Status", "Koordinaten": "Szerokość (Lat) / Długość (Lng)", "Locator": "Lokator Maidenhead",
-        }
-        if repeater.entry_url:
-            return Correction(repeater.entry_url, "przemienniki.net-Eintrag; dort \"Zgłoś poprawkę\", Text ins Feld "
-                              "\"Twoje uwagi do zgłoszenia\".", german=False, form_fields=fields)
-        return Correction("https://przemienniki.net/zglos-zmiane/", "przemienniki.net-Korrekturformular.",
-                          german=False, form_fields=fields)
+        # entry page (export <link>) with its correction button; else the blank form. Form
+        # fields are named from the repeater's side: it sends (TX) our RX and receives our TX.
+        # The report text itself stays English (german=False): przemienniki's team reads it.
+        entry_base, blank_form, hint, fields = self._LANGUAGE_SITES.get(
+            i18n.current_language(), self._LANGUAGE_SITES["en"],
+        )
+        entry_url = repeater.entry_url
+        if entry_url.startswith(self._ENTRY_PREFIX):
+            entry_url = entry_base + entry_url[len(self._ENTRY_PREFIX):]
+        if entry_url:
+            return Correction(entry_url, hint, german=False, form_fields=fields)
+        return Correction(blank_form, "przemienniki.net-Korrekturformular.", german=False, form_fields=fields)
 
     def module(self) -> Any:
         import przemienniki
