@@ -264,19 +264,38 @@ different:
   are dropped until the zone fits. Without it, generation stops with a message.
 - **An `area` with several points** is not changed automatically; generation stops with
   the device-limit message. Reduce the radius or the points, or add a band/mode filter.
-- **Several countries**: by default a zone stays one zone across a border and keeps only
-  frequencies that are legal in every country it covers (CEPT list).
-  - "Split the zone into one zone per country when it covers several countries" makes one
-    zone per country instead (`+ALPEN DL`, `+ALPEN OE`).
-  - "For routes, split by country first" (routes only) splits by country before
-    splitting by size, so no piece mixes two countries (`+TOUR DL 1`, `+TOUR OE`).
-  - Roaming zones and AnyTone scan lists are always split per country.
+- **Several countries**: see "Zones across borders" below.
 - **Content "Repeaters and calls/OV separate (2 zones)"** moves the calling/OV channels into
   their own zone, which frees room in the repeater zone. It is the default on the VR-N76,
   whose zones hold only 31 channels.
 - **Roaming zones** have their own, smaller limit (AnyTone 64). A route's roaming zone is
   split along the route as well; for a circle, "Sort channels by distance to this point" keeps the nearest ones,
   otherwise generation stops. The zone itself keeps all its channels; only fewer of them roam.
+
+#### Zones across borders
+
+Abroad you transmit under the host country's rules (CEPT licence), and they differ, most
+of all on 70 cm. cpgen does not know in which country you will press the PTT. So it checks
+each repeater's **input** - the frequency your radio transmits on - against the
+[CEPT country list](#hardcoded) of every country the zone is used in, and drops the
+repeater from that zone where it would be illegal (with a warning in the log; the country
+zones keep it).
+
+**Example: a route Hamburg → Flensburg → Copenhagen.** Germany allows 430-440 MHz,
+Denmark (like Sweden and Norway) only 432-438 MHz. German 70 cm repeaters send around
+438.6-439.4 MHz and listen around 431.0-431.8 MHz - in Denmark you may not transmit there.
+
+| Setting | Zones | German 70 cm repeaters |
+|---|---|---|
+| Default | `+NORD` (pieces `+NORD 1`, `+NORD 2`, ... if too big) | Dropped from every piece that also covers Denmark - you can use that zone everywhere, so it must be legal everywhere. Pieces only in Germany keep them. |
+| "Split the zone into one zone per country when it covers several countries" | `+NORD DL`, `+NORD OZ` | Kept in `+NORD DL`: each zone is checked against its own country only, because you use it only there. |
+| "For routes, split by country first" | `+NORD DL`, `+NORD OZ` (then `+NORD DL 1`, `+NORD DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
+
+So for a trip across a border with different 70 cm ranges, choose one of the two split
+options; the default suits borders where the ranges are the same (Germany, Austria,
+Switzerland: 430-440 MHz each). Roaming zones and AnyTone scan lists are always split per
+country - the radio switches repeaters by itself there, so it must never roam into one it
+may not use. "Countries the zone covers" means the countries of the repeaters it matched.
 
 **What to choose when:**
 

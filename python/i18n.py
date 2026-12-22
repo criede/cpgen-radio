@@ -1788,8 +1788,9 @@ _CATALOG_EN: dict[str, str] = {
     "in jedem abgedeckten Land erlaubt ist, werden stattdessen anhand der "
     "CEPT-Frequenzliste aus der Zonen-Auswahl entfernt (mit Warnung im "
     "Generierungs-Log). Aktiviert: Die Zone wird stattdessen in je eine Zone "
-    "pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"), wie früher immer. "
-    "Betrifft nur diese Zone selbst - abgeleitete Roaming- und Scanlisten "
+    "pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"); jede wird nur nach "
+    "den Regeln ihres eigenen Landes geprüft und verliert so keine Kanäle wegen des "
+    "Nachbarlandes. Betrifft nur diese Zone selbst - abgeleitete Roaming- und Scanlisten "
     "werden weiterhin immer pro Land getrennt.":
         "Off by default: a zone whose repeaters cover several countries stays "
         "one single, combined zone across every country it covers - individual "
@@ -1797,8 +1798,9 @@ _CATALOG_EN: dict[str, str] = {
         "frequency) isn't permitted in every covered country are instead "
         "excluded from the zone's selection based on the CEPT frequency list "
         "(with a warning in the generation log). Enabled: the zone is instead "
-        "split into one zone per country (e.g. \"+ALPINE DL\"/\"+ALPINE OE\"), "
-        "as it always was before. Only affects this zone itself - derived "
+        "split into one zone per country (e.g. \"+ALPINE DL\"/\"+ALPINE OE\"); each "
+        "is checked against its own country's rules only, so it loses no channels "
+        "because of the neighbouring country. Only affects this zone itself - derived "
         "roaming and scan lists are still always split by country.",
     "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
     "Ob eine Zone mit Relais aus mehreren Ländern abschließend pro Land "

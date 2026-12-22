@@ -8741,3 +8741,12 @@ executable is never in the way.
     a first start until two manually issued tokens had arrived. Keys are added later in the
     "Allgemein" tab; the README explains them. `_WizardTokensPage` and its strings were
     removed.
+
+474. **With "one zone per country", each country's zone is checked against its own country
+    only.** Owner-approved. The CEPT legality filter in `_build_geo_zones()` ran before the
+    final per-country split and checked every channel against every country the piece
+    covered, so e.g. on a route Hamburg → Copenhagen all German 70 cm repeaters (inputs
+    431.0-431.8 MHz, Denmark allows 432-438 MHz) were dropped and "+NORD DL" vanished. With
+    `final_country_split` a channel is now checked against its repeater's own country - the
+    zone it lands in is used only there. The combined default keeps the all-countries check
+    (that zone is used everywhere); `split_by_country` pieces were single-country already.

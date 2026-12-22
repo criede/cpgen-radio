@@ -278,13 +278,7 @@ etwas anderes bedeutet:
 - **Ein `area` mit mehreren Punkten** wird nicht automatisch verändert; die Erzeugung bricht
   mit der Meldung zur Gerätegrenze ab. Radius oder Punkte verkleinern oder einen
   Band-/Betriebsartfilter setzen.
-- **Mehrere Länder**: Standardmäßig bleibt eine Zone über eine Grenze hinweg eine Zone und
-  behält nur Frequenzen, die in jedem ihrer Länder erlaubt sind (CEPT-Liste).
-  - „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ macht
-    stattdessen eine Zone je Land (`+ALPEN DL`, `+ALPEN OE`).
-  - „Bei Routen zuerst nach Ländern aufteilen“ (nur Routen) teilt erst nach Land und dann
-    nach Größe, so mischt kein Stück zwei Länder (`+TOUR DL 1`, `+TOUR OE`).
-  - Roamingzonen und AnyTone-Scanlisten werden immer nach Land geteilt.
+- **Mehrere Länder**: siehe „Zonen über Grenzen“ unten.
 - **Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“** legt die Anruf-/OV-Kanäle in eine eigene
   Zone und schafft so Platz in der Relaiszone. Beim VR-N76 ist das Standard, seine Zonen
   fassen nur 31 Kanäle.
@@ -292,6 +286,32 @@ etwas anderes bedeutet:
   wird ebenfalls entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt sortieren“
   die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle Kanäle, nur
   weniger davon roamen.
+
+#### Zonen über Grenzen
+
+Im Ausland funkt man nach den Regeln des Gastlandes (CEPT-Lizenz), und die unterscheiden
+sich, vor allem auf 70 cm. cpgen weiß nicht, in welchem Land man die PTT drückt. Darum prüft
+es die **Eingabe** jedes Relais - die Frequenz, auf der das eigene Gerät sendet - gegen die
+[CEPT-Länderliste](#fest-eingebaut) jedes Landes, in dem die Zone benutzt wird, und nimmt das
+Relais aus dieser Zone, wo es verboten wäre (mit Warnung im Log; die Länderzonen behalten
+es).
+
+**Beispiel: eine Route Hamburg → Flensburg → Kopenhagen.** Deutschland erlaubt
+430-440 MHz, Dänemark (wie Schweden und Norwegen) nur 432-438 MHz. Deutsche 70-cm-Relais
+senden um 438,6-439,4 MHz und hören um 431,0-431,8 MHz - in Dänemark darf man dort nicht
+senden.
+
+| Einstellung | Zonen | Deutsche 70-cm-Relais |
+|---|---|---|
+| Standard | `+NORD` (Stücke `+NORD 1`, `+NORD 2`, ... wenn zu groß) | Fallen aus jedem Stück, das auch Dänemark abdeckt - so eine Zone kann man überall benutzen, also muss sie überall legal sein. Stücke nur in Deutschland behalten sie. |
+| „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+NORD DL`, `+NORD OZ` | Bleiben in `+NORD DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
+| „Bei Routen zuerst nach Ländern aufteilen“ | `+NORD DL`, `+NORD OZ` (danach `+NORD DL 1`, `+NORD DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
+
+Für eine Reise über eine Grenze mit unterschiedlichen 70-cm-Bereichen also eine der beiden
+Trenn-Optionen wählen; der Standard passt an Grenzen mit gleichen Bereichen (Deutschland,
+Österreich, Schweiz: je 430-440 MHz). Roamingzonen und AnyTone-Scanlisten werden immer nach
+Land getrennt - dort wechselt das Gerät selbst das Relais und darf nie in eines roamen, das
+man nicht benutzen darf. „Länder der Zone“ heißt: die Länder der Relais, die sie gefunden hat.
 
 **Was wann wählen:**
 

@@ -623,7 +623,8 @@ class GeoZoneSpec:
     # legality filter, not physical country separation, is what keeps the merged zone's own
     # relay selection usable everywhere it's offered. True restores the historical, always-on
     # per-country split (e.g. "+ALPINE DL"/"+ALPINE OE") for a user who wants that shape
-    # explicitly. Never affects _build_roaming()'s or
+    # explicitly; each country's zone is then checked against that country's rules only
+    # (DECISIONS #474). Never affects _build_roaming()'s or
     # anytone._split_scan_list_zone_by_country()'s own, separate, unconditional per-country
     # splits of a zone's derived RoamingZone.CSV/ScanList.CSV entries - see DECISIONS.md.
     final_country_split: bool = False
@@ -3658,13 +3659,20 @@ def _build_geo_zones(
         # channels - a country whose only candidate gets excluded here must still count as
         # "covered" while evaluating every other channel, since the zone still
         # geographically overlaps it regardless of whether anything legal remains there.
+        # With final_country_split the piece becomes one zone per country below, each used
+        # only in its own country - so a channel is checked against its own country alone
+        # (owner, DECISIONS #474); checking it against every covered country used to strip
+        # e.g. "+ALPEN DL" of channels legal in Germany but not in Austria.
         if cept_frequencies_data:
             covered_countries = sorted({channel.repeater.country or "Unknown" for channel in zone_channels})
             legal_channels = []
             for channel in zone_channels:
+                checked_in = (
+                    [channel.repeater.country or "Unknown"] if sub_spec.final_country_split else covered_countries
+                )
                 illegal_in = next(
                     (
-                        country for country in covered_countries
+                        country for country in checked_in
                         if not cept_frequencies.frequency_allowed(
                             country, channel.repeater.tx_frequency, cept_frequencies_data
                         )
@@ -3675,7 +3683,7 @@ def _build_geo_zones(
                     legal_channels.append(channel)
                 else:
                     warnings.warn(
-                        f"Geo-zone {original_name!r} covers {illegal_in}, where "
+                        f"Geo-zone {original_name!r} is used in {illegal_in}, where "
                         f"{channel.repeater.callsign!r}'s {channel.repeater.tx_frequency:.4f} MHz "
                         "is not CEPT-licensed for use in at least one licence class; excluded "
                         "from the zone's relay selection."

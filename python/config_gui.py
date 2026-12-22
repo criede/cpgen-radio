@@ -3974,7 +3974,8 @@ class GeoZoneDialog(QDialog):
             "Land erlaubt ist, werden stattdessen anhand der CEPT-Frequenzliste aus der "
             "Zonen-Auswahl entfernt (mit Warnung im Generierungs-Log). Aktiviert: Die Zone "
             "wird stattdessen in je eine Zone pro Land aufgeteilt (z. B. \"+ALPEN DL\"/"
-            "\"+ALPEN OE\"), wie früher immer. Betrifft nur diese Zone selbst - abgeleitete "
+            "\"+ALPEN OE\"); jede wird nur nach den Regeln ihres eigenen Landes geprüft "
+            "und verliert so keine Kanäle wegen des Nachbarlandes. Betrifft nur diese Zone selbst - abgeleitete "
             "Roaming- und Scanlisten werden weiterhin immer pro Land getrennt."
         ))
 
