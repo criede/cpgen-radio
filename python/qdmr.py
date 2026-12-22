@@ -17,7 +17,7 @@ import yaml
 from anytone import ANYTONE_MODELS, _csv_safe_value, build_radio_id_rows
 from codeplug import (
     Codeplug, DEFAULT_CONTACT_TALKGROUP_ID, DEFAULT_CONTACT_TALKGROUP_NAME,
-    build_receive_group_lists,
+    aprs_path_hops, build_receive_group_lists,
 )
 
 
@@ -64,7 +64,6 @@ _QDMR_APRS_ICONS = (
     "Glider Hospital IOTA Jeep SmallTruck Laptop MicE Node EOC Rover Grid Antenna PowerBoat "
     "TruckStop TruckLarge Van Water XAPRS Yagi Shelter"
 ).split()
-_APRS_HOP_RE = re.compile(r"([A-Z0-9]+)-(\d+)")
 
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:
@@ -76,10 +75,6 @@ def _aprs_icon(table: str, code: str) -> str:
         return "None"
     index = ord(code) - ord("!")
     return _QDMR_APRS_ICONS[index] if 0 <= index < len(_QDMR_APRS_ICONS) else "None"
-
-
-def _aprs_path(value: str) -> list[str]:
-    return [f"{call}-{ssid}" for call, ssid in _APRS_HOP_RE.findall(value.upper())]
 
 
 def _positioning(codeplug: Codeplug, anytone: bool, rows: list[dict[str, str]], contact) -> tuple[list[dict[str, Any]], dict[int, str]]:
@@ -102,7 +97,7 @@ def _positioning(codeplug: Codeplug, anytone: bool, rows: list[dict[str, str]], 
             "message": aprs.get("Enter Your Sending Text", ""),
             "destination": f"{aprs.get('TOCALL', '')}-{aprs.get('TOCALL SSID', '0')}",
             "source": f"{aprs.get('Your Call Sign', '')}-{aprs.get('Your SSID', '0')}",
-            "path": _aprs_path(aprs.get("Digipeater Path", "")),
+            "path": aprs_path_hops(aprs.get("Digipeater Path", ""), strict=False),
             "anytone": {
                 "txDelay": f"{int(aprs.get('Transmit Delay[ms]') or 0)} ms",
                 "preWaveDelay": f"{int(aprs.get('Prewave Time[ms]') or 0)} ms",

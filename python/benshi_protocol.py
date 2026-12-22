@@ -8,7 +8,7 @@ layout): benlink 0.1.1 rejects the VR-N76's real replies (non-zero padding bits 
 bytes in device info/status/settings), its RFCOMM transport cannot connect on Windows,
 and it has no region commands at all. Everything below was verified against raw replies
 captured from a real VR-N76 (firmware 150): device info, 32 channel records of the active
-region, region names.
+region, region names, and the APRS part (settings, BSS settings, APRS path - see there).
 
 Message layout (big-endian): command group (16 bit, BASIC=2), reply flag (1 bit) + command
 (15 bit), body. Over BLE a message is sent as-is; over classic Bluetooth (SPP) it is wrapped
@@ -32,11 +32,16 @@ REPLY_FLAG = 0x8000
 GET_DEV_INFO = 4
 READ_STATUS = 5
 READ_SETTINGS = 10
+WRITE_SETTINGS = 11
 READ_RF_CH = 13
 WRITE_RF_CH = 14
 GET_HT_STATUS = 20
+READ_BSS_SETTINGS = 33
+WRITE_BSS_SETTINGS = 34
 WRITE_REGION_NAME = 59
 SET_REGION = 60
+SET_APRS_PATH = 71
+GET_APRS_PATH = 72
 READ_REGION_NAME = 73
 
 REPLY_SUCCESS = 0
@@ -457,3 +462,179 @@ def set_region_request(region: int) -> bytes:
     """Switch the active region (zone); READ_RF_CH/WRITE_RF_CH act on the active region only.
     Body: the region index as one byte (verified on a real VR-N76 via the HT status)."""
     return encode_message(SET_REGION, bytes([region]))
+
+
+# --------------------------------------------------------------------------------------
+# APRS: settings (APRS channel), BSS settings (identity, comment), APRS path
+# --------------------------------------------------------------------------------------
+# Verified on a real VR-N76 (firmware 150): READ_SETTINGS replies with 26 bytes (benlink
+# knows 22), READ_BSS_SETTINGS with 50 (benlink's BSSSettings), GET_APRS_PATH with the path
+# as text plus NUL ("WIDE1-1,WIDE2-1"); writing each body back unchanged succeeds and reads
+# back byte-identical. The radio stores ANY path text (64 x "A" included) - validation is
+# ours (aprs_path_hops()). Only the fields below are ever changed; every other bit, and the
+# bytes past our layouts, are written back exactly as read (apply_aprs()).
+
+# benlink's Settings up to auto_share_loc_ch_upper. The APRS channel is split:
+# raw = upper << 5 | lower; 0 = "follow the current channel", otherwise slot index + 1
+# (the radio's own "APRS channel 32" read back as raw 32 = upper 1, lower 0).
+_SETTINGS_LAYOUT: list[tuple[str, int]] = [
+    ("channel_a_lower", 4), ("channel_b_lower", 4), ("scan", 1), ("aghfp_call_mode", 1),
+    ("double_channel", 2), ("squelch_level", 4), ("tail_elim", 1), ("auto_relay_en", 1),
+    ("auto_power_on", 1), ("keep_aghfp_link", 1), ("mic_gain", 3), ("tx_hold_time", 4),
+    ("tx_time_limit", 5), ("local_speaker", 2), ("bt_mic_gain", 3), ("adaptive_response", 1),
+    ("dis_tone", 1), ("power_saving_mode", 1), ("auto_power_off", 3), ("auto_share_loc_ch", 5),
+    ("hm_speaker", 2), ("positioning_system", 4), ("time_offset", 6), ("use_freq_range_2", 1),
+    ("ptt_lock", 1), ("leading_sync_bit_en", 1), ("pairing_at_power_on", 1), ("screen_timeout", 5),
+    ("kiss_upload_tx_msg", 1), ("kiss_en", 1), ("imperial_unit", 1), ("channel_a_upper", 4),
+    ("channel_b_upper", 4), ("wx_mode", 2), ("noaa_ch", 4), ("vfol_tx_power_x", 2),
+    ("vfo2_tx_power_x", 2), ("dis_digital_mute", 1), ("signaling_ecc_en", 1), ("ch_data_lock", 1),
+    ("auto_share_loc_ch_upper", 3),
+]
+_SETTINGS_PREFIX_BYTES = 12  # the layout above is 96 bits; the rest stays as read
+_SETTINGS_BYTES = 26  # what firmware 150 sends
+
+# benlink's BSSSettings (50 bytes; the VR-N76 with firmware 150 sends exactly this).
+_APRS_CALLSIGN_BYTES, _BEACON_MESSAGE_BYTES, _APRS_SYMBOL_BYTES = 6, 18, 2
+_BSS_LAYOUT: list[tuple[str, int]] = [
+    ("max_fwd_times", 4), ("time_to_live", 4), ("ptt_release_send_location", 1),
+    ("ptt_release_send_id_info", 1), ("ptt_release_send_bss_user_id", 1), ("should_share_location", 1),
+    ("send_pwr_voltage", 1), ("packet_format", 1), ("allow_position_check", 1), ("unk_0", 1),
+    ("aprs_ssid", 4), ("smart_beacon_en", 1), ("mic_e_en", 1), ("send_id_by_aprs", 1), ("unk_1", 1),
+    ("location_share_interval", 8), ("bss_user_id_lower", 32), ("ptt_release_id_info", 12 * 8),
+    ("beacon_message", _BEACON_MESSAGE_BYTES * 8), ("aprs_symbol", _APRS_SYMBOL_BYTES * 8),
+    ("aprs_callsign", _APRS_CALLSIGN_BYTES * 8), ("bss_user_id_upper", 32),
+]
+_BSS_BYTES = 50
+APRS_CALLSIGN_MAX = _APRS_CALLSIGN_BYTES
+APRS_COMMENT_MAX = _BEACON_MESSAGE_BYTES
+
+
+@dataclass(frozen=True)
+class AprsSettings:
+    """What cpgen sets for APRS; None = leave the radio's value. `channel_slot` is the
+    0-based slot the radio sends its position on (the zone's fixed APRS slot)."""
+
+    callsign: str | None = None
+    ssid: int | None = None
+    symbol: str | None = None
+    comment: str | None = None
+    path: str | None = None
+    channel_slot: int | None = None
+
+
+def read_settings_request() -> bytes:
+    return encode_message(READ_SETTINGS)
+
+
+def read_bss_settings_request() -> bytes:
+    # The one body byte (2) is what benlink and the official app send.
+    return encode_message(READ_BSS_SETTINGS, bytes([2]))
+
+
+def get_aprs_path_request() -> bytes:
+    return encode_message(GET_APRS_PATH)
+
+
+# Any length is read (and backed up); check_aprs_layout() decides whether we may change it.
+def parse_settings_reply(data: bytes) -> bytes:
+    return reply_body(data, READ_SETTINGS)
+
+
+def parse_bss_settings_reply(data: bytes) -> bytes:
+    return reply_body(data, READ_BSS_SETTINGS)
+
+
+def parse_aprs_path_reply(data: bytes) -> bytes:
+    """The raw path bytes as stored (text, NUL, possibly more NULs)."""
+    return reply_body(data, GET_APRS_PATH)
+
+
+def write_settings_request(raw: bytes) -> bytes:
+    return encode_message(WRITE_SETTINGS, raw)
+
+
+def write_bss_settings_request(raw: bytes) -> bytes:
+    return encode_message(WRITE_BSS_SETTINGS, raw)
+
+
+def set_aprs_path_request(raw: bytes) -> bytes:
+    return encode_message(SET_APRS_PATH, raw)
+
+
+def aprs_path_text(raw: bytes) -> str:
+    return _decode_name(raw)
+
+
+def _text_field(value: int, length: int) -> str:
+    return _decode_name(value.to_bytes(length, "big"))
+
+
+def _text_value(text: str, length: int) -> int:
+    return int.from_bytes(_encode_name(text, length), "big")
+
+
+def _apply_layout(raw: bytes, layout: list[tuple[str, int]], prefix_bytes: int, changes: dict[str, int]) -> bytes:
+    """`raw` with `changes` applied to its first `prefix_bytes` (bit layout `layout`), the
+    rest untouched."""
+    fields = _unpack_bits(raw[:prefix_bytes], layout)
+    fields.update(changes)
+    return _pack_bits(fields, layout, prefix_bytes) + raw[prefix_bytes:]
+
+
+def check_aprs_layout(settings: bytes, bss: bytes) -> None:
+    """BenshiProtocolError unless both blocks look like the layout verified on firmware 150.
+    A re-encode roundtrip (as for channels) proves nothing here - the layouts cover every
+    bit, so any bytes survive it. What does: the exact lengths, and the text fields holding
+    printable ASCII up to their NUL padding."""
+    if len(settings) != _SETTINGS_BYTES or len(bss) != _BSS_BYTES:
+        raise BenshiProtocolError(
+            f"unknown APRS settings layout ({len(settings)}/{len(bss)} bytes, expected "
+            f"{_SETTINGS_BYTES}/{_BSS_BYTES}) - nothing will be written"
+        )
+    fields = _unpack_bits(bss, _BSS_LAYOUT)
+    for name, length in (("aprs_callsign", _APRS_CALLSIGN_BYTES), ("aprs_symbol", _APRS_SYMBOL_BYTES),
+                         ("beacon_message", _BEACON_MESSAGE_BYTES)):
+        text = fields[name].to_bytes(length, "big").split(b"\x00")[0]
+        if any(not 0x20 <= byte < 0x7F for byte in text):
+            raise BenshiProtocolError(f"unknown APRS settings layout ({name}: {text.hex()}) - nothing will be written")
+
+
+def aprs_summary(settings: bytes, bss: bytes, path: bytes) -> AprsSettings:
+    """What the radio holds, in AprsSettings terms (log and tests)."""
+    s = _unpack_bits(settings[:_SETTINGS_PREFIX_BYTES], _SETTINGS_LAYOUT)
+    b = _unpack_bits(bss, _BSS_LAYOUT)
+    raw_channel = s["auto_share_loc_ch_upper"] << 5 | s["auto_share_loc_ch"]
+    return AprsSettings(
+        callsign=_text_field(b["aprs_callsign"], _APRS_CALLSIGN_BYTES), ssid=b["aprs_ssid"],
+        symbol=_text_field(b["aprs_symbol"], _APRS_SYMBOL_BYTES),
+        comment=_text_field(b["beacon_message"], _BEACON_MESSAGE_BYTES),
+        path=aprs_path_text(path), channel_slot=raw_channel - 1 if raw_channel else None,
+    )
+
+
+def apply_aprs(settings: bytes, bss: bytes, path: bytes, wanted: AprsSettings) -> tuple[bytes, bytes, bytes]:
+    """(settings, BSS settings, path) bytes with `wanted` applied; unchanged parts stay
+    byte-identical. A path equal in text keeps the radio's own bytes. Raises
+    BenshiProtocolError for a layout we do not know (check_aprs_layout())."""
+    check_aprs_layout(settings, bss)
+    settings_changes: dict[str, int] = {}
+    if wanted.channel_slot is not None:
+        raw_channel = wanted.channel_slot + 1
+        settings_changes = {"auto_share_loc_ch": raw_channel & 0x1F, "auto_share_loc_ch_upper": raw_channel >> 5}
+    bss_changes: dict[str, int] = {}
+    if wanted.callsign is not None:
+        bss_changes["aprs_callsign"] = _text_value(wanted.callsign, _APRS_CALLSIGN_BYTES)
+    if wanted.ssid is not None:
+        bss_changes["aprs_ssid"] = wanted.ssid
+    if wanted.symbol is not None:
+        bss_changes["aprs_symbol"] = _text_value(wanted.symbol, _APRS_SYMBOL_BYTES)
+    if wanted.comment is not None:
+        bss_changes["beacon_message"] = _text_value(wanted.comment, _BEACON_MESSAGE_BYTES)
+    new_path = path
+    if wanted.path is not None and wanted.path != aprs_path_text(path):
+        new_path = wanted.path.encode("ascii") + b"\x00"
+    return (
+        _apply_layout(settings, _SETTINGS_LAYOUT, _SETTINGS_PREFIX_BYTES, settings_changes),
+        _apply_layout(bss, _BSS_LAYOUT, _BSS_BYTES, bss_changes),
+        new_path,
+    )

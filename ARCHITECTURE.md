@@ -1533,12 +1533,15 @@ Three layers, so the byte format can be tested without a radio:
   one over LE (WinRT custom pairing).
 - `vgc.py` writes `vgc-radio-image.json` during generation: all 6 zones x 32 slots as exact
   radio records, slot 32 always APRS (DECISIONS.md #397). The transfer workflow reads only
-  this image, never the CSVs.
+  this image, never the CSVs. Its `"aprs"` block (`vgc.radio_aprs()`, version 2) holds the
+  APRS identity, comment, path and channel slot; None for an SWL profile.
 
 - `vgc_bluetooth.py` - the workflow: check the radio, read every zone (raw records, saved
   as the backup before the first write), write only the slots/zone names that differ
   (SET_REGION, zone name, records, each read back), switch back to the previously active zone. Cancel is
-  cooperative between two channels. Details from live tests: DECISIONS.md #398.
+  cooperative between two channels. Details from live tests: DECISIONS.md #398. APRS
+  (settings, BSS settings, path; `benshi_protocol.apply_aprs()`) is read and backed up with
+  the zones, checked before the first write, and written last on a fresh read (#524).
 - GUI: `VgcBluetoothWidget` in the codeplug's "Actions" tab (`CodeplugActionsWidget`'s device
   block, gated by the model's `bluetooth_programming`); jobs run in `_BluetoothWorker`, a
   `_LowPriorityThread` with its own asyncio loop. Closing the viewer cancels and waits.

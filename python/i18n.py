@@ -2331,6 +2331,18 @@ _CATALOG_EN: dict[str, str] = {
         'The radio was already up to date - nothing written.',
     '{written} geänderte Kanalplätze geschrieben.':
         '{written} changed channel slots written.',
+    'APRS-Einstellungen geschrieben.':
+        'APRS settings written.',
+    'APRS-Einstellungen des Funkgeräts bleiben unverändert.':
+        "The radio's APRS settings stay unchanged.",
+    'bleibt':
+        'unchanged',
+    'ohne':
+        'none',
+    'APRS: Rufzeichen {callsign}, SSID {ssid}, Symbol {symbol}, Pfad {path}, Kommentar {comment}, Sendekanal Platz {slot}.':
+        'APRS: callsign {callsign}, SSID {ssid}, symbol {symbol}, path {path}, comment {comment}, transmit channel slot {slot}.',
+    'Die APRS-Einstellungen gehen ebenfalls auf diesen Stand zurück.':
+        'The APRS settings go back to that state as well.',
     'Breche nach dem aktuellen Kanal ab…':
         'Stopping after the current channel…',
     '0 – Primärstation / Hauptgerät':

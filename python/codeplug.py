@@ -375,6 +375,40 @@ def is_swl_callsign(callsign: str) -> bool:
     return (callsign or "").strip().upper() in ("", "SWL")
 
 
+APRS_PATH_MAX_HOPS = 8  # AX.25 carries at most 8 digipeater addresses
+
+
+def aprs_path_hops(text: str, *, strict: bool = True) -> list[str]:
+    """The hops of a digipeater path, upper case: separated by commas or spaces
+    ("WIDE1-1,WIDE2-1"), or written together as AnyTone's "Digipeater Path" takes it
+    ("WIDE1-1WIDE2-1", the config's form). Every hop must be an AX.25 address (1-6
+    letters/digits, SSID 0-15), at most APRS_PATH_MAX_HOPS of them - the VR-N76 stores any
+    text it is sent, so this is the only check. strict=False warns and returns [] instead of
+    raising ValueError (CSV backends, where a bad path must not stop a generation)."""
+    compact = text.strip().upper()
+    if not compact:
+        return []
+    if re.search(r"[,\s]", compact):
+        parts = [part for part in re.split(r"[,\s]+", compact) if part]
+    else:
+        parts = re.findall(r"[A-Z0-9]{1,6}(?:-\d{1,2})?", compact)
+    try:
+        if "".join(parts) != re.sub(r"[,\s]+", "", compact):
+            raise ValueError(f"not a digipeater path: {text!r}")
+        for hop in parts:
+            match = re.fullmatch(r"([A-Z0-9]{1,6})(?:-(\d{1,2}))?", hop)
+            if match is None or (match.group(2) is not None and int(match.group(2)) > 15):
+                raise ValueError(f"not a digipeater hop: {hop!r} in {text!r}")
+        if len(parts) > APRS_PATH_MAX_HOPS:
+            raise ValueError(f"{len(parts)} hops in {text!r}, at most {APRS_PATH_MAX_HOPS}")
+    except ValueError as exc:
+        if strict:
+            raise
+        warnings.warn(f"APRS digipeater path ignored: {exc}", stacklevel=2)
+        return []
+    return parts
+
+
 @dataclass
 class GeneratedChannel:
     """One generated channel: a repeater/mode pair (and, if the repeater belongs to a

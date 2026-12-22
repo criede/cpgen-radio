@@ -29,7 +29,17 @@ on the radio enable General Settings → Connection → Pairing and switch the p
 Bluetooth off), then "📡 Transfer codeplug". cpgen first saves a backup of the whole radio
 to `funkgeraet-sicherungen/` in the output folder. On Windows, pairing the radio also in the
 Windows Bluetooth settings (classic Bluetooth) makes the transfer several times faster: cpgen
-then uses the serial (SPP) connection and keeps BLE as fallback. Uses [bleak](https://github.com/hbldh/bleak);
+then uses the serial (SPP) connection and keeps BLE as fallback.
+
+The transfer also sets APRS: callsign, SSID and symbol of the codeplug, the comment and
+digipeater path from "APRS comment"/"APRS digipeater path" (the shared generic settings),
+and slot 32 as the APRS channel. The radio takes a callsign of up to 6 letters/digits (no
+"/"-prefix), SSID 0-15, a comment of 18 characters (longer ones are cut, with a warning;
+empty keeps the radio's own comment) and up to 8 path hops; the path may be written
+"WIDE1-1WIDE2-1" or "WIDE1-1,WIDE2-1". A value the radio cannot take is not sent - the
+radio keeps its own, and the log says why. The confirm question lists what will be set.
+An SWL profile leaves APRS alone. The backup holds the APRS settings too, and restoring
+puts them back. Uses [bleak](https://github.com/hbldh/bleak);
 the protocol follows [benlink](https://github.com/khusmann/benlink) (Apache-2.0), reimplemented.
 
 ## Channel generation: source conflicts

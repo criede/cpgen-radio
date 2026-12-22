@@ -9265,3 +9265,20 @@ executable is never in the way.
     fields into look-alikes, because Qt renders a tag-like tooltip, label or message box
     as rich text; tooltips that show source data or server messages also go through the
     escaping `_wrapped_tooltip()`.
+
+524. **VR-N76 APRS is set over Bluetooth, only the fields cpgen owns, verified like channels.**
+    Three blocks, all probed on a real radio (firmware 150): READ/WRITE_SETTINGS (26 bytes;
+    the APRS channel is `auto_share_loc_ch_upper << 5 | auto_share_loc_ch`, 0 = current
+    channel, else slot + 1), READ/WRITE_BSS_SETTINGS (50 bytes, benlink's BSSSettings:
+    callsign 6, SSID, symbol 2, beacon message 18) and GET/SET_APRS_PATH (text + NUL,
+    commas between hops). Writing each block back unchanged succeeds and reads back
+    identical. Every other bit is written back as read; the blocks are re-read after the
+    channel writes (zone switches may change settings) and only changed ones are written,
+    each read back. A re-encode roundtrip proves nothing here - the layouts cover every
+    bit - so `check_aprs_layout()` requires the exact lengths and printable text fields
+    instead, and refuses before the first write. The radio stores any path text (64 x
+    "A", empty, no NUL): `codeplug.aprs_path_hops()` validates (AX.25 hops, SSID 0-15, at
+    most 8) and is now the one path parser of OpenGD77, qdmr and VGC. A value the radio
+    cannot take is left out with a warning rather than sent mangled; an empty comment keeps
+    the radio's. Radio image and backup are version 2; version 1 is still read and changes
+    no APRS setting.

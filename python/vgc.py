@@ -29,12 +29,15 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import warnings
 from dataclasses import asdict, dataclass, replace
 
 import benshi_protocol
 import cpsprogrammer
 from codeplug import (
+    aprs_path_hops,
+    is_swl_callsign,
     DEFAULT_NAME_CHARS,
     Codeplug,
     GeneratedChannel,
@@ -44,11 +47,11 @@ from codeplug import (
     normalize_device_modes,
     sanitize_channel_name,
 )
-from repeaters import Repeater
+from repeaters import Repeater, plain_text
 
 RADIO_IMAGE_FILENAME = "vgc-radio-image.json"
 RADIO_IMAGE_FORMAT = "cpgen-benshi-radio-image"
-RADIO_IMAGE_VERSION = 1
+RADIO_IMAGE_VERSION = 2  # 2 added the "aprs" block; 1 is still read (no APRS change)
 
 
 class VgcError(RuntimeError):
@@ -110,9 +113,9 @@ VGC_MODELS = {model.name: model for model in [VgcModel("VR-N76")]}
 
 @dataclass
 class VgcConfig:
-    """Configuration for one VGC codeplug build. aprs_digipeater_path/aprs_comment only let
-    this accept the shared "generic:" block every backend config receives (see HyteraConfig's
-    own docstring) - unused here."""
+    """Configuration for one VGC codeplug build. aprs_digipeater_path/aprs_comment come from
+    the shared "generic:" block every backend config receives; only the Bluetooth transfer
+    uses them (radio_aprs()) - the CPSProgrammer CSVs have no APRS fields."""
 
     model: str
     callsign: str = ""
@@ -181,7 +184,41 @@ def aprs_channel(slot: int, frequency_mhz: float) -> benshi_protocol.BenshiChann
     )
 
 
-def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
+def radio_aprs(codeplug: Codeplug, config: VgcConfig, model: VgcModel) -> benshi_protocol.AprsSettings | None:
+    """The APRS settings the transfer writes, or None for an SWL profile (no transmitter:
+    the radio's APRS settings stay). A value the radio cannot take is left out (None = keep
+    the radio's own) with a warning, never sent mangled. An empty comment keeps the radio's."""
+    if is_swl_callsign(codeplug.callsign):
+        return None
+    callsign: str | None = codeplug.callsign.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,%d}" % benshi_protocol.APRS_CALLSIGN_MAX, callsign or ""):
+        warnings.warn(f"APRS callsign {codeplug.callsign!r} not sent to the radio: 1-6 letters/digits only")
+        callsign = None
+    ssid_text = str(codeplug.aprs_ssid).strip()
+    ssid = int(ssid_text) if ssid_text.isdigit() and int(ssid_text) <= 15 else None
+    if ssid is None:
+        warnings.warn(f"APRS SSID {codeplug.aprs_ssid!r} not sent to the radio: 0-15 only")
+        ssid = None
+    symbol: str | None = f"{codeplug.aprs_symbol_table}{codeplug.aprs_symbol_code}"
+    if not re.fullmatch(r"[!-~]{2}", symbol or ""):
+        warnings.warn(f"APRS symbol {symbol!r} not sent to the radio: table and code, one character each")
+        symbol = None
+    comment = plain_text(config.aprs_comment).strip()
+    if len(comment.encode("ascii", "replace")) > benshi_protocol.APRS_COMMENT_MAX:
+        warnings.warn(f"APRS comment cut to the radio's {benshi_protocol.APRS_COMMENT_MAX} characters: {comment!r}")
+        comment = comment[: benshi_protocol.APRS_COMMENT_MAX].rstrip()
+    try:
+        path: str | None = ",".join(aprs_path_hops(config.aprs_digipeater_path))
+    except ValueError as exc:
+        warnings.warn(f"APRS path not sent to the radio: {exc}")
+        path = None
+    return benshi_protocol.AprsSettings(
+        callsign=callsign, ssid=ssid, symbol=symbol, comment=comment or None, path=path,
+        channel_slot=model.slots_per_zone - 1,
+    )
+
+
+def build_radio_image(codeplug: Codeplug, model: VgcModel, aprs: benshi_protocol.AprsSettings | None = None) -> dict:
     """The full radio memory (see the module docstring). Zone/channel limits are enforced
     by cpgen._check_device_limits() before this runs; the checks here only guard the image
     itself, so a limit bug can never shift a channel into the APRS slot."""
@@ -205,18 +242,33 @@ def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
             ).rstrip(),
             "channels": [asdict(record) for record in records],
         })
-    return {"format": RADIO_IMAGE_FORMAT, "version": RADIO_IMAGE_VERSION, "model": model.name, "zones": zones}
+    return {
+        "format": RADIO_IMAGE_FORMAT, "version": RADIO_IMAGE_VERSION, "model": model.name, "zones": zones,
+        "aprs": None if aprs is None else asdict(aprs),
+    }
 
 
-def load_radio_image(data: bytes) -> tuple[str, list[tuple[str, list[benshi_protocol.BenshiChannel]]]]:
-    """(model name, [(zone name, channel records)]) from RADIO_IMAGE_FILENAME's bytes."""
+@dataclass(frozen=True)
+class RadioImage:
+    model: str
+    zones: list[tuple[str, list[benshi_protocol.BenshiChannel]]]
+    aprs: benshi_protocol.AprsSettings | None  # None: leave the radio's APRS settings
+
+
+def load_radio_image(data: bytes) -> RadioImage:
+    """RADIO_IMAGE_FILENAME's bytes; a version-1 image (before APRS) changes no APRS setting."""
     image = json.loads(data)
-    if image.get("format") != RADIO_IMAGE_FORMAT or image.get("version") != RADIO_IMAGE_VERSION:
+    if image.get("format") != RADIO_IMAGE_FORMAT or image.get("version") not in (1, RADIO_IMAGE_VERSION):
         raise VgcError("Not a cpgen radio image of a supported version - generate the codeplug again")
-    return image["model"], [
-        (zone["name"], [benshi_protocol.BenshiChannel(**record) for record in zone["channels"]])
-        for zone in image["zones"]
-    ]
+    aprs = image.get("aprs")
+    return RadioImage(
+        image["model"],
+        [
+            (zone["name"], [benshi_protocol.BenshiChannel(**record) for record in zone["channels"]])
+            for zone in image["zones"]
+        ],
+        None if aprs is None else benshi_protocol.AprsSettings(**aprs),
+    )
 
 
 class Vgc:
@@ -244,7 +296,8 @@ class Vgc:
         )
         if model.bluetooth_programming:
             codeplug.files[RADIO_IMAGE_FILENAME] = json.dumps(
-                build_radio_image(device_view, model), indent=1, ensure_ascii=False
+                build_radio_image(device_view, model, radio_aprs(codeplug, self.config, model)),
+                indent=1, ensure_ascii=False,
             ).encode("utf-8")
         codeplug.device_type = model.name
         return codeplug

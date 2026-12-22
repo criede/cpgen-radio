@@ -19237,10 +19237,11 @@ class VgcBluetoothWidget(QWidget):
         import vgc_bluetooth
 
         try:
-            _model_name, zones = vgc.load_radio_image(self._image_path.read_bytes())
+            image = vgc.load_radio_image(self._image_path.read_bytes())
         except (OSError, ValueError, KeyError, TypeError, vgc.VgcError) as exc:
             self._append_log(tr("Codeplug-Abbild nicht lesbar: {error}").format(error=exc))
             return
+        zones, aprs = image.zones, image.aprs
         names = ", ".join(name or "-" for name, _ in zones)
         answer = QMessageBox.question(
             self, tr("Codeplug übertragen"),
@@ -19249,7 +19250,7 @@ class VgcBluetoothWidget(QWidget):
                 "Platz {aprs}):\n{names}\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. "
                 "Funkgerät während der Übertragung nicht bedienen. Fortfahren?"
             ).format(zones=len(zones), channels=self._model.max_channels_per_zone, aprs=self._model.slots_per_zone,
-                     names=names, backup_dir=self._backup_dir),
+                     names=names + "\n\n" + self._aprs_text(aprs), backup_dir=self._backup_dir),
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -19257,7 +19258,7 @@ class VgcBluetoothWidget(QWidget):
         backup_dir = self._backup_dir
 
         async def job(progress, cancelled):
-            return await vgc_bluetooth.transfer_image(radio, zones, backup_dir, progress, cancelled)
+            return await vgc_bluetooth.transfer_image(radio, zones, aprs, backup_dir, progress, cancelled)
 
         self._run(job, lambda result: self._report_done(
             tr("FERTIG - Codeplug ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden."),
@@ -19286,6 +19287,7 @@ class VgcBluetoothWidget(QWidget):
         answer = QMessageBox.question(
             self, tr("Sicherung zurückspielen"),
             tr("Alle Zonen des Funkgeräts mit der Sicherung vom {created} überschreiben?").format(created=backup.created)
+            + ("" if backup.aprs is None else " " + tr("Die APRS-Einstellungen gehen ebenfalls auf diesen Stand zurück."))
             + warning,
         )
         if answer != QMessageBox.StandardButton.Yes:
@@ -19345,10 +19347,30 @@ class VgcBluetoothWidget(QWidget):
         self.log_view.appendPlainText(text)
 
     @staticmethod
-    def _written_text(written: int) -> str:
-        if not written:
+    def _written_text(written) -> str:
+        if not written.slots and not written.aprs:
             return tr("Funkgerät war schon auf diesem Stand - nichts geschrieben.")
-        return tr("{written} geänderte Kanalplätze geschrieben.").format(written=written)
+        parts = [tr("{written} geänderte Kanalplätze geschrieben.").format(written=written.slots)] if written.slots else []
+        if written.aprs:
+            parts.append(tr("APRS-Einstellungen geschrieben."))
+        return " ".join(parts)
+
+    @staticmethod
+    def _aprs_text(aprs) -> str:
+        """The APRS part of the confirm question; a value left out keeps the radio's own."""
+        if aprs is None:
+            return tr("APRS-Einstellungen des Funkgeräts bleiben unverändert.")
+        keep = tr("bleibt")
+
+        def shown(value) -> str:
+            return keep if value is None else str(value)
+
+        return tr(
+            "APRS: Rufzeichen {callsign}, SSID {ssid}, Symbol {symbol}, Pfad {path}, Kommentar {comment}, "
+            "Sendekanal Platz {slot}."
+        ).format(callsign=shown(aprs.callsign), ssid=shown(aprs.ssid), symbol=shown(aprs.symbol),
+                 path=aprs.path if aprs.path else (keep if aprs.path is None else tr("ohne")),
+                 comment=shown(aprs.comment), slot=keep if aprs.channel_slot is None else aprs.channel_slot + 1)
 
     def _report_done(self, headline: str, details: list[str]) -> None:
         """Owner: an unmistakable finish line - bold green headline, details below it."""

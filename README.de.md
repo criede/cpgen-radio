@@ -279,7 +279,7 @@ die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.
 | Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – |
 | DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – |
 | GPS-Roaming | 32 Zonen | – | – | – |
-| APRS | analog und DMR | analog | DMR | analog |
+| APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) |
 | Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung |
 
 ### Wie aus den Daten Zonen werden

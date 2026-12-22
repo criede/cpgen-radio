@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **VR-N76: APRS over Bluetooth.** "Transfer codeplug" now also sets callsign, SSID,
+  symbol, comment, digipeater path and slot 32 as the APRS channel; only those fields
+  change, each is read back, and the backup holds the APRS settings (restore puts them
+  back). Digipeater paths are checked the same way for OpenGD77, qdmr and VGC.
 - **More security hardening.** Downloads are capped in size and time; cache files are
   written atomically; broken map and elevation tiles are deleted and fetched again; one
   malformed record no longer drops a whole repeater source. Maps use a bundled Leaflet

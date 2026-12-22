@@ -59,6 +59,7 @@ from dataclasses import dataclass
 import bandplan
 from codeplug import (
     RX_GROUP_PINNED,
+    aprs_path_hops,
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
     DEFAULT_CONTACT_TALKGROUP_NAME,
@@ -190,14 +191,6 @@ APRS_CSV_HEADER = [
     "Baud rate setting",
 ]
 
-# Matches one "CALLSIGN-SSID" digipeater hop, e.g. "WIDE1" + "1" out of "WIDE1-1" - used to
-# split OpenGD77Config.aprs_digipeater_path (the same free-form "WIDE1-1WIDE2-1"-style
-# string AnyTone's own Digipeater Path column takes literally) into this format's separate
-# Via1/Via1 SSID/Via2/Via2 SSID columns, since OpenGD77's CSV format has no single
-# path-string column of its own.
-_DIGIPEATER_HOP_RE = re.compile(r"([A-Z0-9]+)-(\d+)")
-
-
 @dataclass
 class OpenGD77Config:
     """Configuration for one OpenGD77 codeplug build.
@@ -295,9 +288,9 @@ def build_dtmf_rows() -> list[dict[str, str]]:
 def _parse_digipeater_hops(path: str) -> tuple[str, str, str, str]:
     """Splits a "WIDE1-1WIDE2-1"-style digipeater path (OpenGD77Config.aprs_digipeater_path -
     the same free-form string AnyTone's own "Digipeater Path" column takes literally) into
-    (Via1, Via1 SSID, Via2, Via2 SSID) - up to the first two hops found; a shorter path (e.g.
+    (Via1, Via1 SSID, Via2, Via2 SSID) - up to the first two hops; a shorter path (e.g.
     "WIDE1-1" alone) leaves the second pair empty."""
-    hops = _DIGIPEATER_HOP_RE.findall(path.upper())
+    hops = [tuple((hop + "-").split("-")[:2]) for hop in aprs_path_hops(path, strict=False)]
     via1 = hops[0] if len(hops) >= 1 else ("", "")
     via2 = hops[1] if len(hops) >= 2 else ("", "")
     return via1[0], via1[1], via2[0], via2[1]
