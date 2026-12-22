@@ -336,7 +336,7 @@ Abroad you transmit under the host country's rules (CEPT licence), and they diff
 of all on 70 cm. cpgen does not know in which country you press the PTT - but you do: you
 pick the zone that fits the country you are in. And when you build a zone, you tell cpgen
 where you will be (the ground rule "say where you are"). So cpgen checks each repeater's
-**input** - the frequency your radio transmits on - against the
+**input frequency** - the frequency your radio transmits on - against the
 [CEPT country list](#built-in-data) of **the countries where you stand when you use the zone**,
 and leaves the repeater out of that zone where it would be illegal (with a warning in the
 log naming the repeater and the country). The country the repeater itself is in does not
@@ -344,9 +344,9 @@ decide; where you are does.
 
 | Zone type | Where you stand | Checked against |
 |---|---|---|
-| Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing to check: the zone holds only that country's own repeaters, and their inputs are legal there. |
-| DOK/Distrikt zone | In Germany (DARC Ortsverbände). | Germany. The zone's own repeaters are German; a foreign repeater the coverage check adds from across the border must have an input legal in Germany. |
-| Geo-zone, circle or `area` | Anywhere in the area. | Every country the area lies in. An area that reaches over a border (a circle around Flensburg reaching into Denmark) needs inputs legal in both countries. A repeater the coverage check adds from outside does not bring its country in - you do not stand there. |
+| Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing to check: the zone holds only that country's own repeaters, and their input frequencies are legal there. |
+| DOK/Distrikt zone | In Germany (DARC Ortsverbände). | Germany. The zone's own repeaters are German; a foreign repeater the coverage check adds from across the border must have an input frequency legal in Germany. |
+| Geo-zone, circle or `area` | Anywhere in the area. | Every country the area lies in. An area that reaches over a border (a circle around Flensburg reaching into Denmark) keeps only repeaters whose input frequency is legal in both countries. A repeater the coverage check adds from outside does not bring its country in - you do not stand there. |
 | Geo-zone, route (`waypoints`) | Somewhere along the route. | Each piece separately: the countries its part of the route lies in. A piece only in Germany keeps everything legal in Germany. |
 
 cpgen has no map of national borders; "the countries the area lies in" are the countries of
@@ -366,7 +366,7 @@ transmit there.
 
 **Example: a circle around Flensburg, 40 km**, reaching into Denmark. You may stand on
 either side, so by default it becomes one zone `+FLENSBURG` without the German 70 cm
-repeaters (inputs 431.0-431.8 MHz, not allowed in Denmark); the Danish ones stay (inputs
+repeaters (input frequencies 431.0-431.8 MHz, not allowed in Denmark); the Danish ones stay (input frequencies
 432-438 MHz, allowed in Germany too). With "Split the zone into one zone per country when
 it covers several countries" you get `+FLENSBURG DL` with the German repeaters and
 `+FLENSBURG OZ` with the Danish ones - each checked only against its own country, and you
@@ -380,7 +380,7 @@ routes only.
   are the same (Germany, Austria, Switzerland: 430-440 MHz each).
 - Keep a circle or area on one side of the border if you only stay on that side - a smaller
   radius or a point further inland. Repeaters across the border that you can reach still
-  come in through the coverage check, if their input is legal where you are.
+  come in through the coverage check, if their input frequency is legal where you are.
 - Abroad, the country zones of that country (`#OZ ...`) always hold all its repeaters.
 - The log lists every repeater left out, with the country it would be illegal in.
 

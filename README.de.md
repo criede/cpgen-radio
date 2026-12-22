@@ -353,16 +353,16 @@ Im Ausland funkt man nach den Regeln des Gastlandes (CEPT-Lizenz), und die unter
 sich, vor allem auf 70 cm. cpgen weiß nicht, in welchem Land man die PTT drückt - aber man
 selbst weiß es: Man wählt die Zone, die zum Land passt, in dem man ist. Und wer eine Zone
 baut, sagt cpgen damit, wo er sein wird (Grundsatz „Sag, wo du bist“). Darum prüft cpgen die
-**Eingabe** jedes Relais - die Frequenz, auf der das eigene Gerät sendet - gegen die
+**Eingabefrequenz** jedes Relais - die Frequenz, auf der das eigene Gerät sendet - gegen die
 [CEPT-Länderliste](#fest-eingebaut) **der Länder, in denen man steht, wenn man die Zone
 benutzt**, und lässt das Relais aus dieser Zone weg, wo es verboten wäre (mit Warnung im Log,
 die Relais und Land nennt). Nicht das Land des Relais entscheidet, sondern wo man selbst ist.
 
 | Zonenart | Wo man steht | Geprüft gegen |
 |---|---|---|
-| Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts zu prüfen: Die Zone enthält nur die Relais dieses Landes, und deren Eingaben sind dort erlaubt. |
-| DOK-/Distrikt-Zone | In Deutschland (DARC-Ortsverbände). | Deutschland. Die eigenen Relais der Zone sind deutsch; ein ausländisches Relais, das die Abdeckungsprüfung von jenseits der Grenze hinzufügt, braucht eine in Deutschland erlaubte Eingabe. |
-| Geo-Zone, Kreis oder `area` | Irgendwo im Gebiet. | Jedes Land, in dem das Gebiet liegt. Ein Gebiet über eine Grenze (ein Kreis um Flensburg, der nach Dänemark reicht) braucht Eingaben, die in beiden Ländern erlaubt sind. Ein Relais, das die Abdeckungsprüfung von außen hinzufügt, bringt sein Land nicht mit - dort steht man nicht. |
+| Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts zu prüfen: Die Zone enthält nur die Relais dieses Landes, und deren Eingabefrequenzen sind dort erlaubt. |
+| DOK-/Distrikt-Zone | In Deutschland (DARC-Ortsverbände). | Deutschland. Die eigenen Relais der Zone sind deutsch; ein ausländisches Relais, das die Abdeckungsprüfung von jenseits der Grenze hinzufügt, braucht eine in Deutschland erlaubte Eingabefrequenz. |
+| Geo-Zone, Kreis oder `area` | Irgendwo im Gebiet. | Jedes Land, in dem das Gebiet liegt. Ein Gebiet über eine Grenze (ein Kreis um Flensburg, der nach Dänemark reicht) behält nur Relais, deren Eingabefrequenz in beiden Ländern erlaubt ist. Ein Relais, das die Abdeckungsprüfung von außen hinzufügt, bringt sein Land nicht mit - dort steht man nicht. |
 | Geo-Zone, Route (`waypoints`) | Irgendwo entlang der Route. | Jedes Stück für sich: die Länder, in denen sein Teil der Route liegt. Ein Stück nur in Deutschland behält alles, was in Deutschland erlaubt ist. |
 
 cpgen hat keine Karte der Staatsgrenzen; „die Länder, in denen das Gebiet liegt“ sind die
@@ -382,8 +382,8 @@ darf man dort nicht senden.
 
 **Beispiel: ein Kreis um Flensburg, 40 km**, der nach Dänemark reicht. Man kann auf beiden
 Seiten stehen, also wird daraus standardmäßig eine Zone `+FLENSBURG` ohne die deutschen
-70-cm-Relais (Eingaben 431,0-431,8 MHz, in Dänemark verboten); die dänischen bleiben
-(Eingaben 432-438 MHz, auch in Deutschland erlaubt). Mit „Zone bei mehreren abgedeckten
+70-cm-Relais (Eingabefrequenzen 431,0-431,8 MHz, in Dänemark verboten); die dänischen bleiben
+(Eingabefrequenzen 432-438 MHz, auch in Deutschland erlaubt). Mit „Zone bei mehreren abgedeckten
 Ländern in je eine Zone pro Land aufteilen“ entstehen `+FLENSBURG DL` mit den deutschen und
 `+FLENSBURG OZ` mit den dänischen Relais - jede nur gegen ihr eigenes Land geprüft, und man
 wählt die des Landes, in dem man ist. „Bei Routen zuerst nach Ländern aufteilen“ gilt nur
@@ -397,7 +397,7 @@ für Routen.
   430-440 MHz).
 - Einen Kreis oder ein Gebiet auf einer Seite der Grenze halten, wenn man nur dort ist -
   kleinerer Radius oder ein Punkt weiter im Landesinneren. Erreichbare Relais jenseits der
-  Grenze kommen trotzdem über die Abdeckungsprüfung dazu, wenn ihre Eingabe dort erlaubt ist,
+  Grenze kommen trotzdem über die Abdeckungsprüfung dazu, wenn ihre Eingabefrequenz dort erlaubt ist,
   wo man ist.
 - Im Ausland enthalten die Länderzonen des Landes (`#OZ ...`) immer alle seine Relais.
 - Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
