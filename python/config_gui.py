@@ -20808,6 +20808,7 @@ class _WizardDokPage(QWizardPage):
         # "DOK and Distrikt zones". Shown only while a DOK is picked.
         self.dok_meaning_label = QLabel()
         self.dok_meaning_label.setWordWrap(True)
+        self.dok_meaning_label.setTextFormat(Qt.TextFormat.RichText)
         explanation_layout.addWidget(self.dok_meaning_label)
 
         form = QFormLayout()
@@ -20909,16 +20910,19 @@ class _WizardDokPage(QWizardPage):
         self.explanation_label.setText(text)
         self.dok_meaning_label.setVisible(bool(dok))
         if dok:
-            self.dok_meaning_label.setText(tr(
-                "Was ist eine DOK-Zone? Sie beschreibt, wo Sie sich aufhalten - nicht, wo ein "
-                "Relais steht: das Gebiet, in dem „{dok}“ der nächstgelegene Ortsverband ist "
-                "(jeder Ort gehört zu dem Ortsverband, dessen Ort am nächsten liegt). In die Zone "
-                "kommen alle Relais in diesem Gebiet, dazu Relais außerhalb, die man von "
-                "irgendwo im Gebiet aus erreicht (Funkabdeckung mit Gelände, in beide "
-                "Richtungen), und die Rundenfrequenz des Ortsverbands, falls bekannt. Wer "
-                "sich woanders aufhält, braucht eine weitere Zone, z. B. eine Geo-Zone um den "
-                "eigenen Ort."
-            ).format(dok=dok_label))
+            # Owner on the first version: "das kapiert niemand. langsam und zum mitschreiben
+            # für anfänger" - short sentences, a list, no technical terms.
+            esc = html.escape
+            self.dok_meaning_label.setText(
+                f"<p><b>{esc(tr('Was bedeutet das?'))}</b></p>"
+                f"<p>{esc(tr('Die Zone „{dok}“ ist für die Gegend um diesen Ortsverband. Sie nutzen sie, wenn Sie dort mit dem Funkgerät sind.').format(dok=dok_label))}</p>"
+                f"<p>{esc(tr('In die Zone kommen:'))}</p><ul>"
+                f"<li>{esc(tr('alle Relais in dieser Gegend,'))}</li>"
+                f"<li>{esc(tr('Relais weiter weg, die Sie von dort aus noch erreichen,'))}</li>"
+                f"<li>{esc(tr('die Frequenz der Ortsverbandsrunde, falls bekannt.'))}</li></ul>"
+                f"<p>{esc(tr('Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.'))}</p>"
+                f"<p>{esc(tr('Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.'))}</p>"
+            )
 
 
 def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:

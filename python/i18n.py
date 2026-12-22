@@ -2864,6 +2864,20 @@ _CATALOG_EN: dict[str, str] = {
         'The new configuration gets the Ortsverband zone "{dok}". "Radio coverage outside zone boundaries" is switched on.',
     'Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab „Zonen (global)“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert.':
         'Without a DOK the new configuration gets a demo zone: {radius} km around {capital}. It is only a demonstration and must be adjusted - replace it with your own location in the tab "Zones (global)" under "Geo-Zones", or pick a DOK here. "Radio coverage outside zone boundaries" is switched on.',
-    'Was ist eine DOK-Zone? Sie beschreibt, wo Sie sich aufhalten - nicht, wo ein Relais steht: das Gebiet, in dem „{dok}“ der nächstgelegene Ortsverband ist (jeder Ort gehört zu dem Ortsverband, dessen Ort am nächsten liegt). In die Zone kommen alle Relais in diesem Gebiet, dazu Relais außerhalb, die man von irgendwo im Gebiet aus erreicht (Funkabdeckung mit Gelände, in beide Richtungen), und die Rundenfrequenz des Ortsverbands, falls bekannt. Wer sich woanders aufhält, braucht eine weitere Zone, z. B. eine Geo-Zone um den eigenen Ort.':
-        'What is a DOK zone? It describes where you are - not where a repeater stands: the area in which "{dok}" is the nearest Ortsverband (every place belongs to the Ortsverband whose town is nearest). The zone holds every repeater in that area, plus repeaters outside it that you reach from somewhere in the area (coverage with terrain, both directions), and the Ortsverband\'s round-table frequency if known. If you are somewhere else, you need another zone, e.g. a geo-zone around your own place.',
+    'Was bedeutet das?':
+        'What does this mean?',
+    'Die Zone „{dok}“ ist für die Gegend um diesen Ortsverband. Sie nutzen sie, wenn Sie dort mit dem Funkgerät sind.':
+        'The zone "{dok}" is for the area around this Ortsverband. You use it when you are there with your radio.',
+    'In die Zone kommen:':
+        'The zone holds:',
+    'alle Relais in dieser Gegend,':
+        'all repeaters in this area,',
+    'Relais weiter weg, die Sie von dort aus noch erreichen,':
+        'repeaters further away that you can still reach from there,',
+    'die Frequenz der Ortsverbandsrunde, falls bekannt.':
+        "the frequency of the Ortsverband's round table, if known.",
+    'Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.':
+        'Where does the area end? Every place belongs to the nearest Ortsverband. So the border lies halfway between two Ortsverbände.',
+    'Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.':
+        'If you are somewhere else, add another zone for that later.',
 }
