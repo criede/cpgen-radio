@@ -9035,3 +9035,8 @@ executable is never in the way.
     same way. Pickle, not JSON: the result holds tuples the map code relies on, and the file
     is a local cache in the user's own cache dir.
 
+500. **radioid.net correction route: the support page (amends #431's home-page route).** Owner
+    gave https://radioid.net/support as the place to report errors, and added: radioid.net
+    normally checks the repeater's licence document, so a frequency error there is unlikely -
+    the hint says so, pointing the user at the other sources first.
+

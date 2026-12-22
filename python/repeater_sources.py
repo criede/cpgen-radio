@@ -218,8 +218,9 @@ class RadioidSource(_PerCountryClientSource):
 
     def correction(self, repeater: Any) -> Correction | None:
         return Correction(
-            "https://radioid.net/",
-            "radioid.net: Ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters).",
+            "https://radioid.net/support",
+            "radioid.net: Fehler über die Support-Seite melden. Selbst ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters)."
+            " Normalerweise prüft radioid.net die Lizenzurkunde des Relais - Fehler in den Frequenzen sind dort daher unwahrscheinlich.",
             german=False,
         )
 

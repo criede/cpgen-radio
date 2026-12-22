@@ -1259,7 +1259,7 @@ _CATALOG_EN: dict[str, str] = {
     'Öffnet einen Mail-Entwurf.': 'Opens an email draft.',
     'Öffnet einen Mail-Entwurf (englisch).': 'Opens an email draft (in English).',
     'BrandMeister-Geräteseite. Ändern kann nur der Sysop (SelfCare-Dashboard bzw. Konfiguration des Relais).': "BrandMeister device page. Only the sysop can change it (SelfCare dashboard or the repeater's configuration).",
-    'radioid.net: Ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters).': 'radioid.net: only the owner of the repeater ID can change it after logging in (Repeaters menu).',
+    'radioid.net: Fehler über die Support-Seite melden. Selbst ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters). Normalerweise prüft radioid.net die Lizenzurkunde des Relais - Fehler in den Frequenzen sind dort daher unwahrscheinlich.': "radioid.net: report errors on the support page. Only the owner of the repeater ID can change it themselves after logging in (Repeaters menu). radioid.net normally checks the repeater's licence document, so wrong frequencies there are unlikely.",
     'RepeaterBook-Eintrag; "Report Update" braucht ein kostenloses Konto, ein Admin prüft die Änderung.': 'RepeaterBook entry; "Report Update" needs a free account, an admin reviews the change.',
     'RepeaterBook-Kontaktformular.': 'RepeaterBook contact form.',
     'repeatermap.de-Formular "Änderung oder Ergänzung melden"; dort das Rufzeichen eingeben.': 'repeatermap.de form "Änderung oder Ergänzung melden"; enter the callsign there.',

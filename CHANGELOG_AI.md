@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- radioid.net: "Correct data" opens radioid.net/support (owner-confirmed route) instead of the home page; the hint adds that radioid.net normally checks the licence document, so wrong frequencies there are unlikely.
 - Channel map: the result of "Calculate channels" is saved; opening the codeplug again with the same configuration and source data shows it right away, without recalculating.
 - Source comparison: an input frequency filled in from the band plan now reads "(not in source, guessed from band plan)" instead of just "(band plan)".
 - Channel map: the zone column left of the map is split in two lists - "Show on the map" (checkboxes for the drawn zone shapes) and "Codeplug zones → table" (click shows that zone's channels in the table right of the map).
