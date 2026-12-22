@@ -74,10 +74,11 @@ TEXT["en"].update({
     "rs_piece": "{n} piece", "rs_pieces": "{n} pieces", "rs_km": "of {km} km",
     "rs_fits": "fits", "rs_toobig": "too big", "rs_any": "AnyTone (250): fits as one zone",
     "rs_city": "city", "rs_ch": "channels along the route",
-    "dv_title": "DOK zones: every repeater belongs to its nearest Ortsverband",
-    "dv_ov": "OV zone (Voronoi cell)", "dv_dist": "Distrikt zone = union of its OV cells",
-    "dv_site": "OV centre (locator from the DOK list)", "dv_member": "repeater of the zone",
-    "dv_other": "repeater of another OV", "dv_foreign": "abroad - in no DOK cell",
+    "dv_title": "The area of an Ortsverband: every place belongs to the nearest OV centre",
+    "dv_ov": "OV zone: area of one Ortsverband", "dv_dist": "Distrikt zone: areas of its Ortsverbände",
+    "dv_site": "OV centre (locator from the DOK list)", "dv_member": "inside the area - always in the zone",
+    "dv_added": "outside, reachable from somewhere in the area - added",
+    "dv_other": "outside, not reachable - stays out", "dv_foreign": "abroad - outside every area",
     "dv_de": "Germany", "dv_abroad": "abroad",
 })
 TEXT["de"].update({
@@ -106,10 +107,11 @@ TEXT["de"].update({
     "rs_piece": "{n} Stück", "rs_pieces": "{n} Stücke", "rs_km": "zu {km} km",
     "rs_fits": "passt", "rs_toobig": "zu groß", "rs_any": "AnyTone (250): passt als eine Zone",
     "rs_city": "Stadt", "rs_ch": "Kanäle entlang der Route",
-    "dv_title": "DOK-Zonen: Jedes Relais gehört zum nächsten Ortsverband",
-    "dv_ov": "OV-Zone (Voronoi-Zelle)", "dv_dist": "Distrikt-Zone = Vereinigung ihrer OV-Zellen",
-    "dv_site": "OV-Mittelpunkt (Locator aus der DOK-Liste)", "dv_member": "Relais der Zone",
-    "dv_other": "Relais eines anderen OVs", "dv_foreign": "Ausland - in keiner DOK-Zelle",
+    "dv_title": "Das Gebiet eines Ortsverbands: Jeder Ort gehört zum nächsten OV-Mittelpunkt",
+    "dv_ov": "OV-Zone: Gebiet eines Ortsverbands", "dv_dist": "Distrikt-Zone: Gebiete ihrer Ortsverbände",
+    "dv_site": "OV-Mittelpunkt (Locator aus der DOK-Liste)", "dv_member": "im Gebiet - immer in der Zone",
+    "dv_added": "außen, von irgendwo im Gebiet erreichbar - kommt dazu",
+    "dv_other": "außen, nicht erreichbar - bleibt draußen", "dv_foreign": "Ausland - außerhalb jedes Gebiets",
     "dv_de": "Deutschland", "dv_abroad": "Ausland",
 })
 GREY = "#9e9e9e"
@@ -401,7 +403,9 @@ def route_split(t: dict[str, str]) -> str:
 
 
 def dok_voronoi(t: dict[str, str]) -> str:
-    """Schematic Voronoi cells, clipped at a (straight) border; membership by nearest centre."""
+    """Schematic Voronoi cells, clipped at a (straight) border. The cell is the area where the
+    radio is (owner): repeaters inside are in the zone, outside ones only when reachable - the
+    "reachable" picks here are illustrative, the real ones come from the coverage check."""
     border = 290.0
     box: list[Point] = [(0, 0), (border, 0), (border, 330), (0, 330)]
     sites: list[Point] = [(45, 60), (140, 40), (235, 75), (70, 165), (165, 150), (255, 200), (40, 280), (130, 260),
@@ -428,12 +432,15 @@ def dok_voronoi(t: dict[str, str]) -> str:
         else:
             outline = "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="{BLUE}" stroke-width="3"/>'
                               for k in chosen)
+        # The two outside repeaters nearest the area stand for "reachable from somewhere in it".
+        def gap(p: Point) -> float:
+            return min(route_dist(p, cells[k] + cells[k][:1]) for k in chosen)
+
+        outside = sorted((p for p in repeaters if nearest(p) not in chosen and gap(p) > 15), key=gap)
+        added = set(outside[:2])
         links = ""
-        if len(chosen) == 1:
-            k = next(iter(chosen))
-            links = "".join(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{sites[k][0]}" y2="{sites[k][1]}" stroke="{BLUE}" '
-                            f'stroke-width="1" stroke-dasharray="3 3"/>' for x, y in repeaters if nearest((x, y)) == k)
-        marks = "".join(dot(x, y, BLUE if nearest((x, y)) in chosen else GREY, 5) for x, y in repeaters)
+        marks = "".join(dot(x, y, BLUE if nearest((x, y)) in chosen else GREEN if (x, y) in added else GREY, 5)
+                        for x, y in repeaters)
         marks += "".join(f'<circle cx="{x}" cy="{y}" r="5" fill="white" stroke="{GREY}" stroke-width="2"/>'
                          for x, y in foreign)
         centres = "".join(f'<rect x="{x - 5}" y="{y - 5}" width="10" height="10" fill="{INK}"/>' for x, y in sites)
@@ -443,12 +450,13 @@ def dok_voronoi(t: dict[str, str]) -> str:
                 + text(border + 6, 346, t["dv_abroad"], 11, color="#6d4c41"))
 
     legend = (f'<rect x="35" y="467" width="10" height="10" fill="{INK}"/>' + text(58, 477, t["dv_site"], 14)
-              + legend_row(496, dot(40, 496, BLUE), t["dv_member"]) + legend_row(520, dot(40, 520, GREY), t["dv_other"])
-              + f'<circle cx="40" cy="544" r="5" fill="white" stroke="{GREY}" stroke-width="2"/>'
-              + text(58, 549, t["dv_foreign"], 14))
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="760" height="565" viewBox="0 0 760 565">
-<rect width="760" height="565" fill="#f4f8ef"/>
-{text(380, 30, t["dv_title"], 19, True, "middle")}
+              + legend_row(496, dot(40, 496, BLUE), t["dv_member"]) + legend_row(520, dot(40, 520, GREEN), t["dv_added"])
+              + legend_row(544, dot(40, 544, GREY), t["dv_other"])
+              + f'<circle cx="40" cy="568" r="5" fill="white" stroke="{GREY}" stroke-width="2"/>'
+              + text(58, 573, t["dv_foreign"], 14))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="760" height="590" viewBox="0 0 760 590">
+<rect width="760" height="590" fill="#f4f8ef"/>
+{text(380, 30, t["dv_title"], 17, True, "middle")}
 <g transform="translate(25,85)">{panel({ov}, t["dv_ov"])}</g>
 <g transform="translate(400,85)">{panel(district, t["dv_dist"])}</g>
 {legend}

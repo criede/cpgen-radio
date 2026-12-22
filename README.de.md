@@ -204,7 +204,7 @@ Namen zeigt im Gerät die Art:
 |---|---|---|---|
 | `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). Der Name nennt Landespräfix, Trennmerkmal und Rufzeichenbereich. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
 | `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
-| `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. | `-B01BAMBERG`, `-DISTRIKT-B` |
+| `-` | DOK-/Distrikt-Zonen | Das Gebiet eines DARC-Ortsverbands als Ort, an dem man ist: Jeder Ort gehört zum nächsten Ortsverband (Voronoi-Zelle, nur Deutschland); die Relais darin plus die von irgendwo darin erreichbaren. Eine Distrikt-Zone legt die Gebiete ihrer Ortsverbände zusammen. Dazu die OV-Trefffrequenz - siehe unten. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
 | `_` | Jedermannfunk- und Seefunk-Zonen | PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden (Seefunk: siehe unten). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
@@ -289,45 +289,48 @@ cpgen sie unterwegs in Stücke (`+BT-KA 1`, `+BT-KA 2`, ...).
 Für die deutschen DARC-Ortsverbände (Tab „DOK-Zonen (Voronoi)“; Auswahl in einer Liste oder
 per Klick auf die Zellen der Karte).
 
-Die Idee ist einfach: **Jedes Relais gehört zu dem Ortsverband, der ihm am nächsten liegt.**
-Wie jedes Haus zur nächsten Feuerwache gehört, zerfällt die Deutschlandkarte in Gebiete, eins
-je Ortsverband. Wo zwei Gebiete aneinanderstoßen, ist man von beiden Ortsverbänden genau
-gleich weit weg - die Grenze liegt in der Mitte zwischen ihnen. Solche Gebiete heißen nach
-dem Mathematiker, der sie beschrieben hat, **Voronoi-Zellen**; mehr steckt nicht dahinter.
+Eine OV-Zone entsteht wie eine Geo-Zone: Man sagt, **wo man ist** - „im Gebiet meines
+Ortsverbands“ -, und cpgen berechnet, welche Relais man von dort erreicht. Nur hat ein
+Ortsverband kein amtliches Gebiet; die DOK-Liste nennt nur seinen Ort. Also zeichnet cpgen
+eins: **Jeder Ort gehört zu dem Ortsverband, dessen Ort am nächsten liegt.** Wie jedes Haus
+zur nächsten Feuerwache gehört, zerfällt die Deutschlandkarte in Gebiete, eins je
+Ortsverband. Wo zwei Gebiete aneinanderstoßen, ist man von beiden Ortsverbänden genau gleich
+weit weg - die Grenze liegt in der Mitte zwischen ihnen. Solche Gebiete heißen nach dem
+Mathematiker, der sie beschrieben hat, **Voronoi-Zellen**; mehr steckt nicht dahinter.
 
-Was daraus folgt:
+Das Gebiet ist der Ort, an dem man ist - das Funkgerät, nicht das Relais:
+
+- **Ein Relais im Gebiet** ist immer in der Zone.
+- **Ein Relais außerhalb** kommt dazu, wenn man es von irgendwo im Gebiet erreicht -
+  dieselbe Abdeckungsprüfung wie bei einer Geo-Zone (Gelände, beide Richtungen). Aus dem
+  Ausland nur, wenn seine Eingabefrequenz in Deutschland erlaubt ist. „Für DOK-Zonen
+  anwenden“ / „Für Distrikt-Zonen anwenden“ in den Radiohorizont-Einstellungen schaltet das
+  ab; dann enthält die Zone nur die Relais im Gebiet.
+- Dazu die Trefffrequenz des Ortsverbands, wenn die DOK-Liste sie kennt.
+- **Eine Distrikt-Zone** (`-DISTRIKT-B`) legt die Gebiete aller ihrer Ortsverbände zu einem
+  Gebiet zusammen; ihre Grenze folgt also genau den OV-Grenzen.
+
+Was aus den Gebieten folgt:
 
 - Wo Ortsverbände dicht liegen (in der Stadt), sind die Gebiete klein, auf dem Land groß.
 - Die Gebiete werden mit allen Ortsverbänden auf der Karte gezeichnet, auch den nicht
   ausgewählten. Das Gebiet des eigenen OVs bleibt gleich groß, ob man einen OV wählt oder
-  alle - sonst würde der eigene OV die Relais seiner Nachbarn „schlucken“.
-- Die Gebiete enden an der deutschen Grenze. Ein Relais im Ausland gehört zu keinem
-  Ortsverband, denn Ortsverbände sind deutsch.
+  alle.
+- Die Gebiete enden an der deutschen Grenze, denn Ortsverbände sind deutsch.
 
-**Warum so?** Ein Ortsverband hat kein amtliches Gebiet - die DOK-Liste nennt nur seinen Ort.
-Um „die Relais meines OVs“ zu bekommen, braucht cpgen eine Regel, die jedes Relais genau
-einem Ortsverband zuordnet: keins bleibt übrig, keins zählt doppelt, und ohne eine Zahl, die
-sich jemand ausdenken müsste. „Der nächste“ ist diese Regel. Ein Kreis um jeden Ortsverband
-ginge nicht: Welcher Radius? In der Stadt würden sich die Kreise überlappen, auf dem Land
-blieben Lücken. Die Regel „nächster OV“ braucht nur den einen Ort je Ortsverband, den die
-Liste hat, liefert für alle dasselbe Ergebnis und passt zur Wirklichkeit: Das Relais, das dem
-Ort eines Ortsverbands am nächsten liegt, ist meist das, das seine Mitglieder benutzen.
+**Warum so?** „Wo ich mich normalerweise aufhalte“ ist für viele das Gebiet ihres
+Ortsverbands: rund um seinen Ort, bis dorthin, wo der nächste Ortsverband näher liegt. Ein
+Kreis um jeden Ortsverband beschriebe das nicht: Welcher Radius? In der Stadt würden sich die
+Kreise überlappen, auf dem Land blieben Lücken. Die Regel „nächster Ort“ braucht nur den einen
+Ort je Ortsverband, den die Liste hat, deckt ganz Deutschland ohne Lücken und Überlappungen
+ab, kommt ohne ausgedachte Zahl aus und liefert für alle dasselbe Ergebnis.
 
-**Wie kommt man darauf?** Aus der Frage selbst: „Zu welchem Ortsverband gehört dieses
-Relais?“ - die naheliegende Antwort ist „zum nächsten“. Stellt man die Frage für jeden Punkt
-der Karte, entstehen die Gebiete von selbst. Die Idee ist alt und alltäglich: Das Handy bucht
-sich beim nächsten Mast ein, ein Notruf geht an die nächste Leitstelle.
+**Wie kommt man darauf?** Aus der Frage selbst: „Bei welchem Ortsverband halte ich mich auf,
+in welchem Gebiet?“ - bei dem, dessen Ort am nächsten liegt. Stellt man die Frage für jeden
+Punkt der Karte, entstehen die Gebiete von selbst. Die Idee ist alt und alltäglich: Das Handy bucht sich beim
+nächsten Mast ein, ein Notruf geht an die nächste Leitstelle.
 
-- **Eine OV-Zone** (`-B01BAMBERG`) enthält die Relais ihrer Zelle und die Trefffrequenz des
-  OVs, wenn die DOK-Liste sie kennt.
-- **Eine Distrikt-Zone** (`-DISTRIKT-B`) legt einfach die Gebiete aller ihrer
-  Ortsverbände zusammen; ihre Grenze folgt also genau den OV-Grenzen.
-- Wie bei einer Geo-Zone gilt das Gebiet als Aufenthaltsraum: Die Abdeckungsprüfung fügt
-  erreichbare Relais von außerhalb des Gebiets hinzu, auch aus dem Ausland, wenn ihre
-  Eingabefrequenz in Deutschland erlaubt ist („Für DOK-Zonen anwenden“ / „Für
-  Distrikt-Zonen anwenden“ in den Radiohorizont-Einstellungen schaltet das ab).
-
-![Voronoi-Zellen mehrerer Ortsverbände: Jedes Relais gehört zum nächsten OV-Mittelpunkt; eine Distrikt-Zone ist die Vereinigung der Zellen ihrer Ortsverbände; Relais im Ausland liegen in keiner Zelle](assets/readme/dok-voronoi.de.png)
+![Das Gebiet eines Ortsverbands: Jeder Ort gehört zum nächsten OV-Mittelpunkt; Relais im Gebiet sind in der Zone, von irgendwo im Gebiet erreichbare Relais außerhalb kommen dazu; eine Distrikt-Zone legt die Gebiete ihrer Ortsverbände zusammen](assets/readme/dok-voronoi.de.png)
 
 **Woher die Mittelpunkte kommen.** Die DOK-Liste ([Fest eingebaut](#fest-eingebaut)) enthält
 für jeden Ortsverband einen 6-stelligen Maidenhead-Locator; cpgen nimmt die Mitte dieses

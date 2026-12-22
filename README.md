@@ -193,7 +193,7 @@ front of the name shows the kind on the radio:
 |---|---|---|---|
 | `#` | Country/prefix zones | All repeaters of a configured country, sorted by callsign and cut into zones that fit the radio (optionally split by mode or network). The name gives the country prefix, the split key and the callsign range. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
 | `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
-| `-` | DOK/Distrikt zones | The German DARC Ortsverbände: every repeater belongs to its nearest Ortsverband (Voronoi cell, Germany only); a Distrikt zone is the union of its Ortsverbände. Plus the OV round-table frequency. | `-B01BAMBERG`, `-DISTRIKT-B` |
+| `-` | DOK/Distrikt zones | The area of a German DARC Ortsverband, as the place where you are: every place belongs to the nearest Ortsverband (Voronoi cell, Germany only); the repeaters inside plus those reachable from somewhere in it. A Distrikt zone joins the areas of its Ortsverbände. Plus the OV round-table frequency - see below. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
 | `_` | License-free and marine zones | PMR446, Freenet, LPD433 (license-free) and marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them (marine VHF: see below). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Repeaters and calls/OV separate (2 zones)". | `.CALL APRS`, `.+BAYREUTH` |
@@ -274,46 +274,47 @@ into pieces along the way (`+BT-KA 1`, `+BT-KA 2`, ...).
 For the German DARC Ortsverbände (tab "DOK zones (Voronoi)"; pick them in a list or by
 clicking cells on the map).
 
-The idea is simple: **every repeater belongs to the Ortsverband that is closest to it.** Like
-every house belonging to its nearest fire station, the map of Germany falls into areas, one
-per Ortsverband. Where two areas meet, you are exactly as far from the one Ortsverband as
-from the other - the border runs halfway between them. Such areas are called **Voronoi
-cells** after the mathematician who described them; that is the whole trick.
+An OV zone is built like a geo-zone: you say **where you are** - "in the area of my
+Ortsverband" - and cpgen works out which repeaters you reach from there. Only, an
+Ortsverband has no official area; the DOK list only names its town. So cpgen draws one:
+**every place belongs to the Ortsverband whose town is nearest.** Like every house
+belonging to its nearest fire station, the map of Germany falls into areas, one per
+Ortsverband. Where two areas meet, you are exactly as far from the one Ortsverband as from
+the other - the border runs halfway between them. Such areas are called **Voronoi cells**
+after the mathematician who described them; that is the whole trick.
 
-What follows from it:
+The area is the place where you are - your radio, not the repeater:
+
+- **A repeater inside the area** is always in the zone.
+- **A repeater outside it** comes in if you reach it from somewhere in the area - the same
+  coverage check as for a geo-zone (terrain, both directions). From abroad only if its input
+  frequency is legal in Germany. "Apply to DOK zones" / "Apply to Distrikt zones" in the
+  Radio Horizon settings switches this off; then the zone holds only the repeaters inside.
+- Plus the Ortsverband's round-table frequency, if the DOK list knows it.
+- **A Distrikt zone** (`-DISTRIKT-B`) puts the areas of all its Ortsverbände together into
+  one area, so its border follows exactly the OV borders.
+
+What follows from the areas:
 
 - Where Ortsverbände are close together (a city), the areas are small; in the countryside
   they are large.
 - The areas are drawn with all Ortsverbände on the map, also those you did not select. Your
-  OV's area stays the same size whether you pick one OV or all of them - otherwise your OV
-  would "swallow" the repeaters of its neighbours.
-- The areas end at the German border. A repeater abroad belongs to no Ortsverband, because
-  Ortsverbände are German.
+  OV's area stays the same size whether you pick one OV or all of them.
+- The areas end at the German border, because Ortsverbände are German.
 
-**Why this way?** An Ortsverband has no official area - the DOK list only names its town. To
-get "the repeaters of my OV", cpgen needs a rule that puts every repeater into exactly one
-Ortsverband: none left over, none counted twice, and without a number someone would have to
-invent. "The nearest one" is that rule. A circle around every Ortsverband would not do: what
-radius? In a city the circles would overlap, in the countryside gaps would remain. The
-nearest-OV rule needs nothing but the one place per Ortsverband that the list has, gives the
-same result for everyone, and fits reality: the repeater nearest to an Ortsverband's town is
-usually the one its members use.
+**Why this way?** "Where I usually am" is, for many, the area of their Ortsverband: around
+its town, up to where the next Ortsverband is closer. A circle around every Ortsverband
+would not describe that: what radius? In a city the circles would overlap, in the
+countryside gaps would remain. The nearest-town rule needs nothing but the one place per
+Ortsverband that the list has, covers all of Germany without gaps or overlaps, needs no
+invented number and gives the same result for everyone.
 
-**How do you come up with it?** From the question itself: "Which Ortsverband does this
-repeater belong to?" - the obvious answer is "the nearest one". Ask that for every spot on
-the map, and the areas appear by themselves. The idea is old and everyday: your mobile phone
-uses the nearest mast, an emergency call goes to the nearest station.
+**How do you come up with it?** From the question itself: "In which Ortsverband's area am
+I?" - in the area of the Ortsverband whose town is nearest. Ask that for every spot on the map,
+and the areas appear by themselves. The idea is old and everyday: your mobile phone uses the
+nearest mast, an emergency call goes to the nearest station.
 
-- **An OV zone** (`-B01BAMBERG`) holds the repeaters in its cell plus the OV's round-table
-  frequency, if the DOK list knows it.
-- **A Distrikt zone** (`-DISTRIKT-B`) simply puts the areas of all its Ortsverbände
-  together, so its border follows exactly the OV borders.
-- Like a geo-zone, both take the area as the place you are in: the coverage check adds
-  reachable repeaters from outside the area, also from abroad if their input frequency is
-  legal in Germany ("Apply to DOK zones" / "Apply to Distrikt zones" in the Radio Horizon
-  settings switches this off).
-
-![Voronoi cells of several Ortsverbände: each repeater belongs to the nearest OV centre; a Distrikt zone is the union of the cells of its Ortsverbände; repeaters abroad are in no cell](assets/readme/dok-voronoi.en.png)
+![The area of an Ortsverband: every place belongs to the nearest OV centre; repeaters inside are in the zone, outside ones reachable from somewhere in the area are added; a Distrikt zone puts the areas of its Ortsverbände together](assets/readme/dok-voronoi.en.png)
 
 **Where the centres come from.** The DOK list ([Built-in data](#built-in-data)) holds a
 6-character Maidenhead locator for every Ortsverband; cpgen uses the centre of that locator
