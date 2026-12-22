@@ -267,7 +267,16 @@ different:
   repeaters sit close together), the radius is reduced in 5 km steps instead, and the
   new radius is written back into the configuration. Repeaters added from outside the
   border (coverage check) count too, and each goes to the piece whose part of the route
-  passes nearest.
+  passes nearest. Examples:
+  - A route of 600 km with 120 channels, on an AnyTone (250 per zone): fits, stays one zone `+A9`.
+  - The same route on a VR-N76 (31 per zone): 2 pieces of 300 km - the larger still has 70
+    channels; 3 pieces of 200 km - 48; 4 of 150 km - 36; 5 of 120 km - the largest has 29,
+    all fit: `+A9 1` ... `+A9 5`. The pieces are equally long, not equally full - one through
+    a city holds more channels than one through the countryside, and the fullest piece
+    decides.
+  - A route that runs through one dense city on most of its pieces: from some count on,
+    one more piece no longer makes the fullest piece smaller, splitting stops, and the
+    radius shrinks instead.
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
   radius could drop exactly the repeater it was built around. With "Sort channels by distance
   to this point" on, the channels are ordered nearest first and the farthest ones
@@ -278,9 +287,23 @@ different:
 - **Content "Repeaters and calls/OV separate (2 zones)"** moves the calling/OV channels into
   their own zone, which frees room in the repeater zone. It is the default on the VR-N76,
   whose zones hold only 31 channels.
-- **Roaming zones** have their own, smaller limit (AnyTone 64). A route's roaming zone is
-  split along the route as well; for a circle, "Sort channels by distance to this point" keeps the nearest ones,
-  otherwise generation stops. The zone itself keeps all its channels; only fewer of them roam.
+- **Roaming zones** have their own, smaller limit on the **number of channels per roaming
+  zone** - the repeaters the radio may roam between: AnyTone 64, Hytera 31 (a normal zone
+  holds 250 and 256). On AnyTone all roaming zones together also share at most 250 roaming
+  channels. A route's roaming zone is split along the route as well; for a circle, "Sort
+  channels by distance to this point" keeps the nearest ones, otherwise generation stops.
+  The zone itself keeps all its channels; only fewer of them roam.
+
+  **Roaming channel names on AnyTone** are frequency and color code, not a callsign:
+  `R439,0000-7,6-1` is output 439.0000 MHz, input 7.6 MHz below, color code 1. AnyTone keeps
+  roaming channels in a separate list, and a roaming channel is only a frequency and color
+  code. cpgen therefore enters each combination only once, even if several repeaters share
+  it (in different regions) - with at most 250 roaming channels per radio, one entry per
+  repeater would run out quickly. A callsign would then be wrong for all but one of them.
+  The flip side: after the radio has roamed, the display shows only this name, so you do not
+  see which repeater on that frequency you reached. Where it matters, switch to the normal
+  zone - its channels carry the callsign. On Hytera, a roam list refers to the normal
+  channels, so the callsign stays visible there.
 
 #### Zones across borders
 
@@ -319,6 +342,10 @@ may not use. "Countries the zone covers" means the countries of the repeaters it
 
 ### Ground rules
 
+- **Digital, not by hand.** No channel is typed in, no zone arranged by hand. cpgen uses the
+  data that already exists - repeater lists, band plans, DOK list, terrain model - and works
+  automatically and reproducibly: the same configuration and the same data give the same
+  codeplug, today and in a year, for you and for anyone else.
 - **Never guess.** A value no source provides stays empty (e.g. a repeater input the band
   plan cannot derive unambiguously). A wrong frequency in a radio is worse than a missing one.
 - **Never silently drop.** When something does not fit the radio, cpgen refuses to generate

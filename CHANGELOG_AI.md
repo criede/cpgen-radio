@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README: ground rule "digital, not by hand"; worked examples for splitting a route; the roaming limit is per roaming zone (AnyTone 64, Hytera 31, AnyTone 250 in total); why AnyTone roaming channels are named by frequency and color code.
 - README: two pictures show the key point - terrain decides which repeaters you reach, and a geo-zone takes in reachable repeaters outside its radius. They show in the in-app Help viewer too.
 - Channel names that do not fit the radio now abbreviate the network or mode (BM, EL, AS, FFN, ...) and drop the hyphen before cutting: on a VR-N76 `DB0BT-2EL` instead of `DB0BT-2EC`; on 16-character radios `DB0ABC-70BM` instead of `DB0ABC-70BRANDMEI`.
 - README: where simplex channels come from; marine VHF is no longer called license-free (who may transmit, what may be listened to); examples for geo-zone points.

@@ -281,7 +281,16 @@ etwas anderes bedeutet:
   mehr (alle Relais liegen dicht beieinander), wird stattdessen der Radius in 5-km-Schritten
   verkleinert und der neue Radius in die Konfiguration zurückgeschrieben. Relais von außerhalb
   der Grenze (Abdeckungsprüfung) zählen mit; jedes kommt in das Stück, dessen Routenabschnitt
-  am nächsten vorbeiführt.
+  am nächsten vorbeiführt. Beispiele:
+  - Eine Route von 600 km mit 120 Kanälen auf einem AnyTone (250 je Zone): passt, bleibt eine
+    Zone `+A9`.
+  - Dieselbe Route auf einem VR-N76 (31 je Zone): 2 Stücke à 300 km - das größere hat noch 70
+    Kanäle; 3 à 200 km - 48; 4 à 150 km - 36; 5 à 120 km - das größte hat 29, alle passen:
+    `+A9 1` ... `+A9 5`. Die Stücke sind gleich lang, nicht gleich voll - eines durch eine
+    Großstadt hat mehr Kanäle als eines über Land, und das vollste Stück entscheidet.
+  - Eine Route, deren Relais fast alle in einer dichten Stadt liegen: Ab einer bestimmten
+    Anzahl macht ein weiteres Stück das vollste nicht mehr kleiner, das Teilen hört auf, und
+    stattdessen schrumpft der Radius.
 - **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
   ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
   „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
@@ -294,10 +303,24 @@ etwas anderes bedeutet:
 - **Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“** legt die Anruf-/OV-Kanäle in eine eigene
   Zone und schafft so Platz in der Relaiszone. Beim VR-N76 ist das Standard, seine Zonen
   fassen nur 31 Kanäle.
-- **Roamingzonen** haben eine eigene, kleinere Grenze (AnyTone 64). Die Roamingzone einer Route
-  wird ebenfalls entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt sortieren“
-  die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle Kanäle, nur
-  weniger davon roamen.
+- **Roamingzonen** haben eine eigene, kleinere Grenze für die **Anzahl der Kanäle je
+  Roamingzone** - also der Relais, zwischen denen das Gerät wechseln darf: AnyTone 64, Hytera
+  31 (eine normale Zone fasst 250 bzw. 256). Bei AnyTone teilen sich alle Roamingzonen
+  zusammen außerdem höchstens 250 Roamingkanäle. Die Roamingzone einer Route wird ebenfalls
+  entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt
+  sortieren“ die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle
+  Kanäle, nur weniger davon roamen.
+
+  **Namen der Roamingkanäle bei AnyTone** sind Frequenz und Color Code, kein Rufzeichen:
+  `R439,0000-7,6-1` heißt Ausgabe 439,0000 MHz, Eingabe 7,6 MHz darunter, Color Code 1.
+  AnyTone führt Roamingkanäle in einer eigenen Liste, und ein Roamingkanal ist nur Frequenz
+  und Color Code. cpgen trägt deshalb jede Kombination nur einmal ein, auch wenn sich
+  mehrere Relais (in verschiedenen Gegenden) sie teilen - bei höchstens 250 Roamingkanälen
+  je Gerät wäre mit einem Eintrag je Relais schnell Schluss. Ein Rufzeichen wäre dann für
+  alle außer einem falsch. Die Kehrseite: Nach dem Roamen zeigt das Display nur diesen
+  Namen, man sieht also nicht, welches Relais auf dieser Frequenz man erreicht hat. Wo das
+  wichtig ist, in die normale Zone wechseln - deren Kanäle tragen das Rufzeichen. Bei Hytera
+  verweist eine Roamliste auf die normalen Kanäle, dort bleibt das Rufzeichen sichtbar.
 
 #### Zonen über Grenzen
 
@@ -337,6 +360,11 @@ man nicht benutzen darf. „Länder der Zone“ heißt: die Länder der Relais, 
 
 ### Grundsätze
 
+- **Digital statt von Hand.** Kein Kanal wird eingetippt, keine Zone von Hand sortiert.
+  cpgen nutzt die Daten, die es schon gibt - Relaislisten, Bandpläne, DOK-Liste,
+  Geländemodell - und arbeitet automatisch und reproduzierbar: Dieselbe Konfiguration mit
+  denselben Daten ergibt denselben Codeplug, heute wie in einem Jahr, bei dir wie bei
+  jedem anderen.
 - **Nie raten.** Ein Wert, den keine Quelle liefert, bleibt leer (z. B. eine Relaisablage,
   die der Bandplan nicht eindeutig ergibt). Eine falsche Frequenz im Gerät ist schlimmer als
   eine fehlende.
