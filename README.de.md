@@ -177,6 +177,14 @@ mehr als der Konflikt.
 
 ![Ein erzeugter Codeplug mit seinen Quellenkonflikten: Schweregrad, Quellen und worin sie sich widersprechen, z. B. ein Relais, das BrandMeister kennt, radioid.net aber nicht](assets/readme/gui-codeplug-viewer.de.png)
 
+Solche Fehler sieht man auch auf der Karte. In dieser Länder-Zone für Deutschland liegen
+zwei Relais im Ärmelkanal, bei Guernsey - dort steht kein deutsches Relais. Das ist ein
+Datenfehler: Eine Quelle hat falsche Koordinaten für sie. Den Punkt anklicken, das Relais
+prüfen und der Quelle mit „Daten korrigieren“ den richtigen Standort melden. Helfen Sie mit,
+solche Fehler in den Quellen zu beheben.
+
+![Karte einer Länder-Zone für Deutschland: Die Relais decken das Land ab, aber zwei Punkte liegen im Ärmelkanal bei Guernsey - falsche Koordinaten in einer Quelle](assets/readme/data-error-channel.png)
+
 ### Was die Geräte können
 
 Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
