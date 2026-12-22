@@ -61,6 +61,8 @@ def frequency_in_amateur_band(
 
 # Case-insensitive substrings that identify a network in radioid.net's
 # free-text "ipsc_network" field or a RepeaterBook link-node column.
+FM_FUNKNETZ_DMR = "FM-Funknetz (DMR)"
+
 NETWORK_KEYWORDS = {
     "brandmeister": "BrandMeister",
     # radioid.net's own "ipsc_network" field is free text, not a fixed enum - "BM" (its own
@@ -78,16 +80,19 @@ NETWORK_KEYWORDS = {
     "ipsc2": "IPSC2",
     "ipsc": "IPSC",
     "xlx": "XLX",
-    "funknetz": "FM-Funknetz",
+    # radioid.net's DMR network field: a DMR repeater linked to the FM-Funknetz. The FM
+    # network itself (dashboard, DF6AX FM part) is the plain "FM-Funknetz" tag (DECISIONS #505).
+    "funknetz": FM_FUNKNETZ_DMR,
     "tgif": "TGIF",
 }
 
 # Which mode each network tag belongs to, used by codeplug.py to label a channel by its
 # network instead of its mode when the repeater is part of one. Keys detected via
 # NETWORK_KEYWORDS/BrandMeister-device-presence above come from radioid.net's DMR-only
-# "ipsc_network" field, hence "DMR" - including "FM-Funknetz" despite its name, since it's
-# matched from that same DMR-specific field, not from an actual FM link system. EchoLink/
-# IRLP/AllStar/WIRES-X come from RepeaterBook's analog link-node columns, hence "FM".
+# "ipsc_network" field, hence "DMR" - including FM_FUNKNETZ_DMR, matched from that same
+# DMR-specific field. EchoLink/IRLP/AllStar/WIRES-X come from RepeaterBook's analog
+# link-node columns, hence "FM"; "FM-Funknetz" from its own dashboard is an FM network
+# (owner: "FM-Funknetz ist kein DMR-Netz") and goes onto the FM channel.
 NETWORK_MODES = {
     "BrandMeister": "DMR",
     "DMR+": "DMR",
@@ -96,7 +101,8 @@ NETWORK_MODES = {
     "IPSC2": "DMR",
     "XLX": "DMR",
     "TGIF": "DMR",
-    "FM-Funknetz": "DMR",
+    FM_FUNKNETZ_DMR: "DMR",
+    "FM-Funknetz": "FM",
     "EchoLink": "FM",
     "IRLP": "FM",
     "AllStar": "FM",
@@ -129,6 +135,7 @@ FM_NETWORK_ABBREVIATIONS = {
     "IRLP": "IRLP",
     "AllStar": "AS",
     "WIRES-X": "WX",
+    "FM-Funknetz": "FFN",
 }
 
 # Short channel-name labels for a single network or mode, used only when the full
@@ -138,7 +145,7 @@ FM_NETWORK_ABBREVIATIONS = {
 CHANNEL_LABEL_ABBREVIATIONS = {
     **FM_NETWORK_ABBREVIATIONS,
     "BrandMeister": "BM",
-    "FM-Funknetz": "FFN",
+    FM_FUNKNETZ_DMR: "FFN",
     "freeDMR": "FDMR",
     "ircDDB": "IRC",
     "D-Star": "DS",

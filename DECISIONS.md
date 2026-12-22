@@ -9066,3 +9066,12 @@ executable is never in the way.
     coordinates, `FILTER_OV` now only by `is_dok_voronoi`; the default selection is one
     classmethod (`default_channel_filter()`) for the live build and the codeplug viewer.
 
+505. **FM-Funknetz is an FM network; radioid's DMR field gets its own tag.** Owner: "FM-Funknetz
+    ist kein DMR-Netz. Netz vom Dashboard gilt als FM-Netz und wird an den FM-Kanal gehängt.
+    Kommt es aus dem DMR-Netzfeld von radioid.net, bleibt es ein DMR-Netz." Before, one tag
+    "FM-Funknetz" mapped to DMR (NETWORK_MODES), so the dashboard's tag on a multi-mode
+    repeater like DB0BLG made an extra DMR "FFN" channel per frequency (4 markers on one
+    spot). Now "FM-Funknetz" -> FM (abbreviation FFN, joined into the FM channel name) and
+    radioid's `funknetz` keyword -> `FM_FUNKNETZ_DMR` = "FM-Funknetz (DMR)" -> DMR. Comparison
+    cache version 27.
+

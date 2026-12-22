@@ -62,7 +62,8 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
   (WIRES-X), FFN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) -,
   dann der Bindestrich weggelassen und erst dann das Ende abgeschnitten: `DB0BT-2EL`,
   `DB0ABC70EL`. Ein FM-Relais in mehreren Netzen bekommt einen Kanal mit verketteten
-  Kürzeln: `DB0ABC-70ELAS`.
+  Kürzeln: `DB0ABC-70ELAS`. Das FM-Funknetz ist ein FM-Netz und kommt an den FM-Kanal; nur ein
+  DMR-Relais, dessen DMR-Netzfeld bei radioid.net es nennt, bekommt einen eigenen DMR-Kanal „FFN“.
 - Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
   Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
 - Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
