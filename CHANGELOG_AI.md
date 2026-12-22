@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Calculate channels" log window closes by itself after a successful run without [ERROR] lines.
 - FM-Funknetz: corrections are marked sysop-only (like EchoLink) instead of pointing to the ticket system.
 - radioid.net: "Correct data" opens radioid.net/support (owner-confirmed route) instead of the home page; the hint adds that radioid.net normally checks the licence document, so wrong frequencies there are unlikely.
 - Channel map: the result of "Calculate channels" is saved; opening the codeplug again with the same configuration and source data shows it right away, without recalculating.

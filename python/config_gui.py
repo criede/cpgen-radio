@@ -11060,8 +11060,8 @@ class CodeplugChannelsMapPanel(QWidget):
         Also shows a live log view (_ChannelCalculationLogDialog, explicitly requested in
         place of a bare indeterminate "please wait" spinner - same reasoning as
         GenerationDialog's own text view) for the duration of THIS worker specifically. On
-        success it stays open (marked "Fertig", closed manually - the whole point of a log
-        is letting the user actually read it) and is untracked from self._progress_dialog
+        success it closes by itself unless the log has an [ERROR] line (then it stays open,
+        marked "Fertig", closed manually) and is untracked from self._progress_dialog
         right away; on failure it's closed immediately since _on_failed() already pops up
         _ErrorLogDialog with the full text. Any still-open dialog from an EARLIER, now-
         superseded worker is closed immediately here instead, rather than stacking a second
@@ -11108,6 +11108,10 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def _finish_log_dialog(self, dialog: "_ChannelCalculationLogDialog") -> None:
         dialog.mark_finished(tr("Fertig"))
+        # Owner: "automatisch close, wenn fehlerfrei" - warnings alone (band-edge notes,
+        # estimated locations) are routine; an [ERROR] line keeps the log open to read.
+        if "[ERROR]" not in dialog.text_edit.toPlainText():
+            dialog.close()
         # Untracked (not closed) - a finished log stays open for the user to actually read,
         # unlike the old spinner's auto-close; a LATER build's own _start_worker() must not
         # try to re-close this one just because it's still sitting open and unread.
