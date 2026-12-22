@@ -21,7 +21,8 @@ Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät
 | Klein | VGC VR-N76 | 2 m und 70 cm, nur FM | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
 
 Beim DMR-Roaming zahlt sich die Automatik am meisten aus: Roaming-Listen für viele Zonen von
-Hand aktuell zu halten ist harte Arbeit und in großem Umfang kaum machbar.
+Hand aktuell zu halten ist harte Arbeit und in großem Umfang kaum machbar. Perspektivisch:
+Funkgeräte mit 10 m und 23 cm.
 
 Und das alles, ohne Kanäle abzutippen: Der Codeplug entsteht **vollautomatisch** aus den
 aktuellen öffentlichen Relaisdaten und deiner Konfiguration, und er **bleibt aktuell** - jeder

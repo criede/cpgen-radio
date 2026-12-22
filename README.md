@@ -19,7 +19,8 @@ do? That depends on how many channels the radio holds:
 | Small | VGC VR-N76 | 2 m and 70 cm, FM only | The repeaters at one or a few places where we stay |
 
 DMR roaming is where the automation pays off most: keeping roaming lists for many zones
-current by hand is hard work, and at scale next to impossible.
+current by hand is hard work, and at scale next to impossible. Planned for later: radios with
+10 m and 23 cm.
 
 And all of it without typing channels: the codeplug is built **fully automatically** from the
 current public repeater data and your configuration, and it **stays current** - a new build

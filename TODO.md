@@ -500,6 +500,12 @@ Researched and not worth adding:
 - ircDDB, XLX, YSF, M17 reflector lists: no RF channel data.
 - ATV and TETRA lists: offline.
 
+## Bands
+
+- [ ] Support radios with 10 m (FM repeaters 29.6 MHz) and 23 cm (owner: "perspektivisch:
+  Unterstützung von Radios mit 10m und 23cm") - band plans, band filters, source parsing,
+  a device model that has these bands.
+
 ## Bugs & Open Questions
 
 - [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.
