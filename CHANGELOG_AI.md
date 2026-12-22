@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.28 (2026-12-22)
+
 - Cached RepeaterBook data (its country lists, the source comparison and the saved channel preview, which contain it) is stored encrypted with the key built into cpgen, like the API key. Older plaintext files are still read and re-encrypted.
 - RepeaterBook data is now kept 30 days (was 1 day) before it is deleted and fetched again; fetching follows only RepeaterBook's rate limit and `Retry-After`.
 - Every view of repeater data names its sources, and only those whose data it really shows: maps (corner credit), source comparison, "all sources" window, Radio Horizon tool, each codeplug PDF page ("Repeater data: …"). RepeaterBook appears as "Data courtesy of RepeaterBook.com."
