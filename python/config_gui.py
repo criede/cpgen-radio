@@ -20769,8 +20769,7 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
     """cpgen's own opinionated starter configuration for a brand-new user - a single-
     country setup with a reasonable, working out-of-the-box selection (every license-free
     listen-only zone and scan list on, one starter geo-zone around the detected country's
-    own capital, no alphabetical country/prefix zones so the first generated codeplug stays
-    small and geographically relevant) rather than an empty form nobody could generate
+    own capital, plus the alphabetical country/prefix zones) rather than an empty form nobody could generate
     anything useful from. Used by MainWindow._create_default_config() (see its own
     docstring) both for a missing USER_CONFIG_PATH at startup and for the "Datei" menu's
     "Neue Konfiguration…" action - never written to disk on its own, only ever populated
@@ -20790,7 +20789,9 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
         },
         "zones": {
             "countries": [country],
-            "generate_country_zones": False,
+            # Owner: a new configuration gets the alphabetical country/prefix zones too
+            # ("DL A-B", ...), so every repeater of the country is reachable on the radio.
+            "generate_country_zones": True,
             "restrict_country_zones_to_other_zones": False,
             "min_channels_to_split": 50,
             "marine": True,

@@ -8997,3 +8997,8 @@ executable is never in the way.
     entry page. Conflict texts: `ChannelConflict.message` replaces source keys in its params
     by the registry labels and passes "country" as `i18n.country_message()`, rendered in
     the reader's language - at render time, so cached comparisons stay valid.
+
+496. **A new configuration generates the alphabetical country zones.** Owner: "bei neuer
+    Konfiguration auch die alphabetischen DL-Zonen generieren". `build_default_cpgen_config()`
+    sets `generate_country_zones: True` (before: off, to keep the first codeplug small);
+    the geo-/DOK zone stays as before.

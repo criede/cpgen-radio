@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New configuration: the alphabetical country/prefix zones (e.g. "#DL DB0A-DB0F") are now generated too.
 - przemienniki.net: "Correct data" opens the pre-filled change form directly (repeate.rs, in the GUI language), not just the entry page.
 - Codeplug viewer channel files say what a right-click on a channel does. Conflict texts show source names ("RepeaterBook" instead of "repeaterbook") and the country in the display language.
 - README: step-by-step correction of a wrong repeater location.

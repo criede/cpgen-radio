@@ -47,7 +47,8 @@ things - no registration and no API key needed:
    around it. Outside Germany pick "No Ortsverband / not in Germany"; the new configuration
    then gets a demo zone of 20 km around your country's capital. It only demonstrates how
    it works - replace it with your own place (see "Next steps"). The box "What happens?"
-   shows the effect before you finish.
+   shows the effect before you finish. Every new configuration also gets the alphabetical
+   country zones (e.g. "#DL DB0A-DB0F"), so every repeater of the country is on the radio.
 
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
 ![Wizard, page 2: home Ortsverband and what will happen](assets/readme/gui-wizard-2.en.png)

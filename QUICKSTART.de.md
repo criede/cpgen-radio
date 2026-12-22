@@ -48,7 +48,9 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
    wählen; dann bekommt die neue Konfiguration eine Demo-Zone von 20 km um die Hauptstadt des
    Landes. Sie dient nur der Vorführung - durch den eigenen Ort ersetzen (siehe „Wie es
-   weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss.
+   weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss. Jede neue
+   Konfiguration bekommt außerdem die alphabetischen Länder-Zonen (z. B. „#DL DB0A-DB0F“), damit alle
+   Relais des Landes im Gerät sind.
 
 ![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
 ![Assistent, Seite 2: Heimat-DOK und was passiert](assets/readme/gui-wizard-2.de.png)
