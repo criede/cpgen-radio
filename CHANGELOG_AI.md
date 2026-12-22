@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Every view of repeater data names its sources, and only those whose data it really shows: maps (corner credit), source comparison, "all sources" window, Radio Horizon tool, each codeplug PDF page ("Repeater data: …"). RepeaterBook appears as "Data courtesy of RepeaterBook.com."
 - Background precalculation never downloads RepeaterBook data; it uses only a fresh cache from a run you started (RepeaterBook allows no scheduled refresh).
 - RepeaterBook terms: its data is kept one day at most (older files are deleted, the saved channel preview too); a 429 block lasts as long as `Retry-After` says; redirects are not followed with the token; `SOURCES.txt` says "Data courtesy of RepeaterBook.com" and that such a codeplug is for personal use only. The General tab and the READMEs say so too.
 - Correction mails and form texts to other sources contain no RepeaterBook values or RepeaterBook-based conflicts, say why, and link the entries of all compared sources (RepeaterBook included).

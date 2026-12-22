@@ -1107,6 +1107,9 @@ Every consumer iterates the registry instead of naming sources:
   RepeaterBook's record and conflicts, turns a value only it backs into "[bitte prüfen]",
   says why, and links every compared source's entry)
 - `cache_admin.py` and the cache dialog
+- the source credits: `used_source_keys()`/`used_attributions()` name exactly the sources
+  behind shown data - SOURCES.txt, map credit (`_tile_layer_js()`), comparison/detail/Radio
+  Horizon labels, PDF footer
 - the "Zugänge prüfen" table
 
 Roles: a `primary` source (`ROLE_PRIMARY`) lists real channels with input and output

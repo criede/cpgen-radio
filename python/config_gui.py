@@ -46,7 +46,7 @@ import datetime
 import time
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Sequence, cast
+from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
 from generation_progress_widget import ZoneProgressWidget
 
@@ -542,11 +542,47 @@ class _MapStyle(QObject):
 _MAP_STYLE = _MapStyle()
 
 
-def _tile_layer_js() -> str:
-    """The Leaflet tile layer of the global map type - one place for every map page."""
+def _source_attribution_text(source_keys: Iterable[str]) -> str:
+    """"Relaisdaten: ..." naming the sources in `source_keys`; "" for none. Owner: name every
+    source whose data a view really shows, and only those."""
+    import repeater_sources
+
+    attributions = [tr(text) for text, _url in repeater_sources.used_attributions(source_keys)]
+    return tr("Relaisdaten: {sources}").format(sources="; ".join(attributions)) if attributions else ""
+
+
+def _source_attribution_label() -> QLabel:
+    """Wrapped label naming a view's sources, each a link to its site; hidden while empty -
+    see _set_source_attribution()."""
+    label = QLabel()
+    label.setWordWrap(True)
+    label.setOpenExternalLinks(True)
+    label.setStyleSheet("color: #555; font-size: 11px;")
+    label.setVisible(False)
+    return label
+
+
+def _set_source_attribution(label: QLabel, source_keys: Iterable[str]) -> None:
+    import repeater_sources
+
+    links = [
+        f'<a href="https://{html.escape(url)}">{html.escape(tr(text))}</a>'
+        for text, url in repeater_sources.used_attributions(source_keys)
+    ]
+    label.setText(tr("Relaisdaten: {sources}").format(sources="; ".join(links)) if links else "")
+    label.setVisible(bool(links))
+
+
+def _tile_layer_js(source_keys: Iterable[str] = ()) -> str:
+    """The Leaflet tile layer of the global map type - one place for every map page - with
+    the repeater sources the map shows next to the tile provider in its attribution."""
     provider = map_tiles.provider(_MAP_STYLE.name)
+    attribution = html.escape(provider["attribution"])
+    sources = _source_attribution_text(source_keys)
+    if sources:
+        attribution += " | " + html.escape(sources)
     return (
-        f"L.tileLayer({json.dumps(provider['url'])}, {{attribution: {json.dumps(provider['attribution'])}, "
+        f"L.tileLayer({json.dumps(provider['url'])}, {{attribution: {json.dumps(attribution)}, "
         f"subdomains: {json.dumps(provider['subdomains'])}, maxZoom: 19}}).addTo(map);"
     )
 
@@ -846,6 +882,7 @@ def _build_map_html(
     background_repeaters: list[tuple[str, float, float]] | None = None,
     initial_view: tuple[float, float, int] | None = None,
     editable_zones: bool = False,
+    source_keys: Iterable[str] = (),
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
     [(lat, lon), ...], "mode", "radius_km", and optionally "color_key" - zones sharing one
@@ -1172,7 +1209,7 @@ def _build_map_html(
   // way means the user was already actively using this map, not passively scrolling past it.
   var initialView = {json.dumps(list(initial_view) if initial_view else None)};
   var map = L.map('map', {{scrollWheelZoom: !!initialView}}).setView({json.dumps(list(center))}, {zoom});
-  {_tile_layer_js()}
+  {_tile_layer_js(source_keys)}
   // Mouse-wheel zoom is off until the map is clicked, so scrolling the surrounding window
   // doesn't accidentally zoom the map when the cursor happens to pass over it - unless
   // initialView already turned it on above (see that declaration's own comment).
@@ -4015,6 +4052,7 @@ class GeoZoneDialog(QDialog):
         super().__init__(parent)
         self._countries_provider = countries_provider
         self._matched_repeaters: list[tuple[str, float, float]] = []
+        self._matched_source_keys: set[str] = set()
         self._fetch_worker: RepeaterFetchWorker | None = None
         self.setWindowTitle(tr("Geo-Zone"))
         self.name_edit = QLineEdit()
@@ -4284,7 +4322,7 @@ class GeoZoneDialog(QDialog):
         repeaters = self._matched_repeaters if show_repeaters else []
         html = _build_map_html(
             [self._current_zone_payload()], repeaters, show_labels,
-            initial_view=initial_view,
+            initial_view=initial_view, source_keys=self._matched_source_keys if repeaters else (),
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
@@ -4336,6 +4374,7 @@ class GeoZoneDialog(QDialog):
 
         zone = self._current_zone_payload()
         matched: list[tuple[str, float, float]] = []
+        matched_repeaters: list = []
         if zone["points"] and zone["radius_km"]:
             spec = GeoZoneSpec(
                 name="", mode=zone["mode"], radius_km=zone["radius_km"], points=zone["points"],
@@ -4344,7 +4383,9 @@ class GeoZoneDialog(QDialog):
             for repeater in codeplug_module._repeaters_in_geo_zone(all_repeaters, spec):
                 if repeater.latitude is not None and repeater.longitude is not None:
                     matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
+                    matched_repeaters.append(repeater)
         self._matched_repeaters = matched
+        self._matched_source_keys = repeater_sources_module.used_source_keys(matched_repeaters)
         self.load_repeaters_btn.setEnabled(True)
         self.load_repeaters_btn.setText(
             tr("🛰️ Relais laden und anzeigen ({count} gefunden)").format(count=len(matched))
@@ -5208,6 +5249,7 @@ class GeoZonesMapWindow(QDialog):
         self._countries_provider = countries_provider
         self._current_zones: list[dict[str, Any]] = []
         self._matched_repeaters: list[tuple[str, float, float]] = []
+        self._matched_source_keys: set[str] = set()
         self._fetch_worker: RepeaterFetchWorker | None = None
 
         self.setWindowTitle(tr("Geo-Zonen - Kartenübersicht"))
@@ -5302,6 +5344,7 @@ class GeoZonesMapWindow(QDialog):
         html = _build_map_html(
             self._current_zones, repeaters, show_labels,
             initial_view=initial_view, editable_zones=self._edit_zone is not None,
+            source_keys=self._matched_source_keys if repeaters else (),
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
@@ -5337,6 +5380,7 @@ class GeoZonesMapWindow(QDialog):
 
         seen: set[tuple[str, float, float]] = set()
         matched: list[tuple[str, float, float]] = []
+        matched_repeaters: list = []
         for zone in self._current_zones:
             if not zone["points"] or not zone["radius_km"]:
                 continue
@@ -5352,7 +5396,9 @@ class GeoZonesMapWindow(QDialog):
                     continue
                 seen.add(key)
                 matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
+                matched_repeaters.append(repeater)
         self._matched_repeaters = matched
+        self._matched_source_keys = repeater_sources_module.used_source_keys(matched_repeaters)
         self.load_repeaters_btn.setEnabled(True)
         self.load_repeaters_btn.setText(
             tr("🛰️ Relais laden und anzeigen ({count} gefunden)").format(count=len(matched))
@@ -10148,7 +10194,7 @@ class _TeeStreamEmitter(QObject):
 # mtime of every source cache of its countries (_country_source_fingerprint(), the same
 # signature the comparison cache trusts) and the program's own files. A hit is reused at
 # most max_cache_age_days, the age after which the sources themselves would be re-fetched.
-_CHANNELS_CACHE_VERSION = 1
+_CHANNELS_CACHE_VERSION = 2  # 2: source_keys for the map attribution
 _CODEPLUG_UI_STATE_KEY = "ui_expanded_sections"
 _CHANNELS_RESULT_FIELDS = 9  # CodeplugChannelsWorker.finished_build's argument count
 
@@ -10378,6 +10424,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             used_repeater_ids = {id(channel.repeater) for channel in self.codeplug.channels}
             seen_unused_ids: set[int] = set()
             unused_repeaters = []
+            unused_repeater_objects = []
             for repeater in all_repeaters:
                 if (
                     id(repeater) in used_repeater_ids
@@ -10388,7 +10435,12 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                     continue
                 seen_unused_ids.add(id(repeater))
                 unused_repeaters.append((repeater.callsign, repeater.latitude, repeater.longitude))
+                unused_repeater_objects.append(repeater)
             zone_details = cpgen_module.map_zone_details(self.codeplug)
+            # The gray "Alle" dots are source data too: named while they are shown.
+            zone_details["unused_source_keys"] = sorted(
+                repeater_sources_module.used_source_keys(unused_repeater_objects)
+            )
             # Conflict color per channel row (6th field): the persisted source comparison of
             # its countries, computed here when missing. Never fails the build.
             try:
@@ -10749,6 +10801,8 @@ class CodeplugChannelsMapPanel(QWidget):
         self._channels: list[tuple[str, float, float, str, str | None, str, str]] = []
         self._geo_zone_channel_names: set[str] = set()
         self._missing_geo_by_zone: dict[str, list[str]] = {}
+        self._source_keys: set[str] = set()
+        self._unused_source_keys: set[str] = set()
         self._zones: list[dict[str, Any]] = []
         # True once a real "Kanäle berechnen" build has actually completed for this
         # codeplug at least once (_on_built()/seed() set it) - explicitly requested: a map
@@ -11491,6 +11545,8 @@ class CodeplugChannelsMapPanel(QWidget):
         if missing is None and zone_details.get("missing_geo_names"):
             missing = {"": list(zone_details["missing_geo_names"])}
         self._missing_geo_by_zone = dict(missing or {})
+        self._source_keys = set(zone_details.get("source_keys") or [])
+        self._unused_source_keys = set(zone_details.get("unused_source_keys") or [])
 
     def _show_zone_channels(self, item: QListWidgetItem | None) -> None:
         """Fills zone_table with the clicked codeplug_zone_list row's channels."""
@@ -11650,12 +11706,15 @@ class CodeplugChannelsMapPanel(QWidget):
             for name, *_marker_data in self._channels_for_tiers(self.show_labels_button.selected())
         }
         background_repeaters = self._unused_repeaters if self.FILTER_ALL in selected_tiers else []
+        source_keys = set(self._source_keys) if self._visible_channels() else set()
+        if background_repeaters:
+            source_keys |= self._unused_source_keys
         page_html = _build_map_html(
             visible_zones, self._visible_channels(),
             fit_to_zones_only=True, missing_geo_by_zone=self._missing_geo_by_zone,
             alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
-            initial_view=initial_view, editable_zones=self.edit_zone is not None,
+            initial_view=initial_view, editable_zones=self.edit_zone is not None, source_keys=source_keys,
         )
         self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
 
@@ -11769,7 +11828,8 @@ class CodeplugChannelsMapPanel(QWidget):
                 panel.seed(
                     self._channels, self._geo_zone_channel_names, self._zones,
                     self.channel_filter_button.selected(),
-                    {"zone_channels": self._zone_channels, "missing_geo_by_zone": self._missing_geo_by_zone},
+                    {"zone_channels": self._zone_channels, "missing_geo_by_zone": self._missing_geo_by_zone,
+                     "source_keys": sorted(self._source_keys), "unused_source_keys": sorted(self._unused_source_keys)},
                     self._unused_repeaters, self.show_labels_button.selected(),
                     self._alphabetical_zone_names, self._geo_zone_channel_map,
                 )
@@ -14732,13 +14792,20 @@ class RadioHorizonDialog(QDialog):
 
         self._content_splitter = QSplitter(Qt.Orientation.Vertical)
         self._content_splitter.setChildrenCollapsible(False)
+        # Sources of the repeaters on the map and in the selector (_repeaters_fetched()).
+        self.source_attribution = _source_attribution_label()
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.setMinimumHeight(120)
             self.map_view.titleChanged.connect(self._map_title_changed)
             self.map_view.loadFinished.connect(self._map_loaded)
             self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
-            self._content_splitter.addWidget(self.map_view)
+            map_holder = QWidget()
+            map_holder_layout = QVBoxLayout(map_holder)
+            map_holder_layout.setContentsMargins(0, 0, 0, 0)
+            map_holder_layout.addWidget(self.map_view, 1)
+            map_holder_layout.addWidget(self.source_attribution)
+            self._content_splitter.addWidget(map_holder)
         else:
             self.map_view = None
             map_unavailable = _wrapped_label(
@@ -15125,6 +15192,7 @@ class RadioHorizonDialog(QDialog):
 
     def _repeaters_fetched(self, known_repeaters: list) -> None:
         self._known_repeaters = list(known_repeaters)
+        _set_source_attribution(self.source_attribution, repeater_sources_module.used_source_keys(known_repeaters))
         selectable = [
             repeater for repeater in known_repeaters
             if repeater.latitude is not None and repeater.longitude is not None
@@ -16904,6 +16972,8 @@ class _ChannelComparisonDetailDialog(QDialog):
         layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
         # Spare height goes to the list, never as empty space under the table.
         layout.addWidget(self.notes_view, 1)
+        self.source_attribution = _source_attribution_label()
+        layout.addWidget(self.source_attribution)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         buttons.addWidget(close_button)
@@ -16913,6 +16983,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
     ) -> None:
         merged, verdict = repeaters.resolve_comparison(comparison, sources) if sources else (None, "")
+        _set_source_attribution(self.source_attribution, comparison.per_source)
         self._comparison, self._merged, self._sources = comparison, merged, sources
         self._labels = {key: tr(label) for key, label in source_labels.items()}
         verdict_text = {
@@ -17497,6 +17568,8 @@ class ChannelComparisonTab(QWidget):
         # Never squeezed to nothing: the page around it scrolls instead (codeplug viewer).
         self.table.setMinimumHeight(260)
         layout.addWidget(self.table, 1)
+        self.source_attribution = _source_attribution_label()
+        layout.addWidget(self.source_attribution)
         self._refresh_filter_labels()
 
     def _filter_row(self, label: QLabel, checkboxes: dict[str, QCheckBox]) -> QHBoxLayout:
@@ -17652,6 +17725,9 @@ class ChannelComparisonTab(QWidget):
         # filters and table read it several times per row on each checkbox toggle.
         self._severities = {id(comparison): comparison.severity for comparison in self._comparisons}
         self._fault_sources = {}
+        _set_source_attribution(
+            self.source_attribution, {key for comparison in self._comparisons for key in comparison.per_source},
+        )
         self._refresh_filter_labels()
         self._refresh_table()
 

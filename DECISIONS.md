@@ -9155,3 +9155,15 @@ executable is never in the way.
     `download_allowed=False`, which reads a fresh cache or skips the source like a block.
     `radiohorizon_background.py` uses `unattended_sources()`. A precalculation result
     without RepeaterBook simply misses later; the next user-started run fetches it.
+
+515. **Every view names the sources of the data it shows - only those.** Owner: "alle
+    Quellen kennzeichnen", "nur wenn tatsächlich RepeaterBook-Daten verwendet wurden";
+    RepeaterBook's review asks where "Data courtesy of RepeaterBook.com." appears.
+    `repeater_sources.used_source_keys()`/`used_attributions()` are the one derivation
+    (SOURCES.txt uses them too). Leaflet maps add "Relaisdaten: ..." to the tile credit via
+    `_tile_layer_js(source_keys)` - plain text, since a link would navigate the embedded
+    view away; Qt views (comparison tab, detail window, Radio Horizon) use a link label
+    (`_set_source_attribution()`); the PDF prints it in every page footer from the
+    snapshot's `documentation.source_attributions`. `cpgen.map_zone_details()` carries
+    `source_keys` for the channel map (live and saved), the worker adds the gray "Alle"
+    repeaters' `unused_source_keys`; channel-preview cache version 2.

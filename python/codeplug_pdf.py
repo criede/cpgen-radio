@@ -256,6 +256,12 @@ def generate_codeplug_pdf(
     title = f"Codeplug {identity.get('radio_alias') or output_path.parent.name}"
     channels = list(documentation.get("channels") or [])
     map_cache = tile_cache_dir or output_path.parent / ".map-tile-cache"
+    from reportlab.lib.utils import simpleSplit
+
+    attributions = [tr(text) for text, _url in documentation.get("source_attributions") or []]
+    source_lines = simpleSplit(
+        tr("Relaisdaten: {sources}").format(sources="; ".join(attributions)), "Cpgen", 5.5, width - 64,
+    ) if attributions else []
     tile_download_enabled = [True]
     # The document is laid out twice: a first "dry" pass (maps skipped) only records on which page
     # every zone/list starts, so the clickable table of contents on page 1 can show page numbers.
@@ -295,6 +301,10 @@ def generate_codeplug_pdf(
         canvas.setFillColor(colors.HexColor("#667085"))
         canvas.drawString(32, 18, tr("R = Mitglied einer Roaming-Liste, S = Mitglied einer Scanliste"))
         canvas.drawRightString(width - 32, 18, tr("Seite {number}").format(number=canvas.getPageNumber()))
+        # Every page may be passed around alone, so each names the data sources.
+        canvas.setFont("Cpgen", 5.5)
+        for index, line in enumerate(source_lines[:2]):
+            canvas.drawString(32, 10 - index * 6, line)
         canvas.setFillColor(colors.black)
         canvas.showPage()
 

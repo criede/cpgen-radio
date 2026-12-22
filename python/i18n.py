@@ -378,6 +378,7 @@ _CATALOG_EN: dict[str, str] = {
     "API-Token (optional):": "API Token (optional):",
     "API-Key (optional):": "API Key (optional):",
     "Token anfordern": "Request Token",
+    "Relaisdaten: {sources}": "Repeater data: {sources}",
     "⚠ Mit RepeaterBook-Token: Codeplugs mit RepeaterBook-Daten sind nur zur persönlichen Nutzung bestimmt und dürfen nicht weitergegeben werden. cpgen behält RepeaterBook-Daten höchstens einen Tag und schickt sie in keiner Korrekturmail mit.": "⚠ With a RepeaterBook token: codeplugs with RepeaterBook data are for personal use only and must not be passed on. cpgen keeps RepeaterBook data for one day at most and never sends it in a correction mail.",
     "🗑 Löschen": "🗑 Delete",
 

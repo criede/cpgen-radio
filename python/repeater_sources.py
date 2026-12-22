@@ -301,7 +301,7 @@ class RepeaterBookSource(_PerCountryClientSource):
     description = "Große weltweite Relaisdatenbank (FM, DMR, D-Star, C4FM u.a.), Schwerpunkt Nordamerika; braucht ein App-Token."
     label = "RepeaterBook"
     # Wording verbatim from https://www.repeaterbook.com/wiki/doku.php?id=data_use.
-    attribution = "Data courtesy of RepeaterBook.com"
+    attribution = "Data courtesy of RepeaterBook.com."
     url = "repeaterbook.com"
     needs_token = True
     priority = {"frequency": 30, "ctcss": 30, "color_code": 30, "location": 30, "status": 30}
@@ -958,20 +958,37 @@ def unattended_sources(sources: list[RepeaterSource]) -> list[RepeaterSource]:
 SOURCES_FILENAME = "SOURCES.txt"
 
 
+def used_source_keys(items: Any) -> set[str]:
+    """Keys of the sources behind `items`: repeaters (repeaters.Repeater), channels
+    carrying one (codeplug.GeneratedChannel) or comparison records - anything with a
+    `sources` dict, directly or on `.repeater`."""
+    used: set[str] = set()
+    for item in items:
+        sources = getattr(item, "sources", None)
+        if sources is None:
+            sources = getattr(getattr(item, "repeater", None), "sources", None)
+        used.update(str(key) for key in (sources or {}))
+    return used
+
+
+def used_attributions(keys: Any) -> list[tuple[str, str]]:
+    """(attribution text, url) of the sources in `keys`, in registry order - what every
+    view and file showing their data names (owner: "alle Quellen kennzeichnen", only those
+    whose data is really there)."""
+    wanted = set(keys)
+    return [
+        (source_class.attribution, source_class.url)
+        for source_class, _method in SOURCE_CLASSES
+        if source_class.key in wanted and source_class.attribution
+    ]
+
+
 def sources_text(channels: Any) -> str:
     """SOURCES.txt for a generated codeplug: the attribution of every source that
     contributed at least one of `channels` (codeplug.GeneratedChannel). ÖVSV's CC BY 4.0
     requires naming the source wherever its data is passed on - a codeplug file is."""
-    used = {
-        key
-        for channel in channels
-        for key in (getattr(getattr(channel, "repeater", None), "sources", None) or {})
-    }
-    lines = [
-        f"- {source_class.attribution} - https://{source_class.url}"
-        for source_class, _method in SOURCE_CLASSES
-        if source_class.key in used and source_class.attribution
-    ]
+    used = used_source_keys(channels)
+    lines = [f"- {attribution} - https://{url}" for attribution, url in used_attributions(used)]
     if not lines:
         return ""
     text = (

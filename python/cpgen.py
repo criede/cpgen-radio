@@ -432,7 +432,7 @@ def map_channel_markers(codeplug) -> list[list[Any]]:
 
 
 def map_zone_details(codeplug) -> dict[str, Any]:
-    """Per-zone channel lists for the map panel, shared by the live preview
+    """Per-zone channel lists and their sources for the map panel, shared by the live preview
     (config_gui.CodeplugChannelsWorker) and the saved view snapshot.
 
     "zone_channels": every generated zone, in codeplug order, as {"name", "channels"}; a
@@ -465,7 +465,11 @@ def map_zone_details(codeplug) -> dict[str, Any]:
         )
         if missing:
             missing_geo_by_zone[zone.name] = missing
-    return {"zone_channels": zone_channels, "missing_geo_by_zone": missing_geo_by_zone}
+    return {
+        "zone_channels": zone_channels, "missing_geo_by_zone": missing_geo_by_zone,
+        # Sources behind these channels - named under the map (repeater_sources.used_attributions()).
+        "source_keys": sorted(repeater_source_registry.used_source_keys(codeplug.channels)),
+    }
 
 
 def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = None) -> dict:
@@ -711,6 +715,10 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         },
         "documentation": {
             "channels": all_channel_rows,
+            # (attribution, url) of every source behind these channels - printed in the PDF.
+            "source_attributions": repeater_source_registry.used_attributions(
+                repeater_source_registry.used_source_keys(codeplug.channels)
+            ),
             "map_groups": map_groups,
             "all_groups": zone_groups,
             "unmapped_channels": [

@@ -857,7 +857,7 @@ Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-da
 RepeaterBook (<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) verbieten die
 Weitergabe der Daten ohne schriftliche Erlaubnis. Ein Codeplug, der mit RepeaterBook-Token
 erzeugt wurde, ist darum nur für das eigene Funkgerät - nicht weitergeben, veröffentlichen
-oder anderen überlassen. Seine `SOURCES.txt` sagt das („Data courtesy of RepeaterBook.com“).
+oder anderen überlassen. Seine `SOURCES.txt` sagt das („Data courtesy of RepeaterBook.com.“).
 cpgen behält RepeaterBook-Daten höchstens einen Tag, folgt mit dem Token keiner
 Weiterleitung, wartet nach einer Sperre so lange, wie RepeaterBooks `Retry-After` verlangt,
 und schreibt nie RepeaterBook-Werte in eine Korrekturmail an eine andere Quelle - die Mail
@@ -890,7 +890,10 @@ Eintragen des Schlüssels „Aktiv“ anhaken. Der Tab „Kanäle (Quellenvergle
 Schaltern - „Gelistet in“ und „Fehlerquelle“ sind genau für die aktiven Quellen angehakt,
 sobald eine ein- oder ausgeschaltet wird. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den
 Quellen seiner Relaisdaten, und das Menü „Hilfe“ („Datenquellen“) und der Über-Dialog nennen
-sie ebenfalls.
+sie ebenfalls. Jede Ansicht von Relaisdaten nennt die Quellen, deren Daten sie wirklich
+zeigt („Relaisdaten: …“): die Karten (in der Ecke, neben dem Kartennachweis), der
+Quellenvergleich, das Fenster „alle Quellen“, das Radiohorizont-Werkzeug und jede Seite des
+Codeplug-PDFs.
 
 ## Expert-Modus
 

@@ -821,7 +821,7 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 (<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) forbids passing its data on
 without its written permission. A codeplug built with a RepeaterBook token is therefore
 for your own radio only - do not share it, publish it or hand it to others. Its
-`SOURCES.txt` says so ("Data courtesy of RepeaterBook.com"). cpgen keeps RepeaterBook data
+`SOURCES.txt` says so ("Data courtesy of RepeaterBook.com."). cpgen keeps RepeaterBook data
 for one day at most, does not follow redirects with the token, waits as long as
 RepeaterBook's `Retry-After` asks after a block, and never puts RepeaterBook values into a
 correction mail to another source - the mail only links to the RepeaterBook entry.
@@ -851,6 +851,9 @@ repeatermap.de, Open Repeater) switched off: tick "Active" once the key is enter
 source" boxes are ticked for exactly the active sources whenever one is switched on or off.
 Every generated codeplug contains a `SOURCES.txt` naming the sources of its
 repeater data, and the "Help" menu ("Data Sources") and the About dialog name them as well.
+Every view of repeater data names the sources whose data it really shows ("Repeater data:
+..."): the maps (in their corner, next to the map credit), the source comparison, the
+"all sources" window, the Radio Horizon tool and every page of the codeplug PDF.
 
 ## Expert mode
 
