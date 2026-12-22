@@ -505,6 +505,8 @@ Researched and not worth adding:
 - [ ] Support radios with 10 m (FM repeaters 29.6 MHz) and 23 cm (owner: "perspektivisch:
   Unterstützung von Radios mit 10m und 23cm") - band plans, band filters, source parsing,
   a device model that has these bands.
+- [ ] More radios (owner, planned): further analog radios, D-Star and C4FM radios, classic
+  radios, Chinese radios - each needs a verified export format and verified capacity limits.
 
 ## Bugs & Open Questions
 

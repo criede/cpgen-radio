@@ -27,7 +27,8 @@ unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am m
 das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
 Arbeit und in großem Umfang kaum machbar.
 
-Perspektivisch: Funkgeräte mit 10 m und 23 cm.
+Perspektivisch: Funkgeräte mit 10 m und 23 cm; weitere Analoggeräte, D-Star- und C4FM-Geräte,
+klassische Geräte und China-Radios.
 
 ## Erste Schritte
 

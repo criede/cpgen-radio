@@ -24,7 +24,8 @@ scheduled task (see [Command line](#command-line)). It pays off most with DMR ro
 keeping roaming lists for many zones current by hand is hard work, and at scale next to
 impossible.
 
-Planned: radios with 10 m and 23 cm.
+Planned: radios with 10 m and 23 cm; more analog radios, D-Star and C4FM radios, classic
+radios and Chinese radios.
 
 ## Getting started
 
