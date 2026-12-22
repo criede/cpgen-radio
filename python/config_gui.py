@@ -7,8 +7,8 @@ Normally opens/saves USER_CONFIG_PATH; if that file doesn't exist yet, the form 
 pre-filled with cpgen's own opinionated default configuration instead (prompts for a
 callsign first - see build_default_cpgen_config()/MainWindow._create_default_config()) so a
 first run has a small working setup to start from rather than a blank form - saving still
-writes to USER_CONFIG_PATH. The same default config is also available mid-session via the
-"Datei" menu's "Neue Konfiguration…" action. cpgen-config.yaml.example remains as
+writes to USER_CONFIG_PATH. "Datei > Neue Konfiguration…" asks for a file name and then runs
+the first-run wizard (MainWindow._new_config()). cpgen-config.yaml.example remains as
 hand-editing reference documentation (see AGENTS.md/README.md) - it's just no longer
 auto-loaded into the GUI.
 
@@ -20815,9 +20815,12 @@ class NewCodeplugWizard(QWizard):
     geo-zone only if no global zone exists yet); either way "Funkabdeckung außerhalb der
     Zonengrenzen" is forced on at the matching scope - see accept() and DECISIONS.md #364."""
 
-    def __init__(self, main_window: "MainWindow"):
+    def __init__(self, main_window: "MainWindow", *, fresh: bool | None = None, save_to: Path | None = None):
+        """`fresh`/`save_to` come from "Datei > Neue Konfiguration…" (MainWindow._new_config()):
+        a whole new config replaces the loaded one even though it has codeplugs, and Finish
+        saves it straight to the file already chosen, so generating asks nothing more."""
         super().__init__(main_window)
-        self.setWindowTitle(tr("Neuer Codeplug"))
+        self.setWindowTitle(tr("Neue Konfiguration") if save_to is not None else tr("Neuer Codeplug"))
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
         # Explicitly requested: an actual "Zurück" button in the button row, not just the
         # small header arrow the Windows 11/Vista wizard styles show for back navigation on
@@ -20836,7 +20839,8 @@ class NewCodeplugWizard(QWizard):
         # possible explanation text avoids depending on QWizard's own page-to-page resizing.
         self.setMinimumSize(560, 560)
         self._main_window = main_window
-        self._fresh = main_window.codeplugs_tab.tabs.count() == 0
+        self._fresh = main_window.codeplugs_tab.tabs.count() == 0 if fresh is None else fresh
+        self._save_to = save_to
 
         # No API-key page any more (owner): enough sources work without a key, and keys
         # are added later in the "Allgemein" tab - see DECISIONS #473.
@@ -20875,6 +20879,10 @@ class NewCodeplugWizard(QWizard):
                     # "existing config" branch below and in case that default ever changes.
                     zones["geo_zones"] = [dict(_WIZARD_FALLBACK_GEO_ZONE)]
             main_window._populate(data)
+            if self._save_to is not None:
+                main_window.current_path = self._save_to
+                main_window._update_window_title()
+                main_window.save_file()
         else:
             new_entry: dict[str, Any] = {
                 "callsign": callsign, "device_id": device_name,
@@ -21407,12 +21415,31 @@ class MainWindow(QMainWindow):
                 return
         self.load_file(self.current_path, confirm=False)
 
+    def _new_config(self) -> None:
+        """"Datei > Neue Konfiguration…" (owner: "Dateinamen abfragen für die neue
+        Konfiguration, dann first time wizard"): the file name first, then the first-run
+        wizard builds the whole config and saves it there. Cancelling either step leaves the
+        loaded config as it was - nothing is replaced before the wizard finishes."""
+        if not self._confirm_discard_before_opening():
+            return
+        default_path = USER_CONFIG_PATH
+        number = 2
+        while default_path.exists():
+            default_path = USER_CONFIG_PATH.with_name(f"{USER_CONFIG_PATH.stem}-{number}{USER_CONFIG_PATH.suffix}")
+            number += 1
+        path_str, _ = QFileDialog.getSaveFileName(
+            self, tr("Neue Konfiguration - Dateiname"), str(default_path), "YAML (*.yaml *.yml)",
+        )
+        if not path_str:
+            return
+        NewCodeplugWizard(self, fresh=True, save_to=Path(path_str)).exec()
+
     def _create_default_config(self, *, confirm: bool = True) -> bool:
         """Prompts for a callsign, then populates the form with cpgen's own opinionated
         default configuration (build_default_cpgen_config()) - used both for a missing
-        USER_CONFIG_PATH at startup (`confirm=False` - nothing unsaved to lose yet, see
-        __init__) and by the "Datei" menu's "Neue Konfiguration…" action, mid-session
-        (`confirm=True`, the default: checks _confirm_discard_before_opening() first).
+        USER_CONFIG_PATH at startup when the wizard is cancelled (`confirm=False` - nothing
+        unsaved to lose yet, see __init__); `confirm=True` checks
+        _confirm_discard_before_opening() first.
         Never writes to disk on its own - leaves _saved_snapshot at None, so is_dirty()
         correctly still reports unsaved until an explicit Save. Returns False (form left
         untouched) if the user cancels the prompt or the discard confirmation.
@@ -21496,7 +21523,7 @@ class MainWindow(QMainWindow):
         menu = self.menuBar().addMenu(tr("&Datei"))
 
         new_config = menu.addAction(tr("&Neue Konfiguration…"))
-        new_config.triggered.connect(self._create_default_config)
+        new_config.triggered.connect(lambda checked=False: self._new_config())
 
         # Label/enabled state is kept in sync with self.current_path by _update_window_title()
         # (the same already-established single hook point every current_path change already

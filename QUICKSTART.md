@@ -58,7 +58,9 @@ codeplug. The first run can take a few minutes, because it fetches the data and 
 which repeaters you can reach.
 
 You can start the wizard again at any time for another radio: **Tools → New Codeplug
-Wizard**, or the same button in the toolbar.
+Wizard**, or the same button in the toolbar. **File → New Configuration…** starts a
+separate configuration (e.g. for a second operator): it asks for the file name first, then
+runs the same wizard and saves the new configuration under that name.
 
 ## 3. Load it into the radio
 

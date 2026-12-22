@@ -1754,6 +1754,7 @@ _CATALOG_EN: dict[str, str] = {
     "Aktionen": "Actions",
     "💾 Speichern": "💾 Save",
     "Neue Konfiguration": "New Configuration",
+    "Neue Konfiguration - Dateiname": "New Configuration - File Name",
     "&Konfiguration neu einlesen ({path})": "&Reload Configuration ({path})",
     "Ungespeicherte Änderungen": "Unsaved Changes",
     "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"

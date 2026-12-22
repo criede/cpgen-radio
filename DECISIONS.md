@@ -8827,3 +8827,14 @@ executable is never in the way.
     `APRS_PRIMARY_SYMBOLS`/`APRS_ALTERNATE_SYMBOLS`, each with the original English text as
     its catalog entry, so the English UI still shows exactly the spec. The picker's search
     matches both, since APRS users know the symbols by their English names (aprs.fi).
+
+482. **"Datei > Neue Konfiguration…" asks for the file name, then runs the first-run
+    wizard.** Owner: "Dateinamen abfragen für die neue Konfiguration, dann first time
+    wizard". Before, it only asked for a callsign and filled in the default config with no
+    file behind it, so the name came only at the first save. Now `_new_config()` asks for
+    the file first and starts `NewCodeplugWizard(fresh=True, save_to=path)`. `fresh=True` is
+    passed explicitly, because the wizard otherwise decides "fresh" from an empty codeplug
+    list and would just add a codeplug to the loaded config. Finish saves to that file
+    before generating, so generation does not ask about unsaved changes again. Nothing is
+    replaced before Finish, so cancelling keeps the loaded config. The cancelled wizard at
+    first start still falls back to `_create_default_config()`.

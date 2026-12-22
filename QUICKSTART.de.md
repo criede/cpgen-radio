@@ -59,7 +59,10 @@ den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt
 erreichbaren Relais berechnet werden.
 
 Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: **Tools →
-Neuer-Codeplug-Assistent** oder derselbe Knopf in der Werkzeugleiste.
+Neuer-Codeplug-Assistent** oder derselbe Knopf in der Werkzeugleiste. **Datei → Neue
+Konfiguration…** legt eine eigene Konfiguration an (z. B. für einen zweiten Funkamateur): Es
+fragt zuerst den Dateinamen ab, startet dann denselben Assistenten und speichert die neue
+Konfiguration unter diesem Namen.
 
 ## 3. Ins Funkgerät laden
 

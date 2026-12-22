@@ -795,7 +795,10 @@ below) - only "Generic" is shared across both manufacturers now.
   needed. Cancelling the wizard at the fresh-install entry point falls back to the old
   plain callsign prompt (`_create_default_config()`) so cancelling still leaves a usable,
   if minimal, config.
-- At startup (and via the "Datei" menu's "Neue Konfiguration…" action, mid-session), a
+- "Datei > Neue Konfiguration…" (`_new_config()`) asks for the file name first, then runs
+  `NewCodeplugWizard(fresh=True, save_to=path)`: Finish replaces the whole config and saves
+  it to that file before generating; cancelling either step keeps the loaded config.
+- At startup, a
   missing `USER_CONFIG_PATH` no longer pre-fills the form from `cpgen-config.yaml.example` -
   `_create_default_config()` prompts for a callsign and populates
   `build_default_cpgen_config()`'s own opinionated single-country starter config instead

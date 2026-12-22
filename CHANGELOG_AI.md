@@ -12,6 +12,7 @@ before the tag is pushed, not after.
 
 - README and Quick Start show screenshots of the program (English and German): the wizard, the channel map of a codeplug, the geo-zone dialog, the DOK map and a generated codeplug with its source conflicts. `assets/readme/make_screenshots.py` regenerates them for a new version.
 - English GUI completed: progress rows, map legends, geo-zone table columns and tooltips, VR-N76 Bluetooth dialogs, cache management, source names, connectivity check, APRS SSID list, FM quality labels and many messages were still German. Source-comparison conflicts and warnings now show in the GUI language (and stay in the source's language in correction mails). German labels no longer mix in English ("Hintergrund ruht" instead of "Background idle", "Farbcode").
+- "File → New Configuration…" now asks for the file name first and then runs the first-start wizard, which saves the new configuration there (before, it only asked for a callsign and filled in a default configuration).
 - German GUI: country names are shown in German (the configuration keeps the English names, so existing files keep working; a German name can be typed too), and the APRS symbol picker shows German symbol names (search finds the English spec names as well).
 - Fixed: the toolbar button "▶ Generate All Codeplugs" always failed with "No codeplug named False" (the menu entry worked).
 
