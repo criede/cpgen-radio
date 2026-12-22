@@ -255,6 +255,29 @@ und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, G
 zusätzlich einen eigenen Band-/Betriebsart-/Netzfilter haben; die Filter des ganzen Codeplugs
 gelten immer zuerst.
 
+**Wegpunkte setzen.** Jedes Teilstück ist eine gerade Linie, nicht die Straße. Einen Punkt dort
+setzen, wo die Straße abbiegt, so dass jedes gerade Stück deutlich innerhalb des Radius um die
+Straße bleibt - an Autobahnkreuzen, nicht an jedem Ort. Ein paar Punkte zu viel schaden nicht;
+einer zu wenig lässt ein Stück querfeldein laufen, während die Straße 30 km daneben liegt. Der
+**Radius** ist, wie weit neben der Straße ein Relais stehen darf: etwa 20-30 km - so weit
+reicht ein Mobilgerät auf 2 m/70 cm. Ein größerer Radius bringt nur mehr Relais, die man kaum
+erreicht, und die Route wird dann in mehr Stücke geteilt. Weiter entfernte Relais, die man von
+der Straße aus trotzdem erreicht - etwa auf einem Berg -, fügt die Abdeckungsprüfung von
+selbst hinzu.
+
+Beispiel Bayreuth → Karlsruhe (A9, A6, A5, etwa 290 km), Radius 25 km:
+
+| Punkt | Warum |
+|---|---|
+| `Bayreuth, Germany` | Start. |
+| `Nürnberg, Germany` | A9 trifft A6; die Straße biegt nach Westen ab. |
+| `Heilbronn, Germany` | Die A6 knickt von West nach Nordwest. |
+| `49.30, 8.66` | Walldorfer Kreuz, A6 trifft A5 - als Koordinaten, weil es mehrere Walldorf gibt. Ohne diesen Punkt liefe das Stück Heilbronn → Karlsruhe gerade über Bretten, etwa 25 km südlich der Straße. |
+| `Karlsruhe, Germany` | Ziel. |
+
+Auf einem AnyTone bleibt die Route meist eine Zone; auf einem Gerät mit kleinen Zonen teilt
+cpgen sie unterwegs in Stücke (`+BT-KA 1`, `+BT-KA 2`, ...).
+
 #### Wenn eine Zone zu groß fürs Gerät ist
 
 Ein Gerät fasst nur eine bestimmte Zahl von Kanälen je Zone (AnyTone 250, Hytera 256,

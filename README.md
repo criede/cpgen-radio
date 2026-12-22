@@ -7,8 +7,8 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Getting started
 
-Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)**
-- also in the app under Help → Quick Start (F1), next to this manual (Help → Manual).
+Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)** -
+also in the app under Help → Quick Start (F1), next to this manual (Help → Manual).
 
 
 ## How cpgen works
@@ -208,8 +208,8 @@ Two more markers do not stand for a zone of their own; they change the name of a
 (in Germany SRC for the sea, UBI for inland waterways) and a licensed ship station. A ham
 radio may not transmit there, so cpgen sets the marine channels to listen only (GUI box
 "Marine (VHF) (listen-only)"). Listening is limited too: in Germany § 5 TDDDG allows
-receiving only messages meant for you, the general public or an unspecified group of people
-- e.g. calls to all stations, weather and safety reports. Do not deliberately listen to
+receiving only messages meant for you, the general public or an unspecified group of people -
+e.g. calls to all stations, weather and safety reports. Do not deliberately listen to
 conversations between particular stations, and never pass on what you heard from them.
 Other countries have their own rules; this is not legal advice.
 
@@ -240,6 +240,28 @@ coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel,
 
 `waypoints` with only one point is a circle, like `area` with one point. Each geo-zone can
 also have its own band/mode/network filter; the codeplug-wide filters always apply first.
+
+**Setting waypoints.** Each leg is a straight line, not the road. Put a point where the road
+turns, so that each straight leg stays well inside the radius of the road - at motorway
+junctions, not at every town. A few points too many do no harm; one too few lets a leg cut
+across country while the road runs 30 km beside it. The **radius** is how far beside the road
+a repeater may stand: about 20-30 km - what a mobile radio reaches on 2 m/70 cm. A larger radius
+only brings more repeaters you will hardly reach, and the route is then cut into more
+pieces. Repeaters farther out that you can still reach from the road - on a mountain, say -
+the coverage check adds by itself.
+
+Example Bayreuth → Karlsruhe (A9, A6, A5, about 290 km), radius 25 km:
+
+| Point | Why |
+|---|---|
+| `Bayreuth, Germany` | Start. |
+| `Nürnberg, Germany` | A9 meets A6; the road turns west. |
+| `Heilbronn, Germany` | The A6 bends from west towards north-west. |
+| `49.30, 8.66` | Walldorf junction, A6 meets A5 - coordinates, because there is more than one Walldorf. Without this point the leg Heilbronn → Karlsruhe would run straight via Bretten, about 25 km south of the road. |
+| `Karlsruhe, Germany` | Destination. |
+
+On an AnyTone the route usually stays one zone; on a radio with small zones cpgen cuts it
+into pieces along the way (`+BT-KA 1`, `+BT-KA 2`, ...).
 
 #### When a zone is too big for the radio
 
