@@ -7,7 +7,7 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Motivation
 
-I want to pull out my radio almost anywhere in the world and work the repeaters there:
+I want to pull out my radio almost anywhere in the world and work the repeaters I can reach there:
 
 - **A new holiday spot, a family gathering?** I want to prepare it at home: enter the place,
   and the right channels are in the radio at the push of a button.

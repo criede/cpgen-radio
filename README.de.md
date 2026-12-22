@@ -9,8 +9,8 @@ englischen gepflegt.*
 
 ## Motivation
 
-Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die Relais
-dort funken:
+Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die dort
+erreichbaren Relais funken:
 
 - **Neuer Urlaubsort, Familientreffen?** Ich will das zuhause vorbereiten: Ort eintragen,
   und die passenden Kanäle sind auf Knopfdruck im Gerät.
