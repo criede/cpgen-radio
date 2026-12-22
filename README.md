@@ -60,6 +60,11 @@ uses - and the cached copy is missing or older than its maximum age:
 | BrandMeister Last Heard | one query per repeater/talkgroup and day |
 | Copernicus terrain tiles | never expire |
 
+**Note:** with the default of 90 days, a repeater that is new, changed or QRT can take up
+to 90 days to show up in your codeplug. If you know of such a change, refresh or clear that
+country's cache in Tools → Cache-Management before generating, or set a shorter
+`max_cache_age_days`.
+
 If a refresh fails, cpgen keeps working with the older copy - an outdated list is better
 than none. Tools → Cache-Management refreshes or clears a cache on request. A source that is
 unreachable and has no cache yet is left out with a warning. Every generated codeplug contains a
