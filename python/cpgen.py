@@ -48,6 +48,7 @@ import qdmr
 import geoapi_world
 import hytera
 import log_levels
+import map_tiles
 import manual_channels
 import opengd77
 import ov_frequenzen
@@ -2385,8 +2386,8 @@ def main(
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label))
                 codeplug_pdf.generate_codeplug_pdf(
                     snapshot, files_dir / pdf_filename, _APP_ICON_PATH,
-                    cpgen_config.cache_dir / "map_tiles" / "osm",
-                    progress_callback=pdf_progress,
+                    cpgen_config.cache_dir / "map_tiles" / map_tiles.provider(cpgen_config.map_provider)["cache"],
+                    progress_callback=pdf_progress, map_provider=cpgen_config.map_provider,
                 )
                 if zone_progress is not None:
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label, status="done"))

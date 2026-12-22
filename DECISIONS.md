@@ -9087,3 +9087,12 @@ executable is never in the way.
     With BrandMeister switched off nothing is dropped - there is nobody to check with.
     Comparison cache version 28.
 
+507. **One map type for all maps and the PDF.** Owner: "in den allgemeinen Einstellungen
+    auswählbar machen: welcher Kartentyp ... auf alle Kartendarstellungen inkl. PDF anwenden".
+    The provider table moved to `map_tiles.py` (the PDF must not import the GUI); the
+    global `map_provider` key (written only when not OpenStreetMap, so old configs stay
+    clean) replaces the three per-map combos. The provider list stays the four already in
+    use - OpenStreetMap's tile server has only its standard style, and no new provider URL
+    was added without checking its terms. The PDF caches tiles per provider (OSM keeps the
+    old `osm` folder) and prints that provider's attribution.
+

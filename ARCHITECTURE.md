@@ -130,8 +130,10 @@ the zip exactly like every other output file - a failure there (e.g. no network 
 first-time OSM tile/country-border fetch) is logged and never turns an otherwise-successful
 CSV/zip generation into a failed one. The PDF never rebuilds a codeplug or fetches live
 repeater data itself, so it documents the exact completed run; it does fetch and cache the
-same OpenStreetMap background tiles used by the GUI, so cached tiles support later offline
-runs. `config_gui.py`'s Actions-tab button and the editor tab's context-menu action are both
+same background tiles the GUI shows (`map_tiles.py`, the global `map_provider` setting; one
+tile-cache folder per provider under `<cache_dir>/map_tiles/`), so cached tiles support later
+offline runs. The GUI's maps follow the same setting through `_MAP_STYLE` (a QObject whose
+`changed` signal re-renders every open map) instead of a provider combo per map. `config_gui.py`'s Actions-tab button and the editor tab's context-menu action are both
 now display-only - since the PDF always already exists after a successful run, they just
 `QDesktopServices.openUrl()` `files_dir / pdf_documentation_filename(...)` (or tell the user
 to (re)generate the codeplug first if it's missing) instead of rendering it themselves; the

@@ -12,11 +12,11 @@ import urllib.error
 import urllib.request
 
 from i18n import tr
+import map_tiles
 from map_style import contrasting_text_color, mode_network_colors, mode_network_key
 
 
 _OSM_TILE_SIZE = 256
-_OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 _OVERVIEW_ZONE_COLORS = (
     "#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f",
     "#ad1457", "#558b2f", "#4527a0", "#0277bd", "#9e6d00", "#37474f",
@@ -172,9 +172,10 @@ def _map_view(rows: list[dict[str, Any]], pixel_width: int, pixel_height: int) -
 
 def _osm_background(
     rows: list[dict[str, Any]], pixel_width: int, pixel_height: int, cache_dir: Path,
-    download_enabled: list[bool],
+    download_enabled: list[bool], map_provider: str | None = None,
 ) -> tuple[Any | None, int, float, float]:
-    """Compose the same OpenStreetMap raster tiles the Leaflet UI uses, with a cached fallback."""
+    """Compose the raster tiles of the configured map type (map_tiles.py), the same the
+    Leaflet UI shows, with a cached fallback."""
     from PIL import Image
 
     zoom, center_x, center_y = _map_view(rows, pixel_width, pixel_height)
@@ -195,7 +196,7 @@ def _osm_background(
             if not path.is_file() and download_enabled[0]:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 request = urllib.request.Request(
-                    f"https://tile.openstreetmap.org/{zoom}/{wrapped_x}/{tile_y}.png",
+                    map_tiles.tile_url(map_provider, zoom, wrapped_x, tile_y),
                     headers={"User-Agent": "cpgen-radio/1.0 (codeplug PDF map)"},
                 )
                 try:
@@ -226,6 +227,7 @@ def generate_codeplug_pdf(
     snapshot: dict[str, Any], output_path: Path, logo_path: Path | None = None,
     tile_cache_dir: Path | None = None,
     progress_callback: Callable[[int, int], None] | None = None,
+    map_provider: str | None = None,
 ) -> Path:
     """Render the exact completed-run data, so later cache/config changes cannot alter the handbook."""
     try:
@@ -327,13 +329,13 @@ def generate_codeplug_pdf(
             )
         pixel_width, pixel_height = max(256, round(w * 2)), max(180, round(h * 2))
         background, zoom, left, top = _osm_background(
-            viewport_rows, pixel_width, pixel_height, map_cache, tile_download_enabled
+            viewport_rows, pixel_width, pixel_height, map_cache, tile_download_enabled, map_provider
         )
         if background is not None:
             canvas.drawImage(ImageReader(background), x, y, w, h, preserveAspectRatio=False)
         canvas.setFont("Cpgen", 5.5)
         canvas.setFillColor(colors.HexColor("#384250"))
-        canvas.drawRightString(x + w - 3, y + 3, _OSM_ATTRIBUTION)
+        canvas.drawRightString(x + w - 3, y + 3, map_tiles.provider(map_provider)["attribution"])
         entries = [(row.get("name"), row.get("latitude"), row.get("longitude"), row.get("mode"), row.get("network")) for row in located]
         marker_colors = mode_network_colors(entries)
         has_estimated = any(row.get("location_estimated") for row in located)

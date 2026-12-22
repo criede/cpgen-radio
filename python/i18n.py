@@ -608,7 +608,6 @@ _CATALOG_EN: dict[str, str] = {
     "Modus:": "Mode:",
     "Radius:": "Radius:",
     "Punkte (Reihenfolge zählt bei \"waypoints\"):": "Points (order matters for \"waypoints\"):",
-    "Karte:": "Map:",
     "🔄 Karte aktualisieren": "🔄 Refresh map",
     "Die Karte aktualisiert sich bei Punkte-/Modus-/Radius-Änderungen bereits von "
     "selbst - dieser Knopf lädt sie nur zur Sicherheit erneut.":
@@ -1274,6 +1273,12 @@ _CATALOG_EN: dict[str, str] = {
     'HearHam-Eintrag; Korrekturen als Kommentar (Anmeldung nötig).': 'HearHam entry; corrections as a comment (login required).',
     'ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; eine Korrekturstelle gibt es nicht - bitte den Sysop ansprechen.': "ircDDB takes the data from the sysop's gateway configuration; there is no correction contact - please contact the sysop.",
     "DMR nur laut {dmr}; BrandMeister sieht das Relais auf dieser Frequenz nicht, {fm} sehen es online mit FM - als FM-Kanal übernommen, DMR weggelassen.": "DMR only per {dmr}; BrandMeister does not see the repeater on this frequency, {fm} see it online with FM - taken as an FM channel, DMR left out.",
+    "Kartentyp:": "Map type:",
+    "Straßenkarte (OpenStreetMap)": "Street map (OpenStreetMap)",
+    "Topographisch (OpenTopoMap)": "Topographic (OpenTopoMap)",
+    "Hell und schlicht (CARTO Positron)": "Light and plain (CARTO Positron)",
+    "Satellit (Esri)": "Satellite (Esri)",
+    "Gilt für alle Karten in cpgen und im PDF des Codeplugs. OpenStreetMap selbst bietet nur die Straßenkarte; topographisch, hell und Satellit kommen von OpenTopoMap, CARTO und Esri.": "Applies to every map in cpgen and to the codeplug's PDF. OpenStreetMap itself offers only the street map; topographic, light and satellite come from OpenTopoMap, CARTO and Esri.",
     "(fehlt in Quelle, nach Bandplan geraten)": "(not in source, guessed from band plan)",
     'Frequenz (RX / TX)': 'Frequency (RX / TX)',
     'Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz': 'Examples:\n438.45 - RX or TX 438.45 MHz occurs\n438.* - a frequency in the 438 MHz range\n145.6* / 145.0* - RX 145.6xxx and TX 145.0xxx\n* / 430.85* - TX 430.85 MHz',

@@ -130,6 +130,7 @@ else:
 import repeaters
 import repeater_sources as repeater_sources_module
 import country_borders
+import map_tiles
 import source_corrections
 import license_free
 import ov_frequenzen
@@ -521,28 +522,25 @@ def aprs_symbol_pixmap(table: str, code: str, size: int | None = None) -> QPixma
 # Free XYZ tile providers needing no API key/token - all verified reachable directly.
 # (name -> (URL template, attribution text, subdomain letters for "{s}" - empty if the
 # provider doesn't use one)).
-TILE_PROVIDERS: dict[str, dict[str, Any]] = {
-    "OpenStreetMap": {
-        "url": "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        "attribution": "© OpenStreetMap contributors",
-        "subdomains": ["a", "b", "c"],
-    },
-    "OpenTopoMap": {
-        "url": "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-        "attribution": "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)",
-        "subdomains": ["a", "b", "c"],
-    },
-    "CartoDB Positron": {
-        "url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-        "attribution": "© OpenStreetMap contributors © CARTO",
-        "subdomains": ["a", "b", "c", "d"],
-    },
-    "Esri Satellit": {
-        "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
-        "subdomains": [],
-    },
-}
+class _MapStyle(QObject):
+    """The one map type every map uses ("Allgemein" tab, map_tiles.py): maps re-render on
+    `changed` instead of each keeping its own provider combo."""
+
+    changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.name = map_tiles.DEFAULT_PROVIDER
+
+    def set(self, name: str) -> None:
+        name = name if name in map_tiles.TILE_PROVIDERS else map_tiles.DEFAULT_PROVIDER
+        if name != self.name:
+            self.name = name
+            self.changed.emit()
+
+
+_MAP_STYLE = _MapStyle()
+
 
 _active_config_path: Path | None = None
 _active_config_provider: Callable[[], dict[str, Any]] | None = None
@@ -830,7 +828,6 @@ def _dispatch_repeater_sources(title: str, parent: QWidget) -> None:
 
 def _build_map_html(
     zones: list[dict[str, Any]],
-    provider_name: str,
     repeater_markers: Sequence[_RepeaterMarker] | None = None,
     show_repeater_labels: bool = True,
     fit_to_zones_only: bool = False,
@@ -915,7 +912,7 @@ def _build_map_html(
     reading the previous page's own `map.getCenter()`/`map.getZoom()` first and passing them
     back in here. Every other caller (a genuinely new zone/channel selection, where fitting
     to the new content is exactly the point) leaves this at None."""
-    provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
+    provider = map_tiles.provider(_MAP_STYLE.name)
     repeater_markers = repeater_markers or []
     missing_geo_by_zone = missing_geo_by_zone or {}
     alphabetical_zone_names = alphabetical_zone_names or []
@@ -1953,7 +1950,7 @@ def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) 
 # first time the file gets saved back out (collect() only ever reconstructs these keys).
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "operator_name", "operator_email", "cache_dir", "output_dir", "max_cache_age_days", "request_timeout",
-    "user_agent_override",
+    "user_agent_override", "map_provider",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "openrepeater", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
     "manual_channels", "codeplugs", "log_level",
@@ -4148,11 +4145,7 @@ class GeoZoneDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel(tr("Karte:")))
-        self.map_provider_combo = NoWheelComboBox()
-        self.map_provider_combo.addItems(list(TILE_PROVIDERS))
-        self.map_provider_combo.currentTextChanged.connect(self._refresh_map)
-        top.addWidget(self.map_provider_combo)
+        _MAP_STYLE.changed.connect(self._refresh_map_preserving_view)
         refresh_btn = QPushButton(tr("🔄 Karte aktualisieren"))
         refresh_btn.setToolTip(tr(
             "Die Karte aktualisiert sich bei Punkte-/Modus-/Radius-Änderungen bereits von "
@@ -4260,7 +4253,7 @@ class GeoZoneDialog(QDialog):
         show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
         repeaters = self._matched_repeaters if show_repeaters else []
         html = _build_map_html(
-            [self._current_zone_payload()], self.map_provider_combo.currentText(), repeaters, show_labels,
+            [self._current_zone_payload()], repeaters, show_labels,
             initial_view=initial_view,
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
@@ -4659,6 +4652,7 @@ class GeoZonesEditor(QWidget):
         layout.addWidget(splitter)
 
         self._refresh_inline_map()
+        _MAP_STYLE.changed.connect(self._refresh_inline_map)
 
     def _create_inline_map_view(self) -> QWidget:
         assert QWebEngineView is not None
@@ -4680,7 +4674,7 @@ class GeoZonesEditor(QWidget):
                 "radius_km": float(entry.get("radius_km", 0) or 0),
                 "points": points,
             })
-        html = _build_map_html(resolved_zones, "OpenStreetMap", None, False, editable_zones=True)
+        html = _build_map_html(resolved_zones, None, False, editable_zones=True)
         self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
     def set_dmr_supported(self, supported: bool) -> None:
@@ -5193,11 +5187,7 @@ class GeoZonesMapWindow(QDialog):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel(tr("Karte:")))
-        self.provider_combo = NoWheelComboBox()
-        self.provider_combo.addItems(list(TILE_PROVIDERS))
-        self.provider_combo.currentTextChanged.connect(self._render_map)
-        top.addWidget(self.provider_combo)
+        _MAP_STYLE.changed.connect(self._render_map_preserving_view)
         refresh_btn = QPushButton(tr("🔄 Zonen + Karte aktualisieren"))
         refresh_btn.setToolTip(tr(
             "Liest die Geo-Zonen-Liste erneut ein (z.B. nach dem Bearbeiten einer Zone) und zeichnet die Karte neu."
@@ -5280,7 +5270,7 @@ class GeoZonesMapWindow(QDialog):
         show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
         repeaters = self._matched_repeaters if show_repeaters else []
         html = _build_map_html(
-            self._current_zones, self.provider_combo.currentText(), repeaters, show_labels,
+            self._current_zones, repeaters, show_labels,
             initial_view=initial_view, editable_zones=self._edit_zone is not None,
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
@@ -10765,11 +10755,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._shown_inputs: dict[str, Any] | None = None
 
         top = QHBoxLayout()
-        top.addWidget(QLabel(tr("Karte:")))
-        self.provider_combo = NoWheelComboBox()
-        self.provider_combo.addItems(list(TILE_PROVIDERS))
-        self.provider_combo.currentTextChanged.connect(self._render_map)
-        top.addWidget(self.provider_combo)
+        _MAP_STYLE.changed.connect(self._render_map_preserving_view)
         self.build_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
         self._build_btn_tooltip = tr(
             "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
@@ -11586,7 +11572,7 @@ class CodeplugChannelsMapPanel(QWidget):
         }
         background_repeaters = self._unused_repeaters if self.FILTER_ALL in selected_tiers else []
         page_html = _build_map_html(
-            visible_zones, self.provider_combo.currentText(), self._visible_channels(),
+            visible_zones, self._visible_channels(),
             fit_to_zones_only=True, missing_geo_by_zone=self._missing_geo_by_zone,
             alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
@@ -16019,6 +16005,18 @@ class GeneralTab(QWidget):
         self._form.addRow(tr("Eigener Name (Update-Mails):"), self.operator_name_edit)
         self._form.addRow(tr("Eigene E-Mail-Adresse (Update-Mails):"), self.operator_email_edit)
         self._form.addRow(tr("Codeplug-Ausgabeverzeichnis:"), output_dir_row)
+        self.map_provider_combo = NoWheelComboBox()
+        for key, entry in map_tiles.TILE_PROVIDERS.items():
+            self.map_provider_combo.addItem(tr(entry["label"]), key)
+        self.map_provider_combo.setToolTip(_wrapped_tooltip(tr(
+            "Gilt für alle Karten in cpgen und im PDF des Codeplugs. OpenStreetMap selbst "
+            "bietet nur die Straßenkarte; topographisch, hell und Satellit kommen von "
+            "OpenTopoMap, CARTO und Esri."
+        )))
+        self.map_provider_combo.currentIndexChanged.connect(
+            lambda _index: _MAP_STYLE.set(str(self.map_provider_combo.currentData()))
+        )
+        self._form.addRow(tr("Kartentyp:"), self.map_provider_combo)
         self._form.addRow(tr("Cache-Verzeichnis:"), cache_dir_row)
         self._form.addRow(tr("Max. Cache-Alter:"), self.max_cache_age_spin)
         self._form.addRow(tr("HTTP-Timeout:"), self.request_timeout_spin)
@@ -16414,6 +16412,9 @@ class GeneralTab(QWidget):
                 result[key] = edit.text().strip()
         if self.user_agent_override_edit.text().strip():
             result["user_agent_override"] = self.user_agent_override_edit.text().strip()
+        map_provider = str(self.map_provider_combo.currentData())
+        if map_provider != map_tiles.DEFAULT_PROVIDER:
+            result["map_provider"] = map_provider
         repeaterbook_token = self._resolve_secret(self.repeaterbook_token_edit, "repeaterbook")
         if repeaterbook_token:
             result["repeaterbook"] = {"api_token": repeaterbook_token}
@@ -16445,6 +16446,9 @@ class GeneralTab(QWidget):
         self.output_dir_edit.setText(str(data.get("output_dir", DEFAULT_OUTPUT_DIR)))
         self.cache_dir_edit.setText(str(data.get("cache_dir", DEFAULT_CACHE_DIR)))
         self.max_cache_age_spin.setValue(int(data.get("max_cache_age_days", 90) or 0))
+        provider_index = self.map_provider_combo.findData(str(data.get("map_provider") or map_tiles.DEFAULT_PROVIDER))
+        self.map_provider_combo.setCurrentIndex(max(provider_index, 0))
+        _MAP_STYLE.set(str(self.map_provider_combo.currentData()))
         self.request_timeout_spin.setValue(float(data.get("request_timeout", 30) or 0))
         # Missing key (a config saved before this field existed) defaults to True, same as
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's

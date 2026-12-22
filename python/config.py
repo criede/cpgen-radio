@@ -168,6 +168,8 @@ class CpgenConfig:
     # source (as it used to be, repeaterbook-only) - the identifying string sent to an API
     # isn't really a per-source setting, it's "who is this app pretending to be" as a whole.
     user_agent_override: str = ""
+    # map_tiles.TILE_PROVIDERS key for every map, the codeplug PDF included ("Allgemein" tab).
+    map_provider: str = "OpenStreetMap"
     repeatermap_api_token: str = ""
     openrepeater_api_token: str = ""
     radioid_api_token: str = ""
@@ -264,6 +266,7 @@ class CpgenConfig:
             # fallback only for a config that still has it there and nothing at the new,
             # top-level key yet, never written back to that old location again.
             user_agent_override=data.get("user_agent_override") or repeaterbook.get("user_agent", ""),
+            map_provider=str(data.get("map_provider") or "OpenStreetMap"),
             repeatermap_api_token=repeatermap.get("api_token", ""),
             openrepeater_api_token=(data.get("openrepeater") or {}).get("api_token", ""),
             radioid_api_token=radioid.get("api_token", ""),

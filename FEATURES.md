@@ -80,6 +80,11 @@ can remove snapshots for one day, one repeater, or the complete Last Heard histo
 
 When first viewing the map and after every change, for a full display in the map, click on "🛰️ Calculate Channels".
 
+The map type is one setting for every map, the codeplug PDF included: General → "Map type" -
+street map (OpenStreetMap), topographic (OpenTopoMap), light and plain (CARTO Positron) or
+satellite (Esri). OpenStreetMap's own tile server offers only the street map; the other
+types come from those providers.
+
 Click a channel marker to open "<callsign> - all sources": the repeater's record at every
 source, with "Correct data" for the one that is wrong - also when no conflict was detected,
 for example a wrong location. It lists every entry for the callsign (a source at another

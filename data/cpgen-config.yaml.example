@@ -30,6 +30,10 @@ max_cache_age_days: 90
 # HTTP request timeout in seconds.
 request_timeout: 30
 
+# Map type for every map in the GUI and for the codeplug PDF: OpenStreetMap (street map),
+# OpenTopoMap (topographic), "CartoDB Positron" (light) or "Esri Satellit" (satellite).
+# map_provider: OpenStreetMap
+
 # config_gui.py's own "Expert-Modus" checkbox (General tab). true (the default, kept for
 # every config saved before this field existed): the GUI shows every codeplug's own
 # override sections (its own zones/contacts/talkgroups/aprs_talkgroups/AnyTone-OpenGD77
