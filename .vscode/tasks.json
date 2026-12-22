@@ -29,15 +29,16 @@
         },
         {
             "label": "stop running cpgen GUI",
-            "type": "shell",
+            "type": "process",
             "windows": {
                 "command": "powershell.exe",
                 "args": [
                     "-NoProfile", "-Command",
-                    "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { $_.CommandLine -like '*config_gui.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+                    "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { $_.CommandLine -like '*config_gui.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 0"
                 ]
             },
-            "command": "pkill -f config_gui.py || true",
+            "command": "sh",
+            "args": ["-c", "pkill -f config_gui.py || true"],
             "problemMatcher": [],
             "presentation": { "reveal": "silent" }
         },
