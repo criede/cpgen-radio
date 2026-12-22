@@ -518,6 +518,10 @@ Researched and not worth adding:
 - [ ] Retevis A3 (10m/2m/70cm)
 - [ ] Quansheng Radios: TK11 (10m/6m/2m/70cm)
 - [ ] Icom IC705
+- [ ] AnyTone programming by remote-controlling the original AnyTone CPS (owner), like
+  `hytera_automation.py`: import cpgen's CSV/LST set and write the radio from cpgen
+  (Windows). Alternative to a direct USB module (protocol reverse-engineered by qdmr, layout
+  per model and firmware version).
   
 ## Security
 
