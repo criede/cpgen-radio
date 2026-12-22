@@ -1279,6 +1279,7 @@ _CATALOG_EN: dict[str, str] = {
     "Hell und schlicht (CARTO Positron)": "Light and plain (CARTO Positron)",
     "Satellit (Esri)": "Satellite (Esri)",
     "Gilt für alle Karten in cpgen und im PDF des Codeplugs. OpenStreetMap selbst bietet nur die Straßenkarte; topographisch, hell und Satellit kommen von OpenTopoMap, CARTO und Esri.": "Applies to every map in cpgen and to the codeplug's PDF. OpenStreetMap itself offers only the street map; topographic, light and satellite come from OpenTopoMap, CARTO and Esri.",
+    "Keine Quelle kennt dieses Relais.": "No source knows this repeater.",
     "(fehlt in Quelle, nach Bandplan geraten)": "(not in source, guessed from band plan)",
     'Frequenz (RX / TX)': 'Frequency (RX / TX)',
     'Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz': 'Examples:\n438.45 - RX or TX 438.45 MHz occurs\n438.* - a frequency in the 438 MHz range\n145.6* / 145.0* - RX 145.6xxx and TX 145.0xxx\n* / 430.85* - TX 430.85 MHz',
@@ -2026,15 +2027,7 @@ _CATALOG_EN: dict[str, str] = {
     "Was passiert?": "What happens?",
     "Neuer Codeplug": "New Codeplug",
     "Klicken: alle Quellen, Daten korrigieren": "Click: all sources, correct data",
-    "{callsign} - alle Quellen": "{callsign} - all sources",
-    "Alle Einträge zu diesem Rufzeichen, bei allen Quellen - eine Zeile je Kanal; "
-    "eine Quelle mit abweichender Frequenz steht in einer eigenen Zeile. Ist etwas "
-    "falsch (Standort, Frequenz, Ton, QRT), die Zeile anklicken und bei der Quelle mit "
-    "dem falschen Eintrag „Daten korrigieren“ wählen.":
-        "Every entry for this callsign, at every source - one row per channel; a source "
-        "with a different frequency gets its own row. If something is wrong (location, "
-        "frequency, tone, QRT), click the row and choose \"Correct data\" at the source "
-        "with the wrong entry.",
+    "Alle Quellen": "All sources",
     "Alle Quellen / Daten korrigieren…": "All sources / correct data…",
     "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
     "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle.":

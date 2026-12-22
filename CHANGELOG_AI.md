@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Map marker click / channel right-click opens only the channel's "all sources" detail window, no extra list window.
 - Map type in General ("Map type": street map, topographic, light, satellite) applies to every map and to the codeplug PDF; the per-map "Map:" selectors are gone.
 - Data fusion: EchoLink/FM-Funknetz seeing a repeater online on its exact output frequency counts as FM there. DMR on BrandMeister that only radioid.net/other lists claim, while BrandMeister itself does not see the repeater on that frequency, is dropped in favour of FM; a "medium" conflict says so (e.g. DB0BLG).
 - FM-Funknetz is an FM network: from its dashboard (and the DF6AX FM part) it joins the FM channel (e.g. `DB0ABC-70ELFFN`) instead of creating an extra DMR channel per frequency. Only radioid.net's DMR network field still yields a DMR "FFN" channel (network "FM-Funknetz (DMR)"). A zone filter that selected "FM-Funknetz" for DMR now needs "FM-Funknetz (DMR)".

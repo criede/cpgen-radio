@@ -177,10 +177,9 @@ How to correct them:
 
 1. Open the map of the codeplug (its tab in "Codeplugs", "🛰️ Calculate Channels"; or Tools →
    View Codeplugs → "Preview map") and zoom to the point.
-2. Click the point. The window "<callsign> - all sources" opens with the repeater's record at
-   every source; the source with the wrong position is marked (conflict "location ... lies
-   ... km outside Germany"). It lists every entry for this callsign; a source with a
-   different frequency has its own row. The same window opens with a right-click on a channel
+2. Click the point. The window "Channel <callsign> - all sources" opens with this channel's
+   record at every source; the source with the wrong position is marked (conflict "location
+   ... lies ... km outside Germany"). The same window opens with a right-click on a channel
    in the zone table beside the map, or in a codeplug's channel file → "All sources /
    correct data…".
 3. Find the real location yourself - the sysop's or the repeater operator's page, the

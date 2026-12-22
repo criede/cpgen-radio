@@ -9096,3 +9096,10 @@ executable is never in the way.
     was added without checking its terms. The PDF caches tiles per provider (OSM keeps the
     old `osm` folder) and prints that provider's attribution.
 
+508. **Marker click / channel right-click opens only the detail window (amends #491, #497).**
+    Owner: "das Fenster links oben reicht, das in der Mitte nicht öffnen". The
+    RepeaterSourcesDialog is never shown; it holds the ChannelComparisonTab that computes
+    the comparison and opens the `open_key` group's detail window, and deletes itself when
+    that window closes (`detail_done`). With no matching group a message says so. The
+    callsign's other groups (#497) are only in the source comparison now.
+

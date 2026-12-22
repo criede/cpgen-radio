@@ -17131,6 +17131,9 @@ class _ComparisonTableModel(QAbstractTableModel):
 
 
 class ChannelComparisonTab(QWidget):
+    # The detail window opened for `open_key` was closed, or nothing matched it - the
+    # RepeaterSourcesDialog holder then deletes itself.
+    detail_done = Signal()
     """Lists every channel radioid.net/BrandMeister, RepeaterBook and repeatermap.de report
     for every country the current Zonen-/Codeplug-config actually references (no country
     picker here - see ChannelComparisonWorker), cross-compared
@@ -17537,6 +17540,12 @@ class ChannelComparisonTab(QWidget):
             ), 0)
             self._open_key = None
             self._show_comparison_details(self.table_model.index(row, 0))
+            if self._detail_dialog is not None:
+                self._detail_dialog.finished.connect(self.detail_done)
+        elif self._open_key is not None:
+            self._open_key = None
+            QMessageBox.information(self.window(), tr("Alle Quellen"), tr("Keine Quelle kennt dieses Relais."))
+            self.detail_done.emit()
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Fehler bei der Berechnung."))
@@ -19045,31 +19054,27 @@ class RepeaterSourcesDialog(QDialog):
     """One repeater's records at every source, with "Daten korrigieren" - opened from a map
     marker or a channel row. Owner, on two repeaters a source placed in the English Channel:
     "haben wir einen Weg, wie wir hier leicht zum Knopf 'Daten korrigieren' kommen? ... das
-    ist ja kein Konflikt, der detektiert wird." The same ChannelComparisonTab as the
-    codeplug's conflict list, restricted to this one repeater and showing every channel."""
+    ist ja kein Konflikt, der detektiert wird." Never shown itself: it only holds the
+    ChannelComparisonTab that computes the comparison and opens the channel's detail window
+    (owner: "das Fenster links oben reicht, das in der Mitte nicht öffnen"); it deletes
+    itself once that window closes."""
 
     def __init__(self, callsign: str, rx_frequency: float, country: str, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setWindowTitle(tr("{callsign} - alle Quellen").format(callsign=callsign))
-        self.resize(1000, 420)
-        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
-        layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(tr(
-            "Alle Einträge zu diesem Rufzeichen, bei allen Quellen - eine Zeile je Kanal; "
-            "eine Quelle mit abweichender Frequenz steht in einer eigenen Zeile. Ist etwas "
-            "falsch (Standort, Frequenz, Ton, QRT), die Zeile anklicken und bei der Quelle mit "
-            "dem falschen Eintrag „Daten korrigieren“ wählen."
-        )))
-        layout.addWidget(ChannelComparisonTab(
-            countries=[country] if country else None,
+        self._tab = ChannelComparisonTab(
+            self, countries=[country] if country else None,
             callsign=callsign, initial_filter="all",
             open_key=comparison_channel_key(callsign, rx_frequency),
-        ), 1)
+        )
+        self._tab.detail_done.connect(self.close)
+
+    def start(self) -> None:
+        self._tab._build()
 
 
 def open_repeater_sources(parent: QWidget, callsign: str, rx_frequency: float, country: str) -> None:
-    RepeaterSourcesDialog(callsign, rx_frequency, country, parent.window()).show()
+    RepeaterSourcesDialog(callsign, rx_frequency, country, parent.window()).start()
 
 
 REPEATER_SOURCES_HINT = (

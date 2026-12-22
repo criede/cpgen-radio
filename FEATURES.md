@@ -85,10 +85,10 @@ street map (OpenStreetMap), topographic (OpenTopoMap), light and plain (CARTO Po
 satellite (Esri). OpenStreetMap's own tile server offers only the street map; the other
 types come from those providers.
 
-Click a channel marker to open "<callsign> - all sources": the repeater's record at every
-source, with "Correct data" for the one that is wrong - also when no conflict was detected,
-for example a wrong location. It lists every entry for the callsign (a source at another
-frequency forms its own row). A right-click on a channel in the zone table beside the map or
+Click a channel marker to open "Channel <callsign> - all sources": this channel's record at
+every source, with "Correct data" for the one that is wrong - also when no conflict was
+detected, for example a wrong location. Only that window opens; a source listing the
+callsign at another frequency is in the source comparison. A right-click on a channel in the zone table beside the map or
 in the codeplug viewer's channel files ("All sources / correct data…") opens the same window.
 
 ## Radio Horizon
