@@ -188,12 +188,78 @@ geländebezogenen Ausbreitungsmodell (siehe [Radiohorizont](FEATURES.md#radio-ho
 nimmt die auf, die in beide Richtungen genug von der Zone mit der eingestellten
 Mindestqualität erreichen.
 
-**Zu groß fürs Gerät**: Eine Route wird in aufeinanderfolgende Stücke (`1`, `2`, ...)
-geteilt, bis jedes passt; eine Kreiszone wird nie stillschweigend verkleinert - sie kürzt
-entweder ihre entferntesten Kanäle (nur mit „nach Entfernung sortieren“) oder die Erzeugung
-bricht mit einer Meldung ab. Eine Zone über mehrere Länder behält nur Frequenzen, die in jedem
-ihrer Länder erlaubt sind (CEPT-Liste); Roamingzonen und AnyTone-Scanlisten werden immer
-nach Land geteilt.
+#### Geo-Zonen: area oder waypoints
+
+Eine Geo-Zone ist eine Liste von Punkten - ein Ort („Stadt, Land“) oder Koordinaten
+(„lat, lon“) - plus ein Radius in km. Der Modus bestimmt die Form um diese Punkte:
+
+| Modus | Form | Gut für |
+|---|---|---|
+| `area`, ein Punkt | Ein Kreis mit dem Radius um den Punkt. | Zuhause, einen Urlaubsort. |
+| `area`, mehrere Punkte | Ein Umriss um die Kreise aller Punkte (konvexe Hülle) - ein einziges Gebiet, das auch den Raum zwischen den Punkten abdeckt. | Eine Region: einen Landkreis, eine Gruppe von Tälern. |
+| `waypoints`, zwei oder mehr Punkte | Ein Korridor mit dem Radius entlang jeder Teilstrecke von Punkt zu Punkt. Ein Relais gehört zur Zone, wenn irgendeine Teilstrecke es erreicht; Land weit neben der Route gehört nicht dazu. | Eine Route: eine Fahrt, eine Tour. |
+
+`waypoints` mit nur einem Punkt ist ein Kreis, wie `area` mit einem Punkt. Jede Geo-Zone kann
+zusätzlich einen eigenen Band-/Betriebsart-/Netzfilter haben; die Filter des ganzen Codeplugs
+gelten immer zuerst.
+
+#### Wenn eine Zone zu groß fürs Gerät ist
+
+Ein Gerät fasst nur eine bestimmte Zahl von Kanälen je Zone (AnyTone 250, Hytera 256,
+OpenGD77 80, GD77s 16, VR-N76 31). cpgen passt jede Zonenart auf eigene Weise an, weil jede
+etwas anderes bedeutet:
+
+- **Länder-/Präfixzonen** sind nur ein Verzeichnis, darum schneidet cpgen sie frei. Die Kanäle
+  werden nach Rufzeichen sortiert und in etwa gleich große Zonen geteilt - ungefähr √n Zonen
+  mit je √n Kanälen, z. B. 400 Kanäle in 20 Zonen zu 20 - statt voller Zonen plus einem
+  winzigen Rest. Ein Rufzeichenpräfix (`DB0A`) wird nie geteilt; ist ein Präfix allein zu
+  groß, wird ein Buchstabe mehr genommen (`DB0AA`, `DB0AB`, ...). Einstellungen (Tab „Zonen“):
+  - „Max. Kanäle je Zone“ macht die Zonen kleiner, als das Gerät erlaubt - kürzere Zonen
+    sind schneller durchgeschaltet.
+  - „Min. Kanäle, ab denen aufgeteilt wird“ hält ein kleines Land in einer Zone statt in
+    mehreren winzigen.
+  - „Zonen zusätzlich aufteilen nach“ `mode` oder `network` trennt zuerst FM von DMR (oder
+    ein Netz vom anderen) und schneidet dann jeden Teil.
+
+  Ergibt das mehr Zonen, als das Gerät fasst, wird die Zonengröße bis zur Gerätegrenze erhöht.
+- **DOK-/Distrikt-Zonen**, die zu groß sind, werden genauso nach Rufzeichenpräfix geteilt.
+- **Eine Route (`waypoints`)** wird entlang ihres Wegs in 2, 3, ... bis 12 gleich lange
+  Stücke geteilt, bis jedes passt: `+A9 1`, `+A9 2`, ... Die Stücke folgen der Route in
+  Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht
+  mehr (alle Relais liegen dicht beieinander), wird stattdessen der Radius in 5-km-Schritten
+  verkleinert und der neue Radius in die Konfiguration zurückgeschrieben.
+- **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
+  ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
+  „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
+  und die entferntesten weggelassen, bis die Zone passt. Ohne diese Option bricht die
+  Erzeugung mit einer Meldung ab.
+- **Ein `area` mit mehreren Punkten** wird nicht automatisch verändert; die Erzeugung bricht
+  mit der Meldung zur Gerätegrenze ab. Radius oder Punkte verkleinern oder einen
+  Band-/Betriebsartfilter setzen.
+- **Mehrere Länder**: Standardmäßig bleibt eine Zone über eine Grenze hinweg eine Zone und
+  behält nur Frequenzen, die in jedem ihrer Länder erlaubt sind (CEPT-Liste).
+  - „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ macht
+    stattdessen eine Zone je Land (`+ALPEN DL`, `+ALPEN OE`).
+  - „Bei Routen zuerst nach Ländern aufteilen“ (nur Routen) teilt erst nach Land und dann
+    nach Größe, so mischt kein Stück zwei Länder (`+TOUR DL 1`, `+TOUR OE`).
+  - Roamingzonen und AnyTone-Scanlisten werden immer nach Land geteilt.
+- **Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“** legt die Anruf-/OV-Kanäle in eine eigene
+  Zone und schafft so Platz in der Relaiszone. Beim VR-N76 ist das Standard, seine Zonen
+  fassen nur 31 Kanäle.
+- **Roamingzonen** haben eine eigene, kleinere Grenze (AnyTone 64). Die Roamingzone einer Route
+  wird ebenfalls entlang der Route geteilt; bei einem Kreis behält „nach Abstand sortieren“
+  die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle Kanäle, nur
+  weniger davon roamen.
+
+**Was wann wählen:**
+
+| Ziel | Wahl |
+|---|---|
+| Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt, „nach Abstand sortieren“ an - passt immer, nächste zuerst. |
+| Relais entlang einer Reise | `waypoints` mit den Stationen als Punkte; cpgen teilt die Route in Stücke. |
+| Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
+| Eine ganze Region | `area` mit mehreren Punkten und maßvollem Radius, oder ein Band-/Betriebsartfilter, wenn es zu groß wird. |
+| Alles eines Landes, sortiert | Länder-/Präfixzonen; nach `mode` trennen, wenn man FM und DMR getrennt nutzt. |
 
 ### Grundsätze
 

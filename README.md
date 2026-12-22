@@ -179,11 +179,75 @@ Zonengrenzen" on, cpgen checks every repeater within 350 km with a terrain-aware
 model (see [Radio Horizon](FEATURES.md#radio-horizon)) and adds those that reach enough of the zone in
 both directions with the configured minimum quality.
 
-**Too big for the radio**: a route is split into consecutive pieces (`1`, `2`, ...) until each
-fits; a circle zone is never shrunk silently - it either truncates its farthest channels
-(only when "sort by distance" is on) or generation stops with a message. A zone spanning
-several countries keeps only frequencies that are legal in every country it covers (CEPT
-list); roaming zones and AnyTone scan lists are always split per country.
+#### Geo-zones: area or waypoints
+
+A geo-zone is a list of points - a place ("City, Country") or coordinates ("lat, lon") -
+plus a radius in km. The mode decides the shape drawn around them:
+
+| Mode | Shape | Good for |
+|---|---|---|
+| `area`, one point | A circle of the radius around the point. | Home, a holiday place. |
+| `area`, several points | One outline around the circles of all points (convex hull) - a single region that also covers the space between the points. | A region: a county, a group of valleys. |
+| `waypoints`, two or more points | A corridor of the radius along each leg from point to point. A repeater belongs to the zone if any leg reaches it; land far beside the route is not included. | A route: a drive, a tour. |
+
+`waypoints` with only one point is a circle, like `area` with one point. Each geo-zone can
+also have its own band/mode/network filter; the codeplug-wide filters always apply first.
+
+#### When a zone is too big for the radio
+
+A radio holds only so many channels per zone (AnyTone 250, Hytera 256, OpenGD77 80, GD77s 16,
+VR-N76 31). cpgen fits each zone type in its own way, because each type means something
+different:
+
+- **Country/prefix zones** are only an index, so cpgen cuts them freely. The channels are
+  sorted by callsign and cut into zones of about equal size - roughly √n zones of √n
+  channels, e.g. 400 channels into 20 zones of 20 - instead of full zones plus one tiny
+  rest. A callsign prefix (`DB0A`) is never split; if one prefix alone is too big, one more
+  letter is used (`DB0AA`, `DB0AB`, ...). Settings (tab "Zonen"):
+  - "Max. Kanäle je Zone" makes the zones smaller than the radio allows - shorter zones are
+    quicker to step through.
+  - "Min. Kanäle, ab denen aufgeteilt wird" keeps a small country in one zone instead of
+    several tiny ones.
+  - "Zonen zusätzlich aufteilen nach" `mode` or `network` first separates FM from DMR (or
+    one network from another), then cuts each part.
+
+  If that gives more zones than the radio holds, the zone size is raised up to the radio's
+  limit.
+- **DOK/Distrikt zones** that are too big are cut the same way, by callsign prefix.
+- **A route (`waypoints`)** is split along its path into 2, 3, ... up to 12 pieces of equal
+  length until each piece fits: `+A9 1`, `+A9 2`, ... The pieces follow the route in driving
+  order, so you switch to the next zone as you go. If more pieces stop helping (all
+  repeaters sit close together), the radius is reduced in 5 km steps instead, and the
+  new radius is written back into the configuration.
+- **A circle (one point)** is never changed silently: it exists for one place, and a smaller
+  radius could drop exactly the repeater it was built around. With "Kanäle nach Abstand zu
+  diesem Punkt sortieren" on, the channels are ordered nearest first and the farthest ones
+  are dropped until the zone fits. Without it, generation stops with a message.
+- **An `area` with several points** is not changed automatically; generation stops with
+  the device-limit message. Reduce the radius or the points, or add a band/mode filter.
+- **Several countries**: by default a zone stays one zone across a border and keeps only
+  frequencies that are legal in every country it covers (CEPT list).
+  - "Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen" makes one
+    zone per country instead (`+ALPEN DL`, `+ALPEN OE`).
+  - "Bei Routen zuerst nach Ländern aufteilen" (routes only) splits by country before
+    splitting by size, so no piece mixes two countries (`+TOUR DL 1`, `+TOUR OE`).
+  - Roaming zones and AnyTone scan lists are always split per country.
+- **Content "Relais und Anruf/OV getrennt (2 Zonen)"** moves the calling/OV channels into
+  their own zone, which frees room in the repeater zone. It is the default on the VR-N76,
+  whose zones hold only 31 channels.
+- **Roaming zones** have their own, smaller limit (AnyTone 64). A route's roaming zone is
+  split along the route as well; for a circle, "sort by distance" keeps the nearest ones,
+  otherwise generation stops. The zone itself keeps all its channels; only fewer of them roam.
+
+**What to choose when:**
+
+| You want | Choose |
+|---|---|
+| Repeaters around home or a holiday place | `area` with one point, "sort by distance" on - always fits, nearest first. |
+| Repeaters along a trip | `waypoints` with the stops as points; let cpgen cut the route into pieces. |
+| A trip abroad with one zone set per country | `waypoints` plus "Bei Routen zuerst nach Ländern aufteilen". |
+| A whole region | `area` with several points and a moderate radius, or a band/mode filter if it gets too big. |
+| Everything of a country, sorted | Country/prefix zones; split by `mode` if you use FM and DMR separately. |
 
 ### Ground rules
 
