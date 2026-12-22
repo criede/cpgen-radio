@@ -38,8 +38,6 @@ Und ich will das Beste aus allen verfügbaren Quellen: Keine Relaisliste ist vol
 fehlerfrei. Zusammen wissen sie mehr, und wo sie sich widersprechen, sieht man, was korrigiert
 werden sollte.
 
-Wie cpgen das umsetzt, steht unter [So arbeitet cpgen](#so-arbeitet-cpgen).
-
 Perspektivisch möchte ich auch Funkgeräte mit 10 m und 23 cm unterstützen, weitere
 Analoggeräte, D-Star- und C4FM-Geräte, klassische Geräte und China-Radios.
 

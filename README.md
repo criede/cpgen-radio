@@ -34,8 +34,6 @@ And I want the best out of every available source: no repeater list is complete 
 errors. Together they know more, and where they contradict each other you see what should be
 corrected.
 
-How cpgen does this: see [How cpgen works](#how-cpgen-works).
-
 Later I would like to support radios with 10 m and 23 cm as well, more analog radios, D-Star
 and C4FM radios, classic radios and Chinese radios.
 
