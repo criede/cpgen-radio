@@ -10532,15 +10532,16 @@ class CodeplugChannelsMapPanel(QWidget):
         layout.addWidget(self.error_row)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(zone_select_box)
-        # Map on top, the clicked codeplug zone's channel table below. A build without any
-        # positioned channel shrinks the map instead of hiding it (owner request), see
-        # _apply_map_size().
-        self._map_splitter = QSplitter(Qt.Orientation.Vertical)
+        # Map left, the clicked codeplug zone's channel table right (owner: "Karte und Tabelle
+        # nebeneinander"). A build without any positioned channel shrinks the map instead of
+        # hiding it (owner request), see _apply_map_size().
+        self._map_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._map_splitter.setChildrenCollapsible(False)
         if QWebEngineView is not None:
             self.map_view = None
             self._map_host = _LazyWebEngineHost(self._create_map_view)
-            self._map_host.setMinimumHeight(100)
+            self._map_host.setMinimumHeight(250)
+            self._map_host.setMinimumWidth(200)
             self._map_splitter.addWidget(self._map_host)
         else:
             self.map_view = None
@@ -10560,12 +10561,12 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.zone_table.verticalHeader().setVisible(False)
         self.zone_table.horizontalHeader().setStretchLastSection(True)
-        self.zone_table.setMinimumHeight(80)
+        self.zone_table.setMinimumWidth(200)
         zone_table_layout.addWidget(self.zone_table, 1)
         self._map_splitter.addWidget(zone_table_box)
         self._map_splitter.setStretchFactor(0, 1)
         self._map_splitter.setStretchFactor(1, 0)
-        self._map_splitter.setSizes([400, 140])
+        self._map_splitter.setSizes([700, 400])
         splitter.addWidget(self._map_splitter)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -11035,11 +11036,12 @@ class CodeplugChannelsMapPanel(QWidget):
         """Small map when no channel has a position (owner: "nicht ganz ausblenden ...
         nur erheblich kleiner"), with the first codeplug zone's channels shown below;
         otherwise the map takes most of the height."""
-        total = max(sum(self._map_splitter.sizes()), 300)
+        total = max(sum(self._map_splitter.sizes()), 600)
         if self._channels or not self._zone_channels:
-            self._map_splitter.setSizes([total - 140, 140])
+            table = max(300, total * 2 // 5)
+            self._map_splitter.setSizes([total - table, table])
             return
-        self._map_splitter.setSizes([120, total - 120])
+        self._map_splitter.setSizes([250, total - 250])
         for i in range(self.zone_select_list.count()):
             if self.zone_select_list.item(i).data(self._ZONE_INDEX_ROLE) is not None:
                 self.zone_select_list.setCurrentRow(i)

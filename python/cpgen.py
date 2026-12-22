@@ -404,9 +404,9 @@ def map_zone_details(codeplug) -> dict[str, Any]:
 
     "zone_channels": every generated zone, in codeplug order, as {"name", "channels"}; a
     channel row is [name, "RX / TX MHz", mode, callsign, has position].
-    "missing_geo_by_zone": {zone name: [channel names]} of channels with no position, only
-    for zones where that is a data gap. License-free ("_") and calling/CALL-APRS (".")
-    zones hold simplex channels that never have a position, so they are left out."""
+    "missing_geo_by_zone": {zone name: [channel names]} of repeater channels with no position
+    (data gaps). Simplex channels never have one: license-free ("_") and calling/CALL-APRS
+    (".") zones are skipped, and so is any simplex channel (rx == tx) in other zones."""
     zone_channels = []
     missing_geo_by_zone: dict[str, list[str]] = {}
     for zone in codeplug.zones:
@@ -424,7 +424,12 @@ def map_zone_details(codeplug) -> dict[str, Any]:
             (LICENSE_FREE_ZONE_NAME_MARKER, CALL_APRS_ZONE_NAME_MARKER)
         ):
             continue
-        missing = sorted(row[0] for row in rows if not row[4])
+        # A simplex channel (calling/OV round-table frequency, rx == tx) has no location by
+        # nature either - only a repeater without coordinates is a gap.
+        missing = sorted(
+            channel.name for channel, row in zip(zone.channels, rows)
+            if not row[4] and channel.repeater.rx_frequency != channel.repeater.tx_frequency
+        )
         if missing:
             missing_geo_by_zone[zone.name] = missing
     return {"zone_channels": zone_channels, "missing_geo_by_zone": missing_geo_by_zone}

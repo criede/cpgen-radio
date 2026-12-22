@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel map: map and zone channel table side by side. "Ohne Geoposition" no longer lists
+  simplex channels (e.g. CALL 70CM in a geo-zone) - only repeaters without coordinates.
 - Channel map: after cancelling a calculation (closing its log window) the "Kanäle berechnen"
   button works again instead of staying greyed out.
 - Heard contacts: instead of dropping all of them when they exceed the device's contact memory,
