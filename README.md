@@ -7,8 +7,9 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Motivation
 
-I want to pull out my radio almost anywhere in the world and work the repeaters there. No
-radio holds the whole world - so what is the best we can do? That depends on the radio:
+I want to pull out my radio almost anywhere in the world and work the repeaters there. A new
+holiday spot? A family gathering? The right channels are in the radio at the push of a
+button. No radio holds the whole world - so what is the best we can do? That depends on the radio:
 
 | Channel memory | Example | Bands | What cpgen puts in |
 |---|---|---|---|
