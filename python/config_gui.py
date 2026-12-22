@@ -18781,7 +18781,7 @@ class CodeplugViewerWidget(QWidget):
                         self._hytera_actions_widgets.append(hytera_actions_widget)
                         device_widget = hytera_actions_widget
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)
-                file_tabs.addTab(actions_widget, tr("Actions"))
+                file_tabs.addTab(actions_widget, tr("Aktionen"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
                 map_panel.configure(
                     config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),

@@ -1350,7 +1350,6 @@ _CATALOG_EN: dict[str, str] = {
     "Karte": "Map",
     "Vorschau-Karte": "Preview map",
     "Geschätzter Standort": "Estimated location",
-    "Actions": "Actions",
     "Log": "Log",
     "Listen-only": "Listen-only",
     "25kHz (wide_band)": "25kHz (wide_band)",

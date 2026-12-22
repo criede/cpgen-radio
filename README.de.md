@@ -166,7 +166,7 @@ melden.
 **Bitte helft, die Datenbanken richtig zu halten.** cpgen löst Konflikte für den eigenen
 Codeplug auf, aber der falsche Eintrag bleibt in der Quelle - beim nächsten Mal und für alle
 anderen, die sie nutzen. Die Konflikte entweder nach dem Erzeugen eines Codeplugs prüfen
-(„Tools → Codeplugs anzeigen“, Tab „Actions“, Kasten „Quellenkonflikte der Kanäle dieses
+(„Tools → Codeplugs anzeigen“, Tab „Aktionen“, Kasten „Quellenkonflikte der Kanäle dieses
 Codeplugs“) oder allgemein im Tab „Kanäle (Quellenvergleich)“. Wo man **sicher weiß**, was
 stimmt - man nutzt das Relais, ist sein Sysop, oder die eigene Seite des Sysops sagt es -,
 den Konflikt anklicken und bei der Quelle mit dem falschen Eintrag „Daten korrigieren“

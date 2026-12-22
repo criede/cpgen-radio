@@ -63,14 +63,14 @@ Neuer-Codeplug-Assistent** oder derselbe Knopf in der Werkzeugleiste.
 Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Windows als
 „Dokumente“ angezeigt), ein Ordner je Codeplug (änderbar im Tab
 „Allgemein“). **Tools → Codeplugs anzeigen** zeigt sie mit Karte, Kanallisten und einem Tab
-„Actions“.
+„Aktionen“.
 
 | Gerät | So geht's |
 |---|---|
 | AnyTone | In die AnyTone-CPS importieren (die `.LST`-Datei lädt den CSV-Satz). |
 | OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren. |
-| Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Actions“ die Hytera-CPS befüllen. |
-| VGC VR-N76 | Über Bluetooth aus dem Tab „Actions“ übertragen. |
+| Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Aktionen“ die Hytera-CPS befüllen. |
+| VGC VR-N76 | Über Bluetooth aus dem Tab „Aktionen“ übertragen. |
 | qdmr-Nutzer | `qdmr/codeplug.yaml` für die unterstützten AnyTone- und OpenGD77-Modelle. |
 
 Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
