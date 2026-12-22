@@ -778,9 +778,19 @@ before.
 
 With one radio and the defaults, you can leave it off.
 
-The New Codeplug Wizard follows the same rule: only with expert mode on does it ask whether
-the home Ortsverband zone applies to the new radio only ("Local - this device only") or to
-all codeplugs; with it off, the zone is always global.
+Also when off:
+
+- The global tabs are just "Zones", "Contacts", "Talkgroups" and "APRS talkgroups" (with
+  expert mode on: "Zones (global)" and so on). The codeplug map is always open; "Expand all"
+  and "Collapse all" are hidden.
+- Changes are saved without asking - when opening another file, quitting or generating.
+  Only "Reload configuration" still asks, since it throws changes away.
+- The background computation always runs, on half the processor cores at low priority. The
+  toolbar shows only its progress and the note "Precomputing in the background - this is
+  normal."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
+- "+ New Codeplug" (and the wizard from the Tools menu) asks only for device name,
+  manufacturer and model and reuses the callsign of the existing codeplug; with expert mode
+  on it also asks for the callsign. The new codeplug uses the global zones either way.
 
 To give one radio the settings of another, right-click the source codeplug's tab → "Copy
 settings to" → the target. A dialog lists the sections (codeplug settings, device defaults,

@@ -1980,9 +1980,9 @@ _CATALOG_EN: dict[str, str] = {
         " · relative to zone area: approx. {count} hexagons",
 
     # --- New Codeplug Wizard (NewCodeplugWizard and its pages) ---
-    "Grunddaten für den ersten Codeplug - weitere Einstellungen verwenden sinnvolle "
+    "Grunddaten für den Codeplug - weitere Einstellungen verwenden sinnvolle "
     "Standardwerte und lassen sich danach jederzeit anpassen.":
-        "Basic data for the first codeplug - further settings use sensible defaults "
+        "Basic data for the codeplug - further settings use sensible defaults "
         "and can be adjusted at any time afterward.",
     "Heimat-DOK": "Home Ortsverband",
     "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone mit "
@@ -1991,32 +1991,15 @@ _CATALOG_EN: dict[str, str] = {
         "round-table frequency, if it has one.",
     "Kein DOK / nicht in Deutschland": "No Ortsverband / not in Germany",
     "Heimat-DOK:": "Home Ortsverband:",
-    "Lokal - nur für dieses Gerät": "Local - this device only",
-    "Global - für alle Codeplugs": "Global - all codeplugs",
-    "Geltungsbereich": "Scope",
     "Was passiert?": "What happens?",
-    "Lokal: Dieser Codeplug bekommt eine eigene Zonen-Einstellung, die "
-    "ausschließlich die Ortsverband-Zone „{dok}“ aktiviert - alle "
-    "anderen Zonen bleiben für dieses Gerät aus, die globalen "
-    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
-    "der Zonengrenzen“ wird für dieses Gerät aktiviert.":
-        "Local: this codeplug gets its own zone setting that enables only the "
-        "Ortsverband zone “{dok}” - every other zone stays off for this device, "
-        "and the global zone settings stay unchanged. “Radio coverage outside zone "
-        "boundaries” is enabled for this device.",
-    "Global: Die Ortsverband-Zone „{dok}“ wird zu den globalen "
-    "Zonen hinzugefügt und gilt damit für alle Codeplugs. "
-    "„Funkabdeckung außerhalb der Zonengrenzen“ wird global "
-    "aktiviert.":
-        "Global: the Ortsverband zone “{dok}” is added to the global zones "
-        "and so applies to every codeplug. “Radio coverage outside zone "
-        "boundaries” is enabled globally.",
-    "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
-    "weitere Zone angelegt. „Funkabdeckung außerhalb der "
-    "Zonengrenzen“ wird global aktiviert.":
-        "Global: global zones are already configured - no further zone is created. "
-        "“Radio coverage outside zone boundaries” is enabled globally.",
     "Neuer Codeplug": "New Codeplug",
+    "Rechnet im Hintergrund vor - das ist normal.": "Precomputing in the background - this is normal.",
+    "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
+    "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "
+    "Lüfter kann anlaufen, das ist normal. Erzeugen und Karten gehen danach schneller.":
+        "cpgen works out in the background which repeaters can be reached from each zone. "
+        "It uses half the processor cores at low priority - the fan may spin up, this is "
+        "normal. Generating and maps are faster afterward.",
     "🧭 Neuer-Codeplug-Assistent": "🧭 New Codeplug Wizard",
     # --- Completed in the i18n audit (2026-12-22): progress rows, map legends, geo-zone
     # table, VR-N76 Bluetooth, cache management, source names, comparison conflicts
@@ -2856,14 +2839,10 @@ _CATALOG_EN: dict[str, str] = {
         '{where}: {value} (was {old})',
     'Zwischenspeicher (Cache): Jede Quelle wird nach dem ersten Abruf auf der Festplatte gespeichert. Abgerufen wird sie erst wieder, wenn ein Lauf (Erzeugen, Vorschau, Quellenvergleich, Hintergrundberechnung) ihre Daten braucht und die gespeicherte Kopie älter ist als: Relaislisten {days} Tage („Max. Cache-Alter“, im Expert-Modus einstellbar), EchoLink und FM-Funknetz 4 Stunden. Neue, geänderte oder abgeschaltete Relais erscheinen deshalb bis zu {days} Tage später - vorher von Hand aktualisieren: Tools → 🗄️ Cache-Management. Schlägt ein Abruf fehl, nutzt cpgen die ältere Kopie.':
         'Cache: every source is stored on disk after the first download. It is downloaded again only when a run (generation, preview, source comparison, background computation) needs its data and the stored copy is older than: repeater lists {days} days ("Max. Cache Age", adjustable in expert mode), EchoLink and FM-Funknetz 4 hours. New, changed or switched-off repeaters therefore show up up to {days} days later - refresh by hand before that: Tools → 🗄️ Cache Management. If a download fails, cpgen uses the older copy.',
-    'Lokal: Dieser Codeplug bekommt als einzige Zone eine Demo-Zone: {radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst werden - im Codeplug-Tab „Zonen“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen. Die globalen Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb der Zonengrenzen“ wird für dieses Gerät aktiviert.':
-        'Local: this codeplug gets a demo zone as its only zone: {radius} km around {capital}. It is only a demonstration and must be adjusted - replace it with your own location in the codeplug tab "Zones" under "Geo-Zones". The global zone settings stay unchanged. "Radio coverage outside zone boundaries" is switched on for this device.',
-    'Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen wird eine Demo-Zone angelegt: {radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab „Zonen (global)“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen. „Funkabdeckung außerhalb der Zonengrenzen“ wird global aktiviert.':
-        'Global: no global zones are configured yet - a demo zone is created instead: {radius} km around {capital}. It is only a demonstration and must be adjusted - replace it with your own location in the tab "Zones (global)" under "Geo-Zones". "Radio coverage outside zone boundaries" is switched on globally.',
     'Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“. „Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert.':
         'The new configuration gets the Ortsverband zone "{dok}". "Radio coverage outside zone boundaries" is switched on.',
-    'Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab „Zonen (global)“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert.':
-        'Without a DOK the new configuration gets a demo zone: {radius} km around {capital}. It is only a demonstration and must be adjusted - replace it with your own location in the tab "Zones (global)" under "Geo-Zones", or pick a DOK here. "Radio coverage outside zone boundaries" is switched on.',
+    'Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab „Zonen“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert.':
+        'Without a DOK the new configuration gets a demo zone: {radius} km around {capital}. It is only a demonstration and must be adjusted - replace it with your own location in the tab "Zones" under "Geo-Zones", or pick a DOK here. "Radio coverage outside zone boundaries" is switched on.',
     'Was bedeutet das?':
         'What does this mean?',
     'Die Zone „{dok}“ ist für die Gegend um diesen Ortsverband. Sie nutzen sie, wenn Sie dort mit dem Funkgerät sind.':

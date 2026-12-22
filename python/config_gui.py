@@ -389,7 +389,18 @@ class _BackgroundControlsWidget(QWidget):
         self.cpu_label.setToolTip(tr("Gesamt-Systemlast (CPU)"))
         self.cpu_label.setMinimumWidth(64)
         layout.addWidget(self.cpu_label)
-        layout.addWidget(QLabel(tr("Worker:")))
+        # Without expert mode only the progress and this note show (owner: "stillschweigend
+        # mit 50% der Kerne rechnen. hier nur erklärender Text, dass das passiert und man
+        # sich nicht wundern soll") - see MainWindow._apply_background_settings_from_form().
+        self.simple_label = QLabel(tr("Rechnet im Hintergrund vor - das ist normal."))
+        self.simple_label.setToolTip(tr(
+            "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
+            "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "
+            "Lüfter kann anlaufen, das ist normal. Erzeugen und Karten gehen danach schneller."
+        ))
+        layout.addWidget(self.simple_label)
+        self.workers_label = QLabel(tr("Worker:"))
+        layout.addWidget(self.workers_label)
         self.workers_spin = QSpinBox()
         self.workers_spin.setRange(1, radiohorizon_background.max_workers())
         self.workers_spin.setValue(radiohorizon_background.workers())
@@ -432,6 +443,11 @@ class _BackgroundControlsWidget(QWidget):
         import radiohorizon_background
         import system_load
 
+        expert = self._main_window.general_tab.expert_mode_check.isChecked()
+        self.simple_label.setVisible(not expert)
+        for widget in (self.cpu_label, self.workers_label, self.workers_spin, self.toggle_button, self.log_button):
+            if widget is not None:
+                widget.setVisible(expert)
         load = system_load.cpu_load_percent()
         if load is not None:
             self.cpu_label.setText(f"CPU {load:.0f} %")
@@ -6729,6 +6745,7 @@ class _CollapsibleGroupBox(QGroupBox):
         super().__init__(parent)
         self._base_title = title
         self._collapsed = False
+        self._collapsible = True
         self._content = QWidget(self)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -6747,7 +6764,19 @@ class _CollapsibleGroupBox(QGroupBox):
         return self._base_title
 
     def _refresh_title(self) -> None:
+        if not self._collapsible:
+            super().setTitle(self._base_title)
+            return
         super().setTitle(("▸ " if self._collapsed else "▾ ") + self._base_title)
+
+    def set_collapsible(self, collapsible: bool) -> None:
+        """Off: opened and fixed open - no arrow, title clicks and set_collapsed(True)
+        ignored (also a stored fold state). Owner: without expert mode the codeplug map is
+        always shown, not foldable."""
+        if not collapsible:
+            self.set_collapsed(False)
+        self._collapsible = collapsible
+        self._refresh_title()
 
     @property
     def body(self) -> QWidget:
@@ -6758,7 +6787,7 @@ class _CollapsibleGroupBox(QGroupBox):
         return self._collapsed
 
     def set_collapsed(self, collapsed: bool) -> None:
-        if collapsed == self._collapsed:
+        if collapsed == self._collapsed or (collapsed and not self._collapsible):
             return
         self._collapsed = collapsed
         if collapsed:
@@ -6779,7 +6808,10 @@ class _CollapsibleGroupBox(QGroupBox):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         title_height = self.fontMetrics().height() + 10
-        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= title_height:
+        if (
+            self._collapsible and event.button() == Qt.MouseButton.LeftButton
+            and event.position().y() <= title_height
+        ):
             self.set_collapsed(not self._collapsed)
             event.accept()
             return
@@ -11549,6 +11581,7 @@ class CodeplugWidget(QScrollArea):
         # resizable body had, which varied with each sub-tab's own content height.
         self.channels_map_panel = CodeplugChannelsMapPanel()
         channels_map_box = _CollapsibleGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
+        self._channels_map_box = channels_map_box
         channels_map_box.setFixedHeight(520)  # map + the device-limits table below it
         channels_map_layout = QVBoxLayout(channels_map_box.body)
         channels_map_layout.addWidget(self.channels_map_panel)
@@ -12115,6 +12148,10 @@ class CodeplugWidget(QScrollArea):
         # codeplug override too (ignored without expert mode, config.codeplugs()).
         self.default_talkgroup_label.setVisible(enabled)
         self.default_talkgroup_edit.setVisible(enabled)
+        # Owner: without expert mode no "Alle auf-/zuklappen" row, and the map always shown.
+        self._channels_map_box.set_collapsible(enabled)
+        self._section_bar.setVisible(enabled)
+        self.setViewportMargins(0, self._section_bar_height if enabled else 0, 0, 0)
         self._refresh_models(self.manufacturer_combo.currentText())
 
     def _pick_aprs_symbol(self) -> None:
@@ -12535,6 +12572,8 @@ class _LazyCodeplugPage(QWidget):
 
 
 class CodeplugsEditor(QWidget):
+    new_codeplug_requested = Signal()
+
     """QTabWidget of CodeplugWidget instances, one per "codeplugs:" entry, with Add/Remove.
     `full_config_provider` (set by MainWindow after construction, since it needs
     self.collect - not available yet at CodeplugsEditor's own __init__ time) is threaded
@@ -12611,7 +12650,9 @@ class CodeplugsEditor(QWidget):
         self.tabs.setStyleSheet("QTabBar::tab:selected { font-weight: bold; }")
 
         add_btn = QPushButton(tr("+ Neuer Codeplug"))
-        add_btn.clicked.connect(lambda: self._add_tab({}))
+        # Owner: "+ Neuer Codeplug soll den Neuer-Codeplug-Assistent aufrufen" - MainWindow
+        # opens NewCodeplugWizard (this editor has no main-window reference).
+        add_btn.clicked.connect(self.new_codeplug_requested.emit)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -12766,7 +12807,8 @@ class CodeplugsEditor(QWidget):
             # at startup showed empty include-global lists until the tab was left and re-entered.
             widget.set_values(entry)
         else:
-            # A brand-new codeplug ("+ Neuer Codeplug", not a config load or _clone_tab()'s
+            # An empty entry (no caller passes one since "+ Neuer Codeplug" opens the wizard;
+            # kept as the safe default for one; not a config load or _clone_tab()'s
             # own already-configured copy - both pass a non-empty entry) has nothing set
             # yet - explicitly requested to jump straight to "Codeplug-Einstellungen"
             # instead of CodeplugWidget's own "Zonen" default, which assumes there's
@@ -15834,7 +15876,8 @@ class GeneralTab(QWidget):
         background_layout = QHBoxLayout()
         background_layout.addWidget(self.background_enabled_check)
         background_layout.addStretch(1)
-        background_layout.addWidget(QLabel(tr("Worker:")))
+        self._background_workers_label = QLabel(tr("Worker:"))
+        background_layout.addWidget(self._background_workers_label)
         background_layout.addWidget(self.background_workers_spin)
         background_outer.addLayout(background_layout)
         self._system_load_label = QLabel()
@@ -16001,6 +16044,13 @@ class GeneralTab(QWidget):
         self._radioid_header.setVisible(enabled)
         self._geoapi_header.setVisible(enabled)
         self._radiohorizon_box.setVisible(enabled)
+        # Without expert mode the background job runs on its own on half the cores (see
+        # MainWindow._apply_background_settings_from_form()) - nothing to set here.
+        for widget in (
+            self.background_enabled_check, self._background_workers_label,
+            self.background_workers_spin, self.background_toggle_button,
+        ):
+            widget.setVisible(enabled)
         # Explicitly requested: turning expert mode off also resets this back to its own
         # default (not just hides it) - see values()'s own fallback whenever expert mode is
         # off, which this keeps in sync with what's actually shown.
@@ -20675,12 +20725,16 @@ class _WizardIdentityPage(QWizardPage):
     """Step 2: the same identity fields CodeplugWidget's own "Codeplug-Einstellungen" tab
     has (callsign/Gerätename/Hersteller/Modell) - device model list reuses
     _models_for_manufacturer(), the same lookup CodeplugWidget._refresh_models() uses, so
-    the two never list different models for the same manufacturer."""
+    the two never list different models for the same manufacturer.
 
-    def __init__(self, existing_device_names: set[str], parent=None):
+    `known_callsign` (not None): the callsign row is hidden and this value used - owner:
+    without expert mode the wizard asks for the callsign only for the first codeplug and
+    silently reuses the existing one after that; with expert mode it always asks."""
+
+    def __init__(self, existing_device_names: set[str], known_callsign: str | None = None, parent=None):
         super().__init__(parent)
         self.setTitle(tr("Codeplug"))
-        self.setSubTitle(tr("Grunddaten für den ersten Codeplug - weitere Einstellungen "
+        self.setSubTitle(tr("Grunddaten für den Codeplug - weitere Einstellungen "
                              "verwenden sinnvolle Standardwerte und lassen sich danach "
                              "jederzeit anpassen."))
 
@@ -20697,6 +20751,9 @@ class _WizardIdentityPage(QWizardPage):
         form.addRow(tr("Rufzeichen:"), self.callsign_edit)
         form.addRow(tr("Hersteller:"), self.manufacturer_combo)
         form.addRow(tr("Modell:"), self.model_combo)
+        if known_callsign is not None:
+            self.callsign_edit.setText(known_callsign)
+            form.setRowVisible(self.callsign_edit, False)
 
         # manufacturer_combo/model_combo are never actually empty once populated (always a
         # valid current selection) - only the two free-text fields need QWizard's own
@@ -20741,21 +20798,12 @@ class _WizardDokPage(QWizardPage):
     single pick shouldn't hard-depend on). "Kein DOK" is always the first entry and carries
     userData=None, so selected_dok() naturally returns None for it.
 
-    Also asks whether the resulting zone selection (this DOK, or - if none was picked - the
-    `_demo_geo_zone()` fallback) should apply "Lokal" (only this one codeplug, via
-    its own "zones:" override - CodeplugWidget.zones_override) or "Global" (the shared
-    "zones:" block every codeplug inherits from, main_window.zones_tab) - explicitly
-    requested, with a live-updated `explanation_label` so the exact effect of the current
-    Lokal/Global + DOK/kein-DOK combination is always visible before Finish, never a
-    surprise afterward (see #364 in DECISIONS.md)."""
+    Only a whole new config gets this page (NewCodeplugWizard._fresh): a codeplug added to
+    an existing config simply uses the global zones - owner: "wenn schon ein codeplug
+    existiert, dann nicht nach DOK o.ä. fragen" (DECISIONS #489)."""
 
-    def __init__(self, main_window: "MainWindow", fresh: bool, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._main_window = main_window
-        # See _has_existing_global_zone()'s own docstring for why `fresh` (not a live
-        # read of main_window.zones_tab) decides the "already has a global zone" branch on a
-        # fresh install.
-        self._fresh = fresh
         self.setTitle(tr("Heimat-DOK"))
         self.setSubTitle(tr(
             "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone "
@@ -20773,30 +20821,6 @@ class _WizardDokPage(QWizardPage):
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.dok_combo.setCompleter(completer)
-
-        # "Global" stays the pre-selected default - this is the only behavior the wizard had
-        # before this Lokal/Global choice existed (always adding the DOK to the shared
-        # "zones:" block), so an unattended Next-Next-Finish click-through keeps working the
-        # same way it always did.
-        self.scope_local_radio = QRadioButton(tr("Lokal - nur für dieses Gerät"))
-        self.scope_global_radio = QRadioButton(tr("Global - für alle Codeplugs"))
-        scope_group = QButtonGroup(self)
-        scope_group.addButton(self.scope_local_radio)
-        scope_group.addButton(self.scope_global_radio)
-        scope_box = QGroupBox(tr("Geltungsbereich"))
-        # Lokal is a per-codeplug override, which exists only in expert mode: without it the
-        # GUI hides overrides and generation ignores them. A new config starts without
-        # expert mode (build_default_cpgen_config()), so the first-run wizard never asks.
-        self._scope_available = not fresh and main_window.general_tab.expert_mode_check.isChecked()
-        scope_box.setVisible(self._scope_available)
-        scope_layout = QVBoxLayout(scope_box)
-        scope_layout.addWidget(self.scope_local_radio)
-        scope_layout.addWidget(self.scope_global_radio)
-        # Checked only now, after both buttons are fully grouped/parented - checking it
-        # earlier (right after construction, still parentless) was observed live to
-        # sometimes leave "Lokal" visually selected instead on Windows' native radio-button
-        # painting, despite scope_global_radio.isChecked() being True underneath.
-        self.scope_global_radio.setChecked(True)
 
         self.explanation_label = QLabel()
         self.explanation_label.setWordWrap(True)
@@ -20816,11 +20840,9 @@ class _WizardDokPage(QWizardPage):
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
-        layout.addWidget(scope_box)
         layout.addWidget(explanation_box)
 
         self.dok_combo.currentTextChanged.connect(self._update_explanation)
-        self.scope_local_radio.toggled.connect(self._update_explanation)
         self._update_explanation()
 
     def selected_dok(self) -> str | None:
@@ -20835,78 +20857,22 @@ class _WizardDokPage(QWizardPage):
             return None
         return self.dok_combo.itemData(index)
 
-    def is_local(self) -> bool:
-        return self._scope_available and self.scope_local_radio.isChecked()
-
-    def _has_existing_global_zone(self) -> bool:
-        """Whether the "Global" branch's "keine andere Zone global vorhanden" fallback is
-        already satisfied - a global geo-zone, DOK zone or Distrikt zone, not just a
-        geo-zone: the fallback geo-zone is only for a config with no zone selection at all.
-        Not used for a fresh config, which gets its own explanation."""
-        zones_tab = self._main_window.zones_tab
-        return bool(
-            zones_tab.geo_zones_editor.values()
-            or zones_tab.dok_zones_editor.selected_doks()
-            or zones_tab.dok_zones_editor.selected_distrikte()
-        )
-
     def _update_explanation(self, *_args: Any) -> None:
         dok = self.selected_dok()
         dok_label = self.dok_combo.currentText().strip()
-        if self._fresh:
-            _country, capital = _default_home_area()
-            if dok:
-                text = tr(
-                    "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“. "
-                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert."
-                ).format(dok=dok_label)
-            else:
-                text = tr(
-                    "Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um "
-                    "{capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab "
-                    "„Zonen (global)“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder "
-                    "hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird "
-                    "aktiviert."
-                ).format(capital=capital, radius=DEMO_GEO_ZONE_RADIUS_KM)
-        elif self.is_local():
-            if dok:
-                text = tr(
-                    "Lokal: Dieser Codeplug bekommt eine eigene Zonen-Einstellung, die "
-                    "ausschließlich die Ortsverband-Zone „{dok}“ aktiviert - alle "
-                    "anderen Zonen bleiben für dieses Gerät aus, die globalen "
-                    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
-                    "der Zonengrenzen“ wird für dieses Gerät aktiviert."
-                ).format(dok=dok_label)
-            else:
-                text = tr(
-                    "Lokal: Dieser Codeplug bekommt als einzige Zone eine Demo-Zone: "
-                    "{radius} km um {capital}. Sie dient nur der Vorführung und muss angepasst "
-                    "werden - im Codeplug-Tab „Zonen“ unter „Geo-Zonen“ durch den eigenen "
-                    "Standort ersetzen. Die globalen Zonen-Einstellungen bleiben unverändert. "
-                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird für dieses Gerät aktiviert."
-                ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
+        if dok:
+            text = tr(
+                "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“. "
+                "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert."
+            ).format(dok=dok_label)
         else:
-            if dok:
-                text = tr(
-                    "Global: Die Ortsverband-Zone „{dok}“ wird zu den globalen "
-                    "Zonen hinzugefügt und gilt damit für alle Codeplugs. "
-                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird global "
-                    "aktiviert."
-                ).format(dok=dok_label)
-            elif not self._has_existing_global_zone():
-                text = tr(
-                    "Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen "
-                    "wird eine Demo-Zone angelegt: {radius} km um {capital}. Sie dient nur der "
-                    "Vorführung und muss angepasst werden - im Tab „Zonen (global)“ unter "
-                    "„Geo-Zonen“ durch den eigenen Standort ersetzen. „Funkabdeckung außerhalb "
-                    "der Zonengrenzen“ wird global aktiviert."
-                ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
-            else:
-                text = tr(
-                    "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
-                    "weitere Zone angelegt. „Funkabdeckung außerhalb der "
-                    "Zonengrenzen“ wird global aktiviert."
-                )
+            text = tr(
+                "Ohne DOK bekommt die neue Konfiguration eine Demo-Zone: {radius} km um "
+                "{capital}. Sie dient nur der Vorführung und muss angepasst werden - im Tab "
+                "„Zonen“ unter „Geo-Zonen“ durch den eigenen Standort ersetzen oder "
+                "hier einen DOK wählen. „Funkabdeckung außerhalb der Zonengrenzen“ wird "
+                "aktiviert."
+            ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
         self.explanation_label.setText(text)
         self.dok_meaning_label.setVisible(bool(dok))
         if dok:
@@ -20925,22 +20891,6 @@ class _WizardDokPage(QWizardPage):
             )
 
 
-def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:
-    """The per-codeplug "zones:" override NewCodeplugWizard.accept() writes for the
-    wizard's "Lokal" scope choice - only ever this DOK (or, with none picked, only the
-    `_demo_geo_zone()` geo-zone) plus both coverage flags forced on, nothing else -
-    "genau dieses DOK lokal auswählen und sonst nix", explicitly requested. Every other
-    ZonesEditor field (countries, marine/pmr/freenet/lpd, ...) is left out here, which
-    ZonesEditor.set_values() then applies as its own empty/off default - exactly this
-    "nothing else" behavior - once CodeplugWidget.zones_override picks this dict up."""
-    zones: dict[str, Any] = {"coverage_for_geo_zones": True, "coverage_for_dok_zones": True}
-    if dok:
-        zones["dok_zones"] = [dok]
-    else:
-        zones["geo_zones"] = [_demo_geo_zone()]
-    return zones
-
-
 class NewCodeplugWizard(QWizard):
     """Guided first-codeplug setup - auto-started when there's genuinely no config yet
     (MainWindow.__init__, replacing the old plain-callsign QInputDialog), or reachable any
@@ -20950,14 +20900,11 @@ class NewCodeplugWizard(QWizard):
     API-key step was dropped later (DECISIONS #473)."
 
     Two Finish modes, decided once here (not per-page): `_fresh` (main_window's own
-    "codeplugs:" list is empty when the wizard opens) rebuilds a WHOLE starter config via
-    build_default_cpgen_config(), same as the flow it replaces; otherwise the wizard only
-    ever ADDS one new codeplug entry to whatever's already loaded. Step 3 (_WizardDokPage)
-    additionally decides "Lokal" (only this new codeplug's own "zones:" override - just the
-    picked DOK, or `_demo_geo_zone()` if none, and nothing else) vs "Global" (the
-    shared "zones:" every codeplug inherits - adds the picked DOK, or the same fallback
-    geo-zone only if no global zone exists yet); either way "Funkabdeckung außerhalb der
-    Zonengrenzen" is forced on at the matching scope - see accept() and DECISIONS.md #364."""
+    "codeplugs:" list is empty when the wizard opens, or "Datei > Neue Konfiguration…")
+    rebuilds a WHOLE starter config via build_default_cpgen_config() and asks for the
+    Heimat-DOK (_WizardDokPage); otherwise ("+ Neuer Codeplug", Tools menu) the wizard
+    shows only the identity page and ADDS one codeplug that uses the global zones, nothing
+    else changed (DECISIONS #489, superseding the Lokal/Global choice of #364)."""
 
     def __init__(self, main_window: "MainWindow", *, fresh: bool | None = None, save_to: Path | None = None):
         """`fresh`/`save_to` come from "Datei > Neue Konfiguration…" (MainWindow._new_config()):
@@ -20977,7 +20924,7 @@ class NewCodeplugWizard(QWizard):
             QWizard.WizardButton.CancelButton,
         ])
         # QWizard doesn't grow the dialog back when a later page (_WizardDokPage, with its
-        # "Geltungsbereich"/"Was passiert?" boxes) needs more height than the first page it
+        # "Was passiert?" box) needs more height than the first page it
         # sized itself from - confirmed live, the explanation text got clipped at the
         # window's own bottom edge. A fixed minimum tall enough for that page's longest
         # possible explanation text avoids depending on QWizard's own page-to-page resizing.
@@ -20989,10 +20936,15 @@ class NewCodeplugWizard(QWizard):
         # No API-key page any more (owner): enough sources work without a key, and keys
         # are added later in the "Allgemein" tab - see DECISIONS #473.
         existing_device_names = main_window.codeplugs_tab.device_ids()
-        self._identity_page = _WizardIdentityPage(existing_device_names)
+        known_callsign = None
+        if not self._fresh and not main_window.general_tab.expert_mode_check.isChecked():
+            first = main_window.codeplugs_tab._values_at(0) if main_window.codeplugs_tab.tabs.count() else {}
+            known_callsign = str(first.get("callsign") or "").strip() or None
+        self._identity_page = _WizardIdentityPage(existing_device_names, known_callsign)
         self.addPage(self._identity_page)
-        self._dok_page = _WizardDokPage(main_window, self._fresh)
-        self.addPage(self._dok_page)
+        if self._fresh:
+            self._dok_page = _WizardDokPage()
+            self.addPage(self._dok_page)
 
     def accept(self) -> None:
         main_window = self._main_window
@@ -21000,55 +20952,30 @@ class NewCodeplugWizard(QWizard):
         callsign = self.field("callsign")
         manufacturer = self._identity_page.manufacturer_combo.currentText()
         model = self._identity_page.model_combo.currentText()
-        dok = self._dok_page.selected_dok()
-        local = self._dok_page.is_local()
-
         if self._fresh:
+            dok = self._dok_page.selected_dok()
             data = build_default_cpgen_config(callsign)
             entry = data["codeplugs"][0]
             entry["device_id"] = device_name
             entry["manufacturer"] = manufacturer
             entry["model"] = model
-            if local:
-                entry["zones"] = _wizard_local_zones_override(dok)
-            else:
-                zones = data.setdefault("zones", {})
-                zones["coverage_for_geo_zones"] = True
-                zones["coverage_for_dok_zones"] = True
-                if dok:
-                    zones["dok_zones"] = [dok]
-                    # The demo zone is only for a config without a home DOK.
-                    zones.pop("geo_zones", None)
+            zones = data.setdefault("zones", {})
+            zones["coverage_for_geo_zones"] = True
+            zones["coverage_for_dok_zones"] = True
+            if dok:
+                zones["dok_zones"] = [dok]
+                # The demo zone is only for a config without a home DOK.
+                zones.pop("geo_zones", None)
             main_window._populate(data)
             if self._save_to is not None:
                 main_window.current_path = self._save_to
                 main_window._update_window_title()
                 main_window.save_file()
         else:
-            new_entry: dict[str, Any] = {
+            main_window.codeplugs_tab._add_tab({
                 "callsign": callsign, "device_id": device_name,
                 "manufacturer": manufacturer, "model": model,
-            }
-            if local:
-                new_entry["zones"] = _wizard_local_zones_override(dok)
-            main_window.codeplugs_tab._add_tab(new_entry)
-            if not local:
-                zones_tab = main_window.zones_tab
-                zones_tab.coverage_for_geo_zones_check.setChecked(True)
-                zones_tab.coverage_for_dok_zones_check.setChecked(True)
-                if dok:
-                    dok_editor = zones_tab.dok_zones_editor
-                    if dok not in dok_editor.selected_doks():
-                        dok_editor.set_selected(
-                            dok_editor.selected_doks() + [dok], dok_editor.selected_distrikte()
-                        )
-                elif not (
-                    zones_tab.geo_zones_editor.values()
-                    or zones_tab.dok_zones_editor.selected_doks()
-                    or zones_tab.dok_zones_editor.selected_distrikte()
-                ):
-                    geo_editor = zones_tab.geo_zones_editor
-                    geo_editor.set_values(geo_editor.values() + [_demo_geo_zone()])
+            })
 
         super().accept()
         # _generate_codeplugs() already handles the "never saved yet" case itself (its own
@@ -21336,6 +21263,7 @@ class MainWindow(QMainWindow):
         self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
         self.codeplugs_tab.ui_state_changed.connect(self._schedule_ui_state_save)
         self.codeplugs_tab.full_config_provider = self.collect
+        self.codeplugs_tab.new_codeplug_requested.connect(lambda: NewCodeplugWizard(self).exec())
         # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see
         # OverridableSection) copy from these same, stable global tab widgets - calling
         # .values() on them later (at click time) always reads their then-current, live
@@ -21399,6 +21327,15 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.contacts_tab, tr("Kontakte (global)"))
         tabs.addTab(self.talkgroups_tab, tr("Talkgroups (global)"))
         tabs.addTab(self.aprs_talkgroups_tab, tr("APRS-Talkgroups (global)"))
+        # Owner: "(global)" only means something next to per-codeplug overrides, which exist
+        # only in expert mode - without it the tabs are just "Zonen", "Kontakte", ...
+        self._global_tab_labels = [
+            (zones_scroll, tr("Zonen (global)"), tr("Zonen")),
+            (self.contacts_tab, tr("Kontakte (global)"), tr("Kontakte")),
+            (self.talkgroups_tab, tr("Talkgroups (global)"), tr("Talkgroups")),
+            (self.aprs_talkgroups_tab, tr("APRS-Talkgroups (global)"), tr("APRS-Talkgroups")),
+        ]
+
         tabs.addTab(self.codeplugs_tab, tr("Codeplugs"))
         tabs.addTab(self.channel_comparison_tab, tr("Kanäle (Quellenvergleich)"))
         # setStyle() doesn't take Qt-level ownership of the style object, so a plain local
@@ -21419,6 +21356,9 @@ class MainWindow(QMainWindow):
         # while still editing.
         self.setCentralWidget(tabs)
         self._main_tabs = tabs
+        self._update_global_tab_labels(self.general_tab.expert_mode_check.isChecked())
+        self.general_tab.expert_mode_check.toggled.connect(self._update_global_tab_labels)
+        self.general_tab.expert_mode_check.toggled.connect(self._on_expert_mode_background)
         # Restores the last-selected per-codeplug sub-tab (see _restore_codeplug_tab_selection())
         # once, the first time the "Codeplugs" tab itself becomes active - whether that's
         # right at startup (_apply_startup_tab_selection() below already jumps straight
@@ -21515,6 +21455,8 @@ class MainWindow(QMainWindow):
         at that point)."""
         if not self.is_dirty():
             return True
+        if not self._asks_before_saving():
+            return self.save_file()
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(tr("Ungespeicherte Änderungen"))
@@ -21528,6 +21470,13 @@ class MainWindow(QMainWindow):
         if clicked is save_btn:
             return self.save_file()
         return clicked is discard_btn
+
+    def _asks_before_saving(self) -> bool:
+        """Owner: "wenn expert aus, nie fragen, ob gespeichert werden soll, sondern es
+        stillschweigend einfach tun" - without expert mode, opening another file, quitting
+        and generating save unsaved changes without the "Ungespeicherte Änderungen" box.
+        Only "Konfiguration neu einlesen" still asks: it exists to throw edits away."""
+        return self.general_tab.expert_mode_check.isChecked()
 
     def _reload_current_file(self) -> None:
         """"Konfiguration neu einlesen" - re-reads self.current_path from disk (see
@@ -21614,6 +21563,12 @@ class MainWindow(QMainWindow):
             )
         )
         return True
+
+    def _update_global_tab_labels(self, expert_mode: bool) -> None:
+        for page, expert_label, plain_label in self._global_tab_labels:
+            self._main_tabs.setTabText(
+                self._main_tabs.indexOf(page), expert_label if expert_mode else plain_label
+            )
 
     def _on_main_tab_changed(self, _index: int) -> None:
         """Fires on every top-level tab switch - only actually does anything the first time
@@ -22252,10 +22207,28 @@ class MainWindow(QMainWindow):
         if radiohorizon_background.status()["enabled"]:
             self._request_background_replan()
 
+    def _on_expert_mode_background(self, _enabled: bool) -> None:
+        import radiohorizon_background
+
+        before = (radiohorizon_background.workers(), radiohorizon_background.status()["enabled"])
+        self._apply_background_settings_from_form()
+        after = (radiohorizon_background.workers(), radiohorizon_background.status()["enabled"])
+        if after != before and after[1]:
+            self._request_background_replan()
+        if hasattr(self, "_background_controls"):  # toggled by _populate() before the toolbar exists
+            self._refresh_radiohorizon_toolbar()
+
     def _apply_background_settings_from_form(self) -> None:
         """After a config file was loaded into the form: make the planner match it."""
         import radiohorizon_background
 
+        if not self.general_tab.expert_mode_check.isChecked():
+            # Owner: without expert mode the background job always runs, silently, on half
+            # the cores - the saved enabled/worker values stay untouched for expert mode.
+            radiohorizon_background.set_workers(radiohorizon_background.default_workers())
+            radiohorizon_background.set_enabled(True)
+            radiohorizon_background.set_paused(False)
+            return
         radiohorizon_background.set_workers(self.general_tab.background_workers_spin.value())
         radiohorizon_background.set_enabled(self.general_tab.background_enabled_check.isChecked())
 
@@ -22403,6 +22376,8 @@ class MainWindow(QMainWindow):
         self._save_codeplug_tab_selection()
         if not self.is_dirty():
             event.accept()
+        elif not self._asks_before_saving():
+            event.accept() if self.save_file() else event.ignore()
         else:
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
@@ -22473,7 +22448,10 @@ class MainWindow(QMainWindow):
         above still applies unconditionally even for a single-codeplug run - generation
         always reads from disk (self.current_path), so any unsaved edit (to this codeplug or
         a shared/global setting it inherits from) needs saving first regardless of scope."""
-        if self.is_dirty():
+        if self.is_dirty() and not self._asks_before_saving():
+            if not self.save_file():
+                return
+        elif self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
             box.setWindowTitle(tr("Ungespeicherte Änderungen"))

@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "+ New Codeplug" now opens the New Codeplug Wizard. With a codeplug already there it asks only for device name, manufacturer and model (and the callsign only in expert mode; otherwise it reuses the existing one) and uses the global zones - no Ortsverband question, no zone changes.
+- Without expert mode: changes are saved without asking (opening another file, quitting, generating); the background computation always runs on half the processor cores, and the toolbar shows only its progress and a short note (no CPU, worker, Start/Pause or Log); the tabs are just "Zones", "Contacts", "Talkgroups", "APRS talkgroups"; the codeplug map is always open and "Expand all / Collapse all" is gone.
 - New Codeplug Wizard: when a home Ortsverband is picked, "What happens?" explains the DOK zone - it describes where you are, which repeaters it holds (inside the area, reachable from it, the round-table frequency).
 - Radio coverage check: links the precalculation left out are calculated once more before a zone fails with "unexpected cache misses" (seen on the first codeplug of a new configuration).
 - Codeplug tabs: device defaults, contacts, talkgroups, APRS talkgroups and manual channels hide the global values they take over, like the zones tab (before: grayed out).

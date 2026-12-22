@@ -48,9 +48,7 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
    wählen; dann bekommt die neue Konfiguration eine Demo-Zone von 20 km um die Hauptstadt des
    Landes. Sie dient nur der Vorführung - durch den eigenen Ort ersetzen (siehe „Wie es
-   weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss. (Später über
-   das Tools-Menü bei eingeschaltetem Expert-Modus gestartet, fragt der Assistent außerdem,
-   ob das nur für das neue Gerät oder für alle Codeplugs gilt.)
+   weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss.
 
 ![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
 ![Assistent, Seite 2: Heimat-DOK und was passiert](assets/readme/gui-wizard-2.de.png)
@@ -59,8 +57,10 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die
 erreichbaren Relais berechnet werden.
 
-Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: **Tools →
-Neuer-Codeplug-Assistent** oder derselbe Knopf in der Werkzeugleiste. **Datei → Neue
+Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: **+ Neuer
+Codeplug** im Tab „Codeplugs“, **Tools → Neuer-Codeplug-Assistent** oder derselbe Knopf in
+der Werkzeugleiste. Für ein weiteres Gerät fragt er nur Gerätename, Hersteller und Modell ab,
+behält das Rufzeichen und nutzt die vorhandenen Zonen. **Datei → Neue
 Konfiguration…** legt eine eigene Konfiguration an (z. B. für einen zweiten Funkamateur): Es
 fragt zuerst den Dateinamen ab, startet dann denselben Assistenten und speichert die neue
 Konfiguration unter diesem Namen.

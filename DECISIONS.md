@@ -8908,3 +8908,29 @@ executable is never in the way.
     for exactly those (Rust skips links already cached) and evaluates them again. Only what
     is still missing afterwards counts toward `MAX_UNEXPECTED_CACHE_MISSES` (#212/#215 keep
     their meaning: many misses after the retry still stop the zone loudly).
+
+489. **Without expert mode the GUI does things instead of asking (supersedes the wizard's
+    Lokal/Global choice of #364).** Owner, in one session: "+ Neuer Codeplug soll den
+    Neuer-Codeplug-Assistent aufrufen. wenn schon ein Codeplug existiert, dann nicht nach
+    DOK o.ä. fragen ... einfach die globalen Zonen verwenden"; "expert mode aus: Assistent
+    fragt nur beim ersten Codeplug nach dem Callsign"; "wenn expert aus, nie fragen, ob
+    gespeichert werden soll"; background bar "weg, wenn expert mode aus. stillschweigend mit
+    50% der Kerne rechnen" (keep the progress bar, add a short note). So:
+    - "+ Neuer Codeplug" opens `NewCodeplugWizard` (signal `new_codeplug_requested`). The
+      DOK page exists only for a whole new config (`_fresh`); adding a codeplug shows only
+      the identity page and adds an entry without "zones:", changing no global zone. The
+      Lokal/Global radios, `_wizard_local_zones_override()` and the demo-zone fallback for
+      an existing config are gone.
+    - Without expert mode the identity page hides the callsign row and reuses the first
+      codeplug's callsign; with expert mode it always asks.
+    - Without expert mode, opening another file, quitting and generating save unsaved
+      changes silently (`MainWindow._asks_before_saving()`); "Konfiguration neu einlesen"
+      still asks, it exists to discard edits.
+    - Without expert mode the background job always runs, on `default_workers()` (half the
+      logical cores), ignoring the saved enabled/worker values (kept for expert mode). The
+      toolbar strip shows only the progress and a note; CPU, worker spin, Start/Pause and Log
+      are hidden, and so are the matching "Allgemein" controls.
+    - Without expert mode the global tabs drop "(global)" ("Zonen", "Kontakte", ...), the
+      codeplug map cannot be folded (`_CollapsibleGroupBox.set_collapsible()`) and "Alle
+      aufklappen/zuklappen" is hidden: "(global)" and folding only matter next to the
+      per-codeplug overrides that exist only in expert mode.

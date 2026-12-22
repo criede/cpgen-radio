@@ -47,8 +47,7 @@ things - no registration and no API key needed:
    around it. Outside Germany pick "No Ortsverband / not in Germany"; the new configuration
    then gets a demo zone of 20 km around your country's capital. It only demonstrates how
    it works - replace it with your own place (see "Next steps"). The box "What happens?"
-   shows the effect before you finish. (Started later from the Tools menu with expert mode on, the wizard also asks
-   whether this applies to the new radio only or to all codeplugs.)
+   shows the effect before you finish.
 
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
 ![Wizard, page 2: home Ortsverband and what will happen](assets/readme/gui-wizard-2.en.png)
@@ -57,8 +56,10 @@ Click Next, then **Finish**: cpgen saves the configuration, downloads the repeat
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
 which repeaters you can reach.
 
-You can start the wizard again at any time for another radio: **Tools → New Codeplug
-Wizard**, or the same button in the toolbar. **File → New Configuration…** starts a
+You can start the wizard again at any time for another radio: **+ New Codeplug** in the
+"Codeplugs" tab, **Tools → New Codeplug Wizard**, or the same button in the toolbar. For a
+further radio it asks only for device name, manufacturer and model, keeps your callsign and
+uses the zones you already have. **File → New Configuration…** starts a
 separate configuration (e.g. for a second operator): it asks for the file name first, then
 runs the same wizard and saves the new configuration under that name.
 

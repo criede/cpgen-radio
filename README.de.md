@@ -815,9 +815,21 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
 
 Mit einem Gerät und den Standardwerten kann man ihn ausgeschaltet lassen.
 
-Der Neuer-Codeplug-Assistent folgt derselben Regel: Nur bei eingeschaltetem Expert-Modus
-fragt er, ob die Zone des Heimat-DOKs nur für das neue Gerät gilt („Lokal - nur für dieses
-Gerät“) oder für alle Codeplugs; ausgeschaltet ist die Zone immer global.
+Außerdem, wenn ausgeschaltet:
+
+- Die globalen Tabs heißen nur „Zonen“, „Kontakte“, „Talkgroups“ und „APRS-Talkgroups“ (mit
+  Expert-Modus: „Zonen (global)“ usw.). Die Karte des Codeplugs ist immer offen; „Alle
+  aufklappen“ und „Alle zuklappen“ sind ausgeblendet.
+- Änderungen werden ohne Nachfrage gespeichert - beim Öffnen einer anderen Datei, beim
+  Beenden und beim Erzeugen. Nur „Konfiguration neu einlesen“ fragt noch, denn es verwirft
+  Änderungen.
+- Die Hintergrundberechnung läuft immer, mit der Hälfte der Prozessorkerne und niedriger
+  Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Rechnet im
+  Hintergrund vor - das ist normal.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
+  Expert-Modus.
+- „+ Neuer Codeplug“ (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
+  und Modell ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
+  fragt er auch das Rufzeichen. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
 
 Um einem Gerät die Einstellungen eines anderen zu geben: Rechtsklick auf den Tab des
 Quell-Codeplugs → „Einstellungen kopieren nach“ → das Ziel. Ein Dialog listet die Bereiche

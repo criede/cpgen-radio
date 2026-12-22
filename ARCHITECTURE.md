@@ -774,23 +774,21 @@ below) - only "Generic" is shared across both manufacturers now.
   tried unconditionally regardless of what was actually last open.
 - `NewCodeplugWizard` (`QWizard`/`QWizardPage`) replaces the old plain-callsign
   `QInputDialog` for a genuinely fresh install, and is also reachable any time via the
-  Tools menu/toolbar ("🧭 Neuer Codeplug-Assistent"). Up to three pages: an API-token page
-  (repeaterbook.com/repeatermap.de - both `registerField(...*)`-mandatory, and skipped
-  entirely if either already has a stored token; repeatermap.de issues access only via a
-  manual contact form, so this page offers "open the page" plus "copy a suggested request
-  message" rather than attempting an unverified URL/`mailto:` prefill), an identity page
+  Tools menu/toolbar ("🧭 Neuer Codeplug-Assistent") and the "+ Neuer Codeplug" button
+  (`CodeplugsEditor.new_codeplug_requested`). Pages: an identity page
   (Gerätename/Rufzeichen/Hersteller/Modell - the same manufacturer→model-list lookup
   `CodeplugWidget._refresh_models()` uses, factored into a shared `_models_for_manufacturer()`
-  so the two can't drift), and an optional Heimat-DOK page (a searchable combo over
+  so the two can't drift; without expert mode and with a codeplug already there, the
+  callsign row is hidden and the first codeplug's callsign reused), and - only for a fresh
+  config - an optional Heimat-DOK page (a searchable combo over
   `_cached_ov_sites()`, with an explicit "kein DOK" choice - not the Leaflet
   `DokMapPickerDialog`, to avoid a hard `QtWebEngineWidgets` dependency for a single pick).
   Its Finish step has two modes, decided once at construction by whether
   `codeplugs_tab.tabs.count() == 0`: **fresh** (nothing configured yet) rebuilds a whole
   starter config via `build_default_cpgen_config()`, patched with the wizard's own
   identity/DOK answers, through the normal `_populate()` path; otherwise the wizard only
-  ever *adds* one new codeplug entry (`CodeplugsEditor._add_tab()`) and, additively, one
-  Heimat-DOK (`DokZonesEditor.set_selected()`) to whatever's already loaded, never touching
-  other existing global settings. Either way, Finish calls
+  *adds* one new codeplug entry (`CodeplugsEditor._add_tab()`) that uses the global zones,
+  touching no other setting (DECISIONS #489). Either way, Finish calls
   `MainWindow._generate_codeplugs(only=...)` directly - that method's own existing
   is_dirty()/save-prompt and its `GenerationDialog`'s own auto-embedded post-run viewer
   already cover "anlegen, bauen, anzeigen" (create, build, show) with no separate calls
