@@ -16,7 +16,7 @@ noticing the marker file exists.
 Reading a tile's pixels needs `tifffile` (a pure-Python GeoTIFF reader) plus `imagecodecs`
 (a compiled dependency tifffile delegates actual decoding to) - Copernicus DEM's own COGs
 use TIFF's "floating point predictor" (predictor 3), which tifffile has no pure-Python
-fallback for. Both were added to requirements.txt specifically for this module.
+fallback for. Both were added to the runtime dependencies (pyproject.toml) specifically for this module.
 
 Elevation values are relative to the EGM2008 geoid (Copernicus DEM's own vertical datum),
 not the WGS84 ellipsoid - fine for the antenna-height/coverage estimates this module

@@ -962,9 +962,13 @@ From the source code (Python; the releases are built with 3.12) the same is
 ```
 git clone https://github.com/criede/cpgen-radio.git
 cd cpgen-radio
-pip install -r requirements.txt
-python python/cpgen.py
+uv sync
+uv run python python/cpgen.py
 ```
+
+The dependencies are in `pyproject.toml`, pinned with hashes in `uv.lock`
+([uv](https://docs.astral.sh/uv/)). Without uv: `pip install --group runtime` (pip 25.1 or
+newer), then `python python/cpgen.py`.
 
 The GUI from source: `python python/config_gui.py`. The coverage calculation is much faster
 with its Rust helper: `cargo build --release` in `rust/` (optional; without it cpgen
@@ -1006,7 +1010,8 @@ First decide where the problem belongs:
    address (`operator_name`, `operator_email`) - an issue is public.
 
 A fix in the DOK list or in cpgen itself needs a developer and reaches you with the next
-release; the update check tells you when it is out.
+release; the update check tells you when it is out. An update downloaded there is checked
+against the release's SHA-256 checksum and discarded if it does not match.
 
 ## Further documentation
 

@@ -500,31 +500,45 @@ Researched and not worth adding:
 - ircDDB, XLX, YSF, M17 reflector lists: no RF channel data.
 - ATV and TETRA lists: offline.
 
-## Bands
+## Bands and Radios
 
 - [ ] Support radios with 10 m (FM repeaters 29.6 MHz) and 23 cm (owner: "perspektivisch:
   Unterstützung von Radios mit 10m und 23cm") - band plans, band filters, source parsing,
   a device model that has these bands.
 - [ ] More radios (owner, planned): further analog radios, D-Star and C4FM radios, classic
   radios, Chinese radios - each needs a verified export format and verified capacity limits.
-
+- [ ] Alinco DJ-G7 support
+- [ ] Icom IC-E92D support
+- [ ] GD-88 support
+- [ ] Yaesu Ft0818 support
+- [ ] GD-73E support
+- [ ] Kenwood TM-D700 support
+- [ ] 
+  
 ## Security
 
-Open findings of the security review (DECISIONS #518), all low risk:
+Findings of the security review (DECISIONS #518):
 
-- [ ] Shared `http_get` with a response size limit and an overall deadline for every source.
-- [ ] Validate PDF map tiles (`Image.open` formats, `DecompressionBombError`, delete bad tile).
-- [ ] Validate Copernicus DEM tiles (Python and Rust prewarmer).
-- [ ] Atomic cache writes (temp file + replace) for brandmeister/radioid/repeatermapde/geoapi/repeaterbook.
-- [ ] Validate geoapi.world results; cap long slug names.
-- [ ] CI: pin GitHub actions to SHAs, pip lock file, pinned Inno Setup.
-- [ ] Verify update downloads (signature or SHA256SUMS).
-- [ ] Qt tooltips/labels with source data: force `Qt.PlainText` instead of AutoText.
-- [ ] QWebEngine maps: Content-Security-Policy, block navigation (`acceptNavigationRequest`), Leaflet SRI.
-- [ ] `os.startfile(output_dir)`: check `is_dir()` first.
-- [ ] Shared configs carry encrypted secrets with a public key: strip on export or use the OS keyring.
-- [ ] Single-file source parsers drop the whole source on one malformed record: per-record guard.
-- [ ] Update check: parse asset `size` inside the try.
+- [x] Response size limit and overall deadline for every download (`source_cache.read_response()`, #523).
+- [x] Validate PDF map tiles (`Image.open` formats, `DecompressionBombError`, delete bad tile).
+- [x] Validate Copernicus DEM tiles (Python and Rust prewarmer).
+- [x] Atomic cache writes (`source_cache.write_atomic()`) for brandmeister/radioid/repeatermapde/geoapi/repeaterbook.
+- [x] Validate geoapi.world results; cap long slug names.
+- [x] CI: pin GitHub actions to SHAs, uv lock file with hashes, pinned Inno Setup, Dependabot (#521).
+- [x] Verify update downloads: per-asset `.sha256` (#522).
+- [ ] Sign the releases (minisign or Sigstore; public key built into cpgen) and verify the
+  signature in the update download instead of the `.sha256` alone - protects against a
+  compromised GitHub account or release, which a checksum from the same release cannot (#522).
+- [x] Qt tooltips/labels with source data: angle brackets removed at the gate, tooltips escaped (#523).
+- [x] QWebEngine maps: Content-Security-Policy, navigation blocked, Leaflet bundled instead of a CDN (#520).
+- [x] `os.startfile(output_dir)`: only directories are opened.
+- [ ] Shared configs carry encrypted secrets with a public key: move API keys into a separate
+  `secrets.yaml` next to the config that is never shared or exported (owner decision; the OS
+  keyring may follow later).
+- [x] Single-file source parsers skip a malformed record (`repeaters.MalformedRecords`).
+- [x] Update check: asset list parsed defensively.
+- [ ] Check the first Dependabot `uv` and `github-actions` pull requests: they must update
+  `uv.lock` and the SHA pins (with their `# vX` comments) and pass the release build.
 
 ## Bugs & Open Questions
 

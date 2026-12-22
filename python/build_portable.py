@@ -22,7 +22,7 @@ Usage (from the repo root):
     python python/build_portable.py [--zip]
 
 Requires PyInstaller, Pillow, and a Rust/Cargo toolchain - none is a runtime
-dependency of cpgen itself, so they're deliberately not in requirements.txt. Pillow is only
+dependency of cpgen itself, so they're in pyproject.toml's "build" group, not "runtime". Pillow is only
 used to turn assets/icon.png (the one committed app icon source) into the platform-specific
 formats PyInstaller/Inno Setup actually want (.ico on Windows, .icns on macOS) - see
 build_icon() below.

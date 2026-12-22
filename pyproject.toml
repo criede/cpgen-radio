@@ -1,0 +1,45 @@
+# The one list of cpgen's Python dependencies (DECISIONS #521). uv.lock pins every
+# package, for every platform, with hashes; the release build installs exactly that
+# (`uv sync --locked --group build`), and Dependabot proposes updates as pull requests.
+# Without uv: `pip install --group runtime` (pip 25.1 or newer).
+[project]
+name = "cpgen"
+version = "0.0.0"  # the git tag is the version (AGENTS.md "Versioning and releases")
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+runtime = [
+    "PyYAML",
+    "python-socketio[client]",
+    "PySide6",
+    "reportlab",
+    "cryptography",
+    "numpy",
+    "numba",
+    "tifffile",
+    "imagecodecs",
+    "scipy",
+    "shapely",
+    # h3shape_to_cells_experimental(..., contain="overlap") includes clipped boundary cells.
+    "h3>=4.1",
+    # VR-N76 Bluetooth programming (benshi_transport.py); pulls in the WinRT Bluetooth packages on Windows.
+    "bleak>=1.0",
+    # Classic-Bluetooth (SPP) fallback for the VR-N76 (benshi_transport.BenshiSppLink), Windows only.
+    "winrt-Windows.Devices.Bluetooth.Rfcomm; sys_platform == 'win32'",
+    "winrt-Windows.Networking; sys_platform == 'win32'",
+    "winrt-Windows.Networking.Sockets; sys_platform == 'win32'",
+    "pywin32; sys_platform == 'win32'",
+    "pywinauto; sys_platform == 'win32'",
+    "openpyxl; sys_platform == 'win32'",
+]
+# Packaging only (build_portable.py): PyInstaller, and Pillow for the icon conversion.
+build = [
+    { include-group = "runtime" },
+    "pyinstaller",
+    "Pillow",
+]
+
+[tool.uv]
+package = false
+default-groups = ["runtime"]

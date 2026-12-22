@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **More security hardening.** Downloads are capped in size and time; cache files are
+  written atomically; broken map and elevation tiles are deleted and fetched again; one
+  malformed record no longer drops a whole repeater source. Maps use a bundled Leaflet
+  (no CDN, works offline), a Content-Security-Policy and never navigate away; links open
+  in the browser. Tooltips never render source data as HTML. Update downloads are checked
+  against the release's SHA-256 checksum and discarded on a mismatch.
+- Release builds: Python packages from a lock file with hashes (`uv.lock`), GitHub Actions
+  pinned to commits, Inno Setup pinned; Dependabot proposes updates. From source: `uv sync`
+  (`requirements.txt` is gone; without uv `pip install --group runtime`).
+
 - "Report by e-mail" in the channel's "all sources" window: a mail draft (German or English,
   no recipient) with the whole comparison and every source's correction link, e.g. for the
   repeater's operator. RepeaterBook values are never in it, only its link. Correction mails

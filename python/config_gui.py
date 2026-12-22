@@ -33,6 +33,7 @@ import copy
 import csv
 import difflib
 import functools
+import hashlib
 import html
 import io
 import json
@@ -3558,9 +3559,24 @@ class GitHubUpdateWorker(_LowPriorityThread):
                 and Path(str(asset.get("name", ""))).name == str(asset.get("name", ""))
                 and str(asset.get("name", "")) not in ("", ".", "..")
             ]
-            self.checked.emit("new_release", tag_name, assets)
+            self.checked.emit("new_release", tag_name, _with_checksums(assets))
         else:
             self.checked.emit("up_to_date", tag_name, [])
+
+
+def _with_checksums(assets: list[dict]) -> list[dict]:
+    """The downloadable assets, each with the URL of its "<name>.sha256" (the release
+    workflow writes one per file, DECISIONS #522) as "checksum_url" ("" if missing); the
+    checksum files themselves are not offered for download."""
+    checksums = {asset["name"][:-len(".sha256")]: asset["url"] for asset in assets if asset["name"].endswith(".sha256")}
+    return [{**asset, "checksum_url": checksums.get(asset["name"], "")}
+            for asset in assets if not asset["name"].endswith(".sha256")]
+
+
+def _expected_sha256(text: str) -> str:
+    """The digest in a sha256sum line ("<hex>  <name>"), lower case; "" if there is none."""
+    first = text.split()[0].lower() if text.split() else ""
+    return first if re.fullmatch(r"[0-9a-f]{64}", first) else ""
 
 
 def _json_list(value: Any) -> list:
@@ -3582,9 +3598,10 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
     finished_ok = Signal(Path)
     finished_failed = Signal(str)
 
-    def __init__(self, url: str, target: Path, parent=None):
+    def __init__(self, url: str, target: Path, parent=None, checksum_url: str = ""):
         super().__init__(parent)
         self._url = url
+        self._checksum_url = checksum_url
         self._target = target
         self._part = target.with_name(target.name + ".part")
         self._cancel = threading.Event()
@@ -3598,6 +3615,18 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
         self.started.emit()
         request = urllib.request.Request(self._url, headers={"User-Agent": DEFAULT_USER_AGENT})
         try:
+            # The release's own checksum first: without it the file is not used at all
+            # (DECISIONS #522) - it guards against a broken or swapped download.
+            if not self._checksum_url.startswith("https://github.com/"):
+                raise OSError(tr("Keine Prüfsumme im Release für {name} - der Download wird nicht verwendet.")
+                              .format(name=self._target.name))
+            checksum_request = urllib.request.Request(self._checksum_url, headers={"User-Agent": DEFAULT_USER_AGENT})
+            with urllib.request.urlopen(checksum_request, timeout=30.0) as response:
+                expected = _expected_sha256(source_cache.read_response(response, 4096).decode("ascii", errors="replace"))
+            if not expected:
+                raise OSError(tr("Keine Prüfsumme im Release für {name} - der Download wird nicht verwendet.")
+                              .format(name=self._target.name))
+            digest = hashlib.sha256()
             self._target.parent.mkdir(parents=True, exist_ok=True)
             received = 0
             with urllib.request.urlopen(request, timeout=30.0) as response, \
@@ -3611,7 +3640,11 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
                     received += len(chunk)
                     if received > _MAX_UPDATE_BYTES:
                         raise OSError(f"update larger than {_MAX_UPDATE_BYTES} bytes")
+                    digest.update(chunk)
                     handle.write(chunk)
+            if digest.hexdigest() != expected:
+                raise OSError(tr("Prüfsumme stimmt nicht für {name} - der Download wurde verworfen.")
+                              .format(name=self._target.name))
             self._part.replace(self._target)
             self.finished_ok.emit(self._target)
         except _DownloadCancelled:
@@ -3668,7 +3701,7 @@ class UpdateDialog(QDialog):
 
         notes = QPushButton(tr("GitHub-Release öffnen"))
         notes.setToolTip(tr("Release-Notizen im Browser öffnen"))
-        notes.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._release_url)))
+        notes.clicked.connect(lambda: _open_external_url(self._release_url))
         layout.addWidget(notes)
 
         layout.addWidget(QLabel(tr("Downloads")))
@@ -3723,7 +3756,7 @@ class UpdateDialog(QDialog):
         target = Path(sys.executable).resolve().parent / asset["name"]
         self._download_button.setEnabled(False)
         self._download_button.setText(tr("Download läuft …"))
-        self._download_worker = GitHubAssetDownloadWorker(asset["url"], target)
+        self._download_worker = GitHubAssetDownloadWorker(asset["url"], target, checksum_url=asset.get("checksum_url", ""))
         self._download_worker.finished_ok.connect(self._on_download_done)
         self._download_worker.finished_failed.connect(self._on_download_failed)
         self._download_worker.start()

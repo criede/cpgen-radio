@@ -1007,9 +1007,13 @@ Aus dem Quellcode (Python; die Releases werden mit 3.12 gebaut) geht dasselbe mi
 ```
 git clone https://github.com/criede/cpgen-radio.git
 cd cpgen-radio
-pip install -r requirements.txt
-python python/cpgen.py
+uv sync
+uv run python python/cpgen.py
 ```
+
+Die Abhängigkeiten stehen in `pyproject.toml`, mit Hashes festgeschrieben in `uv.lock`
+([uv](https://docs.astral.sh/uv/)). Ohne uv: `pip install --group runtime` (pip 25.1 oder
+neuer), dann `python python/cpgen.py`.
 
 Die GUI aus dem Quellcode: `python python/config_gui.py`. Die Abdeckungsberechnung ist mit
 ihrem Rust-Helfer viel schneller: `cargo build --release` in `rust/` (optional; ohne ihn
@@ -1053,7 +1057,8 @@ Erst klären, wohin das Problem gehört:
    Issue ist öffentlich.
 
 Eine Korrektur in der DOK-Liste oder in cpgen selbst braucht einen Entwickler und kommt mit
-dem nächsten Release; die Update-Prüfung meldet, wenn es da ist.
+dem nächsten Release; die Update-Prüfung meldet, wenn es da ist. Ein dort heruntergeladenes
+Update wird gegen die SHA-256-Prüfsumme des Releases geprüft und bei Abweichung verworfen.
 
 ## Weitere Dokumentation
 

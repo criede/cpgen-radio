@@ -9216,3 +9216,52 @@ executable is never in the way.
     (`source_corrections._shareable()`). No recipient is filled in - cpgen does not know the
     operator's address; the text also goes to the clipboard because mail programs may cut a
     long mailto body.
+
+520. **Map pages: Leaflet bundled and inlined, a nonce CSP, no navigation.** Owner choice
+    (security review, option "mitliefern" over CDN+SRI). Leaflet 1.9.4 lives in
+    `data/leaflet` (from the npm registry, sha512 checked against its published integrity,
+    BSD-2-Clause LICENSE kept) and `_harden_map_html()` inlines it - images as data URLs -
+    into every page: no third-party script, maps also work offline. The same function gives
+    every `<script>` a fresh nonce and adds a Content-Security-Policy allowing only those
+    scripts, inline styles, and images over https or data: - a tag injected into a tooltip
+    can neither run an event handler nor load a script. Inline `onchange` handlers (roaming
+    checkboxes) became one delegated listener with data attributes for that reason. Pages
+    are loaded only through `_set_map_html()` into a `_map_web_view()`, whose page refuses
+    every navigation except its own load; a clicked http(s) link opens in the browser. Do
+    not add `'unsafe-inline'` to script-src to make a new inline handler work - use a
+    listener.
+
+521. **Supply chain: actions pinned to SHAs, Python packages from uv.lock, Dependabot.**
+    Owner choice: uv and Dependabot pull requests. The dependency list moved from
+    `requirements.txt` into `pyproject.toml` dependency groups (`runtime`, `build`) - one
+    list, not two - and `uv.lock` pins every package for every platform with hashes; the
+    release jobs install it with `uv sync --locked --group build` and put `.venv` on PATH.
+    Without uv, `pip install --group runtime` (pip 25.1+) still works (GitLab CI uses it).
+    Every GitHub Action is pinned to a commit SHA with the tag as a comment; Inno Setup to
+    6.7.1 (the runner's version at the time). `.github/dependabot.yml` proposes weekly,
+    grouped updates for both; a tag or `@stable` is never used again in a workflow.
+
+522. **Update downloads are checked against a per-asset `.sha256`; signing later.** Owner
+    choice: checksums now, signatures as a later step (TODO). Each release job writes
+    `<file>.sha256` for its own files (`packaging/write_checksums.py`) - one per asset, not
+    one SHA256SUMS, so a re-run job (macOS runner shortage) never leaves a stale combined
+    list. The update dialog pairs each asset with its checksum file and hides the checksum
+    files; `GitHubAssetDownloadWorker` downloads the checksum first, hashes while streaming
+    and renames the `.part` file only on a match. No checksum, no file - releases before
+    this change have none, but only the newest release is ever offered. This catches a
+    broken or swapped download, not a compromised GitHub account (the checksum comes from
+    the same release) - that needs the signature.
+
+523. **Untrusted downloads are bounded, cached atomically and validated before use.**
+    Security review follow-up (#518): every download goes through
+    `source_cache.read_response()` (200 MB cap, 10 min overall deadline - a socket timeout
+    alone restarts with every trickled byte), error pages through `error_text()` (bounded,
+    one line, no angle brackets). Cache files are written by `write_atomic()` (temp file +
+    `os.replace`). PDF map tiles must be PNG/JPEG/WEBP and tile-sized; Copernicus DEM tiles
+    must be at most 100 MB, at most 4096 px a side, float32 with a sane georeference - the
+    same rule in Python and Rust; a bad file is deleted so the next run fetches it again.
+    Single-file parsers wrap each record in `repeaters.MalformedRecords`, so one malformed
+    record no longer drops a whole source. `Repeater.__post_init__` turns `<`/`>` in text
+    fields into look-alikes, because Qt renders a tag-like tooltip, label or message box
+    as rich text; tooltips that show source data or server messages also go through the
+    escaping `_wrapped_tooltip()`.

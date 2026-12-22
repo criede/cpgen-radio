@@ -41,16 +41,16 @@ job. Surviving 30 seconds is only a startup smoke check. Other targets are not
 individually installed or launched, so native compatibility still needs validation.
 The portable ZIP requires the same system libraries as the native package.
 
-To build on Ubuntu 22.04 with Python 3.12 and the requirements installed:
+To build on Ubuntu 22.04 with Python 3.12 and the locked build dependencies installed:
 
 ```sh
 sudo apt-get update
 source packaging/linux/runtime_dependencies.sh
 sudo apt-get install -y binutils rpm xvfb xauth "${runtime_dependencies[@]}"
 rustup toolchain install stable
-python -m pip install -r requirements.txt pyinstaller Pillow
+uv sync --locked --group build
 export CPGEN_VERSION=0.0.0
-python python/build_portable.py --zip
+uv run python python/build_portable.py --zip
 bash packaging/linux/build_all.sh
 ```
 

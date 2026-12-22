@@ -47,7 +47,7 @@ build:windows:
     - choco install innosetup -y --no-progress
     - refreshenv
     - python -m pip install --upgrade pip
-    - python -m pip install -r requirements.txt pyinstaller
+    - python -m pip install --group build
   script:
     - python python/build_portable.py --zip
     - Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
@@ -72,7 +72,7 @@ build:linux:
       libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
       libdbus-1-3 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxi6 fontconfig
     - python -m pip install --upgrade pip
-    - python -m pip install -r requirements.txt pyinstaller
+    - python -m pip install --group build
   script:
     - python python/build_portable.py --zip
     - mv dist/cpgen.zip dist/cpgen-linux-portable.zip
@@ -91,7 +91,7 @@ build:macos:
     - python3.12 -m venv .venv
     - source .venv/bin/activate
     - pip install --upgrade pip
-    - pip install -r requirements.txt pyinstaller
+    - pip install --group build
   script:
     - source .venv/bin/activate
     - python python/build_portable.py --zip

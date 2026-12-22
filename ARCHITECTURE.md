@@ -1114,6 +1114,14 @@ Every record from a source (or its cache) is hostile input until proven otherwis
 - HTTP: `config.api_request()` attaches token/key headers with
   `add_unredirected_header`, so a redirect never forwards them. Server-sent counters are
   capped (RepeaterBook `Retry-After` at 7 days, radioid.net at 1000 pages).
+- Downloads: `source_cache.read_response()` caps size and total time of every response;
+  caches are written with `write_atomic()`; PDF map tiles and Copernicus DEM tiles are
+  checked before use and deleted when bad (DECISIONS #523). Single-file parsers skip a
+  malformed record (`repeaters.MalformedRecords`). Text fields lose `<`/`>` at the gate,
+  since Qt renders tag-like tooltips and labels as rich text.
+- Map pages: loaded only via `config_gui._set_map_html()` into a `_map_web_view()`:
+  Leaflet inlined from `data/leaflet` (no CDN), a per-page nonce Content-Security-Policy
+  (no inline event handlers - use listeners), no navigation away from the page (#520).
 - Pickles: the channel-preview cache is a pickle, and `cache_dir` can come from a shared
   config, so it is encrypted with a per-installation random key
   (`secret_store.encrypt_local()`, `local-cache.key` next to the user config); a pickle
@@ -1220,7 +1228,7 @@ touched (`cache_dir/copernicus_dem/`), with no `max_cache_age_days` at all - ter
 doesn't go stale - and a `.missing` marker file for a confirmed-uncovered cell (open ocean)
 so a later lookup there skips the network entirely. Reading a tile needs `tifffile` +
 `imagecodecs` (Copernicus DEM's own COGs use a TIFF "floating point predictor" tifffile
-has no pure-Python fallback for) - both are runtime dependencies (`requirements.txt`)
+has no pure-Python fallback for) - both are runtime dependencies (`pyproject.toml`)
 added specifically for this module, alongside `numpy`. `cache_admin.py`'s own
 `elevation_cache_status()`/`elevation_invalidate_all()` (and `config_gui.py`'s
 `CacheManagerDialog._build_elevation_box()`, its own UI section rather than forced through
@@ -1536,6 +1544,11 @@ Three layers, so the byte format can be tested without a radio:
   `_LowPriorityThread` with its own asyncio loop. Closing the viewer cancels and waits.
 
 ## Packaging and releases
+
+Dependencies are in `pyproject.toml` (groups `runtime` and `build`), locked with hashes in
+`uv.lock`; the release jobs run `uv sync --locked --group build`. Actions are pinned to
+commit SHAs and Dependabot proposes updates (DECISIONS #521). Each job writes a
+`<file>.sha256` per asset, which the GUI's update download checks (#522).
 
 `build_portable.py` runs PyInstaller (`--onedir --windowed`) to produce a portable
 `dist/cpgen/` folder (optionally zipped). It builds `radiohorizon_precompute` with Cargo in

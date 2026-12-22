@@ -66,7 +66,10 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files
   touched by separate GUI/CLI processes or the Rust prewarmer; callers choose operation-sized timeouts.
-- `build_portable.py` - PyInstaller packaging (`--onedir --windowed`).
+- `build_portable.py` - PyInstaller packaging (`--onedir --windowed`). Python dependencies
+  live in `pyproject.toml` (groups `runtime`, `build`) and are locked in `uv.lock`: add one
+  there and run `uv lock` - never pin it anywhere else. `data/leaflet` is the bundled
+  Leaflet the map pages inline.
 - `generation_progress.py` / `generation_progress_widget.py` - structured JSON progress
   events and the shared generation/preview progress bars; never parse human logs in the GUI.
 
@@ -195,6 +198,9 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
 - Repeater source data (and every cache of it) is untrusted input (DECISIONS #518): escape
   it at each sink - `esc()`/`_script_json()` in map HTML, `plain_text()` in files,
   `_open_external_url()` for links - even though `Repeater.__post_init__` already cleans it.
+  A map page is loaded only with `_set_map_html()` into a `_map_web_view()` (CSP with
+  nonces: no inline `on...=` handlers, no external scripts); a download is read with
+  `source_cache.read_response()` and a cache file written with `write_atomic()`.
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.

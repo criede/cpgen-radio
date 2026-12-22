@@ -1250,6 +1250,8 @@ _CATALOG_EN: dict[str, str] = {
     "Relaisdaten {callsign}: Abgleich der Quellen": "Repeater data {callsign}: comparison of the sources",
     "Report per E-Mail": "Report by e-mail",
     "Eintrag": "Entry",
+    "Keine Prüfsumme im Release für {name} - der Download wird nicht verwendet.": "No checksum in the release for {name} - the download is not used.",
+    "Prüfsumme stimmt nicht für {name} - der Download wurde verworfen.": "Checksum mismatch for {name} - the download was discarded.",
     "Der Fehler kann auch bei RepeaterBook liegen - bitte prüfe den Eintrag dort auch.": "The error may also be at RepeaterBook - please check the entry there as well.",
     "Englisch": "English",
     "Öffnet einen Mail-Entwurf ohne Empfänger mit dem ganzen Report (alle Quellen, Konflikte, Korrekturlinks) - z. B. an den Relaisbetreiber, mit der Bitte um Korrektur oder um die richtigen Daten. RepeaterBook-Werte stehen nicht drin (Nutzungsbedingungen), nur der Link. Für eine HTML-Mail mit Tabelle und klickbaren Links liegt sie zusätzlich in der Zwischenablage: im Entwurf alles markieren und einfügen (Strg+A, Strg+V).": "Opens a mail draft without a recipient containing the whole report (all sources, conflicts, correction links) - e.g. to the repeater's operator, asking for a correction or for the correct data. RepeaterBook values are not included (terms of use), only the link. For an HTML mail with a table and clickable links it is also on the clipboard: select everything in the draft and paste (Ctrl+A, Ctrl+V).",

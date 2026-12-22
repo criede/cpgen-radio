@@ -1312,7 +1312,7 @@ def _collect_geo_zone_heard_contacts(
     except ImportError:
         print(
             f"[{label}] Last Heard contact collection skipped: install "
-            f"'python-socketio[client]' (or reinstall requirements.txt).",
+            f"'python-socketio[client]' (or reinstall the dependencies: uv sync).",
             file=sys.stderr,
         )
         return []
