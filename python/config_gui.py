@@ -20803,6 +20803,12 @@ class _WizardDokPage(QWizardPage):
         explanation_box = QGroupBox(tr("Was passiert?"))
         explanation_layout = QVBoxLayout(explanation_box)
         explanation_layout.addWidget(self.explanation_label)
+        # Owner: "wenn der first time wizard eine DOK zone anlegt, dann ... erklären, was das
+        # bedeutet. Aufenthaltsort, welche Relais kommen in die Zone" - same model as README
+        # "DOK and Distrikt zones". Shown only while a DOK is picked.
+        self.dok_meaning_label = QLabel()
+        self.dok_meaning_label.setWordWrap(True)
+        explanation_layout.addWidget(self.dok_meaning_label)
 
         form = QFormLayout()
         form.addRow(tr("Heimat-DOK:"), self.dok_combo)
@@ -20901,6 +20907,18 @@ class _WizardDokPage(QWizardPage):
                     "Zonengrenzen“ wird global aktiviert."
                 )
         self.explanation_label.setText(text)
+        self.dok_meaning_label.setVisible(bool(dok))
+        if dok:
+            self.dok_meaning_label.setText(tr(
+                "Was ist eine DOK-Zone? Sie beschreibt, wo Sie sich aufhalten - nicht, wo ein "
+                "Relais steht: das Gebiet, in dem „{dok}“ der nächstgelegene Ortsverband ist "
+                "(jeder Ort gehört zu dem Ortsverband, dessen Ort am nächsten liegt). In die Zone "
+                "kommen alle Relais in diesem Gebiet, dazu Relais außerhalb, die man von "
+                "irgendwo im Gebiet aus erreicht (Funkabdeckung mit Gelände, in beide "
+                "Richtungen), und die Rundenfrequenz des Ortsverbands, falls bekannt. Wer "
+                "sich woanders aufhält, braucht eine weitere Zone, z. B. eine Geo-Zone um den "
+                "eigenen Ort."
+            ).format(dok=dok_label))
 
 
 def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:
@@ -20959,7 +20977,7 @@ class NewCodeplugWizard(QWizard):
         # sized itself from - confirmed live, the explanation text got clipped at the
         # window's own bottom edge. A fixed minimum tall enough for that page's longest
         # possible explanation text avoids depending on QWizard's own page-to-page resizing.
-        self.setMinimumSize(560, 560)
+        self.setMinimumSize(560, 640)  # 640: room for the DOK-zone explanation too
         self._main_window = main_window
         self._fresh = main_window.codeplugs_tab.tabs.count() == 0 if fresh is None else fresh
         self._save_to = save_to

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New Codeplug Wizard: when a home Ortsverband is picked, "What happens?" explains the DOK zone - it describes where you are, which repeaters it holds (inside the area, reachable from it, the round-table frequency).
 - Radio coverage check: links the precalculation left out are calculated once more before a zone fails with "unexpected cache misses" (seen on the first codeplug of a new configuration).
 - Codeplug tabs: device defaults, contacts, talkgroups, APRS talkgroups and manual channels hide the global values they take over, like the zones tab (before: grayed out).
 - New configuration: with a home Ortsverband it gets only that zone; without one, a demo zone of 20 km around the capital that the wizard clearly marks as a demonstration to replace (before: always a 50 km capital zone).
