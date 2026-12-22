@@ -172,8 +172,9 @@ stimmt - man nutzt das Relais, ist sein Sysop, oder die eigene Seite des Sysops 
 den Konflikt anklicken und bei der Quelle mit dem falschen Eintrag „Daten korrigieren“
 wählen. cpgen öffnet die Korrekturseite der Quelle oder eine vorbereitete E-Mail; Name und
 E-Mail dafür stehen einmalig im Tab „Allgemein“ („Eigener Name (Update-Mails):“, „Eigene
-E-Mail-Adresse (Update-Mails):“). Keine Vermutung melden: Eine falsche Korrektur schadet
-mehr als der Konflikt.
+E-Mail-Adresse (Update-Mails):“). Die Meldung nennt, was cpgen gefunden hat, als Anlass
+zum Nachsehen - ein Nachweis ist das nicht, deshalb fragt sie, wie man es selbst geprüft hat.
+Keine Vermutung melden: Eine falsche Korrektur schadet mehr als der Konflikt.
 
 ![Ein erzeugter Codeplug mit seinen Quellenkonflikten: Schweregrad, Quellen und worin sie sich widersprechen, z. B. ein Relais, das BrandMeister kennt, radioid.net aber nicht](assets/readme/gui-codeplug-viewer.de.png)
 

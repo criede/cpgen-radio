@@ -8957,3 +8957,10 @@ executable is never in the way.
     the same document-title bridge as zone editing ("cpgen-repeater-sources:").
     Older snapshots lack both and simply offer nothing. German correction mails use "du"
     (owner: "bei Korrekturmails immer in der Du-Form").
+
+492. **Correction reports name cpgen's findings as the reason, not as proof.** Owner: "in
+    den Korrekturmails die Findings von cpgen aufführen als Grund, warum man der Sache
+    nachgegangen ist. Das reicht nicht als Nachweis, dass es wirklich so ist. Immer selbst
+    prüfen." `source_corrections.findings()` renders the conflicts that
+    `conflict_fault_sources()` blames on the reported source, in the recipient's language;
+    the closing line says they were only the trigger and asks for the sender's own check.

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Correction mails and form comments list cpgen's findings for that source as the reason to look, and say they are no proof: the sender fills in how they checked it themselves.
 - Correct a repeater without a detected conflict: click it on a codeplug map, or right-click its channel in a channel file of the codeplug viewer ("All sources / correct data…"). A window shows every source's record with "Correct data". German correction mails now use "du".
 - New configuration: sources that need an API key (RepeaterBook, repeatermap.de, Open Repeater) start switched off in "General". The source comparison's "Listed in" and "Fault source" boxes follow the sources active in "General".
 - "+ New Codeplug" now opens the New Codeplug Wizard. With a codeplug already there it asks only for device name, manufacturer and model (and the callsign only in expert mode; otherwise it reuses the existing one) and uses the global zones - no Ortsverband question, no zone changes.

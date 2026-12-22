@@ -379,12 +379,27 @@ def _text(german: bool, text: str) -> str:
     return text if german else i18n.english(text)
 
 
+def findings(key: str, comparison: Any, merged: Any, sources: list[Any], german: bool) -> list[str]:
+    """cpgen's own findings against source `key` (the conflicts conflict_fault_sources()
+    blames on it), in the recipient's language - the mail names them as the reason the
+    sender looked, not as proof (owner: "das reicht nicht als Nachweis, dass es wirklich so
+    ist. Immer selbst prüfen.")."""
+    translate = (lambda text: text) if german else i18n.english
+    faults = conflict_fault_sources(comparison, merged, sources)
+    return [
+        i18n.render(conflict.message, translate)
+        for conflict, faulty in zip(comparison.conflicts, faults) if key in faulty
+    ]
+
+
 def explanation(
     record: Any, diffs: list[Difference], compared: list[str], german: bool,
+    found: list[str] | None = None,
 ) -> str:
     """The report text shared by the mail body and the fill-in help's comment field: how the
-    deviation was found, the presumably correct data with reasons, and placeholders for
-    the sender's own confirmation and signature."""
+    deviation was found (cpgen's `found` findings - the reason to look, not proof), the
+    presumably correct data with reasons, and placeholders for the sender's own check and
+    signature."""
     t = lambda text: _text(german, text)  # noqa: E731
     lines = [
         t("Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag "
@@ -394,6 +409,10 @@ def explanation(
         t("Dein Eintrag: {entry}").format(entry=entry_text(record)),
         "",
     ]
+    if found:
+        lines.append(t("cpgen hat dazu gemeldet:"))
+        lines += [f"- {text}" for text in found]
+        lines.append("")
     if diffs:
         lines.append(t("Vermutlich korrekte Daten:"))
         for diff in diffs:
@@ -406,27 +425,32 @@ def explanation(
         lines.append(t("Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]"))
     lines += [
         "",
-        t("Bestätigt habe ich die korrekten Daten durch: [bitte ergänzen - z. B. eigene Verbindung "
-          "über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]"),
+        t("Die Hinweise von cpgen waren nur der Anlass, nachzusehen - ein Nachweis sind sie nicht. "
+          "Selbst geprüft habe ich es so: [bitte ergänzen - z. B. eigene Verbindung über das "
+          "Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]"),
     ]
     return "\n".join(lines)
 
 
-def comment(record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender) -> str:
+def comment(
+    record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender,
+    found: list[str] | None = None,
+) -> str:
     """The text for a web form's comment field: the report plus who sends it - the form
     may not ask for a name, and the operator needs a way to reply."""
     t = lambda text: _text(german, text)  # noqa: E731
-    lines = [explanation(record, diffs, compared, german), "", t("Gemeldet von:")]
+    lines = [explanation(record, diffs, compared, german, found), "", t("Gemeldet von:")]
     return "\n".join(lines + sender.signature(t))
 
 
 def mail_url(
     address_url: str, record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender,
+    found: list[str] | None = None,
 ) -> str:
     """The prepared mail: `address_url` ("mailto:<address>") with subject and body."""
     t = lambda text: _text(german, text)  # noqa: E731
     subject = t("Korrektur Relaisliste: {entry}").format(entry=f"{record.callsign} {_frequency_text(record.rx_frequency)} MHz")
-    text = explanation(record, diffs, compared, german)
+    text = explanation(record, diffs, compared, german, found)
     if german:
         text = text[:1].lower() + text[1:]  # a German letter continues after "Hallo," in lower case
     body = "\n".join([

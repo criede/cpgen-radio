@@ -1207,7 +1207,9 @@ _CATALOG_EN: dict[str, str] = {
     '(keine Angabe)': '(not given)',
     'Grund: {reason}': 'Reason: {reason}',
     'Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]': 'What is wrong: [please fill in - which field, and what is correct]',
-    'Bestätigt habe ich die korrekten Daten durch: [bitte ergänzen - z. B. eigene Verbindung über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]': "I confirmed the correct data by: [please fill in - e.g. own contact via the repeater, information from the sysop, the repeater operator's website]",
+    'cpgen hat dazu gemeldet:': 'cpgen reported:',
+    'Die Hinweise von cpgen waren nur der Anlass, nachzusehen - ein Nachweis sind sie nicht. Selbst geprüft habe ich es so: [bitte ergänzen - z. B. eigene Verbindung über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]':
+        "cpgen's notes were only the reason to look - they are no proof. I checked it myself by: [please fill in - e.g. own contact via the repeater, information from the sysop, the repeater operator's website]",
     'Korrektur Relaisliste: {entry}': 'Repeater list correction: {entry}',
     'Hallo,': 'Hello,',
     'Vielen Dank und 73': 'Many thanks and 73',

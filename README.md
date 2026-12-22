@@ -161,8 +161,9 @@ Comparison)" tab. Where you **know for sure** what is right - you use the repeat
 its sysop, or the sysop's own page says so - click the conflict, then "Correct data" at the
 source with the wrong entry. cpgen opens that source's correction page or a prepared email;
 your name and email for it are set once in the "General" tab ("Own name (update mails)",
-"Own email address (update mails)"). Do not report a guess: a wrong correction does more
-harm than the conflict.
+"Own email address (update mails)"). The report lists what cpgen found as the reason you
+looked - that is no proof, so it asks how you checked it yourself. Do not report a guess: a
+wrong correction does more harm than the conflict.
 
 ![A generated codeplug with its source conflicts: severity, sources and what they disagree on, for example a repeater BrandMeister knows but radioid.net does not](assets/readme/gui-codeplug-viewer.en.png)
 

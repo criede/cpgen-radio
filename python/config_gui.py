@@ -16767,12 +16767,13 @@ class _ChannelComparisonDetailDialog(QDialog):
         record = comparison.per_source[key]
         diffs = source_corrections.differences(key, comparison, self._merged, self._sources, self._labels)
         compared = [self._labels.get(other, other) for other in sorted(comparison.per_source)]
+        found = source_corrections.findings(key, comparison, self._merged, self._sources, correction.german)
         if correction.url.startswith("mailto:"):
             QDesktopServices.openUrl(QUrl(source_corrections.mail_url(
-                correction.url, record, diffs, compared, correction.german, sender,
+                correction.url, record, diffs, compared, correction.german, sender, found,
             )))
             return
-        comment = source_corrections.comment(record, diffs, compared, correction.german, sender)
+        comment = source_corrections.comment(record, diffs, compared, correction.german, sender, found)
         # A foreign web form cannot be pre-filled from here: the comment goes to the
         # clipboard, ready to paste into the form's comment field.
         QGuiApplication.clipboard().setText(comment)
