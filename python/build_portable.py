@@ -238,6 +238,9 @@ def _pyinstaller_args(
     # The user documents the GUI's "Hilfe" menu shows (config_gui.DOCS_DIR).
     for doc in ("README.md", "README.de.md", "QUICKSTART.md", "QUICKSTART.de.md", "FEATURES.md"):
         args += ["--add-data", f"{ROOT / doc}{';' if sys.platform == 'win32' else ':'}docs"]
+    # Their pictures, at the same relative path the Markdown uses.
+    for picture in sorted((ROOT / "assets" / "readme").glob("*.png")):
+        args += ["--add-data", f"{picture}{';' if sys.platform == 'win32' else ':'}docs/assets/readme"]
     preload_dir = ROOT / "radiohorizon_preload"
     if preload_dir.is_dir():
         # Optional precomputed terrain path-loss data, bundled like DARC-DOK.yaml/

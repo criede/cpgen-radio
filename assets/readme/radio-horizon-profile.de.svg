@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
+<rect width="800" height="360" fill="#eef5fb"/>
+<text x="400" y="30" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="600" fill="#263238">Das Gelände entscheidet, nicht die Entfernung</text>
+<path d="M0,330 L0,250 L60,140 L110,95 L160,150 L260,230 L420,270 L540,285 L600,280 L650,170 L690,165 L730,250 L800,265 L800,330 Z" fill="#c8b48a" stroke="#8d7a55" stroke-width="2"/>
+<line x1="560" y1="257" x2="110" y2="66" stroke="#2e7d32" stroke-width="3"/>
+<line x1="560" y1="257" x2="668" y2="170" stroke="#c62828" stroke-width="3"/>
+<line x1="668" y1="170" x2="770" y2="230" stroke="#c62828" stroke-width="2" stroke-dasharray="6 5"/>
+<path d="M656,158 l20,20 m0,-20 l-20,20" stroke="#c62828" stroke-width="4"/>
+<path d="M103,95 L110,69 L117,95 Z" fill="none" stroke="#2e7d32" stroke-width="2.5"/><circle cx="110" cy="66" r="4" fill="#2e7d32"/><path d="M763,259 L770,233 L777,259 Z" fill="none" stroke="#c62828" stroke-width="2.5"/><circle cx="770" cy="230" r="4" fill="#c62828"/><circle cx="560" cy="259" r="5" fill="#263238"/><path d="M560,264 L560,276 M554,268 L566,268 M560,276 L555,283 M560,276 L565,283" stroke="#263238" stroke-width="2.2" fill="none"/>
+<text x="150" y="55" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#2e7d32">Relais B: erreichbar</text>
+<text x="150" y="75" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#263238">60 km, auf einem Berg</text>
+<text x="790" y="80" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#c62828">Relais A: vom Kamm verdeckt</text>
+<text x="790" y="100" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#263238">10 km, hinter dem Kamm</text>
+<text x="560" y="307" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#263238">Du</text>
+<text x="670" y="150" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#5d4a2a">Kamm</text>
+</svg>

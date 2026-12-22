@@ -31,6 +31,10 @@ useless. cpgen models the terrain between your area and every repeater around it
 downlink, see [Radio Horizon](FEATURES.md#radio-horizon)) and puts the reachable ones into
 your zones - also from outside the area's border.
 
+![Terrain profile: repeater B 60 km away on a mountain is reachable, repeater A 10 km away behind a ridge is not](assets/readme/radio-horizon-profile.en.png)
+
+![Map: the geo-zone takes in the reachable repeaters, also outside its radius, and leaves out those hidden behind the ridge](assets/readme/radio-horizon-map.en.png)
+
 ### Channels and zones on a radio
 
 - A **channel** is one frequency setup: receive and transmit frequency, mode (FM, DMR, ...),

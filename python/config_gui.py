@@ -21000,6 +21000,7 @@ class DocumentViewerDialog(QDialog):
         self.resize(900, 760)
         self.browser = QTextBrowser()
         self.browser.setOpenLinks(False)
+        self.browser.setSearchPaths([str(DOCS_DIR)])
         self.browser.anchorClicked.connect(self._on_link)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
@@ -21019,8 +21020,35 @@ class DocumentViewerDialog(QDialog):
         self._name = name
         self.setWindowTitle(f"cpgen Radio - {name}")
         self.browser.setMarkdown(text)
+        self._fit_images()
         if anchor:
             self._scroll_to_heading(anchor)
+
+    def _fit_images(self) -> None:
+        """README pictures are rendered at twice their size for sharp display on GitHub;
+        here they are shown at their nominal size (and never wider than the window)."""
+        from PySide6.QtGui import QTextCursor, QTextDocument
+
+        document = self.browser.document()
+        max_width = max(300, self.browser.viewport().width() - 40)
+        block = document.begin()
+        while block.isValid():
+            fragments = block.begin()
+            while not fragments.atEnd():
+                fragment = fragments.fragment()
+                char_format = fragment.charFormat()
+                if char_format.isImageFormat():
+                    image_format = char_format.toImageFormat()
+                    image = document.resource(QTextDocument.ResourceType.ImageResource, QUrl(image_format.name()))
+                    width = getattr(image, "width", lambda: 0)()
+                    if width:
+                        image_format.setWidth(min(width / 2, max_width))
+                        cursor = QTextCursor(document)
+                        cursor.setPosition(fragment.position())
+                        cursor.setPosition(fragment.position() + fragment.length(), QTextCursor.MoveMode.KeepAnchor)
+                        cursor.setCharFormat(image_format)
+                fragments += 1
+            block = block.next()
 
     def _scroll_to_heading(self, anchor: str) -> None:
         document = self.browser.document()
