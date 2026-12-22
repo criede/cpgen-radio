@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background calculation: when Radio Horizon coverage is done but Last Heard/RadioID is still warming, the bar says so ("Coverage done – Last Heard / RadioID …") instead of showing 100 % beside an active log. Last Heard/RadioID is skipped for codeplugs already warmed today and for codeplugs without a Last Heard geo-zone, so replans no longer rebuild them and repeat their zone warnings.
 - "Copy settings to" (codeplug tab context menu) now asks which sections to copy - codeplug settings, device defaults, zones, contacts, talkgroups, APRS talkgroups, manual channels - and shows which ones the source sets itself.
 - Geo-zones across borders: with "one zone per country", each country's zone is now checked only against its own country's frequency rules - a route Hamburg → Copenhagen no longer loses all German 70 cm repeaters from its German zone. README explains the variants with this example.
 - Help menu (was "Über"/"About"): Quick Start (F1), Manual (README) and Features open inside the app, in the GUI language; links between them work there too. The documents are bundled in the packages.

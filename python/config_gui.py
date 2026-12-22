@@ -253,6 +253,7 @@ class _BackgroundStatusBar(QStackedWidget):
         self._mode = mode
         self.bar = QProgressBar()
         self.bar.setTextVisible(True)
+        self._bar_format = bar_format
         self.bar.setFormat(bar_format)
         self.idle_label = QLabel()
         self.idle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -318,6 +319,14 @@ class _BackgroundStatusBar(QStackedWidget):
             total, done = 1, 0
         self.bar.setRange(0, total)
         self.bar.setValue(min(done, total))
+        # Coverage units all done, but Last Heard/RadioID still warming: say so instead of a
+        # bare 100 % beside an active log (owner: "Hintergrund 100 % fertig, aber trotzdem
+        # Aktivität im Log").
+        self.bar.setFormat(
+            tr("Abdeckung fertig – Last Heard / RadioID …")
+            if state == "running" and self._mode != "codeplugs" and done >= total > 0
+            and background["units_total"] else self._bar_format
+        )
         if state == "running":
             self._set_bar_color(self.RUNNING_COLOR)
             explanation = tr(

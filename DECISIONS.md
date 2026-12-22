@@ -8750,3 +8750,15 @@ executable is never in the way.
     `final_country_split` a channel is now checked against its repeater's own country - the
     zone it lands in is used only there. The combined default keeps the all-countries check
     (that zone is used everywhere); `split_by_country` pieces were single-country already.
+
+475. **The background Last Heard/RadioID warm-up runs once per codeplug and day, and the bar
+    says when only it is left.** The owner saw the bar at 100 % while the log kept printing
+    zone warnings (e.g. "125 zones > 68") and Last Heard lines. The bar counts only Radio
+    Horizon units, which fill at once on a replan; the warm-up then rebuilt every codeplug
+    from cache (repeating all build warnings) and re-read Last Heard, on every load/save
+    replan. Now the warmer skips, before building, a codeplug without a geo-zone that uses
+    static TGs or heard contacts, an FM-only device, and one whose key (label + hash of model
+    name and those zone entries) is in today's `last_heard_done` in the state file - Last
+    Heard snapshots are per day anyway. `_save_state()` takes a lock since the main pass and
+    the warmer thread both write that file. While units are done but the plan still runs,
+    the bar shows "Coverage done – Last Heard / RadioID …" instead of a bare 100 %.

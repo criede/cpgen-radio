@@ -1323,7 +1323,7 @@ Last Heard/RadioID warm-up runs in a second thread of that process, beside the R
 pass: it first builds every codeplug whose zones are all cached
 (`radiohorizon_zones.cached_only()` - an uncached zone raises `ZoneNotCached` and skips it),
 warms those, then warms each codeplug the main pass hands over. A codeplug whose build fails
-is skipped and the pass goes on. The GUI replans when the local calendar day changes (Last
+is skipped and the pass goes on. A codeplug without a geo-zone that reads static TGs or collects heard contacts (or an FM-only device) is skipped before its build, and so is one warmed today with the same zone entries (`last_heard_done` in the state file, key = label + hash of model and entries) - a replan no longer rebuilds it and repeats its zone warnings. While only this warm-up still runs, the GUI bar reads "Coverage done – Last Heard / RadioID …" instead of 100 %. The GUI replans when the local calendar day changes (Last
 Heard is one live search per repeater and day). The planner writes an
 atomic `radiohorizon-background-state.json` under the configured cache root with the config
 SHA-256, completed/total codeplugs, timestamp, and the (zone, parameters) units finished today (`completed_units`; a geo zone's unit includes a hash of its definition). A replan skips codeplugs whose units are all finished today and starts its progress from them, so frequent replans (form edits, end of foreground work) no longer redo the first codeplugs every time. A plan request shows "running" at once, not only after the process started. Cache Management polls live status once a

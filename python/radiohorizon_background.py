@@ -246,9 +246,53 @@ def _completed_units_today(cache_dir: Path) -> set[tuple[str, str]]:
     return {(str(name), str(sig)) for name, sig in data.get("completed_units") or []}
 
 
+def _last_heard_key(codeplug: Any, model: Any, codeplug_label: str) -> str | None:
+    """What one codeplug's Last Heard/RadioID warm-up depends on, or None when it has none to
+    do (no enabled geo-zone with static TGs or heard contacts, or an FM-only device - the
+    build strips both there). Lets the warmer skip a codeplug it already did today without
+    building it - the build alone printed every zone warning again on each replan (owner:
+    "Hintergrund 100 % fertig, aber trotzdem Aktivität im Log")."""
+    entries = [
+        entry for entry in codeplug.zone_filters.get("geo_zones") or []
+        if entry.get("enabled", True)
+        and (entry.get("read_static_talkgroups") or entry.get("collect_heard_contacts"))
+    ]
+    if not entries or "DMR" not in getattr(model, "modes", {"DMR"}):
+        return None
+    digest = hashlib.sha256(
+        json.dumps([getattr(model, "name", ""), entries], sort_keys=True, default=str).encode()
+    ).hexdigest()[:16]
+    return f"{codeplug_label}|{digest}"
+
+
+def _last_heard_done_today(cache_dir: Path) -> set[str]:
+    """Last Heard keys (_last_heard_key()) warmed today - its snapshots are per day too."""
+    try:
+        data = json.loads(_state_path(cache_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if data.get("last_heard_day") != time.strftime("%Y-%m-%d"):
+        return set()
+    return {str(key) for key in data.get("last_heard_done") or []}
+
+
+def _mark_last_heard_done(cache_dir: Path, key: str) -> None:
+    done = _last_heard_done_today(cache_dir) | {key}
+    _save_state(cache_dir, {"last_heard_day": time.strftime("%Y-%m-%d"), "last_heard_done": sorted(done)})
+
+
+# The main pass and the Last Heard warmer thread both write the state file.
+_STATE_LOCK = threading.Lock()
+
+
 def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
-    """Updates the given keys, keeping the others (progress and completed units are written
-    at different moments)."""
+    """Updates the given keys, keeping the others (progress, completed units and Last Heard
+    are written at different moments, from two threads)."""
+    with _STATE_LOCK:
+        _save_state_locked(cache_dir, data)
+
+
+def _save_state_locked(cache_dir: Path, data: dict[str, Any]) -> None:
     path = _state_path(cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -276,11 +320,12 @@ Log = Callable[..., None]
 def _warm_last_heard(
     cpgen_config: Any, codeplug: Any, model: Any, label: str, codeplug_label: str, cancel: threading.Event,
     report: Report, log: Log,
-) -> None:
+) -> bool:
     """Last Heard TG determination and heard-contact collection for this codeplug's geo-zone
     repeaters, in the background: fills the same per-day snapshots/caches a real generation
     reads, so its Last Heard steps find everything already there. Only geo-zones with the
-    matching option take part (as in generation); failures are logged, never fatal for the plan."""
+    matching option take part (as in generation); failures are logged, never fatal for the plan.
+    True when it ran through (then recorded for today - see _last_heard_key())."""
     import brandmeister
     import cpgen
 
@@ -291,7 +336,7 @@ def _warm_last_heard(
             codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
         if cancel.is_set():
-            return
+            return False
         # Contact collection (geo-zones with "collect heard contacts"): the same Last Heard
         # snapshots per repeater/TG plus the radioid.net resolution, filling the caches a real
         # generation reads. Same limits (daily snapshot per query, caches, rate-limit cooldown)
@@ -307,6 +352,24 @@ def _warm_last_heard(
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
             log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+        return False
+    if cancel.is_set():
+        return False
+    key = _last_heard_key(codeplug, model, codeplug_label)
+    if key is not None:
+        _mark_last_heard_done(cpgen_config.cache_dir, key)
+    return True
+
+
+def _last_heard_needed(cpgen_config: Any, codeplug: Any, model: Any, codeplug_label: str, log: Log) -> bool:
+    """Whether the warmer has anything to do for this codeplug (see _last_heard_key())."""
+    key = _last_heard_key(codeplug, model, codeplug_label)
+    if key is None:
+        return False
+    if key in _last_heard_done_today(cpgen_config.cache_dir):
+        log(f"{codeplug_label}: Last Heard/RadioID heute schon erledigt - übersprungen.")
+        return False
+    return True
 
 
 def _warm_cached_codeplugs_first(
@@ -334,8 +397,11 @@ def _warm_cached_codeplugs_first(
                 continue
             codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
             label = f"HINTERGRUND | {codeplug_label}"
-            report(message=f"{codeplug_label}: Last Heard (vorab)", zone="")
             model = backend.resolved_model()
+            if not _last_heard_needed(cpgen_config, codeplug, model, codeplug_label, log):
+                warmed.add(index)  # nothing to do: the main pass must not hand it over either
+                continue
+            report(message=f"{codeplug_label}: Last Heard (vorab)", zone="")
             try:
                 result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeater_sources(),
@@ -381,7 +447,7 @@ def _last_heard_warmer(
                     return
                 continue
             index, codeplug, model, label, codeplug_label = item
-            if index not in warmed:
+            if index not in warmed and _last_heard_needed(cpgen_config, codeplug, model, codeplug_label, log):
                 _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
