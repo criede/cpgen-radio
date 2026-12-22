@@ -2406,19 +2406,22 @@ def select_repeaters_for_zone(
     # happens to be built - see _prewarm_via_rust()'s own docstring for why this is always
     # safe to skip and never changes the result, only how much of it is already cached once
     # the real per-candidate loop below starts.
-    _prewarm_via_rust(
-        zone_name, [repeater for _distance, repeater in outside],
-        support_cells, support_lats, support_lons, support_elevation_array,
-        lowest_support_elevation_m, highest_support_elevation_m,
-        repeater_height_m, radio_height_m, repeater_height_mm, radio_height_mm,
-        maximum_path_loss_db, minimum_quality_percent,
-        repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
-        radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
-        elevations, cache_dir, report, cancel_event, phase_progress,
-        lambda message: report(message, level="WARNING"),
-        plan_cache,
-    )
-    _check_cancelled()
+    def prewarm(prewarm_repeaters: list[Any]) -> None:
+        _prewarm_via_rust(
+            zone_name, prewarm_repeaters,
+            support_cells, support_lats, support_lons, support_elevation_array,
+            lowest_support_elevation_m, highest_support_elevation_m,
+            repeater_height_m, radio_height_m, repeater_height_mm, radio_height_mm,
+            maximum_path_loss_db, minimum_quality_percent,
+            repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
+            radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
+            elevations, cache_dir, report, cancel_event, phase_progress,
+            lambda message: report(message, level="WARNING"),
+            plan_cache,
+        )
+        _check_cancelled()
+
+    prewarm([repeater for _distance, repeater in outside])
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
@@ -2691,14 +2694,35 @@ def select_repeaters_for_zone(
     if candidates:
         # The parallel Rust run decides (nearly) every candidate at once; the pool below then
         # only replays those verdicts and evaluates any leftover candidate in Python.
-        rust_evaluations.update(_evaluate_candidates_in_rust(
-            candidates, plan_cache, support_cells, repeater_height_mm, radio_height_mm,
-            minimum_quality_percent, repeater_tx_eirp_dbm, radio_rx_gain_db,
-            radio_rx_sensitivity_dbm, radio_tx_eirp_dbm, repeater_rx_gain_db,
-            repeater_rx_sensitivity_dbm, cache_dir, worker_count, phase_progress, cancel_event,
-            lambda message: report(message, level="WARNING"), zone_name,
-        ))
-        _check_cancelled()
+        def evaluate_in_rust(subset: list[tuple[int, float, Any]]) -> None:
+            rust_evaluations.update(_evaluate_candidates_in_rust(
+                subset, plan_cache, support_cells, repeater_height_mm, radio_height_mm,
+                minimum_quality_percent, repeater_tx_eirp_dbm, radio_rx_gain_db,
+                radio_rx_sensitivity_dbm, radio_tx_eirp_dbm, repeater_rx_gain_db,
+                repeater_rx_sensitivity_dbm, cache_dir, worker_count, phase_progress, cancel_event,
+                lambda message: report(message, level="WARNING"), zone_name,
+            ))
+            _check_cancelled()
+
+        evaluate_in_rust(candidates)
+        # Self-heal before giving up (owner: "Können wir eleganter mit dieser Situation
+        # umgehen?" - a first codeplug in a new config aborted with "more than 20 unexpected
+        # cache misses"): links the prewarm left out (a failed or interrupted Rust job, a
+        # cache file another process was writing) are prewarmed once more for exactly the
+        # affected candidates and evaluated again. Only what is still missing after that
+        # counts toward MAX_UNEXPECTED_CACHE_MISSES - then it really is a desync.
+        missing = [
+            candidate for candidate in candidates
+            if rust_evaluations.get(candidate[0], ("", {}))[1].get("status") == "missing"
+        ]
+        if missing:
+            report(
+                f"Zone {zone_name}: {len(missing)} candidate(s) not fully in the path loss "
+                "cache after the prewarm - computing the missing links once more.",
+                level="WARNING",
+            )
+            prewarm([repeater for _index, _distance, repeater in missing])
+            evaluate_in_rust(missing)
         executor = ThreadPoolExecutor(
             max_workers=worker_count, thread_name_prefix="radiohorizon-zone"
         )

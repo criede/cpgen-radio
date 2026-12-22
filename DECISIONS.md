@@ -8897,3 +8897,14 @@ executable is never in the way.
     the default config and every wizard fallback (it replaced the Bayreuth 10 km fallback);
     with a DOK the fresh config has no geo-zone, and every explanation calls the demo zone
     a demonstration to replace.
+
+488. **Zone check: missing path-loss links are prewarmed once more before the zone fails.**
+    Owner, after the first codeplug of a new configuration aborted with "Zone DOK: A02
+    Bruchsal: more than 20 unexpected cache misses": "Können wir eleganter mit dieser
+    Situation umgehen?". A miss means the Rust prewarm left a link out - a failed or
+    interrupted job, or a cache file being written by another process (the background
+    computation runs on the same cache) - not necessarily a desync. `select_repeaters_for_zone()`
+    now collects the candidates whose Rust verdict is "missing", runs `_prewarm_via_rust()`
+    for exactly those (Rust skips links already cached) and evaluates them again. Only what
+    is still missing afterwards counts toward `MAX_UNEXPECTED_CACHE_MISSES` (#212/#215 keep
+    their meaning: many misses after the retry still stop the zone loudly).
