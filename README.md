@@ -7,11 +7,19 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Motivation
 
-I want to pull out my radio almost anywhere in the world and work the repeaters there. A new
-holiday spot? A family gathering? The right channels are in the radio at the push of a
-button. Somewhere unplanned? As many repeaters as possible can be picked by callsign
-straight from alphabetical zones - the nearest repeater's callsign comes, for example, from
-a smartphone app such as RepeaterBook. No radio holds the whole world - so what is the best we can do? That depends on the radio:
+I want to pull out my radio almost anywhere in the world and work the repeaters there:
+
+- **A new holiday spot, a family gathering?** The right channels are in the radio at the
+  push of a button.
+- **Somewhere unplanned?** As many repeaters as possible can be picked by callsign straight
+  from alphabetical zones; the nearest repeater's callsign comes, for example, from a
+  smartphone app such as RepeaterBook.
+- **What works from here?** cpgen works through the terrain between the place and each
+  repeater and puts the reachable ones into the zones - the distant one on a mountain too,
+  but not the nearby one behind the hill (see [The idea](#the-idea)). So I know which ones I
+  can realistically try.
+
+No radio holds the whole world. What fits depends on the radio:
 
 | Channel memory | Example | Bands | What cpgen puts in |
 |---|---|---|---|
@@ -26,11 +34,6 @@ picks up new, changed and switched-off repeaters, by hand in the GUI or unattend
 scheduled task (see [Command line](#command-line)). It pays off most with DMR roaming:
 keeping roaming lists for many zones current by hand is hard work, and at scale next to
 impossible.
-
-And I want to know which repeaters I can realistically try from where I am. For that cpgen
-works through the terrain between the place and every repeater (see [The idea](#the-idea))
-and puts the reachable ones into the zones - a distant one on a mountain too, but not the
-nearby one behind the hill.
 
 Planned: radios with 10 m and 23 cm; more analog radios, D-Star and C4FM radios, classic
 radios and Chinese radios.

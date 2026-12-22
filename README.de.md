@@ -9,19 +9,26 @@ englischen gepflegt.*
 
 ## Motivation
 
-Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und über die Relais dort
-funken. Neuer Urlaubsort? Familientreffen? Die passenden Kanäle sind auf Knopfdruck im
-Funkgerät. Ungeplant irgendwo? Möglichst viele Relais sind über ihr Rufzeichen direkt aus
-alphabetischen Zonen anwählbar - das Rufzeichen des nächsten Relais liefert z. B. eine
-Smartphone-App wie RepeaterBook. Die ganze Welt passt in kein Funkgerät - was ist also das Beste, was wir machen
-können? Das hängt vom Gerät ab:
+Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die Relais
+dort funken:
+
+- **Neuer Urlaubsort, Familientreffen?** Die passenden Kanäle sind auf Knopfdruck im Gerät.
+- **Ungeplant irgendwo?** Möglichst viele Relais sind über ihr Rufzeichen direkt aus
+  alphabetischen Zonen anwählbar; das Rufzeichen des nächsten Relais liefert z. B. eine
+  Smartphone-App wie RepeaterBook.
+- **Was geht von hier aus?** cpgen rechnet das Gelände zwischen Standort und Relais durch und
+  nimmt die erreichbaren in die Zonen - auch das ferne Relais auf dem Berg, nicht aber das
+  nahe hinter dem Hügel (siehe [Die Idee](#die-idee)). So weiß ich, welche ich realistisch
+  probieren kann.
+
+Die ganze Welt passt in kein Funkgerät. Was hineinpasst, hängt vom Gerät ab:
 
 | Kanalspeicher | Beispiel | Bänder | Was cpgen hineinlegt |
 |---|---|---|---|
-| Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die entlang unserer Fahrrouten |
-| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die entlang unserer Fahrrouten |
-| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um die Orte, an denen wir uns aufhalten, ohne Roaming; die entlang unserer Fahrrouten |
-| Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Orte, an denen wir uns aufhalten |
+| Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um unsere Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang unserer Fahrrouten |
+| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um unsere Aufenthaltsorte, mit automatischem DMR-Roaming (eine Roam List je Zone); die entlang unserer Fahrrouten |
+| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um unsere Aufenthaltsorte, ohne Roaming; die entlang unserer Fahrrouten |
+| Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Aufenthaltsorte |
 
 Das alles, ohne einen einzigen Kanal abzutippen: cpgen erzeugt den Codeplug
 **vollautomatisch** aus aktuellen öffentlichen Relaisdaten und hält ihn **aktuell** - jeder
@@ -29,11 +36,6 @@ neue Lauf übernimmt neue, geänderte und abgeschaltete Relais, von Hand in der 
 unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am meisten bringt
 das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
 Arbeit und in großem Umfang kaum machbar.
-
-Und ich will wissen, welche Relais ich von meinem Standort aus realistisch probieren kann.
-Dafür rechnet cpgen das Gelände zwischen dem Ort und jedem Relais durch (siehe
-[Die Idee](#die-idee)) und nimmt die erreichbaren in die Zonen - auch ein fernes Relais auf
-dem Berg, nicht aber das nahe hinter dem Hügel.
 
 Perspektivisch: Funkgeräte mit 10 m und 23 cm; weitere Analoggeräte, D-Star- und C4FM-Geräte,
 klassische Geräte und China-Radios.
