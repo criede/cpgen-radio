@@ -209,6 +209,25 @@ right of the toolbar, "Start/Pause"):
 
 ## Information Sources
 
+**For beginners:** cpgen works right away, without registering anywhere. Start without API
+keys; add them later when you want more repeaters, especially outside Germany, Austria and
+Switzerland.
+
+| Source | Setup | What you get |
+|---|---|---|
+| Fixed data (band plans, DARC DOK list, CEPT list, license-free plans) | none | calling/APRS channels, DOK zones, legality checks |
+| radioid.net, BrandMeister | none | DMR repeaters and DMR IDs worldwide, talkgroups, Last Heard |
+| ÖVSV, USKA, DL3EL/DF6AX | none | national lists for Austria, Switzerland, Germany (FM with tones) |
+| SRAL, ukrepeater.net, przemienniki.net | none | Finland, UK, Poland and neighbours |
+| HearHam, ircDDB | none | worldwide lists (all modes, D-Star) |
+| EchoLink, FM-Funknetz | none | networks and online state of known repeaters |
+| geoapi.world | none | coordinates for place names in geo-zones |
+| repeatermap.de | API key, on request (see below) | large European list, many FM and digital repeaters |
+| RepeaterBook | API key (procedure still unclear, see below) | large list, strong in North America, also Europe |
+| Open Repeater | free API key, register on openrepeater.org | further repeaters, 30 requests per day |
+
+Keys are entered in the "Allgemein" tab. Every source can be switched off there too.
+
 ### Hardcoded
 
 - List of all DARC DOKs and districts with OV Frequencies and locators

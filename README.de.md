@@ -218,6 +218,25 @@ der Werkzeugleiste, „Start/Pause“):
 
 ## Informationsquellen
 
+**Für Einsteiger:** cpgen funktioniert sofort, ohne sich irgendwo anzumelden. Am besten ohne
+API-Schlüssel anfangen und sie später ergänzen, wenn man mehr Relais haben möchte, vor allem
+außerhalb von Deutschland, Österreich und der Schweiz.
+
+| Quelle | Einrichtung | Was man bekommt |
+|---|---|---|
+| Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
+| radioid.net, BrandMeister | keine | DMR-Relais und DMR-IDs weltweit, Talkgroups, Last Heard |
+| ÖVSV, USKA, DL3EL/DF6AX | keine | nationale Listen für Österreich, Schweiz, Deutschland (FM mit Tönen) |
+| SRAL, ukrepeater.net, przemienniki.net | keine | Finnland, Vereinigtes Königreich, Polen und Nachbarländer |
+| HearHam, ircDDB | keine | weltweite Listen (alle Betriebsarten, D-Star) |
+| EchoLink, FM-Funknetz | keine | Netze und Online-Status bekannter Relais |
+| geoapi.world | keine | Koordinaten für Ortsnamen in Geo-Zonen |
+| repeatermap.de | API-Schlüssel, auf Anfrage (siehe unten) | große europäische Liste, viele FM- und Digitalrelais |
+| RepeaterBook | API-Schlüssel (Verfahren noch unklar, siehe unten) | große Liste, stark in Nordamerika, auch Europa |
+| Open Repeater | kostenloser API-Schlüssel, Registrierung auf openrepeater.org | weitere Relais, 30 Abfragen am Tag |
+
+Schlüssel werden im Tab „Allgemein“ eingetragen. Dort lässt sich auch jede Quelle abschalten.
+
 ### Fest eingebaut
 
 - Liste aller DARC-DOKs und -Distrikte mit OV-Frequenzen und Locatoren
