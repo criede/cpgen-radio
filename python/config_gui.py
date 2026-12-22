@@ -42,6 +42,7 @@ import re
 import shutil
 import sys
 import threading
+import datetime
 import time
 import traceback
 from pathlib import Path
@@ -21630,6 +21631,7 @@ class MainWindow(QMainWindow):
         if only_if_changed and digest == getattr(self, "_planned_form_digest", None):
             return
         self._planned_form_digest = digest
+        self._planned_day = datetime.date.today()
         source = self._background_plan_source()
         if source is not None:
             radiohorizon_background.request_replan(source)
@@ -21646,6 +21648,12 @@ class MainWindow(QMainWindow):
             return
         if digest == getattr(self, "_planned_form_digest", None):
             self._form_pending = None
+            # Last Heard is one live search per repeater and local calendar day: a plan from
+            # yesterday left today's snapshots missing, so generation queried them live. A
+            # new day replans the unchanged form so the background fetches them first.
+            planned_day = getattr(self, "_planned_day", None)
+            if planned_day is not None and planned_day != datetime.date.today():
+                self._request_background_replan()
             return
         pending = getattr(self, "_form_pending", None)
         now = time.monotonic()

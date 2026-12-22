@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background planning restarts when the calendar day changes, so the daily Last Heard queries
+  are fetched in the background again instead of live during generation.
 - "Zonen (global)": the "Scanlist aktivieren" checklists are usable again (they stayed greyed
   out there, since only a codeplug tab ever enabled them).
 - Global zones picked under "Globale Zonen zusätzlich übernehmen" now appear in the codeplug's
