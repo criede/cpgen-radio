@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.30 (2026-12-23)
+
 - **VR-N76: APRS over Bluetooth.** "Transfer codeplug" now also sets callsign, SSID,
   symbol, comment, digipeater path and slot 32 as the APRS channel; only those fields
   change, each is read back, and the backup holds the APRS settings (restore puts them
@@ -23,7 +25,6 @@ before the tag is pushed, not after.
 - Release builds: Python packages from a lock file with hashes (`uv.lock`), GitHub Actions
   pinned to commits, Inno Setup pinned; Dependabot proposes updates. From source: `uv sync`
   (`requirements.txt` is gone; without uv `pip install --group runtime`).
-
 - "Report by e-mail" in the channel's "all sources" window: a mail draft (German or English,
   no recipient) with the whole comparison and every source's correction link, e.g. for the
   repeater's operator. RepeaterBook values are never in it, only its link. Correction mails
