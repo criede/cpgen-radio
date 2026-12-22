@@ -10818,6 +10818,11 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_table.verticalHeader().setVisible(False)
         self.zone_table.horizontalHeader().setStretchLastSection(True)
         self.zone_table.setMinimumWidth(200)
+        self.zone_table.setToolTip(tr(REPEATER_SOURCES_HINT))
+        self.zone_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.zone_table.customContextMenuRequested.connect(
+            lambda pos: _repeater_sources_menu(self.zone_table, pos, self._zone_row_repeater(pos))
+        )
         zone_table_layout.addWidget(self.zone_table, 1)
         self._map_splitter.addWidget(zone_table_box)
         self._map_splitter.setStretchFactor(0, 1)
@@ -11288,6 +11293,25 @@ class CodeplugChannelsMapPanel(QWidget):
             for column, text in enumerate((name, frequency, mode, callsign, "✓" if has_position else "–")):
                 self.zone_table.setItem(row_index, column, QTableWidgetItem(str(text)))
         self.zone_table.resizeColumnsToContents()
+
+    def _zone_row_repeater(self, pos: QPoint) -> list[Any] | None:
+        """[callsign, RX MHz, country] of the zone-table row at `pos`: the channel's map
+        marker carries it (cpgen.channel_repeater_ref()); a channel without a position has
+        no marker, so its row's callsign and RX are used with no country (the comparison
+        then looks in every configured country)."""
+        item = self.zone_table.itemAt(pos)
+        if item is None:
+            return None
+        cells = [self.zone_table.item(item.row(), column) for column in range(4)]
+        name, frequency, _mode, callsign = (cell.text() if cell is not None else "" for cell in cells)
+        for marker in self._channels:
+            if marker[0] == name and len(marker) > 8 and marker[8]:
+                return list(marker[8])
+        try:
+            rx_frequency = float(frequency.split("/")[0].strip())
+        except ValueError:
+            return None
+        return [callsign, rx_frequency, ""] if callsign else None
 
     def _apply_map_size(self) -> None:
         """Small map when no channel has a position (owner: "nicht ganz ausblenden ...
@@ -16962,11 +16986,15 @@ class ChannelComparisonTab(QWidget):
 
     def __init__(self, parent=None, countries: list[str] | None = None,
                  channel_keys: set[tuple[str, float]] | None = None,
-                 initial_filter: str = "conflicts", open_single: bool = False):
-        # `initial_filter`/`open_single`: RepeaterSourcesDialog - every channel, not only
-        # conflicts, and its one row opened in the detail window right away.
+                 initial_filter: str = "conflicts", open_key: tuple[str, float] | None = None,
+                 callsign: str | None = None):
+        # RepeaterSourcesDialog: every channel (`initial_filter` "all") of one base
+        # `callsign` - all its groups, since a source listing it at another frequency forms
+        # a group of its own (owner: "da kommt immer nur die eine Quelle, da sollten alle
+        # kommen") - with the group holding `open_key` opened in the detail window at once.
         self._initial_filter = initial_filter
-        self._open_single = open_single
+        self._open_key = open_key
+        self._only_callsign = repeaters._base_callsign(callsign) if callsign else None
         super().__init__(parent)
         # Both set: the tab shows only one generated codeplug's channels (its countries, and
         # comparisons containing one of its (callsign, RX MHz) - see comparison_channel_key()).
@@ -17291,9 +17319,14 @@ class ChannelComparisonTab(QWidget):
     def _on_finished(self) -> None:
         self.status_label.setText("")
         self.progress_bar.setVisible(False)
-        if self._open_single and len(self._shown_rows) == 1:
-            self._open_single = False
-            self._show_comparison_details(self.table_model.index(0, 0))
+        if self._open_key is not None and self._shown_rows:
+            row = next((
+                index for index, comparison in enumerate(self._shown_rows)
+                if any(comparison_channel_key(record.callsign, record.rx_frequency) == self._open_key
+                       for record in comparison.per_source.values())
+            ), 0)
+            self._open_key = None
+            self._show_comparison_details(self.table_model.index(row, 0))
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Fehler bei der Berechnung."))
@@ -17302,14 +17335,17 @@ class ChannelComparisonTab(QWidget):
 
     def _rebuild_comparisons(self) -> None:
         keys = self._channel_keys
+        callsign = self._only_callsign
         self._comparisons = [
             comparison
             for country in sorted(self._comparisons_by_country)
             for comparison in self._comparisons_by_country[country]
-            if keys is None or any(
+            if (keys is None or any(
                 comparison_channel_key(record.callsign, record.rx_frequency) in keys
                 for record in comparison.per_source.values()
-            )
+            )) and (callsign is None or any(
+                repeaters._base_callsign(record.callsign) == callsign for record in comparison.per_source.values()
+            ))
         ]
         # ChannelComparison.severity recomputes from its conflicts on every access; the
         # filters and table read it several times per row on each checkbox toggle.
@@ -17978,23 +18014,12 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
         def show_menu(pos: QPoint) -> None:
             item = table.itemAt(pos)
             name_item = table.item(item.row(), name_column) if item is not None else None
-            ref = channel_repeaters.get(name_item.text()) if name_item is not None else None
-            if not ref:
-                return
-            menu = QMenu(table)
-            action = menu.addAction(tr("Alle Quellen / Daten korrigieren…"))
-            action.triggered.connect(
-                lambda: open_repeater_sources(table, str(ref[0]), float(ref[1]), str(ref[2]))
-            )
-            menu.exec(table.viewport().mapToGlobal(pos))
+            _repeater_sources_menu(table, pos, channel_repeaters.get(name_item.text()) if name_item is not None else None)
 
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(show_menu)
         # Owner: say what the right-click does - a context menu nobody knows about is no help.
-        hint_text = tr(
-            "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
-            "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle."
-        )
+        hint_text = tr(REPEATER_SOURCES_HINT)
         for row_index in range(table.rowCount()):
             name_item = table.item(row_index, name_column)
             if name_item is not None and name_item.text() in channel_repeaters:
@@ -18821,19 +18846,37 @@ class RepeaterSourcesDialog(QDialog):
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(tr(
-            "Alle Quellen dieses Relais. Ist etwas falsch (Standort, Frequenz, Ton, QRT), "
-            "die Zeile anklicken und bei der Quelle mit dem falschen Eintrag „Daten "
-            "korrigieren“ wählen."
+            "Alle Einträge zu diesem Rufzeichen, bei allen Quellen - eine Zeile je Kanal; "
+            "eine Quelle mit abweichender Frequenz steht in einer eigenen Zeile. Ist etwas "
+            "falsch (Standort, Frequenz, Ton, QRT), die Zeile anklicken und bei der Quelle mit "
+            "dem falschen Eintrag „Daten korrigieren“ wählen."
         )))
         layout.addWidget(ChannelComparisonTab(
             countries=[country] if country else None,
-            channel_keys={comparison_channel_key(callsign, rx_frequency)},
-            initial_filter="all", open_single=True,
+            callsign=callsign, initial_filter="all",
+            open_key=comparison_channel_key(callsign, rx_frequency),
         ), 1)
 
 
 def open_repeater_sources(parent: QWidget, callsign: str, rx_frequency: float, country: str) -> None:
     RepeaterSourcesDialog(callsign, rx_frequency, country, parent.window()).show()
+
+
+REPEATER_SOURCES_HINT = (
+    "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
+    "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle."
+)
+
+
+def _repeater_sources_menu(table: QTableWidget, pos: QPoint, ref: Sequence[Any] | None) -> None:
+    """The channel tables' right-click menu (codeplug viewer CSV tabs, the map's zone table):
+    "Alle Quellen / Daten korrigieren…" for the row's [callsign, RX MHz, country]."""
+    if not ref:
+        return
+    menu = QMenu(table)
+    action = menu.addAction(tr("Alle Quellen / Daten korrigieren…"))
+    action.triggered.connect(lambda: open_repeater_sources(table, str(ref[0]), float(ref[1]), str(ref[2])))
+    menu.exec(table.viewport().mapToGlobal(pos))
 
 
 class CpsInstructionsWidget(QGroupBox):

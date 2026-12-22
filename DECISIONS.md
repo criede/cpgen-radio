@@ -9002,3 +9002,12 @@ executable is never in the way.
     Konfiguration auch die alphabetischen DL-Zonen generieren". `build_default_cpgen_config()`
     sets `generate_country_zones: True` (before: off, to keep the first codeplug small);
     the geo-/DOK zone stays as before.
+
+497. **"All sources" shows every group of the callsign (amends #491).** Owner: "da kommt
+    immer nur die eine Quelle, da sollten alle kommen". Restricting to the clicked channel's
+    (callsign, RX) key showed only its own comparison group; a source listing the repeater at
+    another frequency (or as a separate cluster) is a group of its own. `ChannelComparisonTab`
+    now takes `callsign` (base callsign, `repeaters._base_callsign()`) and `open_key` (the
+    group opened in the detail window). The map panel's zone table gets the same right-click
+    (`_repeater_sources_menu()`, shared with the CSV tabs); a channel without a position has
+    no marker reference, so it searches every configured country.

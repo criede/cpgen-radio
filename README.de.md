@@ -188,8 +188,10 @@ So korrigiert man sie:
    Tools → Codeplugs anzeigen → „Vorschau-Karte“) und zum Punkt zoomen.
 2. Den Punkt anklicken. Das Fenster „<Rufzeichen> - alle Quellen“ zeigt das Relais bei jeder
    Quelle; die Quelle mit der falschen Position ist markiert (Konflikt „Standort ... liegt ...
-   km außerhalb von Deutschland“). Dasselbe Fenster öffnet sich in der Kanaldatei eines
-   Codeplugs: Rechtsklick auf den Kanal → „Alle Quellen / Daten korrigieren…“.
+   km außerhalb von Deutschland“). Es zeigt alle Einträge zu diesem Rufzeichen; eine Quelle mit
+   abweichender Frequenz hat eine eigene Zeile. Dasselbe Fenster öffnet ein Rechtsklick auf
+   einen Kanal in der Zonen-Kanaltabelle neben der Karte oder in der Kanaldatei eines Codeplugs
+   → „Alle Quellen / Daten korrigieren…“.
 3. Den echten Standort selbst herausfinden - Seite des Sysops oder Relaisbetreibers, die
    regionale Relaisliste, eigene Kenntnis des Standorts. Der Befund von cpgen ist nur der
    Anlass zum Nachsehen, kein Nachweis.

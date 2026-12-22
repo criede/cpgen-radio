@@ -82,8 +82,9 @@ When first viewing the map and after every change, for a full display in the map
 
 Click a channel marker to open "<callsign> - all sources": the repeater's record at every
 source, with "Correct data" for the one that is wrong - also when no conflict was detected,
-for example a wrong location. In the codeplug viewer's channel files, a right-click on a
-channel ("All sources / correct data…") opens the same window.
+for example a wrong location. It lists every entry for the callsign (a source at another
+frequency forms its own row). A right-click on a channel in the zone table beside the map or
+in the codeplug viewer's channel files ("All sources / correct data…") opens the same window.
 
 ## Radio Horizon
 

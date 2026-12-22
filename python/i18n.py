@@ -2015,11 +2015,14 @@ _CATALOG_EN: dict[str, str] = {
     "Neuer Codeplug": "New Codeplug",
     "Klicken: alle Quellen, Daten korrigieren": "Click: all sources, correct data",
     "{callsign} - alle Quellen": "{callsign} - all sources",
-    "Alle Quellen dieses Relais. Ist etwas falsch (Standort, Frequenz, Ton, QRT), "
-    "die Zeile anklicken und bei der Quelle mit dem falschen Eintrag „Daten "
-    "korrigieren“ wählen.":
-        "All sources of this repeater. If something is wrong (location, frequency, tone, "
-        "QRT), click the row and choose \"Correct data\" at the source with the wrong entry.",
+    "Alle Einträge zu diesem Rufzeichen, bei allen Quellen - eine Zeile je Kanal; "
+    "eine Quelle mit abweichender Frequenz steht in einer eigenen Zeile. Ist etwas "
+    "falsch (Standort, Frequenz, Ton, QRT), die Zeile anklicken und bei der Quelle mit "
+    "dem falschen Eintrag „Daten korrigieren“ wählen.":
+        "Every entry for this callsign, at every source - one row per channel; a source "
+        "with a different frequency gets its own row. If something is wrong (location, "
+        "frequency, tone, QRT), click the row and choose \"Correct data\" at the source "
+        "with the wrong entry.",
     "Alle Quellen / Daten korrigieren…": "All sources / correct data…",
     "Rechtsklick auf einen Kanal: zeigt das Relais bei allen Quellen. Ist dort etwas "
     "falsch (z. B. der Standort), meldest du es mit „Daten korrigieren“ der Quelle.":
