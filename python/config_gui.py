@@ -9002,7 +9002,7 @@ class ZonesEditor(QWidget):
             "Jede Ortsverband- und Distrikt-Zone basiert auf einer echten Voronoi-Zerlegung "
             "(Relais gehören zum geographisch nächsten OV bzw. Distrikt, ohne Entfernungs-"
             "grenze) - unabhängig von der Auswahl hier, die nur entscheidet, ob für diesen "
-            "OV/Distrikt tatsächlich eine eigene Zone erzeugt wird. Eine OV-Rundenfrequenz "
+            "OV/Distrikt tatsächlich eine eigene Zone erzeugt wird. Eine OV-Frequenz "
             "(aus DARC-DOK.yaml, falls vorhanden) landet automatisch in der Zone ihres "
             "eigenen OVs bzw. Distrikts, sofern diese ausgewählt ist - sonst nur, wenn sie "
             "zusätzlich in einer Geo-Zone liegt."
@@ -20759,7 +20759,7 @@ class _WizardDokPage(QWizardPage):
         self.setTitle(tr("Heimat-DOK"))
         self.setSubTitle(tr(
             "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone "
-            "mit seiner Rundenfrequenz, falls vorhanden."
+            "mit seiner OV-Frequenz, falls vorhanden."
         ))
 
         self.dok_combo = QComboBox()
@@ -20919,7 +20919,7 @@ class _WizardDokPage(QWizardPage):
                 f"<p>{esc(tr('In die Zone kommen:'))}</p><ul>"
                 f"<li>{esc(tr('alle Relais in dieser Gegend,'))}</li>"
                 f"<li>{esc(tr('Relais weiter weg, die Sie von dort aus noch erreichen,'))}</li>"
-                f"<li>{esc(tr('die Frequenz der Ortsverbandsrunde, falls bekannt.'))}</li></ul>"
+                f"<li>{esc(tr('die OV-Frequenz, falls bekannt.'))}</li></ul>"
                 f"<p>{esc(tr('Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.'))}</p>"
                 f"<p>{esc(tr('Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.'))}</p>"
             )

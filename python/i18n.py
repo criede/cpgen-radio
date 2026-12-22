@@ -465,7 +465,7 @@ _CATALOG_EN: dict[str, str] = {
     "Jede Ortsverband- und Distrikt-Zone basiert auf einer echten Voronoi-Zerlegung "
     "(Relais gehören zum geographisch nächsten OV bzw. Distrikt, ohne Entfernungs-"
     "grenze) - unabhängig von der Auswahl hier, die nur entscheidet, ob für diesen "
-    "OV/Distrikt tatsächlich eine eigene Zone erzeugt wird. Eine OV-Rundenfrequenz "
+    "OV/Distrikt tatsächlich eine eigene Zone erzeugt wird. Eine OV-Frequenz "
     "(aus DARC-DOK.yaml, falls vorhanden) landet automatisch in der Zone ihres "
     "eigenen OVs bzw. Distrikts, sofern diese ausgewählt ist - sonst nur, wenn sie "
     "zusätzlich in einer Geo-Zone liegt.":
@@ -1986,7 +1986,7 @@ _CATALOG_EN: dict[str, str] = {
         "and can be adjusted at any time afterward.",
     "Heimat-DOK": "Home Ortsverband",
     "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone mit "
-    "seiner Rundenfrequenz, falls vorhanden.":
+    "seiner OV-Frequenz, falls vorhanden.":
         "Optional: your DARC Ortsverband then automatically gets its own zone with its "
         "round-table frequency, if it has one.",
     "Kein DOK / nicht in Deutschland": "No Ortsverband / not in Germany",
@@ -2874,8 +2874,8 @@ _CATALOG_EN: dict[str, str] = {
         'all repeaters in this area,',
     'Relais weiter weg, die Sie von dort aus noch erreichen,':
         'repeaters further away that you can still reach from there,',
-    'die Frequenz der Ortsverbandsrunde, falls bekannt.':
-        "the frequency of the Ortsverband's round table, if known.",
+    'die OV-Frequenz, falls bekannt.':
+        "the Ortsverband's round-table frequency, if known.",
     'Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.':
         'Where does the area end? Every place belongs to the nearest Ortsverband. So the border lies halfway between two Ortsverbände.',
     'Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.':
