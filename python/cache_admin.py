@@ -24,6 +24,7 @@ from typing import Any
 
 import brandmeister
 import copernicus_dem
+import i18n
 from i18n import tr
 
 
@@ -97,7 +98,7 @@ def invalidate(source: Any, countries: list[str] | None = None) -> int:
     missing = [country for country in countries if country not in already_cached]
     if missing:
         raise CacheAdminError(
-            tr("Kein Cache vorhanden für: {countries} - nichts zu invalidieren.").format(countries=", ".join(missing))
+            tr("Kein Cache vorhanden für: {countries} - nichts zu invalidieren.").format(countries=", ".join(i18n.country(c) for c in missing))
         )
     return source.invalidate(countries)
 

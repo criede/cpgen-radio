@@ -703,6 +703,10 @@ below) - only "Generic" is shared across both manufacturers now.
   `params`), connectivity-check results - are `i18n.message()` templates rendered by
   `i18n.render()` in the reader's language, so the comparison cache is language-neutral
   and a correction mail can be rendered in the source's language (DECISIONS #479).
+  Country names are English data keys (config, caches, sources); the GUI shows them via
+  `i18n.country()` (German names in `country_names.py`) and turns typed names back into
+  keys with `i18n.country_key()` (DECISIONS #480). APRS symbol descriptions are German
+  source texts with the spec's English wording as catalog entry (#481).
 - `MainWindow` hosts one tab per config section (General, Device Defaults, Zones (global),
   Contacts, Talkgroups, Manual Channels, Channel Comparison, Codeplugs) - no top status
   bar; `CodeplugStatusBar` now lives in `CodeplugViewerDialog` instead (see below).

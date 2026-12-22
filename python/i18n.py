@@ -168,6 +168,25 @@ def english(text: str) -> str:
     return _CATALOG_EN.get(text, text)
 
 
+def country(name: str) -> str:
+    """Display name of the country whose data key is `name` (the English name the config,
+    caches and repeater sources use) in the GUI language. Not a catalog entry: the key is
+    English, the catalog's keys are German (see country_names.py)."""
+    if _active == "de":
+        import country_names
+
+        return country_names.GERMAN.get(name, name)
+    return name
+
+
+def country_key(text: str) -> str:
+    """Data key for a country name the user typed or picked: a German display name becomes
+    its English key; anything else (already a key, an ISO code, a ham prefix) is kept."""
+    import country_names
+
+    return country_names.KEY_FOR_GERMAN.get(text.strip().casefold(), text.strip())
+
+
 def message(template: str, **params: Any) -> dict[str, Any]:
     """A text built from data (frequencies, callsigns, source names) that is stored before
     it is shown - in a cache, or sent later in another language. Keeps the German
@@ -1628,7 +1647,7 @@ _CATALOG_EN: dict[str, str] = {
     "Cache-Verzeichnis wählen": "Select cache directory",
     "Codeplug-Ausgabeverzeichnis wählen": "Select codeplug output directory",
     "APRS-Symbol auswählen": "Select APRS symbol",
-    "Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…": 'Search (e.g. "repeater", "car", "/>")…',
+    "Suchen (z.B. \"Relais\", \"Auto\", \"/>\")…": 'Search (e.g. "repeater", "car", "/>")…',
     "Karte: tatsächlich generierte Kanäle": "Map: actually generated channels",
     "APRS\nSymbol\nauswählen": "Select\nAPRS\nsymbol",
     "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
@@ -2469,4 +2488,329 @@ _CATALOG_EN: dict[str, str] = {
         'very good, modelled noise-free',
     'Kopie':
         'copy',
+    # APRS symbol descriptions (German source; English = WB4APR symbolsX.txt original).
+    '#-Kreis (veraltet)':
+        '# circle (obsolete)',
+    '#-NWS-Station (NWS-Optionen)':
+        '# NWS site (NWS options)',
+    '#-Wetterstation (grüner Digipeater)':
+        '# WX site (green digi)',
+    '802.11- oder anderer Netzknoten':
+        '802.11 or other network node',
+    'ARRL, ARES, Winlink, D-STAR usw.':
+        'ARRL,ARES,WinLINK,Dstar, etc',
+    'ATV (Amateurfunkfernsehen)':
+        'ATV',
+    'Apotheke':
+        'Pharmacy Rx (Apothicary)',
+    'Augapfel (Veranstaltungen usw.)':
+        'EYEBALL (Events, etc!)',
+    'Auto (SSID-9)':
+        'CAR (SSID-9)',
+    'Autohof':
+        'TRUCK STOP',
+    'Autos und Fahrzeuge mit Overlay':
+        'OVERLAYED CARs & Vehicles',
+    'Ballon (SSID-11)':
+        'BALLOON (SSID-11)',
+    'Bank oder Geldautomat (grünes Kästchen)':
+        'Bank or ATM (green box)',
+    'Baustelle (Bagger)':
+        'WorkZone (Steam Shovel)',
+    'Bewölkt (andere Wolken mit Overlay)':
+        'CLOUDY (other clouds w ovrly)',
+    'Bus (SSID-2)':
+        'BUS (SSID-2)',
+    'DX-Cluster':
+        'DX CLUSTER',
+    'DX-Spot nach Rufzeichen':
+        'DX spot by callsign',
+    'Dateiserver':
+        'SERVER for Files',
+    "Depots (Nieselregen ==> ' mit Overlay D)":
+        "DEPOTS (Drizzle ==> ' ovly D)",
+    'Digipeater (weiße Mitte)':
+        'DIGI (white center)',
+    'Dreieck (Peilstation)':
+        'TRIANGLE(DF station)',
+    'Dunst (und Overlay-Gefahren)':
+        'Haze (& Overlay Hazards)',
+    'Einsatzleitung':
+        'Incident Command Post',
+    'Erdbeben':
+        'QUAKE',
+    'Fahrrad (SSID-4)':
+        'BIKE (SSID-4)',
+    'Feuer':
+        'FIRE',
+    'Feuerwehr':
+        'Fire dept',
+    'Feuerwehrauto (SSID-3)':
+        'FIRE TRUCK (SSID-3)',
+    'Firenet MEO, MODIS-Erdbeobachtung':
+        'Firenet MEO, MODIS Earth Obs.',
+    'Flächen (Kästchen, Kreise usw.)':
+        'Areas (box,circles,etc)',
+    'Funkgeräte und Geräte':
+        'Radios and devices',
+    'Geländewagen (SSID-12)':
+        'JEEP (SSID-12)',
+    'Geschäft oder Amateurfunkmesse, Hh=Funkladen':
+        'Store. or HAMFST Hh=HAM store',
+    'Gewitter':
+        'Thunderstorm',
+    'Graupel (und künftige Overlay-Codes)':
+        'Sleet (& future ovrly codes)',
+    'Großflugzeug':
+        'LARGE AIRCRAFT',
+    'HC-Vorhersage (Punkt)':
+        'HC FUTURE predict (dot)',
+    'Haus (H=KW) (O=Operator anwesend)':
+        'House (H=HF) (O = Op Present)',
+    'Haus-QTH (UKW)':
+        'House QTH (VHF)',
+    'Hilfsstation':
+        'Aid Station',
+    'Hochwasser (Lawinen/Erdrutsche)':
+        'Flooding (Avalanches/Slides)',
+    'Hotel (blaues Bett)':
+        'HOTEL (blue bed symbol)',
+    'Hubschrauber (SSID-6)':
+        'HELO (SSID-6)',
+    'Hurrikan/Tropensturm':
+        'HURICANE/Trop-Storm',
+    'I=I-Gate R=RX T=1-Hop-TX 2=2-Hop-TX':
+        'I=Igte R=RX T=1hopTX 2=2hopTX',
+    'IOTA (Inseln)':
+        'IOTA (islands on the air)',
+    'Info-Kiosk (blaues Kästchen mit ?)':
+        'INFO Kiosk (Blue box with ?)',
+    'KW-Gateway':
+        'HF GATEway',
+    'Kanu':
+        'Canoe',
+    'Kenwood-Handfunkgerät (W)':
+        'Kenwood HT (W)',
+    'Kirche':
+        'Church',
+    'Kleinflugzeug (SSID-11)':
+        'Small AIRCRAFT (SSID-11)',
+    'Knoten (schwarze Zielscheibe)':
+        'Node (black bulls-eye)',
+    'Kraftwerk mit Overlay':
+        'Power Plant with overlay',
+    'Krankenhaus':
+        'HOSPITAL',
+    'Kreis (IRLP/Echolink/WIRES)':
+        'CIRCLE (IRLP/Echolink/WIRES)',
+    'Krisenstab (EOC)':
+        'EOC',
+    'Kästchen oder Sehenswürdigkeiten':
+        'BOX or points of Interest',
+    'Küstenwache':
+        'Coast Guard',
+    'Landmaschine (Traktor)':
+        'Farm Vehicle (tractor)',
+    'Leuchtturm':
+        'Lighthouse',
+    'Lkw (SSID-14)':
+        'TRUCK (SSID-14)',
+    'Lkw mit Overlay':
+        'OVERLAYED TRUCK',
+    'Locator (6-stellig)':
+        'Grid Square (6 digit)',
+    'Locator, ab 128 m angezeigt':
+        'GRID SQ shown above 128 m',
+    'Lokomotive':
+        'RAILROAD ENGINE',
+    'MARS (A=Heer, N=Marine, F=Luftwaffe)':
+        'MARS (A=Army,N=Navy,F=AF)',
+    'Mailbox (BBS oder PBBS)':
+        'BBS or PBBS',
+    'Mensch/Person (SSID-7)':
+        'Human/Person (SSID-7)',
+    'Mic-E-Relais':
+        'Mic-E Repeater',
+    'Mobile Satellitenstation':
+        'Mobile Satellite Station',
+    'Motorrad (SSID-10)':
+        'Motorcycle (SSID-10)',
+    'NTS-Station':
+        'NTS Station',
+    'Navigationstonne':
+        'Navigation Buoy',
+    'Neues GPS-Symbol mit Overlay':
+        'New overlayable GPS symbol',
+    'Notfall (mit Overlays)':
+        'EMERGENCY (and overlays)',
+    'Overlay-Ballon (Rakete = \\O)':
+        'Overlay Balloon (Rocket = \\O)',
+    'Overlay-Digipeater (grüner Stern)':
+        'OVERLAY DIGI (green star)',
+    'Overlay-Dreieck':
+        'OVERLAY TRIANGLE',
+    'Overlay-Kästchen DTMF, RFID und XO':
+        'overlayBOX DTMF & RFID & XO',
+    'PC-Nutzer (Jan 03)':
+        'PC user (Jan 03)',
+    'Parabolantenne':
+        'Dish Antenna',
+    'Park/Picknick + Overlay-Ereignisse':
+        'Park/Picnic + overlay events',
+    'Parkplatz':
+        'Parking',
+    'Pfadfinder':
+        'Boy Scouts',
+    'Pfadfinderinnen':
+        'Girl Scouts',
+    'Pferd (Reiter)':
+        'HORSE (equestrian)',
+    'Polizei':
+        'Police',
+    'Polizei, Sheriff':
+        'Police, Sheriff',
+    'Post/Postamt (früher PBBS)':
+        'MAIL/PostOffice(was PBBS)',
+    'Rauch (und andere Sichtcodes)':
+        'Smoke (& other vis codes)',
+    'Raumfähre':
+        'SHUTTLE',
+    'Regen (alle Arten mit Overlay)':
+        'Rain (all types w ovrly)',
+    'Regenschauer':
+        'Rain Shower',
+    'Relais (Feb 07)':
+        'Repeater (Feb 07)',
+    'Rettungswagen (SSID-1)':
+        'AMBULANCE (SSID-1)',
+    'Rollstuhl (behindert)':
+        'Wheelchair (handicapped)',
+    'Roter Punkt':
+        'Red Dot',
+    'Rotes Kreuz':
+        'Red Cross',
+    'Rover (Welpe oder Hund)':
+        'ROVER (puppy, or dog)',
+    'Satellit/Pacsat':
+        'Satellite/Pacsat',
+    'Sattelzug':
+        'TRUCK (18 wheeler)',
+    'Schiff (Motorboot) (SSID-8)':
+        'SHIP (pwr boat) (SSID-8)',
+    'Schiffe/Boote mit Overlay':
+        'OVERLAY SHIP/boats',
+    'Schneemobil':
+        'SnowMobile',
+    'Schule':
+        'School',
+    'Schutzraum mit Overlay':
+        'OVERLAYED Shelter',
+    'Segelflugzeug':
+        'Glider',
+    'Segelyacht (SSID-5)':
+        'YACHT (sail) (SSID-5)',
+    'Sonderfahrzeug SUV, Quad, 4x4':
+        'Special Vehicle SUV,ATV,4x4',
+    'Sonnig':
+        'SUNNY',
+    'Station des nationalen Wetterdienstes':
+        'National WX Service Site',
+    'Sturmflaggen':
+        'Gale Flags',
+    'TCP/IP-Funknetzstation':
+        'TcpIp on air network stn',
+    'TNC-Kanalumschaltung':
+        'TNC Stream Switch',
+    'Tankstelle (blaue Zapfsäule)':
+        'Gas Station (blue pump)',
+    'Telefon':
+        'PHONE',
+    'Toiletten':
+        'Restrooms',
+    'Transporter (SSID-15)':
+        'VAN (SSID-15)',
+    'Transporter mit Overlay':
+        'OVERLAYED Van',
+    'Trichterwolke':
+        'Funnel Cloud',
+    'Unbestimmt (großes Fragezeichen)':
+        'Ambiguous (Big Question mark)',
+    'Unfall (auch Einsatzorte)':
+        'Crash (& now Incident sites)',
+    'VORTAC-Funkfeuer':
+        'VORTAC Nav Aid',
+    'Wasserstation':
+        'WATER station',
+    'Wegpunkt-Ziel':
+        'Waypoint Destination',
+    'Wertanzeige (3-stellig)':
+        'Value Sign (3 digit display)',
+    'Wetterhinweis (eine Flagge)':
+        'ADVISORY (one WX flag)',
+    'Wetterstation (blau)':
+        'WEATHER Station (blue)',
+    'Wohnmobil (SSID-13)':
+        'REC. VEHICLE (SSID-13)',
+    'Wolke (und Menschen mit Overlay)':
+        'W.Cloud (& humans w Ovrly)',
+    'Wrack oder Hindernis ->X<-':
+        'Wreck or Obstruction ->X<-',
+    'Yagi am QTH':
+        'YAGI @ QTH',
+    'Zeltplatz (Portabelbetrieb)':
+        'Campground (Portable ops)',
+    'Zivilschutz-Dreieck RACES/SATERN usw.':
+        'CD triangle RACES/SATERN/etc',
+    'andere Flugzeuge mit Overlay (2014)':
+        'other Aircraft ovrlys (2014)',
+    'frei':
+        'AVAIL',
+    'frei (Blitz ==> I mit Overlay L)':
+        'AVAIL (Lightening ==> I ovly L)',
+    'frei (Hagel ==> ` mit Overlay H)':
+        'AVAIL (Hail ==> ` ovly H)',
+    'frei (Schnee jetzt ` mit Overlay S)':
+        'AVAIL (SNOW moved to ` ovly S)',
+    'frei (Schneeschauer ==> I mit Overlay S)':
+        'AVAIL (Snow Shwr ==> I ovly S)',
+    'frei (Schneetreiben ==> E mit Overlay B':
+        'AVAIL (BlwngSnow ==> E ovly B',
+    'frei (Staub-/Sandtreiben => E mit Overlay)':
+        'AVAIL(Blwng Dst/Snd => E ovly)',
+    'frei (gefrierender Regen ==> `F)':
+        'AVAIL (FrzngRain ==> `F)',
+    'frei (teils bewölkt => ( mit Overlay P':
+        'AVAIL (PrtlyCldy => ( ovly P',
+    'frei? (Nebel ==> E mit Overlay F)':
+        'AVAIL? (Fog ==> E ovly F)',
+    'frei? (vielleicht)':
+        'AVAIL? (maybe)',
+    'freie Symbol-Overlay-Gruppe':
+        'avail. symbol overlay group',
+    'kleiner Kreis':
+        'small circle',
+    'offen':
+        'TBD',
+    'offen (Kreise wie Billard-)':
+        'TBD (circles like pool)',
+    'offen (Overlays lassen sich)':
+        'TBD (overlays, we can)',
+    'offen (alle Ziffern auf einen)':
+        "TBD (put all #'s on one)",
+    'offen (also sind 1-9 frei)':
+        'TBD (So 1-9 are available)',
+    'offen (früher nummerierte)':
+        'TBD (these were numbered)',
+    'offen (für Mobile bei Events)':
+        'TBD (as mobiles at events)',
+    'offen (für neue Zwecke?)':
+        'TBD (for new uses?)',
+    'offen (kugeln. Mit)':
+        'TBD (balls. But with)',
+    'offen (oft genutzt)':
+        'TBD (They are often used)',
+    'reserviert':
+        'reserved',
+    'reserviert (früher Regen)':
+        'reserved (was rain)',
 }

@@ -58,6 +58,7 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `source_cache.py` - shared cache/HTTP helpers for the sources. `oevsv.py`/`uska.py`/`df6ax.py`/`echolink.py`/`fmfunknetz.py`/`sral.py`/
   `ukrepeater.py`/`przemienniki.py`/`hearham.py`/`ircddb.py`/`openrepeater.py` -
   parsers of the keyless single-file lists (download + `to_repeaters()`, no registry import).
+- `country_names.py` - German display names of the English country keys (`i18n.country()`).
 - `source_corrections.py` - correction reports for one source's record against the merged
   channel (detail-window rows, differences with reasons, mail/comment text).
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
@@ -186,6 +187,9 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
   text built from data and stored before it is shown (comparison cache, correction mails,
   worker results) is an `i18n.message(template, **params)`, shown with `i18n.render()`
   (DECISIONS #479). A German source text contains no English words ("Background aus").
+  A country name is an English data key: show it with `i18n.country()`, read a typed one
+  back with `i18n.country_key()` (#480). Backend log and exception texts (print, logging,
+  warnings, raise) are English and not translated - only what the GUI itself shows is.
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.

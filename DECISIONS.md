@@ -8809,3 +8809,21 @@ executable is never in the way.
     pairs and now render through the same function. The comparison cache stores template
     and params (comparison_version 25), so it is language-neutral. Connectivity-check
     results follow the same rule. Plain GUI strings keep using `tr()` directly.
+
+480. **Country names stay English keys; the GUI shows them in its language.** Owner:
+    "Ländernamen in der Anzeigesprache". "Germany" is a key everywhere below the GUI: the
+    config's `countries:`, cache file names, RepeaterBook/BrandMeister requests,
+    `repeaters.COUNTRY_INFO`. Translating the stored value would break every one of them,
+    and the catalog cannot help either - its keys are German. So `i18n.country(key)` gives
+    the display name (German names in `country_names.py`, several source spellings per
+    country), and `i18n.country_key(text)` maps a typed German name back; anything it does
+    not know (an ISO code, a ham prefix, an unlisted country) passes through unchanged, as
+    before. Editors keep the key in the item's UserRole (`MultiColumnStringListEditor`
+    `display`/`key`), so the YAML never receives a German name.
+
+481. **APRS symbol descriptions are German source texts; the English UI shows the spec's
+    wording.** Owner: "APRS-Symbolnamen übersetzen". The descriptions came verbatim from
+    WB4APR's symbolsX.txt and were English in the German UI. They are now German in
+    `APRS_PRIMARY_SYMBOLS`/`APRS_ALTERNATE_SYMBOLS`, each with the original English text as
+    its catalog entry, so the English UI still shows exactly the spec. The picker's search
+    matches both, since APRS users know the symbols by their English names (aprs.fi).

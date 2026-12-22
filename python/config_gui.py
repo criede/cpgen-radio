@@ -1533,6 +1533,12 @@ def _build_map_html(
 </body></html>"""
 
 COUNTRY_SUGGESTIONS = sorted(repeaters.COUNTRY_INFO)
+
+
+def _country_display_suggestions() -> list[str]:
+    """COUNTRY_SUGGESTIONS as the GUI shows them (i18n.country()), sorted by that name -
+    built when asked, since the language can change while the program runs."""
+    return sorted((i18n.country(name) for name in COUNTRY_SUGGESTIONS), key=str.casefold)
 BAND_SUGGESTIONS = [label for _low, _high, label in repeaters.BANDS]
 MODE_SUGGESTIONS = ["FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA"]
 NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
@@ -1572,204 +1578,204 @@ APRS_SSID_OPTIONS = [
 # Bruninga WB4APR's own https://www.aprs.org/symbols/symbolsX.txt (25 Nov 2015 revision -
 # "THE master list for APRS" per that document's own header), not guessed: fetched and
 # parsed programmatically against its actual "/$ XYZ ... \$ XYZ ..." table layout, not
-# retyped by hand. A description of "TBD"/"AVAIL"/"(nicht belegt)" means the spec itself
-# leaves that slot unassigned or reserved for a future/overlay use - shown as-is (including
-# a few unclosed-parenthesis typos already present in the source document) rather than
-# cleaned up, since second-guessing the source risks introducing a new error instead of
-# fixing one. See AprsSymbolPickerDialog, which lets a user pick by description instead of
+# retyped by hand. The descriptions here are German translations (source texts for tr());
+# the spec's own English wording is each one's i18n catalog entry, so the English UI shows
+# the original. "offen"/"frei" (spec: "TBD"/"AVAIL") and "(nicht belegt)" mean the spec
+# leaves that slot unassigned or reserved for a future/overlay use; the translation keeps
+# the spec's quirks (a few unclosed parentheses) rather than second-guessing it. See AprsSymbolPickerDialog, which lets a user pick by description instead of
 # having to already know these two-character codes by heart.
 APRS_PRIMARY_SYMBOLS: dict[str, str] = {
-    '!': 'Police, Sheriff',
-    '"': 'reserved (was rain)',
-    '#': 'DIGI (white center)',
-    '$': 'PHONE',
-    '%': 'DX CLUSTER',
-    '&': 'HF GATEway',
-    "'": 'Small AIRCRAFT (SSID-11)',
-    '(': 'Mobile Satellite Station',
-    ')': 'Wheelchair (handicapped)',
-    '*': 'SnowMobile',
-    '+': 'Red Cross',
-    ',': 'Boy Scouts',
-    '-': 'House QTH (VHF)',
+    '!': 'Polizei, Sheriff',
+    '"': 'reserviert (früher Regen)',
+    '#': 'Digipeater (weiße Mitte)',
+    '$': 'Telefon',
+    '%': 'DX-Cluster',
+    '&': 'KW-Gateway',
+    "'": 'Kleinflugzeug (SSID-11)',
+    '(': 'Mobile Satellitenstation',
+    ')': 'Rollstuhl (behindert)',
+    '*': 'Schneemobil',
+    '+': 'Rotes Kreuz',
+    ',': 'Pfadfinder',
+    '-': 'Haus-QTH (UKW)',
     '.': 'X',
-    '/': 'Red Dot',
-    '0': '# circle (obsolete)',
-    '1': 'TBD (these were numbered)',
-    '2': 'TBD (circles like pool)',
-    '3': 'TBD (balls. But with)',
-    '4': 'TBD (overlays, we can)',
-    '5': "TBD (put all #'s on one)",
-    '6': 'TBD (So 1-9 are available)',
-    '7': 'TBD (for new uses?)',
-    '8': 'TBD (They are often used)',
-    '9': 'TBD (as mobiles at events)',
-    ':': 'FIRE',
-    ';': 'Campground (Portable ops)',
-    '<': 'Motorcycle (SSID-10)',
-    '=': 'RAILROAD ENGINE',
-    '>': 'CAR (SSID-9)',
-    '?': 'SERVER for Files',
-    '@': 'HC FUTURE predict (dot)',
-    'A': 'Aid Station',
-    'B': 'BBS or PBBS',
-    'C': 'Canoe',
+    '/': 'Roter Punkt',
+    '0': '#-Kreis (veraltet)',
+    '1': 'offen (früher nummerierte)',
+    '2': 'offen (Kreise wie Billard-)',
+    '3': 'offen (kugeln. Mit)',
+    '4': 'offen (Overlays lassen sich)',
+    '5': 'offen (alle Ziffern auf einen)',
+    '6': 'offen (also sind 1-9 frei)',
+    '7': 'offen (für neue Zwecke?)',
+    '8': 'offen (oft genutzt)',
+    '9': 'offen (für Mobile bei Events)',
+    ':': 'Feuer',
+    ';': 'Zeltplatz (Portabelbetrieb)',
+    '<': 'Motorrad (SSID-10)',
+    '=': 'Lokomotive',
+    '>': 'Auto (SSID-9)',
+    '?': 'Dateiserver',
+    '@': 'HC-Vorhersage (Punkt)',
+    'A': 'Hilfsstation',
+    'B': 'Mailbox (BBS oder PBBS)',
+    'C': 'Kanu',
     'D': '(nicht belegt)',
-    'E': 'EYEBALL (Events, etc!)',
-    'F': 'Farm Vehicle (tractor)',
-    'G': 'Grid Square (6 digit)',
-    'H': 'HOTEL (blue bed symbol)',
-    'I': 'TcpIp on air network stn',
+    'E': 'Augapfel (Veranstaltungen usw.)',
+    'F': 'Landmaschine (Traktor)',
+    'G': 'Locator (6-stellig)',
+    'H': 'Hotel (blaues Bett)',
+    'I': 'TCP/IP-Funknetzstation',
     'J': '(nicht belegt)',
-    'K': 'School',
-    'L': 'PC user (Jan 03)',
+    'K': 'Schule',
+    'L': 'PC-Nutzer (Jan 03)',
     'M': 'MacAPRS',
-    'N': 'NTS Station',
-    'O': 'BALLOON (SSID-11)',
-    'P': 'Police',
-    'Q': 'TBD',
-    'R': 'REC. VEHICLE (SSID-13)',
-    'S': 'SHUTTLE',
+    'N': 'NTS-Station',
+    'O': 'Ballon (SSID-11)',
+    'P': 'Polizei',
+    'Q': 'offen',
+    'R': 'Wohnmobil (SSID-13)',
+    'S': 'Raumfähre',
     'T': 'SSTV',
-    'U': 'BUS (SSID-2)',
-    'V': 'ATV',
-    'W': 'National WX Service Site',
-    'X': 'HELO (SSID-6)',
-    'Y': 'YACHT (sail) (SSID-5)',
+    'U': 'Bus (SSID-2)',
+    'V': 'ATV (Amateurfunkfernsehen)',
+    'W': 'Station des nationalen Wetterdienstes',
+    'X': 'Hubschrauber (SSID-6)',
+    'Y': 'Segelyacht (SSID-5)',
     'Z': 'WinAPRS',
-    '[': 'Human/Person (SSID-7)',
-    '\\': 'TRIANGLE(DF station)',
-    ']': 'MAIL/PostOffice(was PBBS)',
-    '^': 'LARGE AIRCRAFT',
-    '_': 'WEATHER Station (blue)',
-    '`': 'Dish Antenna',
-    'a': 'AMBULANCE (SSID-1)',
-    'b': 'BIKE (SSID-4)',
-    'c': 'Incident Command Post',
-    'd': 'Fire dept',
-    'e': 'HORSE (equestrian)',
-    'f': 'FIRE TRUCK (SSID-3)',
-    'g': 'Glider',
-    'h': 'HOSPITAL',
-    'i': 'IOTA (islands on the air)',
-    'j': 'JEEP (SSID-12)',
-    'k': 'TRUCK (SSID-14)',
+    '[': 'Mensch/Person (SSID-7)',
+    '\\': 'Dreieck (Peilstation)',
+    ']': 'Post/Postamt (früher PBBS)',
+    '^': 'Großflugzeug',
+    '_': 'Wetterstation (blau)',
+    '`': 'Parabolantenne',
+    'a': 'Rettungswagen (SSID-1)',
+    'b': 'Fahrrad (SSID-4)',
+    'c': 'Einsatzleitung',
+    'd': 'Feuerwehr',
+    'e': 'Pferd (Reiter)',
+    'f': 'Feuerwehrauto (SSID-3)',
+    'g': 'Segelflugzeug',
+    'h': 'Krankenhaus',
+    'i': 'IOTA (Inseln)',
+    'j': 'Geländewagen (SSID-12)',
+    'k': 'Lkw (SSID-14)',
     'l': 'Laptop (Jan 03) (Feb 07)',
-    'm': 'Mic-E Repeater',
-    'n': 'Node (black bulls-eye)',
-    'o': 'EOC',
-    'p': 'ROVER (puppy, or dog)',
-    'q': 'GRID SQ shown above 128 m',
-    'r': 'Repeater (Feb 07)',
-    's': 'SHIP (pwr boat) (SSID-8)',
-    't': 'TRUCK STOP',
-    'u': 'TRUCK (18 wheeler)',
-    'v': 'VAN (SSID-15)',
-    'w': 'WATER station',
+    'm': 'Mic-E-Relais',
+    'n': 'Knoten (schwarze Zielscheibe)',
+    'o': 'Krisenstab (EOC)',
+    'p': 'Rover (Welpe oder Hund)',
+    'q': 'Locator, ab 128 m angezeigt',
+    'r': 'Relais (Feb 07)',
+    's': 'Schiff (Motorboot) (SSID-8)',
+    't': 'Autohof',
+    'u': 'Sattelzug',
+    'v': 'Transporter (SSID-15)',
+    'w': 'Wasserstation',
     'x': 'xAPRS (Unix)',
-    'y': 'YAGI @ QTH',
-    'z': 'TBD',
+    'y': 'Yagi am QTH',
+    'z': 'offen',
     '{': '(nicht belegt)',
-    '|': 'TNC Stream Switch',
+    '|': 'TNC-Kanalumschaltung',
     '}': '(nicht belegt)',
-    '~': 'TNC Stream Switch',
+    '~': 'TNC-Kanalumschaltung',
 }
 
 APRS_ALTERNATE_SYMBOLS: dict[str, str] = {
-    '!': 'EMERGENCY (and overlays)',
-    '"': 'reserved',
-    '#': 'OVERLAY DIGI (green star)',
-    '$': 'Bank or ATM (green box)',
-    '%': 'Power Plant with overlay',
-    '&': 'I=Igte R=RX T=1hopTX 2=2hopTX',
-    "'": 'Crash (& now Incident sites)',
-    '(': 'CLOUDY (other clouds w ovrly)',
-    ')': 'Firenet MEO, MODIS Earth Obs.',
-    '*': 'AVAIL (SNOW moved to ` ovly S)',
-    '+': 'Church',
-    ',': 'Girl Scouts',
-    '-': 'House (H=HF) (O = Op Present)',
-    '.': 'Ambiguous (Big Question mark)',
-    '/': 'Waypoint Destination',
-    '0': 'CIRCLE (IRLP/Echolink/WIRES)',
-    '1': 'AVAIL',
-    '2': 'AVAIL',
-    '3': 'AVAIL',
-    '4': 'AVAIL',
-    '5': 'AVAIL',
-    '6': 'AVAIL',
-    '7': 'AVAIL',
-    '8': '802.11 or other network node',
-    '9': 'Gas Station (blue pump)',
-    ':': 'AVAIL (Hail ==> ` ovly H)',
-    ';': 'Park/Picnic + overlay events',
-    '<': 'ADVISORY (one WX flag)',
-    '=': 'avail. symbol overlay group',
-    '>': 'OVERLAYED CARs & Vehicles',
-    '?': 'INFO Kiosk (Blue box with ?)',
-    '@': 'HURICANE/Trop-Storm',
-    'A': 'overlayBOX DTMF & RFID & XO',
-    'B': 'AVAIL (BlwngSnow ==> E ovly B',
-    'C': 'Coast Guard',
-    'D': "DEPOTS (Drizzle ==> ' ovly D)",
-    'E': 'Smoke (& other vis codes)',
-    'F': 'AVAIL (FrzngRain ==> `F)',
-    'G': 'AVAIL (Snow Shwr ==> I ovly S)',
-    'H': 'Haze (& Overlay Hazards)',
-    'I': 'Rain Shower',
-    'J': 'AVAIL (Lightening ==> I ovly L)',
-    'K': 'Kenwood HT (W)',
-    'L': 'Lighthouse',
-    'M': 'MARS (A=Army,N=Navy,F=AF)',
-    'N': 'Navigation Buoy',
-    'O': 'Overlay Balloon (Rocket = \\O)',
-    'P': 'Parking',
-    'Q': 'QUAKE',
+    '!': 'Notfall (mit Overlays)',
+    '"': 'reserviert',
+    '#': 'Overlay-Digipeater (grüner Stern)',
+    '$': 'Bank oder Geldautomat (grünes Kästchen)',
+    '%': 'Kraftwerk mit Overlay',
+    '&': 'I=I-Gate R=RX T=1-Hop-TX 2=2-Hop-TX',
+    "'": 'Unfall (auch Einsatzorte)',
+    '(': 'Bewölkt (andere Wolken mit Overlay)',
+    ')': 'Firenet MEO, MODIS-Erdbeobachtung',
+    '*': 'frei (Schnee jetzt ` mit Overlay S)',
+    '+': 'Kirche',
+    ',': 'Pfadfinderinnen',
+    '-': 'Haus (H=KW) (O=Operator anwesend)',
+    '.': 'Unbestimmt (großes Fragezeichen)',
+    '/': 'Wegpunkt-Ziel',
+    '0': 'Kreis (IRLP/Echolink/WIRES)',
+    '1': 'frei',
+    '2': 'frei',
+    '3': 'frei',
+    '4': 'frei',
+    '5': 'frei',
+    '6': 'frei',
+    '7': 'frei',
+    '8': '802.11- oder anderer Netzknoten',
+    '9': 'Tankstelle (blaue Zapfsäule)',
+    ':': 'frei (Hagel ==> ` mit Overlay H)',
+    ';': 'Park/Picknick + Overlay-Ereignisse',
+    '<': 'Wetterhinweis (eine Flagge)',
+    '=': 'freie Symbol-Overlay-Gruppe',
+    '>': 'Autos und Fahrzeuge mit Overlay',
+    '?': 'Info-Kiosk (blaues Kästchen mit ?)',
+    '@': 'Hurrikan/Tropensturm',
+    'A': 'Overlay-Kästchen DTMF, RFID und XO',
+    'B': 'frei (Schneetreiben ==> E mit Overlay B',
+    'C': 'Küstenwache',
+    'D': "Depots (Nieselregen ==> ' mit Overlay D)",
+    'E': 'Rauch (und andere Sichtcodes)',
+    'F': 'frei (gefrierender Regen ==> `F)',
+    'G': 'frei (Schneeschauer ==> I mit Overlay S)',
+    'H': 'Dunst (und Overlay-Gefahren)',
+    'I': 'Regenschauer',
+    'J': 'frei (Blitz ==> I mit Overlay L)',
+    'K': 'Kenwood-Handfunkgerät (W)',
+    'L': 'Leuchtturm',
+    'M': 'MARS (A=Heer, N=Marine, F=Luftwaffe)',
+    'N': 'Navigationstonne',
+    'O': 'Overlay-Ballon (Rakete = \\O)',
+    'P': 'Parkplatz',
+    'Q': 'Erdbeben',
     'R': 'Restaurant',
-    'S': 'Satellite/Pacsat',
-    'T': 'Thunderstorm',
-    'U': 'SUNNY',
-    'V': 'VORTAC Nav Aid',
-    'W': '# NWS site (NWS options)',
-    'X': 'Pharmacy Rx (Apothicary)',
-    'Y': 'Radios and devices',
-    'Z': 'AVAIL',
-    '[': 'W.Cloud (& humans w Ovrly)',
-    '\\': 'New overlayable GPS symbol',
-    ']': 'AVAIL',
-    '^': 'other Aircraft ovrlys (2014)',
-    '_': '# WX site (green digi)',
-    '`': 'Rain (all types w ovrly)',
-    'a': 'ARRL,ARES,WinLINK,Dstar, etc',
-    'b': 'AVAIL(Blwng Dst/Snd => E ovly)',
-    'c': 'CD triangle RACES/SATERN/etc',
-    'd': 'DX spot by callsign',
-    'e': 'Sleet (& future ovrly codes)',
-    'f': 'Funnel Cloud',
-    'g': 'Gale Flags',
-    'h': 'Store. or HAMFST Hh=HAM store',
-    'i': 'BOX or points of Interest',
-    'j': 'WorkZone (Steam Shovel)',
-    'k': 'Special Vehicle SUV,ATV,4x4',
-    'l': 'Areas (box,circles,etc)',
-    'm': 'Value Sign (3 digit display)',
-    'n': 'OVERLAY TRIANGLE',
-    'o': 'small circle',
-    'p': 'AVAIL (PrtlyCldy => ( ovly P',
-    'q': 'AVAIL',
-    'r': 'Restrooms',
-    's': 'OVERLAY SHIP/boats',
+    'S': 'Satellit/Pacsat',
+    'T': 'Gewitter',
+    'U': 'Sonnig',
+    'V': 'VORTAC-Funkfeuer',
+    'W': '#-NWS-Station (NWS-Optionen)',
+    'X': 'Apotheke',
+    'Y': 'Funkgeräte und Geräte',
+    'Z': 'frei',
+    '[': 'Wolke (und Menschen mit Overlay)',
+    '\\': 'Neues GPS-Symbol mit Overlay',
+    ']': 'frei',
+    '^': 'andere Flugzeuge mit Overlay (2014)',
+    '_': '#-Wetterstation (grüner Digipeater)',
+    '`': 'Regen (alle Arten mit Overlay)',
+    'a': 'ARRL, ARES, Winlink, D-STAR usw.',
+    'b': 'frei (Staub-/Sandtreiben => E mit Overlay)',
+    'c': 'Zivilschutz-Dreieck RACES/SATERN usw.',
+    'd': 'DX-Spot nach Rufzeichen',
+    'e': 'Graupel (und künftige Overlay-Codes)',
+    'f': 'Trichterwolke',
+    'g': 'Sturmflaggen',
+    'h': 'Geschäft oder Amateurfunkmesse, Hh=Funkladen',
+    'i': 'Kästchen oder Sehenswürdigkeiten',
+    'j': 'Baustelle (Bagger)',
+    'k': 'Sonderfahrzeug SUV, Quad, 4x4',
+    'l': 'Flächen (Kästchen, Kreise usw.)',
+    'm': 'Wertanzeige (3-stellig)',
+    'n': 'Overlay-Dreieck',
+    'o': 'kleiner Kreis',
+    'p': 'frei (teils bewölkt => ( mit Overlay P',
+    'q': 'frei',
+    'r': 'Toiletten',
+    's': 'Schiffe/Boote mit Overlay',
     't': 'Tornado',
-    'u': 'OVERLAYED TRUCK',
-    'v': 'OVERLAYED Van',
-    'w': 'Flooding (Avalanches/Slides)',
-    'x': 'Wreck or Obstruction ->X<-',
+    'u': 'Lkw mit Overlay',
+    'v': 'Transporter mit Overlay',
+    'w': 'Hochwasser (Lawinen/Erdrutsche)',
+    'x': 'Wrack oder Hindernis ->X<-',
     'y': 'Skywarn',
-    'z': 'OVERLAYED Shelter',
-    '{': 'AVAIL? (Fog ==> E ovly F)',
-    '|': 'TNC Stream Switch',
-    '}': 'AVAIL? (maybe)',
-    '~': 'TNC Stream Switch',
+    'z': 'Schutzraum mit Overlay',
+    '{': 'frei? (Nebel ==> E mit Overlay F)',
+    '|': 'TNC-Kanalumschaltung',
+    '}': 'frei? (vielleicht)',
+    '~': 'TNC-Kanalumschaltung',
 }
 
 
@@ -2282,9 +2288,16 @@ class MultiColumnStringListEditor(QWidget):
     used already sits inside an outer QScrollArea (ZonesEditor's own "Zonen (global)" tab,
     or CodeplugWidget itself), which takes over once the whole form doesn't fit."""
 
-    def __init__(self, suggestions: list[str] | None = None, add_label: str | None = None, parent=None):
+    def __init__(
+        self, suggestions: list[str] | None = None, add_label: str | None = None, parent=None,
+        display: Callable[[str], str] | None = None, key: Callable[[str], str] | None = None,
+    ):
+        """`display`/`key` map between a stored value and the text shown (countries: the
+        English data key and its name in the GUI language); values() returns stored values."""
         super().__init__(parent)
-        self._suggestions = suggestions or []
+        self._display = display or (lambda value: value)
+        self._key = key or (lambda text: text.strip())
+        self._raw_suggestions = suggestions or []
         # See StringListEditor.__init__'s identical comment on why this is resolved here,
         # not as the parameter's own default value.
         self._add_label = add_label if add_label is not None else tr("Wert")
@@ -2325,13 +2338,23 @@ class MultiColumnStringListEditor(QWidget):
         layout.addWidget(self.list_widget)
         layout.addLayout(buttons)
 
+    @property
+    def _suggestions(self) -> list[str]:
+        return sorted((self._display(value) for value in self._raw_suggestions), key=str.casefold)
+
     def values(self) -> list[str]:
-        return [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
+        return [str(self.list_widget.item(i).data(Qt.ItemDataRole.UserRole))
+                for i in range(self.list_widget.count())]
+
+    def _add_value(self, value: str) -> None:
+        item = QListWidgetItem(self._display(value))
+        item.setData(Qt.ItemDataRole.UserRole, value)
+        self.list_widget.addItem(item)
 
     def set_values(self, values: list[str]) -> None:
         self.list_widget.clear()
         for value in values:
-            self.list_widget.addItem(str(value))
+            self._add_value(str(value))
         self._update_grid_size()
         self._update_list_height()
 
@@ -2341,7 +2364,7 @@ class MultiColumnStringListEditor(QWidget):
         Qt's own default grid, which can be too narrow and clip long entries (e.g. "Bosnia
         and Herzegovina") - fewer, wider columns fit as a result, which is the point."""
         metrics = QFontMetrics(self.list_widget.font())
-        texts = self._suggestions + self.values()
+        texts = self._suggestions + [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
         widest = max((metrics.horizontalAdvance(text) for text in texts), default=80)
         self.list_widget.setGridSize(QSize(widest + 32, metrics.height() + 10))
 
@@ -2381,7 +2404,7 @@ class MultiColumnStringListEditor(QWidget):
     def _add(self) -> None:
         value = _prompt_value(self, tr("Hinzufügen"), self._add_label, self._suggestions)
         if value:
-            self.list_widget.addItem(value)
+            self._add_value(self._key(value))
             self._update_grid_size()
             self._update_list_height()
 
@@ -2391,7 +2414,9 @@ class MultiColumnStringListEditor(QWidget):
             return
         value = _prompt_value(self, tr("Bearbeiten"), self._add_label, self._suggestions, item.text())
         if value:
-            item.setText(value)
+            stored = self._key(value)
+            item.setText(self._display(stored))
+            item.setData(Qt.ItemDataRole.UserRole, stored)
             self._update_grid_size()
             self._update_list_height()
 
@@ -2409,8 +2434,11 @@ class MultiColumnStringListEditor(QWidget):
             return
         item_a, item_b = self.list_widget.item(row), self.list_widget.item(target)
         text_a, text_b = item_a.text(), item_b.text()
+        data_a, data_b = item_a.data(Qt.ItemDataRole.UserRole), item_b.data(Qt.ItemDataRole.UserRole)
         item_a.setText(text_b)
+        item_a.setData(Qt.ItemDataRole.UserRole, data_b)
         item_b.setText(text_a)
+        item_b.setData(Qt.ItemDataRole.UserRole, data_a)
         self.list_widget.setCurrentRow(target)
 
 
@@ -5411,7 +5439,7 @@ class ManualChannelDialog(QDialog):
         self.callsign_edit.setPlaceholderText(tr("z.B. DB0XX oder DB0XX-S"))
         self.country_combo = NoWheelComboBox()
         self.country_combo.setEditable(True)
-        self.country_combo.addItems(COUNTRY_SUGGESTIONS)
+        self.country_combo.addItems(_country_display_suggestions())
         self.country_combo.setCurrentText("")
 
         self.rx_spin = QDoubleSpinBox()
@@ -5536,7 +5564,7 @@ class ManualChannelDialog(QDialog):
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "callsign": self.callsign_edit.text().strip(),
-            "country": self.country_combo.currentText().strip(),
+            "country": i18n.country_key(self.country_combo.currentText()),
             "rx_frequency": self.rx_spin.value(),
             "tx_frequency": self.tx_spin.value(),
             "mode": self.mode_combo.currentText(),
@@ -5574,7 +5602,7 @@ class ManualChannelDialog(QDialog):
 
     def load(self, entry: dict[str, Any]) -> None:
         self.callsign_edit.setText(str(entry.get("callsign", "")))
-        self.country_combo.setCurrentText(str(entry.get("country", "")))
+        self.country_combo.setCurrentText(i18n.country(str(entry.get("country", ""))))
         rx = entry.get("rx_frequency")
         self.rx_spin.setValue(float(rx) if rx is not None else 0.0)
         tx = entry.get("tx_frequency")
@@ -5650,7 +5678,7 @@ class ManualChannelsEditor(QWidget):
     def _refresh_row(self, row: int) -> None:
         entry = self._entries[row]
         self.table.setItem(row, 0, QTableWidgetItem(str(entry.get("callsign", ""))))
-        self.table.setItem(row, 1, QTableWidgetItem(str(entry.get("country", ""))))
+        self.table.setItem(row, 1, QTableWidgetItem(i18n.country(str(entry.get("country", "")))))
         self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("rx_frequency", ""))))
         self.table.setItem(row, 3, QTableWidgetItem(str(entry.get("tx_frequency", ""))))
         self.table.setItem(row, 4, QTableWidgetItem(str(entry.get("mode", ""))))
@@ -8110,10 +8138,13 @@ class RoamingZonesEditor(QWidget):
         by_country: dict[str, list] = {}
         for cluster in self._clusters:
             by_country.setdefault(cluster.country, []).append(cluster)
-        sorted_countries = sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿"))
+        def display_name(iso: str) -> str:
+            return i18n.country(_COUNTRY_NAME_BY_ISO.get(iso, iso)) if iso else tr("(unbekannt)")
+
+        sorted_countries = sorted(by_country, key=lambda c: (not c, display_name(c).casefold()))
         for index, country in enumerate(sorted_countries):
             tree = self._cluster_trees[index % len(self._cluster_trees)]
-            country_name = _COUNTRY_NAME_BY_ISO.get(country, country or tr("(unbekannt)"))
+            country_name = display_name(country)
             country_clusters = by_country[country]
             country_item = QTreeWidgetItem([f"{country_name} ({len(country_clusters)})"])
             tree.addTopLevelItem(country_item)
@@ -8736,7 +8767,9 @@ class ZonesEditor(QWidget):
         # configure() -> _show_global_values() -> set_values() again; this flag prevents
         # the second call from re-entering the refresh_from_global() block.
         self._loading_global_zones: bool = False
-        self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, tr("Land"))
+        self.countries_editor = MultiColumnStringListEditor(
+            COUNTRY_SUGGESTIONS, tr("Land"), display=i18n.country, key=i18n.country_key
+        )
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
@@ -11417,7 +11450,7 @@ class AprsSymbolPickerDialog(QDialog):
         )
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText(tr("Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…"))
+        self.search_edit.setPlaceholderText(tr("Suchen (z.B. \"Relais\", \"Auto\", \"/>\")…"))
         self.search_edit.textChanged.connect(self._refresh_list)
 
         self.list_widget = QListWidget()
@@ -11446,7 +11479,9 @@ class AprsSymbolPickerDialog(QDialog):
         self.search_edit.setFocus()
 
     def _search_key_for(self, table: str, code: str, description: str) -> str:
-        return f"{table}{code}   {description}".lower()
+        # The spec's English name stays searchable in the German UI too: APRS users know
+        # the symbols by those names (aprs.fi, symbolsX.txt).
+        return f"{table}{code}   {description}   {i18n.english(description)}".lower()
 
     def _refresh_list(self) -> None:
         previously_selected = self._selected_entry()
@@ -16465,7 +16500,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         color = "#15803d" if verdict == "channel" else "#b91c1c"
         self.setWindowTitle(tr("Kanal {callsign} - alle Quellen").format(callsign=comparison.callsign))
         self.verdict_label.setText(
-            f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(comparison.country)} · "
+            f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(i18n.country(comparison.country))} · "
             f"<span style='color:{color}'><b>{html.escape(verdict_text)}</b></span> "
             + html.escape(tr(
                 "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) "
@@ -17226,7 +17261,7 @@ class ChannelComparisonTab(QWidget):
         return [
             tr(self.SEVERITY_LABELS.get(severity, severity)),
             comparison.callsign,
-            comparison.country,
+            i18n.country(comparison.country),
             "\n".join(sorted({
                 f"{repeater.rx_frequency:.4f} / {source_corrections.repeater_input_text(repeater)}"
                 for repeater in comparison.per_source.values() if repeater is not None
@@ -17881,11 +17916,11 @@ _CHANNEL_TABLE_COLUMNS: list[tuple[str, Any]] = [
     ("Netzwerke (Relais)", lambda c: ", ".join(sorted(c.repeater.networks))),
     ("Ort", lambda c: c.repeater.city),
     ("Bundesland/Region", lambda c: c.repeater.state),
-    ("Land", lambda c: c.repeater.country),
+    ("Land", lambda c: i18n.country(c.repeater.country)),
     ("Breitengrad", lambda c: "" if c.repeater.latitude is None else f"{c.repeater.latitude:.5f}"),
     ("Längengrad", lambda c: "" if c.repeater.longitude is None else f"{c.repeater.longitude:.5f}"),
     ("Locator", lambda c: c.repeater.grid_square),
-    ("Color Code", lambda c: "" if c.repeater.color_code is None else str(c.repeater.color_code)),
+    ("Farbcode", lambda c: "" if c.repeater.color_code is None else str(c.repeater.color_code)),
     ("CTCSS TX", lambda c: "" if c.repeater.ctcss_uplink is None else f"{c.repeater.ctcss_uplink:.1f}"),
     ("CTCSS RX", lambda c: "" if c.repeater.ctcss_downlink is None else f"{c.repeater.ctcss_downlink:.1f}"),
     ("Hotspot", lambda c: tr("Ja") if c.repeater.is_hotspot else tr("Nein")),
@@ -19587,9 +19622,9 @@ class CacheManagerDialog(QDialog):
                     else:
                         group = 2
                     rows.append((group, country, status))
-                rows.sort(key=lambda row: (row[0], row[1]))
+                rows.sort(key=lambda row: (row[0], i18n.country(row[1]).casefold()))
                 for group, country, status in rows:
-                    list_item = QListWidgetItem(f"{country} — {_format_cache_status(status)}")
+                    list_item = QListWidgetItem(f"{i18n.country(country)} — {_format_cache_status(status)}")
                     list_item.setData(Qt.ItemDataRole.UserRole, country)
                     if group == 0:
                         font = list_item.font()
@@ -19698,7 +19733,7 @@ class CacheManagerDialog(QDialog):
                         "Folgende(s) Land/Länder wird/werden aktuell in keiner Zonen-/"
                         "Codeplug-Konfiguration referenziert: {countries}.\n\n"
                         "Trotzdem aktualisieren?"
-                    ).format(countries=", ".join(unused)),
+                    ).format(countries=", ".join(i18n.country(c) for c in unused)),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
@@ -19716,7 +19751,7 @@ class CacheManagerDialog(QDialog):
         self._refresh_status()
         QMessageBox.information(
             self, tr("Aktualisiert"),
-            tr("Aktualisiert: {countries}").format(countries=", ".join(countries)) if countries
+            tr("Aktualisiert: {countries}").format(countries=", ".join(i18n.country(c) for c in countries)) if countries
             else tr("Nichts zu aktualisieren.")
         )
 
