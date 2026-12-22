@@ -594,6 +594,40 @@ you are on:
 
 The roaming thresholds (when to change) stay as set in the CPS; cpgen does not touch them.
 
+### How reachability is calculated
+
+cpgen estimates whether a repeater and a radio can hear each other, in both directions,
+from the terrain between them. It is used in two places: "Radio coverage outside zone
+boundaries" (Zones tab), which adds outside repeaters to geo-, DOK- and Distrikt zones,
+and the tool "Tools -> Calculate Radio Horizon", which shows one path in detail.
+
+**How it works.** The terrain comes from the Copernicus DEM (about 30 m grid). Along the
+path cpgen adds up the losses: free space, the Earth's curvature (4/3 Earth radius for
+normal refraction), obstacles in the first Fresnel zone and diffraction over several
+ridges in a row (Deygout). What is left of the transmit power at the receiver, compared
+with the receiver's sensitivity, is the **link margin**. The quality shown is that margin
+on a simple scale: 0 % at the sensitivity limit, 50 % at 10 dB margin, 100 % at 20 dB or
+more. The weaker direction counts. For a zone, the zone is split into small hexagons
+(H3 cells) and every hexagon is checked.
+
+**What you can change, and what it does:**
+
+| Setting | Where | Effect | What to expect |
+|---|---|---|---|
+| Antenna height above ground (radio) | Device defaults -> Radio Horizon, per codeplug | The most effective setting: a higher antenna sees over nearby obstacles and further over the horizon | From handheld (1.5 m) to roof (8 m) or mast, clearly more repeaters reach the zone, often much further away |
+| Antenna height above ground (repeater) | General -> Radio Horizon | Assumed height of the repeater antenna (default 20 m) | Higher: more distant repeaters count as reachable |
+| Power (ERP, EIRP, or transmitter + cable + antenna) | Both places | More power = more link margin, in dB: double the power gives only 3 dB more | Little effect alone; a hill in the way stays a hill |
+| Cable loss, antenna gain | Both places, with "Transmitter + cable + antenna" | Cable loss subtracts, antenna gain adds, directly in dB | A 6 dBi mobile antenna instead of a rubber duck is worth as much as four times the power |
+| Receiver sensitivity | Both places | Lower (more negative) dBm = hears weaker signals | A few dB change the quality by 5 % per dB |
+| Minimum quality up-/downlink | Zones tab, "Radio coverage outside zone boundaries" | How good both directions must be for an outside repeater to count | Low (e.g. 25 %): more repeaters, some noisy; high (75 %): fewer, but reliable ones |
+| On/off per zone type (geo, DOK, Distrikt) | Zones tab | Whether outside repeaters are added at all | Off: only the repeaters inside the zone border |
+
+The calculation looks at most 350 km around a zone; that distance is fixed. The result
+is an estimate: buildings, trees, local noise, antenna patterns and the weather are not
+in the model. A repeater shown as reachable is worth trying, not a promise. For DMR,
+C4FM and D-Star there is no gradual noise: below the sensitivity the signal is gone, so
+for digital modes keep a margin. Details: [Radio Horizon](FEATURES.md#radio-horizon).
+
 ### Ground rules
 
 - **Digital, not by hand.** No channel is typed in, no zone arranged by hand. cpgen uses the
@@ -780,6 +814,15 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 | repeatermap.de | Large European list, many FM and digital repeaters | Apply at <https://repeatermap.de/Imprint.php> and mention that you use cpgen to generate codeplugs. |
 | RepeaterBook | Large list, strong in North America, also Europe | The procedure is still unclear; this will be updated when known. |
 | Open Repeater (openrepeater.org) | Further repeaters | Free: register on openrepeater.org. A key allows 30 requests per day; cpgen asks once per country and cache age. |
+
+**RepeaterBook data is for personal use.** RepeaterBook's data-use policy
+(<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) forbids passing its data on
+without its written permission. A codeplug built with a RepeaterBook token is therefore
+for your own radio only - do not share it, publish it or hand it to others. Its
+`SOURCES.txt` says so ("Data courtesy of RepeaterBook.com"). cpgen keeps RepeaterBook data
+for one day at most, does not follow redirects with the token, waits as long as
+RepeaterBook's `Retry-After` asks after a block, and never puts RepeaterBook values into a
+correction mail to another source - the mail only links to the RepeaterBook entry.
 
 repeatermap.de answers with several countries at once. cpgen assigns fixed repeater
 callsigns to their country before merging, so each repeater lands in the right country

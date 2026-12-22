@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RepeaterBook terms: its data is kept one day at most (older files are deleted, the saved channel preview too); a 429 block lasts as long as `Retry-After` says; redirects are not followed with the token; `SOURCES.txt` says "Data courtesy of RepeaterBook.com" and that such a codeplug is for personal use only. The General tab and the READMEs say so too.
+- Correction mails and form texts to other sources contain no RepeaterBook values or RepeaterBook-based conflicts, say why, and link the entries of all compared sources (RepeaterBook included).
+- README: new section "How reachability is calculated" - the propagation model, its settings and what each changes.
+
 - Channel map: the zone channel table colors a channel by its worst source conflict (critical/medium/harmless), with a legend below; a click on a colored row shows its sources and the conflict.
 - Map marker click / channel right-click opens only the channel's "all sources" detail window, no extra list window.
 - Map type in General ("Map type": street map, topographic, light, satellite) applies to every map and to the codeplug PDF; the per-map "Map:" selectors are gone.

@@ -10194,6 +10194,16 @@ def _channels_cache_path(cpgen_config, cache_config: dict[str, Any], countries: 
     return cpgen_config.cache_dir / "channel-preview" / f"{digest}.pickle"
 
 
+def _channels_cache_max_age_days(cpgen_config) -> float:
+    """A stored result holds RepeaterBook data once a token is set; RepeaterBook's terms
+    allow no longer retention than its own one-day cache (repeaterbook.py)."""
+    from repeaterbook import REPEATERBOOK_MAX_CACHE_DAYS
+
+    if cpgen_config.repeaterbook_api_token:
+        return min(cpgen_config.max_cache_age_days, REPEATERBOOK_MAX_CACHE_DAYS)
+    return cpgen_config.max_cache_age_days
+
+
 def _load_cached_channels(path: Path, max_age_days: float) -> tuple | None:
     import pickle
 
@@ -10522,7 +10532,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 # Keyed after the build: a source it just re-fetched has its new mtime.
                 _save_cached_channels(
                     _channels_cache_path(self.cpgen_config, self.cache_config, self.cache_countries),
-                    built, self.cpgen_config.max_cache_age_days,
+                    built, _channels_cache_max_age_days(self.cpgen_config),
                 )
             self.finished_build.emit(*built)
         except radiohorizon_zones.ZoneCheckCancelled:
@@ -11072,7 +11082,7 @@ class CodeplugChannelsMapPanel(QWidget):
             return
         countries = list(codeplug.zone_filters.get("countries") or [])
         cached = _load_cached_channels(
-            _channels_cache_path(cpgen_config, cache_config, countries), cpgen_config.max_cache_age_days
+            _channels_cache_path(cpgen_config, cache_config, countries), _channels_cache_max_age_days(cpgen_config)
         )
         if cached is None or self._channels_ever_built:
             return
@@ -16107,6 +16117,13 @@ class GeneralTab(QWidget):
             "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
             "Stand."
         )))
+        # RepeaterBook's data-use policy forbids redistribution without written permission
+        # (repeater_sources.PERSONAL_USE_NOTICE goes into SOURCES.txt of such a codeplug).
+        self._form.addRow(_wrapped_label(tr(
+            "⚠ Mit RepeaterBook-Token: Codeplugs mit RepeaterBook-Daten sind nur zur persönlichen "
+            "Nutzung bestimmt und dürfen nicht weitergegeben werden. cpgen behält RepeaterBook-Daten "
+            "höchstens einen Tag und schickt sie in keiner Korrekturmail mit."
+        )))
         self.repeaterbook_token_edit.setToolTip(
             tr(
                 "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
@@ -17071,16 +17088,13 @@ class _ChannelComparisonDetailDialog(QDialog):
         sender = self._ask_sender()
         if sender is None:
             return  # no report without the sender's own details
-        record = comparison.per_source[key]
-        diffs = source_corrections.differences(key, comparison, self._merged, self._sources, self._labels)
-        compared = [self._labels.get(other, other) for other in sorted(comparison.per_source)]
-        found = source_corrections.findings(key, comparison, self._merged, self._sources, correction.german)
+        report = source_corrections.report(
+            key, comparison, self._merged, self._sources, self._labels, correction.german,
+        )
         if correction.url.startswith("mailto:"):
-            QDesktopServices.openUrl(QUrl(source_corrections.mail_url(
-                correction.url, record, diffs, compared, correction.german, sender, found,
-            )))
+            QDesktopServices.openUrl(QUrl(source_corrections.mail_url(correction.url, report, correction.german, sender)))
             return
-        comment = source_corrections.comment(record, diffs, compared, correction.german, sender, found)
+        comment = source_corrections.comment(report, correction.german, sender)
         # A foreign web form cannot be pre-filled from here: the comment goes to the
         # clipboard, ready to paste into the form's comment field.
         QGuiApplication.clipboard().setText(comment)
@@ -17091,7 +17105,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         finally:
             QApplication.restoreOverrideCursor()
         QDesktopServices.openUrl(QUrl(page))
-        _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
+        _CorrectionHelpDialog(self, self._labels.get(key, key), correction, report.diffs, comment).show()
 
     def _ask_sender(self) -> "source_corrections.Sender | None":
         """The operator's details; if callsign, name or email is missing, ask for them and

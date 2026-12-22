@@ -9121,3 +9121,28 @@ executable is never in the way.
     ignored the "Kartentyp" setting. They render with the type current at load time; only the
     `_build_map_html()` maps re-render live on a change.
 
+512. **RepeaterBook data: one day, personal use, never in another source's correction.**
+    Owner request, matching RepeaterBook's data-use policy
+    (https://www.repeaterbook.com/wiki/doku.php?id=data_use: no redistribution, offline
+    bundling or refreshing another directory without written permission; attribution
+    "Data courtesy of RepeaterBook.com"). `REPEATERBOOK_MAX_CACHE_DAYS = 1` caps the
+    country files whatever `max_cache_age_days` says; an expired file is deleted before the
+    download instead of serving as a rate-limit fallback (so a blocked day has no
+    RepeaterBook data). The channel-preview pickle cache uses the same cap while a token is
+    set. `source_corrections.report()` drops RepeaterBook's record and every conflict that
+    names it (in `sources` or a param) from a report to any other source; a difference left
+    without any reason can only stem from RepeaterBook and becomes "[bitte prüfen]", a
+    tone or mode only RepeaterBook reports is not named. A report to RepeaterBook itself
+    keeps its own data. `SOURCES.txt` of a codeplug with RepeaterBook channels carries a
+    personal-use notice. The comparison cache is not capped: its fingerprint holds the
+    RepeaterBook file's mtime, so it is recomputed when that file is renewed.
+
+513. **RepeaterBook client: no redirects, Retry-After honored; User-Agent stays fixed.**
+    RepeaterBook's API terms ask to stop at a redirect on an authenticated request and to
+    honor Retry-After. `_NO_REDIRECT_OPENER` never follows 3xx (urlopen would resend
+    X-RB-App-Token to the new address); the 3xx is an error. A 429 cooldown is
+    Retry-After (seconds or HTTP date) when sent, else `RATE_LIMIT_COOLDOWN_HOURS`. The
+    terms also want a version in the User-Agent, but #68 fixed one literal on owner request
+    and RepeaterBook binds app tokens to the exact User-Agent (`ua_mismatch`, #393): a
+    version that changes per release would lock every user out after each update. Left
+    fixed until the owner decides.

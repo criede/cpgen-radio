@@ -378,6 +378,7 @@ _CATALOG_EN: dict[str, str] = {
     "API-Token (optional):": "API Token (optional):",
     "API-Key (optional):": "API Key (optional):",
     "Token anfordern": "Request Token",
+    "⚠ Mit RepeaterBook-Token: Codeplugs mit RepeaterBook-Daten sind nur zur persönlichen Nutzung bestimmt und dürfen nicht weitergegeben werden. cpgen behält RepeaterBook-Daten höchstens einen Tag und schickt sie in keiner Korrekturmail mit.": "⚠ With a RepeaterBook token: codeplugs with RepeaterBook data are for personal use only and must not be passed on. cpgen keeps RepeaterBook data for one day at most and never sends it in a correction mail.",
     "🗑 Löschen": "🗑 Delete",
 
     # --- Zones (ZonesEditor) ---
@@ -1222,6 +1223,8 @@ _CATALOG_EN: dict[str, str] = {
     '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict white.',
     'Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'While cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
     'Dein Eintrag: {entry}': 'Your entry: {entry}',
+    'Links zu den Quellen:': 'Links to the sources:',
+    'Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in dieser Mail stehen; der Eintrag dort ist nur verlinkt.': "Under RepeaterBook's terms of use, no RepeaterBook data may appear in this mail; its entry is only linked.",
     'Vermutlich korrekte Daten:': 'Presumably correct data:',
     '- {field}: bei dir {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',
     '(keine Angabe)': '(not given)',

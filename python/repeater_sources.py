@@ -295,7 +295,8 @@ class RepeaterBookSource(_PerCountryClientSource):
     key = "repeaterbook"
     description = "Große weltweite Relaisdatenbank (FM, DMR, D-Star, C4FM u.a.), Schwerpunkt Nordamerika; braucht ein App-Token."
     label = "RepeaterBook"
-    attribution = "RepeaterBook (repeaterbook.com)"
+    # Wording verbatim from https://www.repeaterbook.com/wiki/doku.php?id=data_use.
+    attribution = "Data courtesy of RepeaterBook.com"
     url = "repeaterbook.com"
     needs_token = True
     priority = {"frequency": 30, "ctcss": 30, "color_code": 30, "location": 30, "status": 30}
@@ -956,10 +957,21 @@ def sources_text(channels: Any) -> str:
     ]
     if not lines:
         return ""
-    return (
+    text = (
         "Relaisdaten in diesem Codeplug stammen von / Repeater data in this codeplug comes from:\n"
         + "\n".join(lines) + "\n"
     )
+    if "repeaterbook" in used:
+        text += "\n" + PERSONAL_USE_NOTICE + "\n"
+    return text
+
+
+# RepeaterBook's data-use policy forbids redistribution and offline bundling without its
+# written permission, so a codeplug that contains its data is for its builder only.
+PERSONAL_USE_NOTICE = (
+    "Dieser Codeplug enthält RepeaterBook-Daten: nur zur persönlichen Nutzung, nicht weitergeben.\n"
+    "This codeplug contains RepeaterBook data: for personal use only, do not pass it on."
+)
 
 
 def record_links(repeater: Any) -> list[tuple[str, str]]:

@@ -10,6 +10,7 @@ the data is left as a placeholder - cpgen cannot know it, and a report must not 
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -327,8 +328,10 @@ def _tone_difference(merged: Any, others: dict[str, Any], labels: dict[str, str]
     tone = f"{merged.ctcss_uplink:.1f}"
     stating = sorted(_name(labels, key) for key, other in others.items()
                      if other.ctcss_uplink is not None and f"{other.ctcss_uplink:.1f}" == tone)
-    if stating:
-        reasons.append(("CTCSS-Subton {tone} Hz gemeldet von {sources}.", {"tone": tone, "sources": ", ".join(stating)}))
+    if not stating:
+        # Only a withheld source (WITHHELD_SOURCE) knows the tone: it may not be passed on.
+        return Difference("CTCSS TX", "", "[CTCSS-Subton bitte ergänzen]", reasons)
+    reasons.append(("CTCSS-Subton {tone} Hz gemeldet von {sources}.", {"tone": tone, "sources": ", ".join(stating)}))
     return Difference("CTCSS TX", "", tone, reasons)
 
 
@@ -340,7 +343,9 @@ def _mode_difference(
     incomplete record, not a wrong one) or with nothing missing."""
     if not record.modes:
         return None
-    missing = _missing_modes(record, merged, getattr(source, "listed_modes", None))
+    # A mode only a withheld source (WITHHELD_SOURCE) reports is not named.
+    missing = {mode for mode in _missing_modes(record, merged, getattr(source, "listed_modes", None))
+               if any(mode in other.modes for other in others.values())}
     if not missing:
         return None
     reasons = [
@@ -377,6 +382,73 @@ def entry_text(repeater: Any) -> str:
     return " ".join(parts)
 
 
+# RepeaterBook's data-use policy (https://www.repeaterbook.com/wiki/doku.php?id=data_use)
+# forbids using its data to build or refresh another repeater directory without written
+# permission - a correction mail to another source must carry none of its values.
+WITHHELD_SOURCE = "repeaterbook"
+
+
+@dataclass
+class Report:
+    """Everything a correction to one source says - built by report()."""
+
+    record: Any
+    diffs: list[Difference]
+    compared: list[str]
+    found: list[str]
+    links: list[tuple[str, str]]  # (source label, entry page) of every compared source
+    withheld: bool  # WITHHELD_SOURCE's values were left out
+
+
+def _mentions(conflict: Any, key: str) -> bool:
+    if key in conflict.sources:
+        return True
+    texts = [str(item) for value in conflict.params.values()
+             for item in (value if isinstance(value, (list, tuple)) else [value])]
+    return any(key in text for text in texts)
+
+
+def _shareable(comparison: Any, recipient: str) -> Any:
+    """`comparison` without WITHHELD_SOURCE's record and its conflicts, unless the report
+    goes to that source itself (its own data back to it)."""
+    if recipient == WITHHELD_SOURCE or WITHHELD_SOURCE not in comparison.per_source:
+        return comparison
+    return dataclasses.replace(
+        comparison,
+        per_source={key: value for key, value in comparison.per_source.items() if key != WITHHELD_SOURCE},
+        conflicts=[conflict for conflict in comparison.conflicts if not _mentions(conflict, WITHHELD_SOURCE)],
+        provided={key: value for key, value in (comparison.provided or {}).items() if key != WITHHELD_SOURCE},
+    )
+
+
+def report(
+    key: str, comparison: Any, merged: Any, sources: list[Any], labels: dict[str, str], german: bool,
+) -> Report:
+    """The correction to source `key`. A merged value no shared source backs (no reason
+    left once WITHHELD_SOURCE is removed) can only stem from it: it becomes "[bitte prüfen]"."""
+    import repeater_sources
+
+    shared = _shareable(comparison, key)
+    withheld = shared is not comparison
+    diffs = differences(key, shared, merged, sources, labels)
+    if withheld:
+        diffs = [diff if diff.reasons or diff.correct.startswith("[")
+                 else dataclasses.replace(diff, correct="[bitte prüfen]") for diff in diffs]
+    links: list[tuple[str, str]] = []
+    for record in comparison.per_source.values():
+        for label, url in repeater_sources.record_links(record):
+            if all(label != known for known, _url in links):
+                links.append((label, url))
+    return Report(
+        record=comparison.per_source[key],
+        diffs=diffs,
+        compared=[_name(labels, other) for other in sorted(shared.per_source)],
+        found=findings(key, shared, merged, sources, german),
+        links=links,
+        withheld=withheld,
+    )
+
+
 def _text(german: bool, text: str) -> str:
     return text if german else i18n.english(text)
 
@@ -394,23 +466,31 @@ def findings(key: str, comparison: Any, merged: Any, sources: list[Any], german:
     ]
 
 
-def explanation(
-    record: Any, diffs: list[Difference], compared: list[str], german: bool,
-    found: list[str] | None = None,
-) -> str:
+def explanation(report: Report, german: bool) -> str:
     """The report text shared by the mail body and the fill-in help's comment field: how the
     deviation was found (cpgen's `found` findings - the reason to look, not proof), the
     presumably correct data with reasons, and placeholders for the sender's own check and
     signature."""
     t = lambda text: _text(german, text)  # noqa: E731
+    record, diffs, found = report.record, report.diffs, report.found
     lines = [
         t("Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag "
           "aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.").format(
-              sources=", ".join(compared)),
+              sources=", ".join(report.compared)),
         "",
         t("Dein Eintrag: {entry}").format(entry=entry_text(record)),
         "",
     ]
+    if report.links:
+        lines.append(t("Links zu den Quellen:"))
+        lines += [f"- {label}: {url}" for label, url in report.links]
+        lines.append("")
+    if report.withheld:
+        lines += [
+            t("Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in "
+              "dieser Mail stehen; der Eintrag dort ist nur verlinkt."),
+            "",
+        ]
     if found:
         lines.append(t("cpgen hat dazu gemeldet:"))
         lines += [f"- {text}" for text in found]
@@ -434,25 +514,20 @@ def explanation(
     return "\n".join(lines)
 
 
-def comment(
-    record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender,
-    found: list[str] | None = None,
-) -> str:
+def comment(report: Report, german: bool, sender: Sender) -> str:
     """The text for a web form's comment field: the report plus who sends it - the form
     may not ask for a name, and the operator needs a way to reply."""
     t = lambda text: _text(german, text)  # noqa: E731
-    lines = [explanation(record, diffs, compared, german, found), "", t("Gemeldet von:")]
+    lines = [explanation(report, german), "", t("Gemeldet von:")]
     return "\n".join(lines + sender.signature(t))
 
 
-def mail_url(
-    address_url: str, record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender,
-    found: list[str] | None = None,
-) -> str:
+def mail_url(address_url: str, report: Report, german: bool, sender: Sender) -> str:
     """The prepared mail: `address_url` ("mailto:<address>") with subject and body."""
     t = lambda text: _text(german, text)  # noqa: E731
+    record = report.record
     subject = t("Korrektur Relaisliste: {entry}").format(entry=f"{record.callsign} {_frequency_text(record.rx_frequency)} MHz")
-    text = explanation(record, diffs, compared, german, found)
+    text = explanation(report, german)
     if german:
         text = text[:1].lower() + text[1:]  # a German letter continues after "Hallo," in lower case
     body = "\n".join([

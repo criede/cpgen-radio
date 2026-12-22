@@ -620,6 +620,41 @@ Kanal man steht:
 Die Roaming-Schwellen (ab wann gewechselt wird) bleiben, wie im CPS eingestellt; cpgen fasst
 sie nicht an.
 
+### Wie die Erreichbarkeit berechnet wird
+
+cpgen schätzt aus dem Gelände dazwischen, ob sich ein Relais und ein Funkgerät in beide
+Richtungen hören. Das wird an zwei Stellen genutzt: „Funkabdeckung außerhalb der
+Zonengrenzen“ (Tab „Zonen“) nimmt Relais von außerhalb in Geo-, DOK- und Distrikt-Zonen
+auf, und das Werkzeug „Tools -> 📡 Radiohorizont berechnen“ zeigt einen Funkweg im Detail.
+
+**So wird gerechnet.** Das Gelände stammt aus dem Copernicus-DEM (etwa 30-m-Raster).
+Entlang des Wegs zählt cpgen die Verluste zusammen: Freiraum, Erdkrümmung (4/3-Erdradius
+für normale Brechung), Hindernisse in der ersten Fresnelzone und Beugung über mehrere
+Kämme hintereinander (Deygout). Was von der Sendeleistung beim Empfänger ankommt,
+verglichen mit dessen Empfindlichkeit, ist die **Reserve** (Link-Margin). Die angezeigte
+Qualität ist diese Reserve auf einer einfachen Skala: 0 % an der Empfindlichkeitsgrenze,
+50 % bei 10 dB Reserve, 100 % ab 20 dB. Es zählt die schwächere Richtung. Für eine Zone
+wird die Zone in kleine Sechsecke (H3-Zellen) zerlegt und jedes Sechseck geprüft.
+
+**Was man einstellen kann und was es bewirkt:**
+
+| Einstellung | Wo | Wirkung | Was zu erwarten ist |
+|---|---|---|---|
+| Antennenhöhe über Grund (Funkgerät) | Geräte-Standardwerte -> Radiohorizont, pro Codeplug | Die wirksamste Einstellung: eine höhere Antenne sieht über nahe Hindernisse und weiter über den Horizont | Vom Handfunkgerät (1,5 m) zu Dach (8 m) oder Mast kommen deutlich mehr Relais in die Zone, oft viel weiter entfernte |
+| Antennenhöhe über Grund (Relais) | Allgemein -> Radiohorizont | Angenommene Höhe der Relaisantenne (Standard 20 m) | Höher: mehr entfernte Relais gelten als erreichbar |
+| Leistung (ERP, EIRP oder Sender + Kabel + Antenne) | An beiden Stellen | Mehr Leistung = mehr Reserve, in dB: doppelte Leistung bringt nur 3 dB | Allein wenig Wirkung; ein Berg im Weg bleibt ein Berg |
+| Kabelverlust, Antennengewinn | An beiden Stellen, bei „Sender + Kabel + Antenne“ | Kabelverlust zieht ab, Antennengewinn kommt dazu, direkt in dB | Eine 6-dBi-Mobilantenne statt Gummiwendel bringt so viel wie vierfache Leistung |
+| Empfängerempfindlichkeit | An beiden Stellen | Niedrigere (negativere) dBm = hört schwächere Signale | Jedes dB ändert die Qualität um 5 % |
+| Mindestqualität Up-/Downlink | Tab „Zonen“, „Funkabdeckung außerhalb der Zonengrenzen“ | Wie gut beide Richtungen sein müssen, damit ein Relais von außerhalb zählt | Niedrig (z. B. 25 %): mehr Relais, manche verrauscht; hoch (75 %): weniger, aber verlässliche |
+| Ein/aus je Zonentyp (Geo, DOK, Distrikt) | Tab „Zonen“ | Ob Relais von außerhalb überhaupt dazukommen | Aus: nur die Relais innerhalb der Zonengrenze |
+
+Gesucht wird höchstens 350 km um eine Zone; dieser Abstand ist fest. Das Ergebnis ist
+eine Schätzung: Gebäude, Bäume, örtliche Störungen, Antennendiagramme und Wetter stehen
+nicht im Modell. Ein als erreichbar gezeigtes Relais ist einen Versuch wert, kein
+Versprechen. Bei DMR, C4FM und D-Star gibt es kein allmähliches Rauschen: unter der
+Empfindlichkeit ist das Signal weg, also bei Digitalbetrieb Reserve einplanen. Details:
+[Radio Horizon](FEATURES.md#radio-horizon) (englisch).
+
 ### Grundsätze
 
 - **Digital statt von Hand.** Kein Kanal wird eingetippt, keine Zone von Hand sortiert.
@@ -815,6 +850,16 @@ Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-da
 | repeatermap.de | Große europäische Liste, viele FM- und Digitalrelais | Unter <https://repeatermap.de/Imprint.php> beantragen und angeben, dass man cpgen zum Erzeugen von Codeplugs nutzt. |
 | RepeaterBook | Große Liste, stark in Nordamerika, auch Europa | Das Verfahren ist noch unklar; folgt hier, sobald bekannt. |
 | Open Repeater (openrepeater.org) | Weitere Relais | Kostenlos: auf openrepeater.org registrieren. Ein Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land und Cache-Alter. |
+
+**RepeaterBook-Daten sind zur persönlichen Nutzung.** Die Datennutzungsregeln von
+RepeaterBook (<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) verbieten die
+Weitergabe der Daten ohne schriftliche Erlaubnis. Ein Codeplug, der mit RepeaterBook-Token
+erzeugt wurde, ist darum nur für das eigene Funkgerät - nicht weitergeben, veröffentlichen
+oder anderen überlassen. Seine `SOURCES.txt` sagt das („Data courtesy of RepeaterBook.com“).
+cpgen behält RepeaterBook-Daten höchstens einen Tag, folgt mit dem Token keiner
+Weiterleitung, wartet nach einer Sperre so lange, wie RepeaterBooks `Retry-After` verlangt,
+und schreibt nie RepeaterBook-Werte in eine Korrekturmail an eine andere Quelle - die Mail
+verlinkt den RepeaterBook-Eintrag nur.
 
 repeatermap.de antwortet mit mehreren Ländern auf einmal. cpgen ordnet feste
 Relaisrufzeichen vor dem Zusammenführen ihrem Land zu, damit jedes Relais in der richtigen

@@ -157,9 +157,9 @@ recalculation during later codeplug generation.
 
 Generated GEO, DOK-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
-Zones tab configures minimum reciprocal quality (default 50%) and minimum covered share of
-the deterministic global H3 resolution-8 grid (default 10%). Boundary cells are weighted by
-their actual overlap with the zone. These defaults can be overridden per codeplug;
+Zones tab configures the minimum reciprocal quality (default 50%); a repeater counts as
+reachable once one H3 cell of the zone reaches it in both directions (coarse cells first,
+their finer children only where needed). These defaults can be overridden per codeplug;
 the candidate search distance is deliberately fixed at 350 km. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.

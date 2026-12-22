@@ -1103,6 +1103,9 @@ Every consumer iterates the registry instead of naming sources:
   source has no route). `source_corrections.py` holds the detail window's field rows, the
   differences of one record from the merged channel with the fusion's reasons, and the
   report text used both for the prepared mail and the web form's fill-in help
+  (`source_corrections.report()`: a report to any source but RepeaterBook leaves out
+  RepeaterBook's record and conflicts, turns a value only it backs into "[bitte prüfen]",
+  says why, and links every compared source's entry)
 - `cache_admin.py` and the cache dialog
 - the "Zugänge prüfen" table
 
@@ -1167,7 +1170,10 @@ Each live data source (`repeaterbook.py`, `brandmeister.py`, `repeatermapde.py`,
 subdirectory of `cache_dir` (`config.CpgenConfig.cache_dir`, defaulting to
 `~/.cache/cpgen` / `%LOCALAPPDATA%/cpgen`), with its own TTL
 (`max_cache_age_days`)  and, for RepeaterBook, a persisted rate-limit cooldown so a 429
-doesn't get retried immediately by a later process. `cache_admin.py` is the GUI's
+doesn't get retried immediately by a later process (its length from `Retry-After` when
+sent). RepeaterBook's own cache lives at most `REPEATERBOOK_MAX_CACHE_DAYS` (1 day, its
+terms allow no offline copy); an older file is deleted, not kept as a fallback, and the
+channel-preview cache follows the same limit while a RepeaterBook token is set. `cache_admin.py` is the GUI's
 management dialog for inspecting/invalidating/refreshing this cache per country. A
 packaged install starts with an empty cache and fills it from live API calls as it's used.
 

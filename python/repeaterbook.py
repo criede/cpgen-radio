@@ -28,6 +28,12 @@ RATE_LIMIT_COOLDOWN_HOURS = 4
 
 RATE_LIMIT_MARKER_FILENAME = "rate_limited_until.json"
 
+# RepeaterBook's API terms allow caching only "as needed to complete the immediate
+# workflow"; scheduled refreshes and offline databases need written approval. So a
+# country file is reused for at most one day, whatever max_cache_age_days says for the
+# other sources (owner request).
+REPEATERBOOK_MAX_CACHE_DAYS = 1
+
 # Holds a SHA-256 fingerprint of the rejected (token, User-Agent) pair - never the token
 # itself - plus repeaterbook.com's own message. A different pair lifts the block by itself.
 CREDENTIALS_REJECTED_MARKER_FILENAME = "credentials_rejected.json"
@@ -129,14 +135,17 @@ class RepeaterBook:
 
         If repeaterbook.com is currently rate-limited (this call or an earlier one, even
         from a previous process - see _mark_rate_limited()), falls back to this country's
-        cache even if stale/expired, rather than raising, as long as there's a cache at all -
-        "some (possibly outdated) data" beats none for a country the caller still wants
-        included in a codeplug."""
+        cache only while it is younger than REPEATERBOOK_MAX_CACHE_DAYS (a forced refresh);
+        an older file is deleted first, because the API terms forbid keeping it."""
         if not self.config.api_token:
             return []
         cache_path = self._cache_path(country)
-        if not force_refresh and self._is_cache_fresh(cache_path):
-            return self._read_cache(cache_path)
+        if self._is_cache_fresh(cache_path):
+            if not force_refresh:
+                return self._read_cache(cache_path)
+        else:
+            # Older than REPEATERBOOK_MAX_CACHE_DAYS: the API terms do not allow keeping it.
+            cache_path.unlink(missing_ok=True)
         try:
             data = self._download(country)
         except RepeaterBookBlockedError:
@@ -178,7 +187,7 @@ class RepeaterBook:
         """Whether this country's own cache file exists and, if so, how many days remain
         before get_country() would consider it stale (config.max_cache_age_days) - used by
         cache_admin.py's cache-management dialog."""
-        return _cache_file_status(self._cache_path(country), self.config.max_cache_age_days)
+        return _cache_file_status(self._cache_path(country), self._max_cache_age_days())
 
     def _cache_path(self, country: str) -> Path:
         return self.config.cache_dir / f"{_slugify(country)}.json"
@@ -195,8 +204,10 @@ class RepeaterBook:
         except (json.JSONDecodeError, KeyError, ValueError, OSError):
             return None
 
-    def _mark_rate_limited(self) -> None:
-        until = time.time() + RATE_LIMIT_COOLDOWN_HOURS * 3600
+    def _mark_rate_limited(self, retry_after_seconds: float | None = None) -> None:
+        """The API terms ask to honor Retry-After; without one the fixed default applies."""
+        cooldown = retry_after_seconds if retry_after_seconds is not None else RATE_LIMIT_COOLDOWN_HOURS * 3600
+        until = time.time() + cooldown
         self._rate_limit_marker_path().write_text(json.dumps({"until": until}), encoding="utf-8")
 
     def _credentials_rejected_marker_path(self) -> Path:
@@ -234,7 +245,10 @@ class RepeaterBook:
         if not path.exists():
             return False
         age_seconds = time.time() - path.stat().st_mtime
-        return age_seconds < self.config.max_cache_age_days * 86400
+        return age_seconds < self._max_cache_age_days() * 86400
+
+    def _max_cache_age_days(self) -> int:
+        return min(self.config.max_cache_age_days, REPEATERBOOK_MAX_CACHE_DAYS)
 
     def _read_cache(self, path: Path) -> list[dict[str, Any]]:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -264,12 +278,18 @@ class RepeaterBook:
             headers["X-RB-App-Token"] = self.config.api_token
         request = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+            with _NO_REDIRECT_OPENER.open(request, timeout=self.config.request_timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
+            if 300 <= exc.code < 400:
+                raise RepeaterBookError(
+                    f"repeaterbook.com answered the request for {country} with a redirect (HTTP {exc.code} "
+                    f"to {exc.headers.get('Location')!r}); not followed, because the API terms forbid "
+                    f"sending the app token on to another address."
+                ) from exc
             if _is_rate_limited(exc.code, body):
-                self._mark_rate_limited()
+                self._mark_rate_limited(_retry_after_seconds(exc.headers.get("Retry-After")))
                 raise RepeaterBookRateLimitedError(
                     f"{_RATE_LIMIT_EXPLANATION} Request for {country} affected. "
                     f"(HTTP {exc.code}: {body}; sent headers: {headers_for_log(headers)})"
@@ -336,6 +356,32 @@ def check_connectivity(config: RepeaterBookConfig | None = None) -> tuple[str, A
     return "ok", i18n.message(
         "{count} Relais für {country} geladen", count=len(repeaters), country=CONNECTIVITY_CHECK_COUNTRY,
     )
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urlopen() follows 3xx by default and would resend X-RB-App-Token to the new address;
+    RepeaterBook's API terms say an authenticated request must stop at a redirect."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    """Retry-After is either delta-seconds or an HTTP date (RFC 9110 10.2.3)."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        from email.utils import parsedate_to_datetime
+
+        return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (TypeError, ValueError):
+        return None
 
 
 def _is_rate_limited(status_code: int, body: str) -> bool:
