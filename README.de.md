@@ -12,39 +12,36 @@ englischen gepflegt.*
 Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die Relais
 dort funken:
 
-- **Neuer Urlaubsort, Familientreffen?** Zuhause vorbereitet: Ort eintragen, und die
-  passenden Kanäle sind auf Knopfdruck im Gerät.
-- **Ungeplant irgendwo?** Möglichst viele Relais sind über ihr Rufzeichen direkt aus
-  alphabetischen Zonen anwählbar; das Rufzeichen des nächsten Relais liefert z. B. eine
-  Smartphone-App wie RepeaterBook.
-- **Was geht von hier aus?** cpgen rechnet das Gelände zwischen Standort und Relais durch und
-  nimmt die erreichbaren in die Zonen - auch das ferne Relais auf dem Berg, nicht aber das
-  nahe hinter dem Hügel (siehe [Die Idee](#die-idee)). So weiß ich, welche ich realistisch
-  probieren kann.
+- **Neuer Urlaubsort, Familientreffen?** Ich will das zuhause vorbereiten: Ort eintragen,
+  und die passenden Kanäle sind auf Knopfdruck im Gerät.
+- **Ungeplant irgendwo?** Ich will möglichst viele Relais direkt über ihr Rufzeichen anwählen
+  können - das Rufzeichen des nächsten Relais finde ich z. B. in einer Smartphone-App wie
+  RepeaterBook.
+- **Was geht von hier aus?** Ich will wissen, welche Relais ich von meinem Standort aus
+  realistisch probieren kann - auch das ferne auf dem Berg, nicht aber das nahe hinter dem
+  Hügel.
 
-Die ganze Welt passt in kein Funkgerät. Was hineinpasst, hängt vom Gerät ab:
+Die ganze Welt passt in kein Funkgerät. Was ich darin haben will, hängt vom Gerät ab:
 
-| Kanalspeicher | Beispiel | Bänder | Was cpgen hineinlegt |
+| Kanalspeicher | Beispiel | Bänder | Was ich darin haben will |
 |---|---|---|---|
-| Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um unsere Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang unserer Fahrrouten |
-| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um unsere Aufenthaltsorte, mit automatischem DMR-Roaming (eine Roam List je Zone); die entlang unserer Fahrrouten |
-| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um unsere Aufenthaltsorte, ohne Roaming; die entlang unserer Fahrrouten |
+| Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
+| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
+| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte (das Gerät kann kein Roaming); die entlang meiner Fahrrouten |
 | Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Aufenthaltsorte |
 
-Das alles, ohne einen einzigen Kanal abzutippen: cpgen erzeugt den Codeplug
-**vollautomatisch** aus aktuellen öffentlichen Relaisdaten und hält ihn **aktuell** - jeder
-neue Lauf übernimmt neue, geänderte und abgeschaltete Relais, von Hand in der GUI oder
-unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am meisten bringt
-das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
-Arbeit und in großem Umfang kaum machbar.
+Kanäle abtippen will ich nicht. Der Codeplug soll von selbst entstehen und aktuell bleiben,
+wenn Relais dazukommen, umziehen oder abgeschaltet werden. Vor allem DMR-Roaming für viele
+Zonen von Hand zu pflegen ist harte Arbeit und in großem Umfang kaum machbar.
 
-Dabei holt cpgen das Beste aus allen verfügbaren Quellen: Es führt internationale
-Relaislisten, nationale Listen und Netz-Dashboards zusammen, ergänzt, was einer Quelle fehlt,
-entscheidet Widersprüche per Mehrheit und zeigt sie an - mit fertiger Korrekturmeldung an die
-Quelle (siehe [Woher die Daten kommen](#woher-die-daten-kommen)).
+Und ich will das Beste aus allen verfügbaren Quellen: Keine Relaisliste ist vollständig und
+fehlerfrei. Zusammen wissen sie mehr, und wo sie sich widersprechen, sieht man, was korrigiert
+werden sollte.
 
-Perspektivisch: Funkgeräte mit 10 m und 23 cm; weitere Analoggeräte, D-Star- und C4FM-Geräte,
-klassische Geräte und China-Radios.
+Wie cpgen das umsetzt, steht unter [So arbeitet cpgen](#so-arbeitet-cpgen).
+
+Perspektivisch möchte ich auch Funkgeräte mit 10 m und 23 cm unterstützen, weitere
+Analoggeräte, D-Star- und C4FM-Geräte, klassische Geräte und China-Radios.
 
 ## Erste Schritte
 

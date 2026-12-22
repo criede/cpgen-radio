@@ -9,39 +9,35 @@ current public repeater data and your own configuration. GUI and command line.
 
 I want to pull out my radio almost anywhere in the world and work the repeaters there:
 
-- **A new holiday spot, a family gathering?** Prepared at home: enter the place, and the
-  right channels are in the radio at the push of a button.
-- **Somewhere unplanned?** As many repeaters as possible can be picked by callsign straight
-  from alphabetical zones; the nearest repeater's callsign comes, for example, from a
-  smartphone app such as RepeaterBook.
-- **What works from here?** cpgen works through the terrain between the place and each
-  repeater and puts the reachable ones into the zones - the distant one on a mountain too,
-  but not the nearby one behind the hill (see [The idea](#the-idea)). So I know which ones I
-  can realistically try.
+- **A new holiday spot, a family gathering?** I want to prepare it at home: enter the place,
+  and the right channels are in the radio at the push of a button.
+- **Somewhere unplanned?** I want to pick as many repeaters as possible straight by callsign
+  - I find the nearest repeater's callsign, for example, in a smartphone app such as
+  RepeaterBook.
+- **What works from here?** I want to know which repeaters I can realistically try from
+  where I am - the distant one on a mountain too, but not the nearby one behind the hill.
 
-No radio holds the whole world. What fits depends on the radio:
+No radio holds the whole world. What I want in it depends on the radio:
 
-| Channel memory | Example | Bands | What cpgen puts in |
+| Channel memory | Example | Bands | What I want in it |
 |---|---|---|---|
-| Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where we stay, with automatic DMR roaming; those along our travel routes |
-| Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where we stay, with automatic DMR roaming (a Roam List per zone); those along our travel routes |
-| Medium | GD77 (OpenGD77) | 2 m and 70 cm; FM, DMR | Those around the places where we stay, without roaming; those along our travel routes |
-| Small | VGC VR-N76 | 2 m and 70 cm; FM only | Those around one or a few places where we stay |
+| Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where I stay, with automatic DMR roaming; those along my travel routes |
+| Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where I stay, with automatic DMR roaming; those along my travel routes |
+| Medium | GD77 (OpenGD77) | 2 m and 70 cm; FM, DMR | Those around the places where I stay (the radio cannot roam); those along my travel routes |
+| Small | VGC VR-N76 | 2 m and 70 cm; FM only | Those around one or a few places where I stay |
 
-All of this without typing a single channel: cpgen builds the codeplug **fully
-automatically** from current public repeater data and keeps it **current** - every new run
-picks up new, changed and switched-off repeaters, by hand in the GUI or unattended as a
-scheduled task (see [Command line](#command-line)). It pays off most with DMR roaming:
-keeping roaming lists for many zones current by hand is hard work, and at scale next to
-impossible.
+I do not want to type channels. The codeplug should build itself and stay current as
+repeaters appear, move or go off the air. Keeping DMR roaming for many zones by hand above
+all is hard work, and at scale next to impossible.
 
-Along the way cpgen makes the best of every available source: it merges international
-repeater lists, national lists and network dashboards, fills in what one source lacks,
-settles contradictions by majority and shows them - with a ready correction report for the
-source (see [Where the data comes from](#where-the-data-comes-from)).
+And I want the best out of every available source: no repeater list is complete and free of
+errors. Together they know more, and where they contradict each other you see what should be
+corrected.
 
-Planned: radios with 10 m and 23 cm; more analog radios, D-Star and C4FM radios, classic
-radios and Chinese radios.
+How cpgen does this: see [How cpgen works](#how-cpgen-works).
+
+Later I would like to support radios with 10 m and 23 cm as well, more analog radios, D-Star
+and C4FM radios, classic radios and Chinese radios.
 
 ## Getting started
 
