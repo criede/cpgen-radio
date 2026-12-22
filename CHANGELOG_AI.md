@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Report by e-mail" in the channel's "all sources" window: a mail draft (German or English,
+  no recipient) with the whole comparison and every source's correction link, e.g. for the
+  repeater's operator. RepeaterBook values are never in it, only its link. Correction mails
+  to other sources also no longer carry a RepeaterBook value hidden in a conflict text
+  (e.g. a tone "taken from another source").
+
 ## v0.0.29 (2026-12-22)
 
 - **Security hardening against hostile source data.** Repeater records are sanitised on

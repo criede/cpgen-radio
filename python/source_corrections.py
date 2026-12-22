@@ -400,25 +400,16 @@ class Report:
     withheld: bool  # WITHHELD_SOURCE's values were left out
 
 
-def _mentions(conflict: Any, key: str) -> bool:
-    if key in conflict.sources:
-        return True
-    texts = [str(item) for value in conflict.params.values()
-             for item in (value if isinstance(value, (list, tuple)) else [value])]
-    return any(key in text for text in texts)
-
-
-def _shareable(comparison: Any, recipient: str) -> Any:
-    """`comparison` without WITHHELD_SOURCE's record and its conflicts, unless the report
-    goes to that source itself (its own data back to it)."""
+def _shareable(comparison: Any, recipient: str, sources: list[Any]) -> Any:
+    """`comparison` without WITHHELD_SOURCE's record, its conflicts recomputed without it
+    (repeaters.comparison_without()) and its warnings dropped, unless the report goes to
+    that source itself (its own data back to it)."""
     if recipient == WITHHELD_SOURCE or WITHHELD_SOURCE not in comparison.per_source:
         return comparison
-    return dataclasses.replace(
-        comparison,
-        per_source={key: value for key, value in comparison.per_source.items() if key != WITHHELD_SOURCE},
-        conflicts=[conflict for conflict in comparison.conflicts if not _mentions(conflict, WITHHELD_SOURCE)],
-        provided={key: value for key, value in (comparison.provided or {}).items() if key != WITHHELD_SOURCE},
-    )
+    shared = repeaters.comparison_without(comparison, sources, WITHHELD_SOURCE)
+    return dataclasses.replace(shared, warnings=[
+        warning for warning in shared.warnings if WITHHELD_SOURCE not in i18n.render(warning).casefold()
+    ])
 
 
 def report(
@@ -428,7 +419,7 @@ def report(
     left once WITHHELD_SOURCE is removed) can only stem from it: it becomes "[bitte prüfen]"."""
     import repeater_sources
 
-    shared = _shareable(comparison, key)
+    shared = _shareable(comparison, key, sources)
     withheld = shared is not comparison
     diffs = differences(key, shared, merged, sources, labels)
     if withheld:
@@ -539,3 +530,92 @@ def mail_url(address_url: str, report: Report, german: bool, sender: Sender) -> 
         *sender.signature(t),
     ]).replace("\n", "\r\n")
     return f"{address_url}?subject={quote(subject)}&body={quote(body)}"
+
+
+def _field_value(label: str, getter: Callable[[Any], str], record: Any, translate: Callable[[str], str]) -> str:
+    value = listed_text(label, record) or str(getter(record) or "")
+    if value in (tr("ja"), tr("nein")):  # the getters speak the GUI language
+        value = translate("ja" if value == tr("ja") else "nein")
+    return value
+
+
+def full_report_text(
+    comparison: Any, sources: list[Any], labels: dict[str, str], german: bool, sender: Sender,
+) -> tuple[str, str]:
+    """(subject, body) of the whole detail window as one mail to anyone - typically the
+    repeater's operator, asked to correct the sources or send the correct data back. Not
+    addressed to a source, so WITHHELD_SOURCE's values are left out (its data-use policy,
+    see above) and the result is merged again without them; its entry is only linked."""
+    import repeater_sources
+
+    t = lambda text: _text(german, text)  # noqa: E731
+    shared = _shareable(comparison, "", sources)
+    withheld = shared is not comparison
+    merged = repeaters.resolve_comparison(shared, sources)[0] if shared.per_source else None
+    keys = sorted(shared.per_source)
+    country = i18n.render(i18n.country_message(comparison.country), (lambda text: text) if german else i18n.english)
+    lines = [
+        t("Hallo,"),
+        "",
+        t("beim Abgleich mehrerer Relaislisten mit cpgen habe ich mir das Relais {callsign} ({country}) "
+          "angesehen. Die Quellen geben dazu Folgendes an:").format(callsign=comparison.callsign, country=country),
+        "",
+    ]
+    for label, getter, _group in FIELDS:
+        groups: dict[str, list[str]] = {}
+        silent: list[str] = []
+        for key in keys:
+            value = _field_value(label, getter, shared.per_source[key], t)
+            if value or delivers(shared, key, label):
+                groups.setdefault(value or t("(keine Angabe)"), []).append(_name(labels, key))
+            else:
+                silent.append(_name(labels, key))
+        parts = []
+        if merged is not None:
+            parts.append(t("Ergebnis: {value}").format(value=_field_value(label, getter, merged, t) or "–"))
+        parts += [f"{value} ({', '.join(names)})" for value, names in groups.items()]
+        if silent:
+            parts.append(t("nicht geliefert von: {sources}").format(sources=", ".join(silent)))
+        lines.append(f"- {t(label)}: " + " | ".join(parts))
+    lines.append("")
+    if merged is not None:
+        lines += [t("\"Ergebnis\" ist das, was cpgen daraus macht (Mehrheit bzw. verlässlichste Quelle) - "
+                    "das muss nicht stimmen, auch die Mehrheit kann irren."), ""]
+    render = (lambda text: text) if german else i18n.english  # countries too (i18n.render())
+    notes = [f"- {i18n.render(conflict.message, render)}" for conflict in shared.conflicts]
+    notes += [f"- {i18n.render(warning, render)}" for warning in shared.warnings]
+    if notes:
+        lines += [t("Konflikte und Warnungen:"), *notes, ""]
+    by_key = {source.key: source for source in sources}
+    lines.append(t("Einträge und Korrekturwege der Quellen:"))
+    for key in sorted(comparison.per_source):
+        record = comparison.per_source[key]
+        source = by_key.get(key)
+        correction = source.correction(record) if source is not None else None
+        pages = [url for _label, url in repeater_sources.record_links(record)]
+        route = ""
+        if correction is not None and correction.url.startswith("mailto:"):
+            route = t("Korrektur per Mail an {address}").format(address=correction.url[len("mailto:"):])
+        elif correction is not None and correction.url and correction.url not in pages:
+            route = t("Korrektur: {url}").format(url=correction.url)
+        elif correction is not None and not correction.url:
+            route = t(correction.hint)
+        lines.append(f"- {_name(labels, key)}: " + "; ".join(part for part in (*pages, route) if part))
+    lines.append("")
+    if withheld:
+        lines += [t("Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in "
+                    "dieser Mail stehen; der Eintrag dort ist nur verlinkt."), ""]
+    lines += [
+        t("Falls etwas davon nicht stimmt: bitte die Einträge über die Links oben korrigieren - oder "
+          "mir die richtigen Daten schicken, dann korrigiere ich sie selbst."),
+        "",
+        t("Vielen Dank und 73"),
+        *sender.signature(t),
+    ]
+    subject = t("Relaisdaten {callsign}: Abgleich der Quellen").format(callsign=comparison.callsign)
+    return subject, "\n".join(lines)
+
+
+def full_report_mail_url(subject: str, body: str) -> str:
+    """A mail draft without a recipient - the user picks one (e.g. the repeater's operator)."""
+    return f"mailto:?subject={quote(subject)}&body={quote(body.replace(chr(10), chr(13) + chr(10)))}"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import math
 import re
@@ -1079,6 +1080,31 @@ def resolve_comparison(comparison: "ChannelComparison", sources: Sequence[Any]) 
         return None, "enrich_only"
     merged.country = comparison.country
     return merged, ("channel" if merged.status in (None, "active") else "dropped")
+
+
+def comparison_without(comparison: "ChannelComparison", sources: Sequence[Any], excluded: str) -> "ChannelComparison":
+    """`comparison` as if source `excluded` had never reported it: its record gone and the
+    cross-source conflicts computed again. Dropping only the conflicts that name it is not
+    enough - a conflict among the others can still carry its value (a tone "taken from
+    another source"). Conflicts not reproducible from the records (a source's own, a border
+    check) are kept unless they name `excluded`."""
+    if excluded not in comparison.per_source:
+        return comparison
+    priorities = _source_priorities(sources)
+    provided = {key: value for key, value in (comparison.provided or {}).items() if key != excluded}
+    group = {key: value for key, value in comparison.per_source.items() if key != excluded}
+
+    def identity(conflict: ChannelConflict) -> tuple:
+        return conflict.field, conflict.description, tuple(conflict.sources), repr(conflict.params)
+
+    reproducible = {identity(c) for c in _compare_group(dict(comparison.per_source), priorities, None, comparison.provided)}
+    conflicts = _compare_group(group, priorities, None, provided) if _voting(group, priorities) else []
+    conflicts += [
+        conflict for conflict in comparison.conflicts
+        if identity(conflict) not in reproducible and excluded not in conflict.sources
+        and not any(excluded in str(value) for value in conflict.params.values())
+    ]
+    return dataclasses.replace(comparison, per_source=group, conflicts=conflicts, provided=provided)
 
 
 def cached_countries(sources: Sequence[Any]) -> list[str]:

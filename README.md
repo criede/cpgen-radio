@@ -229,6 +229,11 @@ How to correct them:
    correction page or a prepared email, and puts a report text on the clipboard; for
    przemienniki.net it opens the pre-filled change form in your GUI language. Fill in how you
    checked it, and send.
+   Don't know the right data yourself? "Report by e-mail" at the bottom of the window opens a
+   mail draft (German or English, no recipient) with the whole comparison and every source's
+   correction link - e.g. to the repeater's operator, asking them to correct the entries or
+   to send you the right data. RepeaterBook's values are left out (its terms of use), only
+   its entry is linked.
 5. Once the source has fixed it, refresh its data (Tools → 🗄️ Cache Management) and calculate
    again: the point moves to the right place.
 

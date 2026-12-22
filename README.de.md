@@ -241,6 +241,11 @@ So korrigiert man sie:
    Korrekturseite der Quelle oder eine vorbereitete Mail und legt einen Meldetext in die
    Zwischenablage; bei przemienniki.net öffnet sich gleich das vorausgefüllte Änderungsformular
    in der Sprache der Oberfläche. Eintragen, wie man es geprüft hat, und absenden.
+   Die richtigen Daten selbst nicht bekannt? „Report per E-Mail“ unten im Fenster öffnet einen
+   Mail-Entwurf (deutsch oder englisch, ohne Empfänger) mit dem ganzen Vergleich und den
+   Korrekturlinks aller Quellen - z. B. an den Relaisbetreiber, mit der Bitte, die Einträge zu
+   korrigieren oder einem die richtigen Daten zu schicken. RepeaterBook-Werte stehen nicht
+   drin (Nutzungsbedingungen), nur der Link auf den Eintrag.
 5. Hat die Quelle es behoben, ihre Daten aktualisieren (Tools → 🗄️ Cache-Management) und neu
    berechnen: Der Punkt liegt dann an der richtigen Stelle.
 

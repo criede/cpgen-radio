@@ -9202,3 +9202,17 @@ executable is never in the way.
     `cpgen._SAFE_OUTPUT_NAME` (path traversal through `callsign-device_id`). Do not
     remove an escape because "the gate already cleaned it". Lower-risk findings are in
     TODO.md ("Security").
+
+519. **Mails without RepeaterBook data recompute the conflicts without it.** Owner request: a
+    "Report per E-Mail" button sends the whole detail window to anyone (typically the
+    repeater's operator), so RepeaterBook's data-use policy applies as for correction mails
+    (#512). Dropping RepeaterBook's column and the conflicts naming it was not enough: a
+    conflict among the other sources carried its value ("Subton 123.0 Hz von anderer Quelle
+    übernommen" for DB0ADB, the tone only RepeaterBook had). `repeaters.comparison_without()`
+    therefore reruns the cross-source checks on the group without the withheld source and
+    keeps only the non-reproducible conflicts (a source's own, border checks) that do not
+    name it; the "Ergebnis" column of the mail is merged again from the remaining sources.
+    Both the new report and the per-source correction mails use it
+    (`source_corrections._shareable()`). No recipient is filled in - cpgen does not know the
+    operator's address; the text also goes to the clipboard because mail programs may cut a
+    long mailto body.

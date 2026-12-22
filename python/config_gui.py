@@ -17019,10 +17019,37 @@ class _ChannelComparisonDetailDialog(QDialog):
         layout.addWidget(self.notes_view, 1)
         self.source_attribution = _source_attribution_label()
         layout.addWidget(self.source_attribution)
+        # The whole window as one mail draft (owner: "z.B. an den Repeaterbetreiber mit der
+        # Bitte um Korrektur oder Mitteilung der korrekten Daten"), in the reader's language.
+        self.report_button = QPushButton(tr("Report per E-Mail"))
+        self.report_button.setToolTip(tr(
+            "Öffnet einen Mail-Entwurf ohne Empfänger mit dem ganzen Report (alle Quellen, Konflikte, "
+            "Korrekturlinks) - z. B. an den Relaisbetreiber, mit der Bitte um Korrektur oder um die "
+            "richtigen Daten. RepeaterBook-Werte stehen nicht drin (Nutzungsbedingungen), nur der Link. "
+            "Der Text liegt zusätzlich in der Zwischenablage, falls das Mailprogramm lange Texte kürzt."
+        ))
+        report_menu = QMenu(self.report_button)
+        report_menu.addAction(tr("Deutsch"), lambda: self._mail_full_report(True))
+        report_menu.addAction(tr("Englisch"), lambda: self._mail_full_report(False))
+        self.report_button.setMenu(report_menu)
         buttons = QHBoxLayout()
+        buttons.addWidget(self.report_button)
         buttons.addStretch(1)
         buttons.addWidget(close_button)
         layout.addLayout(buttons)
+
+    def _mail_full_report(self, german: bool) -> None:
+        comparison = self._comparison
+        if comparison is None:
+            return
+        sender = self._ask_sender()
+        if sender is None:
+            return
+        subject, body = source_corrections.full_report_text(
+            comparison, self._sources, self._labels, german, sender,
+        )
+        QGuiApplication.clipboard().setText(body)
+        _open_external_url(source_corrections.full_report_mail_url(subject, body))
 
     def show_comparison(
         self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
