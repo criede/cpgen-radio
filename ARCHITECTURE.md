@@ -1173,7 +1173,10 @@ subdirectory of `cache_dir` (`config.CpgenConfig.cache_dir`, defaulting to
 doesn't get retried immediately by a later process (its length from `Retry-After` when
 sent). RepeaterBook's own cache lives at most `REPEATERBOOK_MAX_CACHE_DAYS` (1 day, its
 terms allow no offline copy); an older file is deleted, not kept as a fallback, and the
-channel-preview cache follows the same limit while a RepeaterBook token is set. `cache_admin.py` is the GUI's
+channel-preview cache follows the same limit while a RepeaterBook token is set. The
+background precalculation (`radiohorizon_background.py`) gets its sources through
+`repeater_sources.unattended_sources()`: RepeaterBook there reads only a fresh cache and
+never downloads (`RepeaterBookConfig.download_allowed`). `cache_admin.py` is the GUI's
 management dialog for inspecting/invalidating/refreshing this cache per country. A
 packaged install starts with an empty cache and fills it from live API calls as it's used.
 

@@ -130,7 +130,8 @@ Details and API keys: see [Information Sources](#information-sources).
 download everything again on each run and does not put needless load on the sources - most
 of them are run by volunteers. Nothing is refreshed on a timer in the background. A source
 is only contacted when a run actually needs its data - a generation, the channel preview,
-the source comparison or the background precalculation, and only for the countries that run
+the source comparison or the background precalculation (never for RepeaterBook: the
+precalculation only reads its fresh cache), and only for the countries that run
 uses - and the cached copy is missing or older than its maximum age:
 
 | Data | Maximum age |

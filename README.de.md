@@ -138,7 +138,8 @@ gespeichert. So lädt cpgen nicht bei jedem Lauf alles neu herunter und belastet
 nicht unnötig - die meisten werden von Freiwilligen betrieben. Nichts wird nach Zeitplan im
 Hintergrund aktualisiert. Eine Quelle wird nur abgefragt, wenn ein Lauf ihre Daten wirklich
 braucht - eine Erzeugung, die Kanalvorschau, der Quellenvergleich oder die
-Hintergrund-Vorberechnung, und nur für die Länder, die dieser Lauf nutzt - und die
+Hintergrund-Vorberechnung (nie bei RepeaterBook: die Vorberechnung liest nur dessen frischen
+Cache), und nur für die Länder, die dieser Lauf nutzt - und die
 gespeicherte Kopie fehlt oder älter als ihr Höchstalter ist:
 
 | Daten | Höchstalter |

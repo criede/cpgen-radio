@@ -104,6 +104,11 @@ class RepeaterSource:
     def __init__(self, config: Any):
         self.config = config
 
+    def unattended(self) -> "RepeaterSource":
+        """This source for work nobody asked for right now (the background precalculation).
+        Same as self unless the source's terms allow downloads only on a user action."""
+        return self
+
     def unconfirmed_mode(self, callsign: str, country: str) -> dict[str, Any] | None:
         """For a `confirms_mode` source: an i18n.message() note when another source's
         `confirms_mode` for this repeater is not backed by this source, else None."""
@@ -318,6 +323,13 @@ class RepeaterBookSource(_PerCountryClientSource):
         from repeaterbook import RepeaterBook
 
         return RepeaterBook(self.config)
+
+    def unattended(self) -> RepeaterSource:
+        """Fresh cache only, never a download: RepeaterBook's terms need written approval
+        for scheduled refreshes, so only a user action fetches its data."""
+        import dataclasses
+
+        return RepeaterBookSource(dataclasses.replace(self.config, download_allowed=False))
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
         from repeaterbook import RepeaterBookBlockedError
@@ -936,6 +948,11 @@ def build_sources(cpgen_config: Any, include_disabled: bool = False) -> list[Rep
         for source_class, config_method in SOURCE_CLASSES
         if include_disabled or cpgen_config.repeater_source_is_enabled(source_class.key)
     ]
+
+
+def unattended_sources(sources: list[RepeaterSource]) -> list[RepeaterSource]:
+    """`sources` for the background precalculation - see RepeaterSource.unattended()."""
+    return [source.unattended() for source in sources]
 
 
 SOURCES_FILENAME = "SOURCES.txt"

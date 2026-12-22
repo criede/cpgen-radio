@@ -386,6 +386,7 @@ def _warm_cached_codeplugs_first(
     skips the codeplug instead of computing it) and gets its Last Heard and RadioID warm-up
     now. Returns the indexes warmed (the main pass skips their warm-up), None if cancelled."""
     import cpgen
+    import repeater_sources
     import radiohorizon_zones
 
     warmed: set[int] = set()
@@ -407,7 +408,7 @@ def _warm_cached_codeplugs_first(
             report(message=i18n.message("{codeplug}: Last Heard (vorab)", codeplug=codeplug_label), zone="")
             try:
                 result = cpgen.build_codeplug_channels(
-                    codeplug, model, cpgen_config.repeater_sources(),
+                    codeplug, model, repeater_sources.unattended_sources(cpgen_config.repeater_sources()),
                     cpgen_config.brandmeister_config(),
                     geo_client, ov_channels, ov_sites, cept_data, label,
                     coverage_cpgen_config=cpgen_config, cancel_event=cancel, failure_messages=[],
@@ -569,6 +570,7 @@ def _run_main_pass(
     """Builds every codeplug (computing Radio Horizon results) and hands each built one to
     the Last Heard warmer thread."""
     import cpgen
+    import repeater_sources
 
     for index, (backend, codeplug) in enumerate(definitions, start=1):
         if cancel.is_set():
@@ -620,7 +622,7 @@ def _run_main_pass(
         failure_messages: list[str] = []
         try:
             result = cpgen.build_codeplug_channels(
-                codeplug, model, cpgen_config.repeater_sources(),
+                codeplug, model, repeater_sources.unattended_sources(cpgen_config.repeater_sources()),
                 cpgen_config.brandmeister_config(),
                 geo_client, ov_channels, ov_sites, cept_data, label,
                 coverage_cpgen_config=cpgen_config, cancel_event=cancel,

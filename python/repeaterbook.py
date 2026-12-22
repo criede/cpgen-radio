@@ -99,6 +99,9 @@ class RepeaterBookConfig:
     cache_dir: Path = DEFAULT_CACHE_DIR / "repeaterbook"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
+    # False for work no user asked for (repeater_sources.unattended_sources()): only a
+    # fresh cache is read, nothing is downloaded.
+    download_allowed: bool = True
 
     @classmethod
     def from_file(cls, path: str | Path) -> "RepeaterBookConfig":
@@ -146,6 +149,11 @@ class RepeaterBook:
         else:
             # Older than REPEATERBOOK_MAX_CACHE_DAYS: the API terms do not allow keeping it.
             cache_path.unlink(missing_ok=True)
+        if not self.config.download_allowed:
+            raise RepeaterBookBlockedError(
+                f"No fresh repeaterbook.com data for {country!r}; it is only downloaded on a user action "
+                f"(generation, channel preview, source comparison), not in the background."
+            )
         try:
             data = self._download(country)
         except RepeaterBookBlockedError:

@@ -9146,3 +9146,12 @@ executable is never in the way.
     and RepeaterBook binds app tokens to the exact User-Agent (`ua_mismatch`, #393): a
     version that changes per release would lock every user out after each update. Left
     fixed until the owner decides.
+
+514. **Background precalculation never downloads RepeaterBook data.** RepeaterBook's
+    distributed-app review asks for the "user action that triggers a request"; scheduled
+    refreshes need written approval. With a one-day cache (#512) the idle precalculation
+    would otherwise fetch every country again each day unasked. `RepeaterSource.unattended()`
+    (default: the source itself) lets a source opt out; RepeaterBook's returns a copy with
+    `download_allowed=False`, which reads a fresh cache or skips the source like a block.
+    `radiohorizon_background.py` uses `unattended_sources()`. A precalculation result
+    without RepeaterBook simply misses later; the next user-started run fetches it.
