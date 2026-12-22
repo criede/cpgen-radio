@@ -42,7 +42,7 @@ your zones - also from outside the area's border.
 | Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
 | DMR IDs and names of contacts, your own DMR ID | radioid.net |
 | Coordinates of place names in geo-zones | geoapi.world |
-| Terrain for the reachability calculation | Copernicus DEM elevation tiles |
+| Terrain for the reachability calculation | Copernicus DEM GLO-30 elevation model (ESA/Copernicus, ~30 m grid), via AWS Open Data |
 
 Details and API keys: see [Information Sources](#information-sources).
 
@@ -230,6 +230,7 @@ Switzerland.
 | HearHam, ircDDB | none | worldwide lists (all modes, D-Star) |
 | EchoLink, FM-Funknetz | none | networks and online state of known repeaters |
 | geoapi.world | none | coordinates for place names in geo-zones |
+| Copernicus DEM | none | terrain heights for the reachability calculation |
 | repeatermap.de | API key, on request (see below) | large European list, many FM and digital repeaters |
 | RepeaterBook | API key (procedure still unclear, see below) | large list, strong in North America, also Europe |
 | Open Repeater | free API key, register on openrepeater.org | further repeaters, 30 requests per day |
@@ -275,6 +276,14 @@ The API can be used without authentication.
 #### geoapi.world
 
 The API can be used without authentication.
+
+#### Copernicus DEM (terrain)
+
+The Copernicus DEM GLO-30, the global elevation model of ESA's Copernicus programme
+(about 30 m grid). cpgen downloads the 1° × 1° tiles it needs as public GeoTIFF files from
+AWS Open Data (<https://registry.opendata.aws/copernicus-dem/>) - plain download, no account,
+no key. Tiles are several MB to a few tens of MB each and are kept in the cache for good, as
+terrain does not change; only the first calculation in a new region downloads.
 
 #### ÖVSV (Austria) and USKA (Switzerland)
 

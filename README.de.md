@@ -44,7 +44,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
 | DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
 | Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
-| Gelände für die Erreichbarkeitsberechnung | Copernicus-DEM-Höhenkacheln |
+| Gelände für die Erreichbarkeitsberechnung | Höhenmodell Copernicus DEM GLO-30 (ESA/Copernicus, ~30-m-Raster), über AWS Open Data |
 
 Details und API-Schlüssel: siehe [Informationsquellen](#informationsquellen).
 
@@ -240,6 +240,7 @@ außerhalb von Deutschland, Österreich und der Schweiz.
 | HearHam, ircDDB | keine | weltweite Listen (alle Betriebsarten, D-Star) |
 | EchoLink, FM-Funknetz | keine | Netze und Online-Status bekannter Relais |
 | geoapi.world | keine | Koordinaten für Ortsnamen in Geo-Zonen |
+| Copernicus DEM | keine | Geländehöhen für die Erreichbarkeitsberechnung |
 | repeatermap.de | API-Schlüssel, auf Anfrage (siehe unten) | große europäische Liste, viele FM- und Digitalrelais |
 | RepeaterBook | API-Schlüssel (Verfahren noch unklar, siehe unten) | große Liste, stark in Nordamerika, auch Europa |
 | Open Repeater | kostenloser API-Schlüssel, Registrierung auf openrepeater.org | weitere Relais, 30 Abfragen am Tag |
@@ -290,6 +291,15 @@ Die API ist ohne Anmeldung nutzbar.
 #### geoapi.world
 
 Die API ist ohne Anmeldung nutzbar.
+
+#### Copernicus DEM (Gelände)
+
+Das Copernicus DEM GLO-30, das weltweite Höhenmodell des Copernicus-Programms der ESA (etwa
+30-m-Raster). cpgen lädt die benötigten 1° × 1°-Kacheln als öffentliche GeoTIFF-Dateien von
+AWS Open Data (<https://registry.opendata.aws/copernicus-dem/>) - einfacher Download, ohne
+Konto, ohne Schlüssel. Eine Kachel ist einige MB bis einige zehn MB groß und bleibt dauerhaft
+im Cache, weil sich Gelände nicht ändert; nur die erste Berechnung in einer neuen Gegend lädt
+herunter.
 
 #### ÖVSV (Österreich) und USKA (Schweiz)
 
