@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Zonen (global)": folded sections sit together instead of spread over the tab, and the
+  country list no longer cuts its entries in half (also in the codeplug tabs).
 - Channel map: the zone list has a "Zonen im Codeplug" group with every generated zone;
   clicking one shows its channels in a table below the map. Without any positioned channel
   the map shrinks and the table takes the space. "Ohne Geoposition" is grouped by zone and

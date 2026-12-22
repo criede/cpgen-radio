@@ -2242,12 +2242,16 @@ class MultiColumnStringListEditor(QWidget):
         self._add_label = add_label if add_label is not None else tr("Wert")
 
         self.list_widget = QListWidget(self)
-        self.list_widget.setFlow(QListView.Flow.TopToBottom)
+        # Row-major (LeftToRight) wrapping, so the row count depends on width only, as
+        # _update_list_height() assumes. TopToBottom wrapped by height instead: the fixed
+        # height then gave a horizontal scroll bar that cut the items in half.
+        self.list_widget.setFlow(QListView.Flow.LeftToRight)
         self.list_widget.setWrapping(True)
         self.list_widget.setResizeMode(QListView.ResizeMode.Adjust)
         self.list_widget.setUniformItemSizes(True)
         self.list_widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list_widget.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list_widget.itemDoubleClicked.connect(lambda _item: self._edit())
         self._update_grid_size()
         self._update_list_height()
@@ -8910,6 +8914,9 @@ class ZonesEditor(QWidget):
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
             roaming_zones_layout.addWidget(self.roaming_zones_editor)
             layout.addWidget(roaming_zones_box)
+        # Spare height goes below the last section, not into gaps between folded ones
+        # (the "Zonen (global)" tab's scroll area is taller than its folded content).
+        layout.addStretch(1)
 
     def set_scan_lists_supported(self, supported: bool) -> None:
         """Every scan-list checkbox in this block - marine/pmr/freenet/lpd/license-free -
