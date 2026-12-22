@@ -864,7 +864,9 @@ RepeaterBook (<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) verbiete
 Weitergabe der Daten ohne schriftliche Erlaubnis. Ein Codeplug, der mit RepeaterBook-Token
 erzeugt wurde, ist darum nur für das eigene Funkgerät - nicht weitergeben, veröffentlichen
 oder anderen überlassen. Seine `SOURCES.txt` sagt das („Data courtesy of RepeaterBook.com.“).
-cpgen behält RepeaterBook-Daten höchstens 30 Tage, folgt mit dem Token keiner
+cpgen behält RepeaterBook-Daten höchstens 30 Tage, speichert sie verschlüsselt (mit dem in
+cpgen eingebauten Schlüssel, wie den API-Schlüssel: das hält sie aus dem Klartext heraus, ist
+aber kein echter Schutz), folgt mit dem Token keiner
 Weiterleitung, wartet nach einer Sperre so lange, wie RepeaterBooks `Retry-After` verlangt,
 und schreibt nie RepeaterBook-Werte in eine Korrekturmail an eine andere Quelle - die Mail
 verlinkt den RepeaterBook-Eintrag nur.

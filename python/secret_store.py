@@ -1,6 +1,7 @@
 """AES-256-GCM at-rest obfuscation for the handful of API tokens/keys config_gui.py saves
 into cpgen-config.yaml (repeaterbook.com/repeatermap.de/radioid.net app tokens, geoapi.world
-API key - see config.SECRET_FIELD_PATHS).
+API key - see config.SECRET_FIELD_PATHS), and for cache files holding RepeaterBook data
+(encrypt_bytes()/decrypt_bytes()).
 
 This is explicitly NOT real secrecy: _KEY below is a fixed constant shipped in this same
 open-source file, identical in every checkout and every build (source or packaged), so
@@ -36,6 +37,36 @@ _KEY = bytes.fromhex(
 # one-time, read-side migration pattern used elsewhere in config.py for a moved/renamed
 # field. "v1" leaves room for a future format change without breaking old files.
 _PREFIX = "enc:v1:"
+
+
+# Marks a binary blob of encrypt_bytes() (cache files holding RepeaterBook data); legacy
+# plaintext files start with "[" / "{" (JSON) or 0x80 (pickle), never with this.
+_BYTES_MAGIC = b"CPGENC1\n"
+
+
+def encrypt_bytes(data: bytes) -> bytes:
+    """Same obfuscation for whole cache files (RepeaterBook country lists and the caches
+    derived from them, DECISIONS #517): keeps the data out of plain sight on disk, nothing
+    more - see the module docstring."""
+    nonce = os.urandom(12)
+    return _BYTES_MAGIC + nonce + AESGCM(_KEY).encrypt(nonce, data, None)
+
+
+def is_encrypted(blob: bytes) -> bool:
+    return blob.startswith(_BYTES_MAGIC)
+
+
+def decrypt_bytes(blob: bytes) -> bytes:
+    """Reverses encrypt_bytes(); a blob without its marker is returned unchanged (a cache
+    file written before encryption). Raises ValueError for a damaged blob - callers treat
+    that as a cache miss."""
+    if not is_encrypted(blob):
+        return blob
+    raw = blob[len(_BYTES_MAGIC):]
+    try:
+        return AESGCM(_KEY).decrypt(raw[:12], raw[12:], None)
+    except Exception as exc:  # noqa: BLE001 - InvalidTag and friends: a damaged file
+        raise ValueError("encrypted cache file cannot be decrypted") from exc
 
 
 def encrypt(plaintext: str) -> str:

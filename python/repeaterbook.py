@@ -15,6 +15,7 @@ from typing import Any
 from config import DEFAULT_CACHE_DIR, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 import i18n
+import secret_store
 
 US_CA_EXPORT_URL = "https://www.repeaterbook.com/api/export.php"
 ROW_EXPORT_URL = "https://www.repeaterbook.com/api/exportROW.php"
@@ -146,7 +147,10 @@ class RepeaterBook:
         cache_path = self._cache_path(country)
         if self._is_cache_fresh(cache_path):
             if not force_refresh:
-                return self._read_cache(cache_path)
+                try:
+                    return self._read_cache(cache_path)
+                except ValueError:  # damaged or undecryptable: fetch again
+                    cache_path.unlink(missing_ok=True)
         else:
             # Older than REPEATERBOOK_MAX_CACHE_DAYS: the API terms do not allow keeping it.
             cache_path.unlink(missing_ok=True)
@@ -260,10 +264,17 @@ class RepeaterBook:
         return min(self.config.max_cache_age_days, REPEATERBOOK_MAX_CACHE_DAYS)
 
     def _read_cache(self, path: Path) -> list[dict[str, Any]]:
-        return json.loads(path.read_text(encoding="utf-8"))
+        """A file written before encryption is read as is and rewritten encrypted."""
+        raw = path.read_bytes()
+        data = json.loads(secret_store.decrypt_bytes(raw).decode("utf-8"))
+        if not secret_store.is_encrypted(raw):
+            self._write_cache(path, data)
+        return data
 
     def _write_cache(self, path: Path, data: list[dict[str, Any]]) -> None:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        """Encrypted with the key built into cpgen, like the API token: obfuscation on disk,
+        no real secrecy (secret_store.py, DECISIONS #517)."""
+        path.write_bytes(secret_store.encrypt_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8")))
 
     def _download(self, country: str) -> list[dict[str, Any]]:
         until = self._rate_limited_until()

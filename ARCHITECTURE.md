@@ -1179,7 +1179,10 @@ terms allow no lasting offline copy); an older file is deleted, not kept as a fa
 channel-preview cache follows the same limit while a RepeaterBook token is set. The
 background precalculation (`radiohorizon_background.py`) gets its sources through
 `repeater_sources.unattended_sources()`: RepeaterBook there reads only a fresh cache and
-never downloads (`RepeaterBookConfig.download_allowed`). `cache_admin.py` is the GUI's
+never downloads (`RepeaterBookConfig.download_allowed`). RepeaterBook's country files, the
+comparison cache and the channel-preview pickles are written through
+`secret_store.encrypt_bytes()` (AES-GCM with the built-in key, like the API tokens;
+obfuscation only); `decrypt_bytes()` passes legacy plaintext through. `cache_admin.py` is the GUI's
 management dialog for inspecting/invalidating/refreshing this cache per country. A
 packaged install starts with an empty cache and fills it from live API calls as it's used.
 

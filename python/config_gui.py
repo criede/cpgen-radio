@@ -131,6 +131,7 @@ import repeaters
 import repeater_sources as repeater_sources_module
 import country_borders
 import map_tiles
+import secret_store
 import source_corrections
 import license_free
 import ov_frequenzen
@@ -3805,8 +3806,8 @@ def _load_cached_comparison(cache_dir: Path, country: str, fingerprint: dict) ->
     (most commonly) the source data has changed since it was computed."""
     path = cache_dir / f"{_comparison_cache_slug(country)}.json"
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = json.loads(secret_store.decrypt_bytes(path.read_bytes()).decode("utf-8"))
+    except (OSError, ValueError):  # JSONDecodeError and a damaged blob are ValueErrors
         return None
     if raw.get("fingerprint") != fingerprint:
         return None
@@ -3863,7 +3864,9 @@ def _save_cached_comparison(cache_dir: Path, country: str, fingerprint: dict, co
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{_comparison_cache_slug(country)}.json"
     payload = {"fingerprint": fingerprint, "comparisons": _serialize_comparisons(comparisons)}
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    # Holds every source's records, RepeaterBook's included: obfuscated on disk like its
+    # own cache (secret_store.encrypt_bytes(), DECISIONS #517).
+    path.write_bytes(secret_store.encrypt_bytes(json.dumps(payload).encode("utf-8")))
 
 
 _COMPARISON_STATS_FILENAME = "_stats.json"
@@ -10256,8 +10259,7 @@ def _load_cached_channels(path: Path, max_age_days: float) -> tuple | None:
     try:
         if time.time() - path.stat().st_mtime > max_age_days * 86400:
             return None
-        with path.open("rb") as handle:
-            result = pickle.load(handle)
+        result = pickle.loads(secret_store.decrypt_bytes(path.read_bytes()))
     except Exception:  # noqa: BLE001 - an unreadable or outdated cache file is a miss
         return None
     if not isinstance(result, tuple) or len(result) != _CHANNELS_RESULT_FIELDS:
@@ -10273,8 +10275,8 @@ def _save_cached_channels(path: Path, result: tuple, max_age_days: float) -> Non
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = path.with_suffix(f".{os.getpid()}.tmp")
-        with temp_path.open("wb") as handle:
-            pickle.dump(result, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        # Encrypted like RepeaterBook's own cache: the channels carry its data (DECISIONS #517).
+        temp_path.write_bytes(secret_store.encrypt_bytes(pickle.dumps(result, protocol=pickle.HIGHEST_PROTOCOL)))
         os.replace(temp_path, path)
         now = time.time()
         for old in path.parent.glob("*.pickle"):

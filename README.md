@@ -828,7 +828,8 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 without its written permission. A codeplug built with a RepeaterBook token is therefore
 for your own radio only - do not share it, publish it or hand it to others. Its
 `SOURCES.txt` says so ("Data courtesy of RepeaterBook.com."). cpgen keeps RepeaterBook data
-for 30 days at most, does not follow redirects with the token, waits as long as
+for 30 days at most, stores it encrypted on disk (with the key built into cpgen, like the
+API key: it keeps the data out of plain sight, it is not real secrecy), does not follow redirects with the token, waits as long as
 RepeaterBook's `Retry-After` asks after a block, and never puts RepeaterBook values into a
 correction mail to another source - the mail only links to the RepeaterBook entry.
 

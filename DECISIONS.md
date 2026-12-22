@@ -9176,3 +9176,13 @@ executable is never in the way.
     what a user action needs as far as RepeaterBook's rate limit allows, and stops for
     `Retry-After` / the 4 h default on a 429 (#513). The channel-preview cache cap and the
     background precalculation's cache-only rule (#514) are unchanged.
+
+517. **Cached RepeaterBook data is encrypted on disk, with the built-in key.** Owner request:
+    the same AES-256-GCM key as the API tokens (`secret_store.py`) - obfuscation, not
+    secrecy, since the key ships in cpgen. `encrypt_bytes()`/`decrypt_bytes()` mark a blob
+    with `CPGENC1\n`; a file without it is legacy plaintext and passes through (the
+    RepeaterBook country file is rewritten encrypted on read). Applied to RepeaterBook's
+    country files and to the two caches that copy its data: the per-country comparison
+    (every source's records) and the channel-preview pickles. Other sources' caches stay
+    plaintext - none of their terms ask for it. A damaged blob is a cache miss
+    (RepeaterBook: refetched), never a failed run.
