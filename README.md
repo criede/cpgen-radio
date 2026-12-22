@@ -54,7 +54,7 @@ also in the app under Help → Quick Start (F1), next to this manual (Help → M
 ### The idea
 
 A codeplug is usually maintained by hand: channels typed in one by one, zones arranged once
-and then slowly going out of date as repeaters move, go QRT or change their tone. cpgen turns
+and then slowly going out of date as repeaters move, go QRT or change their CTCSS tone. cpgen turns
 this around. You describe your own situation: What is my callsign? Which radios do I have?
 Where am I usually? Which Ortsverband do I belong to? Where do I travel? You set this in the
 GUI, which saves it in one configuration file (`cpgen-config.yaml`). From the GUI you then

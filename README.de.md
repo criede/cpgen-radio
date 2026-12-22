@@ -59,7 +59,7 @@ neben diesem Handbuch (Hilfe → Handbuch).
 ### Die Idee
 
 Ein Codeplug wird meist von Hand gepflegt: Kanäle einzeln eingetippt, Zonen einmal
-angelegt - und dann veralten sie langsam, weil Relais umziehen, QRT gehen oder ihren Ton
+angelegt - und dann veralten sie langsam, weil Relais umziehen, QRT gehen oder ihren Subton
 ändern. cpgen dreht das um. Man beschreibt die eigene Situation: Was ist mein Rufzeichen?
 Welche Geräte habe ich? Wo halte ich mich normalerweise auf? Zu welchem Ortsverband gehöre
 ich? Wo bin ich unterwegs? Das stellt man über die GUI ein; sie speichert es in einer
