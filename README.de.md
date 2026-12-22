@@ -465,8 +465,11 @@ wurden, benannt `RUFZEICHEN Vorname`. Von Hand ergänzen:
 
 - Leute, die man privat anruft und die auf den eigenen Relais selten zu hören sind - das
   Rufzeichen genügt, cpgen holt die DMR-ID von radioid.net;
-- Sonder-IDs ohne Rufzeichen, als ID und Name eingetragen - z. B. ein Echo-/Papagei-Dienst
-  oder ein Reflektor.
+- Sonder-IDs ohne Rufzeichen, als ID und Name eingetragen - z. B. ein Reflektor.
+
+Jeder DMR-Codeplug bekommt außerdem automatisch den Echotest von BrandMeister: Kontakt
+`BM Parrot`, 9990 - als Einzelruf (Private Call) anrufen, er spielt den eigenen Durchgang
+zurück.
 
 
 - **Relaisdaten sind nur so gut wie ihre Quellen.** QRT-Relais bleiben in manchen Listen

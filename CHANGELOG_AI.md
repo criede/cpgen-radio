@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Every DMR codeplug now contains BrandMeister's echo test as a contact (`BM Parrot`, 9990, private call); not for FM-only radios or SWL profiles, and a configured contact with that ID keeps its name.
 - README: where the OV round-table frequencies come from (DARC DOK list, the 2010 "OV-Frequenzen" PDF, AFU-Base), why they ship with cpgen instead of being downloaded, and how to report a wrong one - not as a manual channel.
 - README: "What you add by hand" - when manual channels, talkgroups (e.g. 91 World-wide, static on no repeater) and contacts make sense, and what comes automatically.
 - README "Information Sources" restructured: API keys, built-in data, sources without and with a key (one table row each), other services, switching off - no repeated information. "Zones across borders" has a circle-over-the-border example.

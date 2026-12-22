@@ -442,8 +442,10 @@ named `CALLSIGN Firstname`. Add by hand:
 
 - people you call privately who are rarely heard on your repeaters - a callsign is enough,
   cpgen looks up the DMR ID at radioid.net;
-- special IDs with no callsign, entered as ID and name - e.g. an echo/parrot service or a
-  reflector.
+- special IDs with no callsign, entered as ID and name - e.g. a reflector.
+
+Every DMR codeplug also gets BrandMeister's echo test automatically: contact `BM Parrot`,
+9990 - call it as a private call, it plays your transmission back.
 
 
 - **Repeater data is only as good as its sources.** QRT repeaters linger in some lists,

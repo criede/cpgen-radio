@@ -74,6 +74,7 @@ from codeplug import (
     GeneratedZone,
     is_roaming_channel,
     is_swl_callsign,
+    model_has_dmr,
     sanitize_zone_name,
     _channel_name_builder,
     _filter_repeaters,
@@ -812,6 +813,18 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
         multiple = len(ids) > 1
         resolved.extend((f"{base_name}-{dmr_id}" if multiple else base_name, dmr_id) for dmr_id in ids)
     return resolved
+
+
+def _add_service_contacts(codeplug, model) -> None:
+    """BrandMeister's service IDs (brandmeister.SERVICE_CONTACTS) as contacts - not for an FM
+    device or an SWL profile, which cannot transmit DMR; an ID already configured keeps its
+    configured name."""
+    if not model_has_dmr(model) or is_swl_callsign(codeplug.callsign):
+        return
+    existing = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
+    codeplug.resolved_contacts.extend(
+        (name, dmr_id) for name, dmr_id in brandmeister.SERVICE_CONTACTS if dmr_id not in existing
+    )
 
 
 def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> list[int]:
@@ -2151,6 +2164,7 @@ def main(
             radioid_client = radioid.Radioid(radioid_config)
             codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
             codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
+            _add_service_contacts(codeplug, model)
 
             print(f"[{label}] Kanäle und Zonen erzeugen …")
             zone_failure_messages: list[str] = []

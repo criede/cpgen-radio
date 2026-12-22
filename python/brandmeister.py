@@ -23,6 +23,11 @@ TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
 MASTER_API_URL = "https://api.brandmeister.network/v2/master"
 CLUSTER_API_URL = "https://api.brandmeister.network/v2/cluster"
 LAST_HEARD_URL = "https://api.brandmeister.network"
+# BrandMeister service IDs every DMR codeplug gets as a private-call contact (owner: "Echo-/
+# Papagei-Dienst automatisch hinzufügen"). Only IDs whose use is documented by BrandMeister:
+# 9990 Parrot - private call, plays your transmission back (echo test). 4000 (unlink) is
+# left out: sources disagree whether it is a group or a private call.
+SERVICE_CONTACTS: tuple[tuple[str, int], ...] = (("BM Parrot", 9990),)
 LAST_HEARD_PATH = "lh"
 LAST_HEARD_RETENTION_DAYS = 90
 _LAST_HEARD_SNAPSHOT_RE = re.compile(
