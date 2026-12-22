@@ -20488,6 +20488,13 @@ def _detect_os_country() -> str:
     return "Germany"
 
 
+def _default_home_area() -> tuple[str, str]:
+    """(country, capital) of the starter geo-zone build_default_cpgen_config() seeds - also
+    named by the wizard's explanation before it is created."""
+    country = _detect_os_country()
+    return country, _COUNTRY_CAPITALS.get(country, country)
+
+
 def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
     """cpgen's own opinionated starter configuration for a brand-new user - a single-
     country setup with a reasonable, working out-of-the-box selection (every license-free
@@ -20498,10 +20505,12 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
     docstring) both for a missing USER_CONFIG_PATH at startup and for the "Datei" menu's
     "Neue Konfiguration…" action - never written to disk on its own, only ever populated
     into the form for the user to review/adjust before an explicit Save."""
-    country = _detect_os_country()
-    capital = _COUNTRY_CAPITALS.get(country, country)
+    country, capital = _default_home_area()
     return {
         "callsign": callsign,
+        # A new config starts without expert mode: per-codeplug overrides are hidden and
+        # ignored, which is what a first-time user needs (DECISIONS #483).
+        "expert_mode": False,
         "zones": {
             "countries": [country],
             "generate_country_zones": False,
@@ -20675,6 +20684,11 @@ class _WizardDokPage(QWizardPage):
         scope_group.addButton(self.scope_local_radio)
         scope_group.addButton(self.scope_global_radio)
         scope_box = QGroupBox(tr("Geltungsbereich"))
+        # Lokal is a per-codeplug override, which exists only in expert mode: without it the
+        # GUI hides overrides and generation ignores them. A new config starts without
+        # expert mode (build_default_cpgen_config()), so the first-run wizard never asks.
+        self._scope_available = not fresh and main_window.general_tab.expert_mode_check.isChecked()
+        scope_box.setVisible(self._scope_available)
         scope_layout = QVBoxLayout(scope_box)
         scope_layout.addWidget(self.scope_local_radio)
         scope_layout.addWidget(self.scope_global_radio)
@@ -20715,22 +20729,13 @@ class _WizardDokPage(QWizardPage):
         return self.dok_combo.itemData(index)
 
     def is_local(self) -> bool:
-        return self.scope_local_radio.isChecked()
+        return self._scope_available and self.scope_local_radio.isChecked()
 
     def _has_existing_global_zone(self) -> bool:
-        """Whether the "Global" branch's own "keine andere Zone global vorhanden" fallback
-        condition is already satisfied - true if a global geo-zone, DOK zone, or Distrikt
-        zone is already configured, not just a geo-zone: the fallback geo-zone is only meant
-        to give a config with genuinely NO zone selection yet something to work with, not to
-        pile on next to a DOK/Distrikt selection someone already made. On a fresh install
-        (`self._fresh`), reading main_window.zones_tab live would see whatever it happened
-        to hold before this wizard ever ran (typically empty) - not the geo_zones entry
-        build_default_cpgen_config() unconditionally seeds into the brand-new config
-        NewCodeplugWizard.accept() is about to build, which is the zone that actually
-        matters for "already has one" - so a fresh install always counts as already having a
-        global zone instead."""
-        if self._fresh:
-            return True
+        """Whether the "Global" branch's "keine andere Zone global vorhanden" fallback is
+        already satisfied - a global geo-zone, DOK zone or Distrikt zone, not just a
+        geo-zone: the fallback geo-zone is only for a config with no zone selection at all.
+        Not used for a fresh config, which gets its own explanation."""
         zones_tab = self._main_window.zones_tab
         return bool(
             zones_tab.geo_zones_editor.values()
@@ -20741,7 +20746,20 @@ class _WizardDokPage(QWizardPage):
     def _update_explanation(self, *_args: Any) -> None:
         dok = self.selected_dok()
         dok_label = self.dok_combo.currentText().strip()
-        if self.is_local():
+        if self._fresh:
+            _country, capital = _default_home_area()
+            if dok:
+                text = tr(
+                    "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“ und eine "
+                    "Geo-Zone um {capital} (50 km). „Funkabdeckung außerhalb der "
+                    "Zonengrenzen“ wird aktiviert."
+                ).format(dok=dok_label, capital=capital)
+            else:
+                text = tr(
+                    "Die neue Konfiguration bekommt eine Geo-Zone um {capital} (50 km). "
+                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert."
+                ).format(capital=capital)
+        elif self.is_local():
             if dok:
                 text = tr(
                     "Lokal: Dieser Codeplug bekommt eine eigene Zonen-Einstellung, die "

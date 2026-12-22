@@ -2025,6 +2025,15 @@ _CATALOG_EN: dict[str, str] = {
         "“Bayreuth, Germany” (10 km) is created instead, applying to every "
         "codeplug. “Radio coverage outside zone boundaries” is enabled "
         "globally.",
+    "Die neue Konfiguration bekommt die Ortsverband-Zone „{dok}“ und eine "
+    "Geo-Zone um {capital} (50 km). „Funkabdeckung außerhalb der "
+    "Zonengrenzen“ wird aktiviert.":
+        "The new configuration gets the Ortsverband zone \"{dok}\" and a geo-zone around "
+        "{capital} (50 km). \"Radio coverage outside zone boundaries\" is switched on.",
+    "Die neue Konfiguration bekommt eine Geo-Zone um {capital} (50 km). "
+    "„Funkabdeckung außerhalb der Zonengrenzen“ wird aktiviert.":
+        "The new configuration gets a geo-zone around {capital} (50 km). "
+        "\"Radio coverage outside zone boundaries\" is switched on.",
     "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
     "weitere Zone angelegt. „Funkabdeckung außerhalb der "
     "Zonengrenzen“ wird global aktiviert.":

@@ -8838,3 +8838,13 @@ executable is never in the way.
     before generating, so generation does not ask about unsaved changes again. Nothing is
     replaced before Finish, so cancelling keeps the loaded config. The cancelled wizard at
     first start still falls back to `_create_default_config()`.
+
+483. **The wizard offers "Lokal" only in expert mode; a new config starts without it.**
+    Owner: "der first time wizard landet nicht im advanced mode, da haben wir kein lokal".
+    "Lokal" writes a per-codeplug zones override, and without expert mode the GUI hides
+    overrides and generation ignores them (`ignore_codeplug_overrides`). So "Lokal" without
+    expert mode was a choice with no effect. `build_default_cpgen_config()` now writes
+    `expert_mode: false`, the first-run/"Neue Konfiguration" wizard has no "Geltungsbereich"
+    box, and its explanation names what it really creates: the capital geo-zone (50 km)
+    plus the DOK. Before, it said "Es sind bereits globale Zonen konfiguriert" for a config
+    that did not exist yet. From the Tools menu the box appears only when expert mode is on.

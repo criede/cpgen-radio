@@ -46,13 +46,14 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
 1. **Codeplug** - Rufzeichen, ein Name für das Gerät, Hersteller und Modell.
 2. **Heimat-DOK** - in Deutschland den eigenen DARC-Ortsverband wählen: Man bekommt eine
    Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
-   wählen; dann entsteht eine Beispielzone um Bayreuth, die man durch den eigenen Ort ersetzt
-   (siehe „Wie es weitergeht“). Außerdem wählen, ob das nur für dieses Gerät gilt („Lokal - nur für dieses
-   Gerät“) oder für alle Codeplugs („Global - für alle Codeplugs“); der Kasten „Was
-   passiert?“ zeigt die Wirkung vor dem Abschluss.
+   wählen. In beiden Fällen bekommt die neue Konfiguration zusätzlich eine Zone von 50 km um
+   die Hauptstadt des Landes, die man durch den eigenen Ort ersetzt (siehe „Wie es
+   weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss. (Später über
+   das Tools-Menü bei eingeschaltetem Expert-Modus gestartet, fragt der Assistent außerdem,
+   ob das nur für das neue Gerät oder für alle Codeplugs gilt.)
 
 ![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
-![Assistent, Seite 2: Heimat-DOK, lokal oder global und was passiert](assets/readme/gui-wizard-2.de.png)
+![Assistent, Seite 2: Heimat-DOK und was passiert](assets/readme/gui-wizard-2.de.png)
 
 „Weiter“ und dann **Abschließen** klicken: cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die

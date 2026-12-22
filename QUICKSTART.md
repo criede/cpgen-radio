@@ -44,14 +44,14 @@ things - no registration and no API key needed:
 
 1. **Codeplug** - your callsign, a name for the radio, manufacturer and model.
 2. **Home Ortsverband** - in Germany pick your DARC Ortsverband: you get a zone with the repeaters
-   around it. Outside Germany pick "No Ortsverband / not in Germany"; you then get an example zone
-   around Bayreuth, which you replace with your own place (see "Next steps"). Also choose whether this
-   applies to this radio only ("Local - this device only") or to all codeplugs
-   ("Global - all codeplugs"); the box "What
-   happens?" shows the effect before you finish.
+   around it. Outside Germany pick "No Ortsverband / not in Germany". Either way the new
+   configuration also gets a zone of 50 km around your country's capital, which you replace
+   with your own place (see "Next steps"). The box "What happens?" shows the effect before
+   you finish. (Started later from the Tools menu with expert mode on, the wizard also asks
+   whether this applies to the new radio only or to all codeplugs.)
 
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
-![Wizard, page 2: home Ortsverband, local or global, and what will happen](assets/readme/gui-wizard-2.en.png)
+![Wizard, page 2: home Ortsverband and what will happen](assets/readme/gui-wizard-2.en.png)
 
 Click Next, then **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
