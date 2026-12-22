@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GUI language: Qt's own buttons and texts (wizard Back/Next/Finish, OK/Cancel, ...) now follow the selected language instead of always being English. The default "system language" now reads the OS display language via Qt, so a Windows locale such as "German_Germany" is recognized as German.
 - New Codeplug Wizard: no longer asks for API keys - a first codeplug needs no registration anywhere.
 - Docs: new QUICKSTART.md / QUICKSTART.de.md (download, wizard, loading into the radio, next steps); README starts with "Getting started" and now explains expert mode and the command line.
 - Merge: a source without a repeater input no longer overrides another source's listed input (the channel used to become simplex). A channel with no input from any source is shown in the source comparison.

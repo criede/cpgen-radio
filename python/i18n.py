@@ -55,12 +55,23 @@ def _detect_system_language() -> str:
     """Best-effort OS UI language, collapsed to "de" or "en". Anything not clearly German
     falls back to "en"; a genuinely undetectable locale (no locale info available at all,
     an unusual environment) falls back to "de" instead - this app's own original, always-
-    available default, under which every not-yet-migrated string already looks correct."""
+    available default, under which every not-yet-migrated string already looks correct.
+
+    Qt's list of OS UI languages comes first: Python's getlocale() is the formatting locale,
+    not the display language, and on Windows can read "German_Germany" (no "de" prefix)."""
     code: str | None = None
     try:
-        code = _locale.getlocale()[0]
-    except ValueError:
+        from PySide6.QtCore import QLocale
+
+        languages = QLocale.system().uiLanguages()
+        code = languages[0] if languages else None
+    except ImportError:
         code = None
+    if not code:
+        try:
+            code = _locale.getlocale()[0]
+        except ValueError:
+            code = None
     if not code:
         try:
             code = _locale.getdefaultlocale()[0]  # noqa: deprecated in 3.13, still the most portable fallback
@@ -68,7 +79,8 @@ def _detect_system_language() -> str:
             code = None
     if not code:
         return "de"
-    return "de" if code.lower().startswith("de") else "en"
+    code = code.lower()
+    return "de" if code.startswith("de") or code.startswith("german") else "en"
 
 
 def _load_settings_yaml() -> dict[str, Any]:

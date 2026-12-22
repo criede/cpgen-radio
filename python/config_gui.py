@@ -22386,6 +22386,22 @@ def _preload_heavy_modules() -> None:
         pass
 
 
+def _install_qt_translations(app: QApplication) -> None:
+    """Qt's own texts (wizard Next/Back/Finish, message-box and dialog-box buttons, context
+    menus) in the active language - without this they stayed English in a German GUI
+    (owner: "alle Knöpfe deutsch und englisch je nach Einstellung"). English needs nothing.
+    The translators are parented to the app, which keeps them alive."""
+    if i18n.current_language() != "de":
+        return
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+
+    path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    for name in ("qtbase_de", "qt_de"):
+        translator = QTranslator(app)
+        if translator.load(name, path):
+            app.installTranslator(translator)
+
+
 def main() -> int:
     _install_gui_log_sink()
     threading.Thread(target=_preload_heavy_modules, name="preload-heavy-modules", daemon=True).start()
@@ -22395,6 +22411,7 @@ def main() -> int:
     # Must run before ANY widget that might call tr() is constructed - see
     # i18n.load_language_preference()'s own docstring.
     i18n.load_language_preference()
+    _install_qt_translations(app)
     install_wheel_guard(app)
     window = MainWindow()
     window.show()

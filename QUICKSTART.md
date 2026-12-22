@@ -22,6 +22,9 @@ Python or anything else.
 
 ## 2. First start: the wizard
 
+cpgen uses the language of your operating system (German or English); change it under
+**Tools → Language** (takes effect after a restart).
+
 On the very first start cpgen opens the **New Codeplug Wizard** by itself. It asks two
 things - no registration and no API key needed:
 
@@ -33,7 +36,7 @@ things - no registration and no API key needed:
    ("Global - all codeplugs"); the box "What
    happens?" shows the effect before you finish.
 
-Click **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
+Click Next, then **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
 which repeaters you can reach.
 

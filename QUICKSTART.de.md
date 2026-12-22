@@ -22,6 +22,9 @@ Python oder anderes braucht man nicht.
 
 ## 2. Erster Start: der Assistent
 
+cpgen übernimmt die Sprache des Betriebssystems (Deutsch oder Englisch); ändern unter
+**Tools → Sprache** (wirkt nach einem Neustart).
+
 Beim allerersten Start öffnet cpgen von selbst den **Neuer-Codeplug-Assistenten**. Er fragt
 zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
 
@@ -33,7 +36,7 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Gerät“) oder für alle Codeplugs („Global - für alle Codeplugs“); der Kasten „Was
    passiert?“ zeigt die Wirkung vor dem Abschluss.
 
-„Next“ und dann **Finish** klicken (die Knöpfe des Assistenten sind englisch beschriftet): cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
+„Weiter“ und dann **Abschließen** klicken: cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die
 erreichbaren Relais berechnet werden.
 
