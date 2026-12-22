@@ -2878,6 +2878,6 @@ _CATALOG_EN: dict[str, str] = {
         "the Ortsverband's round-table frequency, if known.",
     'Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.':
         'Where does the area end? Every place belongs to the nearest Ortsverband. So the border lies halfway between two Ortsverbände.',
-    'Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.':
-        'If you are somewhere else, add another zone for that later.',
+    'Und wenn Sie woanders sind? Dann passiert nichts Besonderes: Die Zone bleibt im Gerät, alle ihre Relais lassen sich direkt anwählen. Es sind eben die Relais für die Gegend um diesen Ortsverband - von woanders erreichen Sie vielleicht nicht alle. Für eine andere Gegend können Sie später eine weitere Zone anlegen.':
+        'And if you are somewhere else? Then nothing special happens: the zone stays in the radio, and all its repeaters can be selected directly. They are simply the repeaters for the area around this Ortsverband - from elsewhere you may not reach all of them. For another area you can add another zone later.',
 }

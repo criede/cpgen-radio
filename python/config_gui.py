@@ -20921,7 +20921,7 @@ class _WizardDokPage(QWizardPage):
                 f"<li>{esc(tr('Relais weiter weg, die Sie von dort aus noch erreichen,'))}</li>"
                 f"<li>{esc(tr('die OV-Frequenz, falls bekannt.'))}</li></ul>"
                 f"<p>{esc(tr('Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.'))}</p>"
-                f"<p>{esc(tr('Sind Sie woanders unterwegs, legen Sie dafür später eine weitere Zone an.'))}</p>"
+                f"<p>{esc(tr('Und wenn Sie woanders sind? Dann passiert nichts Besonderes: Die Zone bleibt im Gerät, alle ihre Relais lassen sich direkt anwählen. Es sind eben die Relais für die Gegend um diesen Ortsverband - von woanders erreichen Sie vielleicht nicht alle. Für eine andere Gegend können Sie später eine weitere Zone anlegen.'))}</p>"
             )
 
 
