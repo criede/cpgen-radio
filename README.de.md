@@ -206,7 +206,7 @@ Der Tab „Kanäle (Quellenvergleich)“ zeigt jeden verbliebenen Widerspruch; e
 alle Quelldatensätze eines Kanals, jeweils mit einem Knopf, um der Quelle eine Korrektur zu
 melden.
 
-**Bitte helft, die Datenbanken richtig zu halten.** cpgen löst Konflikte für den eigenen
+**Bitte helft, die Datenbanken aktuell zu halten.** cpgen löst Konflikte für den eigenen
 Codeplug auf, aber der falsche Eintrag bleibt in der Quelle - beim nächsten Mal und für alle
 anderen, die sie nutzen. Die Konflikte entweder nach dem Erzeugen eines Codeplugs prüfen
 („Tools → Codeplugs anzeigen“, Tab „Aktionen“, Kasten „Quellenkonflikte der Kanäle dieses

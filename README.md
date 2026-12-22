@@ -195,7 +195,7 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
 The "Channels (Source Comparison)" tab shows every remaining disagreement; a click opens all
 source records of a channel, each with a button to report a correction to that source.
 
-**Please help keep the databases right.** cpgen resolves conflicts for your codeplug, but the
+**Please help keep the databases up to date.** cpgen resolves conflicts for your codeplug, but the
 wrong entry stays in the source - for you next time and for everyone else using it. Check
 the conflicts either after generating a codeplug (Tools → View Codeplugs, tab "Actions",
 box "Source conflicts of this codeplug's channels") or in general in the "Channels (Source
