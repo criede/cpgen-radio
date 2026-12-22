@@ -15,9 +15,13 @@ Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät
 
 | Kanalspeicher | Beispiel | Was cpgen hineinlegt |
 |---|---|---|
-| Groß | AnyTone | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem Roaming; die Relais entlang unserer Fahrrouten |
-| Mittel | GD77 (OpenGD77) | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem Roaming; die Relais entlang unserer Fahrrouten |
+| Groß | AnyTone | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die Relais entlang unserer Fahrrouten |
+| Mittel | Hytera PD755/785/985 | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die Relais entlang unserer Fahrrouten; ein Band je Gerät |
+| Mittel | GD77 (OpenGD77) | Die Relais an den Orten, an denen wir uns aufhalten; die Relais entlang unserer Fahrrouten (ohne Roaming) |
 | Klein | VGC VR-N76 | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
+
+Beim DMR-Roaming zahlt sich die Automatik am meisten aus: Roaming-Listen für viele Zonen von
+Hand aktuell zu halten ist harte Arbeit und in großem Umfang kaum machbar.
 
 Und das alles, ohne Kanäle abzutippen: Der Codeplug entsteht **vollautomatisch** aus den
 aktuellen öffentlichen Relaisdaten und deiner Konfiguration, und er **bleibt aktuell** - jeder
