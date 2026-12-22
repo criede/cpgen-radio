@@ -737,9 +737,21 @@ repeater data, and the "Help" menu ("Data Sources") and the About dialog name th
 
 ## Expert mode
 
-A checkbox in the "General" tab: "Expert mode (shows codeplug-specific overrides of the
-global settings and makes them usable during codeplug generation)". It is on by default;
-switch it off for a simpler view.
+**What it is:** a switch between a simple and a full view of the configuration. Without it,
+every codeplug uses the global settings and cpgen's defaults - enough for one radio. With it,
+each codeplug can have its own settings that override the global ones, and finer settings
+(filters, zone splitting, license-free zones, cache and network options, log level) appear.
+
+**How to switch it on:** tab "General" → tick "Expert mode (shows codeplug-specific
+overrides of the global settings and makes them usable during codeplug generation)", then
+save. It takes effect at once in the GUI and is stored in the configuration file
+(`expert_mode: true`), so the CLI (`cpgen-cli`) uses the same setting. Unticking it hides
+the extra settings again; nothing is deleted.
+
+**Default:** a new configuration - from the first-start wizard or **File → New
+Configuration…** - starts with expert mode **off**. A configuration file without an
+`expert_mode` entry (written by an older cpgen version) counts as on, so it keeps working as
+before.
 
 **When off**, cpgen shows and uses only the global settings:
 
@@ -765,6 +777,10 @@ switch it off for a simpler view.
 - AnyTone's optional settings import.
 
 With one radio and the defaults, you can leave it off.
+
+The New Codeplug Wizard follows the same rule: only with expert mode on does it ask whether
+the home Ortsverband zone applies to the new radio only ("Local - this device only") or to
+all codeplugs; with it off, the zone is always global.
 
 To give one radio the settings of another, right-click the source codeplug's tab → "Copy
 settings to" → the target. A dialog lists the sections (codeplug settings, device defaults,

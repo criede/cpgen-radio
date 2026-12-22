@@ -91,6 +91,6 @@ Details: [FEATURES.md](FEATURES.md).
   [README](README.md#how-the-data-is-checked-and-merged).
 - **More repeaters**: later add API keys in the "General" tab (what an API key is:
   [README](README.md#information-sources)).
-- **Expert mode** (General tab) shows per-codeplug overrides and the finer settings; you
-  only need it for several radios with different settings:
+- **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
+  and the finer settings; you only need it for several radios with different settings:
   [README](README.md#expert-mode).

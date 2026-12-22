@@ -773,9 +773,22 @@ sie ebenfalls.
 
 ## Expert-Modus
 
-Ein Kästchen im Tab „Allgemein“: „Expert-Modus (zeigt Codeplug-eigene Überschreibungen der
-globalen Einstellungen und macht sie bei der Codeplug-Generierung nutzbar)“. Standardmäßig
-ist er an; ausgeschaltet wird die Oberfläche einfacher.
+**Was er ist:** ein Schalter zwischen einfacher und vollständiger Ansicht der Konfiguration.
+Ohne ihn nutzt jeder Codeplug die globalen Einstellungen und die Standardwerte von cpgen -
+das reicht für ein Gerät. Mit ihm kann jeder Codeplug eigene Einstellungen haben, die die
+globalen überschreiben, und die feineren Einstellungen (Filter, Aufteilung der Zonen,
+lizenzfreie Zonen, Cache- und Netzwerkoptionen, Log-Level) erscheinen.
+
+**Einschalten:** Tab „Allgemein“ → „Expert-Modus (zeigt Codeplug-eigene Überschreibungen der
+globalen Einstellungen und macht sie bei der Codeplug-Generierung nutzbar)“ anhaken, dann
+speichern. Er wirkt sofort in der Oberfläche und steht in der Konfigurationsdatei
+(`expert_mode: true`), sodass auch die Kommandozeile (`cpgen-cli`) dieselbe Einstellung
+nutzt. Abhaken blendet die zusätzlichen Einstellungen wieder aus; gelöscht wird nichts.
+
+**Standard:** Eine neue Konfiguration - aus dem Assistenten beim ersten Start oder über
+**Datei → Neue Konfiguration…** - beginnt mit ausgeschaltetem Expert-Modus. Eine
+Konfigurationsdatei ohne Eintrag `expert_mode` (von einer älteren cpgen-Version geschrieben)
+gilt als eingeschaltet und verhält sich damit wie bisher.
 
 **Ausgeschaltet** zeigt und nutzt cpgen nur die globalen Einstellungen:
 
@@ -801,6 +814,10 @@ ist er an; ausgeschaltet wird die Oberfläche einfacher.
 - Der Import der AnyTone-Optional-Settings.
 
 Mit einem Gerät und den Standardwerten kann man ihn ausgeschaltet lassen.
+
+Der Neuer-Codeplug-Assistent folgt derselben Regel: Nur bei eingeschaltetem Expert-Modus
+fragt er, ob die Zone des Heimat-DOKs nur für das neue Gerät gilt („Lokal - nur für dieses
+Gerät“) oder für alle Codeplugs; ausgeschaltet ist die Zone immer global.
 
 Um einem Gerät die Einstellungen eines anderen zu geben: Rechtsklick auf den Tab des
 Quell-Codeplugs → „Einstellungen kopieren nach“ → das Ziel. Ein Dialog listet die Bereiche

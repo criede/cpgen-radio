@@ -95,6 +95,6 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).
 - **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen (was ein
   API-Schlüssel ist: [README](README.de.md#informationsquellen)).
-- **Expert-Modus** (Tab „Allgemein“) zeigt eigene Einstellungen je Codeplug und die feineren
-  Optionen; man braucht ihn erst für mehrere Geräte mit unterschiedlichen Einstellungen:
+- **Expert-Modus** (Tab „Allgemein“; in einer neuen Konfiguration aus) zeigt eigene
+  Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst für mehrere Geräte mit unterschiedlichen Einstellungen:
   [README](README.de.md#expert-modus).
