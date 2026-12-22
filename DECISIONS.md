@@ -9116,3 +9116,8 @@ executable is never in the way.
     callsign's networks at one frequency) and made a wrong FM channel there. Only an enrich
     record whose networks are all FM networks counts as FM evidence. Comparison version 29.
 
+511. **Every Leaflet page takes its tile layer from `_tile_layer_js()` (amends #507).** The
+    DOK and Distrikt pickers and the Radio Horizon map had OpenStreetMap hard-coded and
+    ignored the "Kartentyp" setting. They render with the type current at load time; only the
+    `_build_map_html()` maps re-render live on a change.
+

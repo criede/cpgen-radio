@@ -542,6 +542,15 @@ class _MapStyle(QObject):
 _MAP_STYLE = _MapStyle()
 
 
+def _tile_layer_js() -> str:
+    """The Leaflet tile layer of the global map type - one place for every map page."""
+    provider = map_tiles.provider(_MAP_STYLE.name)
+    return (
+        f"L.tileLayer({json.dumps(provider['url'])}, {{attribution: {json.dumps(provider['attribution'])}, "
+        f"subdomains: {json.dumps(provider['subdomains'])}, maxZoom: 19}}).addTo(map);"
+    )
+
+
 _active_config_path: Path | None = None
 _active_config_provider: Callable[[], dict[str, Any]] | None = None
 _last_active_config: Any = None
@@ -912,7 +921,6 @@ def _build_map_html(
     reading the previous page's own `map.getCenter()`/`map.getZoom()` first and passing them
     back in here. Every other caller (a genuinely new zone/channel selection, where fitting
     to the new content is exactly the point) leaves this at None."""
-    provider = map_tiles.provider(_MAP_STYLE.name)
     repeater_markers = repeater_markers or []
     missing_geo_by_zone = missing_geo_by_zone or {}
     alphabetical_zone_names = alphabetical_zone_names or []
@@ -1164,11 +1172,7 @@ def _build_map_html(
   // way means the user was already actively using this map, not passively scrolling past it.
   var initialView = {json.dumps(list(initial_view) if initial_view else None)};
   var map = L.map('map', {{scrollWheelZoom: !!initialView}}).setView({json.dumps(list(center))}, {zoom});
-  L.tileLayer({json.dumps(provider["url"])}, {{
-    attribution: {json.dumps(provider["attribution"])},
-    subdomains: {json.dumps(provider["subdomains"])},
-    maxZoom: 19
-  }}).addTo(map);
+  {_tile_layer_js()}
   // Mouse-wheel zoom is off until the map is clicked, so scrolling the surrounding window
   // doesn't accidentally zoom the map when the cursor happens to pass over it - unless
   // initialView already turned it on above (see that declaration's own comment).
@@ -6244,9 +6248,7 @@ def _build_dok_picker_map_html(
   // confirmed live: with scrollWheelZoom off here, the wheel event fell through to
   // whatever was behind this dialog instead of zooming, which is never what's wanted.
   var map = L.map('map', {{scrollWheelZoom: true}}).setView({json.dumps(center)}, 7);
-  L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
-    maxZoom: 19, attribution: '© OpenStreetMap contributors'
-  }}).addTo(map);
+  {_tile_layer_js()}
 
   var selectedKeys = new Set({json.dumps(sorted(selected_doks))});
   var dmrRoaming = new Set({json.dumps(sorted(dmr_roaming))});
@@ -6524,9 +6526,7 @@ def _build_distrikt_picker_map_html(
   // click-to-enable dance the main channel map uses doesn't apply to a dialog whose only
   // content IS the map.
   var map = L.map('map', {{scrollWheelZoom: true}}).setView({json.dumps(center)}, 6);
-  L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
-    maxZoom: 19, attribution: '© OpenStreetMap contributors'
-  }}).addTo(map);
+  {_tile_layer_js()}
 
   var selectedKeys = new Set({json.dumps(sorted(selected_distrikte))});
   var dmrRoaming = new Set({json.dumps(sorted(dmr_roaming))});
@@ -14388,8 +14388,7 @@ margin-right:5px;border-top-width:2px;border-top-style:solid;vertical-align:4px}
 <script>
 var map=L.map('map',{scrollWheelZoom:false,zoomAnimation:false,fadeAnimation:false,
  markerZoomAnimation:false}).setView([51.1657,10.4515],6);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
- {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+__TILE_LAYER__
 map.on('click',function(){map.scrollWheelZoom.enable()});
 map.getContainer().addEventListener('mouseleave',function(){map.scrollWheelZoom.disable()});
 var repeaterPoint=null, radioPoint=null, markers=[], line=null, profileMarker=null;
@@ -14527,7 +14526,7 @@ map.on('click',function(e){
     ):
         if translated != original:
             html = html.replace(original, translated)
-    return html
+    return html.replace("__TILE_LAYER__", _tile_layer_js())
 
 
 class RadioHorizonDialog(QDialog):
