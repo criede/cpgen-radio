@@ -8624,3 +8624,13 @@ executable is never in the way.
     thread's Rust request (`kill_rust_processes_for_thread()`), disconnects the worker's
     signals so a late finish cannot re-open the closed dialog, and closes at once.
     `_LIVE_WORKERS` keeps the thread alive until it ends. Don't bring `terminate()` back.
+
+462. **Map panel: per-zone channel table; "Ohne Geoposition" lists only data gaps.** Owner,
+    after a codeplug with only LPD/PMR/CALL zones showed "3 Zonen" but an empty zone list and
+    a map of grey dots: "alles umsetzen" (zone table, smaller map, grouped box, no
+    license-free entries), and "die Karte nicht ganz ausblenden ... nur erheblich kleiner".
+    `cpgen.map_zone_details()` is the one place that builds per-zone channel rows and the
+    missing-position list, for both the live preview worker and the saved view snapshot.
+    Channels in license-free ("_") and calling/CALL-APRS (".") zones are simplex and never
+    have a position, so they are not data gaps and stay out of "Ohne Geoposition". Old
+    snapshots with a flat "missing_geo_names" list still show it, ungrouped.

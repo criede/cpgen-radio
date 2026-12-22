@@ -59,7 +59,10 @@ import repeaters
 import vgc
 from brandmeister import ascii_safe_name
 from codeplug import (
+    CALL_APRS_ZONE_NAME_MARKER,
     COUNTRY_ZONE_NAME_MARKER,
+    LICENSE_FREE_ZONE_NAME_MARKER,
+    SCAN_LIST_NAME_MARKER,
     GEO_ZONE_NAME_MARKER,
     HOTSPOT_ZONE_NAME_MARKER,
     OV_ZONE_NAME_MARKER,
@@ -395,6 +398,38 @@ def config_file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def map_zone_details(codeplug) -> dict[str, Any]:
+    """Per-zone channel lists for the map panel, shared by the live preview
+    (config_gui.CodeplugChannelsWorker) and the saved view snapshot.
+
+    "zone_channels": every generated zone, in codeplug order, as {"name", "channels"}; a
+    channel row is [name, "RX / TX MHz", mode, callsign, has position].
+    "missing_geo_by_zone": {zone name: [channel names]} of channels with no position, only
+    for zones where that is a data gap. License-free ("_") and calling/CALL-APRS (".")
+    zones hold simplex channels that never have a position, so they are left out."""
+    zone_channels = []
+    missing_geo_by_zone: dict[str, list[str]] = {}
+    for zone in codeplug.zones:
+        rows = [
+            [
+                channel.name,
+                f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
+                channel.mode, channel.repeater.callsign or "",
+                channel.repeater.latitude is not None and channel.repeater.longitude is not None,
+            ]
+            for channel in zone.channels
+        ]
+        zone_channels.append({"name": zone.name, "channels": rows})
+        if zone.name.lstrip(SCAN_LIST_NAME_MARKER).startswith(
+            (LICENSE_FREE_ZONE_NAME_MARKER, CALL_APRS_ZONE_NAME_MARKER)
+        ):
+            continue
+        missing = sorted(row[0] for row in rows if not row[4])
+        if missing:
+            missing_geo_by_zone[zone.name] = missing
+    return {"zone_channels": zone_channels, "missing_geo_by_zone": missing_geo_by_zone}
+
+
 def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = None) -> dict:
     """Return the completed-run capacity and map data the GUI can display without rebuilding.
 
@@ -630,10 +665,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
                 for channel in codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ],
-            "missing_geo_names": sorted(
-                channel.name for channel in codeplug.channels
-                if channel.repeater.latitude is None or channel.repeater.longitude is None
-            ),
+            **map_zone_details(codeplug),
             "geo_zone_channel_names": [
                 channel.name for zone in codeplug.zones
                 if GEO_ZONE_NAME_MARKER in zone.name for channel in zone.channels

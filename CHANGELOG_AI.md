@@ -10,8 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- The map's zone list also names the generated zones without a map area (license-free,
-  CALL/APRS, country, ...) with their channel counts, so such a codeplug's list is not empty.
+- Channel map: the zone list has a "Zonen im Codeplug" group with every generated zone;
+  clicking one shows its channels in a table below the map. Without any positioned channel
+  the map shrinks and the table takes the space. "Ohne Geoposition" is grouped by zone and
+  no longer lists license-free or CALL/APRS channels, which never have a position.
 - A failed channel calculation shows its error in a red line above the map (full log one
   click away) instead of a pop-up.
 - Codeplug tabs can be reordered by dragging; the saved codeplug order follows.
