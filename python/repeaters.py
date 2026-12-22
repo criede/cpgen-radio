@@ -758,8 +758,10 @@ def _fm_network_seen(group: dict[str, Repeater], priorities: dict[str, Any]) -> 
     enrich = _enrich_sources(priorities)
     return sorted(
         source for source, repeater in group.items()
-        if source in enrich and repeater.online
-        and any(NETWORK_MODES.get(network) == "FM" for network in repeater.networks)
+        if source in enrich and repeater.online and repeater.networks
+        # Only FM networks: DF6AX's record joins a callsign's DMR and FM networks at one
+        # frequency (DB0BLG 439.8875: BrandMeister + EchoLink + FM-Funknetz) - no FM evidence.
+        and all(NETWORK_MODES.get(network) == "FM" for network in repeater.networks)
     )
 
 

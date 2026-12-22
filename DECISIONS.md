@@ -9111,3 +9111,8 @@ executable is never in the way.
     snapshots have no 6th field and stay uncolored. Colors and labels are the comparison
     tab's own; a legend sits under the table.
 
+510. **FM vote only from records naming FM networks alone (amends #506).** DF6AX's record
+    for DB0BLG at 439.8875 carried BrandMeister + EchoLink + FM-Funknetz (it joins a
+    callsign's networks at one frequency) and made a wrong FM channel there. Only an enrich
+    record whose networks are all FM networks counts as FM evidence. Comparison version 29.
+
