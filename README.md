@@ -59,6 +59,7 @@ your zones - also from outside the area's border.
   through the current zone. One channel can be in several zones.
 - A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel
   has one "scan list" field, so a channel in two scan lists needs two channel entries.
+  cpgen puts only FM channels into scan lists.
 - **DMR roaming** (AnyTone, Hytera): a roaming zone is a group of DMR repeaters of one
   network; when the current repeater is no longer reachable, the radio switches to the
   strongest one of the group by itself - no GPS involved. cpgen builds roaming zones only
@@ -394,7 +395,8 @@ band of that band plan is made receive-only.
   distance-sorted zone), it reports it.
 - **Sources vote, the user corrects the source.** Disagreements between sources are resolved by majority
   and source trust, and every disagreement stays visible in the comparison tab, where you can
-  report a correction to the source.
+  report a correction to the source. Typical faults: QRT repeaters that linger in a list,
+  offsets entered the wrong way round, missing tones.
 - **Correct at the source, not in your own data.** Do not patch a wrong repeater by hand in
   your codeplug or as a manual channel - that helps nobody else, and the wrong value stays in
   the source for everyone else. Report it to the source instead ("Correct
@@ -438,7 +440,9 @@ does not know, e.g. 7 for an XLX reflector module (enter them with a name).
 
 **Contacts** (tab "Contacts") - automatically you get, with "Collect contacts from the
 last 90 days of the repeaters and their static TGs" (per geo-zone), everyone heard there,
-named `CALLSIGN Firstname`. Add by hand:
+named `CALLSIGN Firstname`. That can be thousands of DMR IDs (whole talkgroups are
+queried); cpgen keeps the ones heard on your zones' repeaters first, then the most
+frequent, up to the radio's free contact memory. Add by hand:
 
 - people you call privately who are rarely heard on your repeaters - a callsign is enough,
   cpgen looks up the DMR ID at radioid.net;
@@ -446,27 +450,6 @@ named `CALLSIGN Firstname`. Add by hand:
 
 Every DMR codeplug also gets BrandMeister's echo test automatically: contact `BM Parrot`,
 9990 - call it as a private call, it plays your transmission back.
-
-
-- **Repeater data is only as good as its sources.** QRT repeaters linger in some lists,
-  offsets are entered the wrong way round, tones are missing. Check the comparison tab and
-  report corrections - they improve every list user's codeplug.
-- **Channel counts grow faster than expected.** A repeater in a geo-zone, a DOK zone and two
-  scan lists can become several channel entries on AnyTone (one per scan list) and Hytera
-  (one per roaming zone).
-- **Names are short.** Radios allow 16 characters or fewer; cpgen shortens in the middle
-  (`~`), which can make similar names hard to tell apart.
-- **Country borders.** A frequency allowed in Germany may not be in Switzerland; multi-country
-  zones lose such channels with a warning.
-- **Roaming only with BrandMeister DMR repeaters**, and on Hytera not with simplex repeaters.
-  Scan lists only contain FM channels.
-- **Heard contacts.** "Collect contacts from the last 90 days of the repeaters and their static TGs" can find thousands of DMR IDs (whole
-  talkgroups are queried); cpgen keeps the ones heard on your zones' repeaters first, then
-  the most frequent, up to the radio's free contact memory.
-- **AnyTone OptionalSetting.** Importing it sets the boot text but resets all programmable
-  keys in the CPS (off by default).
-- **The first run is slow.** Downloading lists, terrain tiles and computing coverage can take
-  a long time; later runs use the caches.
 
 ### Device limits
 
@@ -478,10 +461,15 @@ with a message naming the limit, the count and what to change (smaller zones, fe
 countries, fewer DOKs, ...). It never writes a codeplug the radio or its CPS would truncate.
 The GUI shows the counts against the limits while you edit.
 
+Channel counts grow faster than the repeater count: a repeater in a geo-zone, a DOK zone
+and two scan lists becomes several channel entries on AnyTone (one per scan list), on
+Hytera one per roaming zone.
+
 ### What the precalculation does
 
 The coverage check (above) is expensive: a zone can need hundreds of thousands of terrain
-profiles. cpgen therefore calculates in the background while the GUI is open (the bar at the
+profiles - which is why the first run (downloading lists and terrain tiles, computing
+coverage) can take a long time. cpgen therefore calculates in the background while the GUI is open (the bar at the
 right of the toolbar, "Start/Pause"):
 
 - It goes through all codeplugs of the current configuration, including unsaved edits, and

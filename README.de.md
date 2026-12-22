@@ -65,7 +65,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
   Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
 - Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
   AnyTone hat jeder Kanal genau ein Feld „Scanliste“ - ein Kanal in zwei Scanlisten braucht
-  also zwei Kanaleinträge.
+  also zwei Kanaleinträge. cpgen nimmt nur FM-Kanäle in Scanlisten auf.
 - **DMR-Roaming** (AnyTone, Hytera): Eine Roamingzone ist eine Gruppe von DMR-Relais eines
   Netzes; ist das aktuelle Relais nicht mehr erreichbar, wechselt das Gerät selbst zum
   stärksten der Gruppe - ganz ohne GPS. cpgen bildet Roamingzonen nur aus
@@ -415,7 +415,9 @@ angelegt.
   Entfernung sortierten Zone), meldet es das.
 - **Die Quellen stimmen ab, der Nutzer korrigiert die Quelle.** Widersprüche zwischen Quellen werden
   per Mehrheit und Vertrauen in die Quelle aufgelöst; jeder Widerspruch bleibt im
-  Vergleichs-Tab sichtbar, von wo aus man der Quelle eine Korrektur melden kann.
+  Vergleichs-Tab sichtbar, von wo aus man der Quelle eine Korrektur melden kann. Typische
+  Fehler: QRT-Relais, die in einer Liste stehen bleiben, falsch herum eingetragene Ablagen,
+  fehlende Töne.
 - **In der Quelle korrigieren, nicht in den eigenen Daten.** Ein falsches Relais nicht von
   Hand im eigenen Codeplug oder als manuellen Kanal zurechtbiegen - davon hat niemand sonst
   etwas, und überall anders bleibt der falsche Wert stehen. Stattdessen der Quelle melden
@@ -461,7 +463,9 @@ Namen eintragen).
 
 **Kontakte** (Tab „Kontakte“) - automatisch bekommt man mit „Kontakte aus den letzten 90
 Tagen der Relais und ihrer statischen TGs sammeln“ (je Geo-Zone) alle, die dort gehört
-wurden, benannt `RUFZEICHEN Vorname`. Von Hand ergänzen:
+wurden, benannt `RUFZEICHEN Vorname`. Das können Tausende DMR-IDs sein (ganze Talkgroups werden
+abgefragt); cpgen behält zuerst die über die Relais der eigenen Zonen gehörten, dann die
+häufigsten, bis der freie Kontaktspeicher des Geräts voll ist. Von Hand ergänzen:
 
 - Leute, die man privat anruft und die auf den eigenen Relais selten zu hören sind - das
   Rufzeichen genügt, cpgen holt die DMR-ID von radioid.net;
@@ -470,27 +474,6 @@ wurden, benannt `RUFZEICHEN Vorname`. Von Hand ergänzen:
 Jeder DMR-Codeplug bekommt außerdem automatisch den Echotest von BrandMeister: Kontakt
 `BM Parrot`, 9990 - als Einzelruf (Private Call) anrufen, er spielt den eigenen Durchgang
 zurück.
-
-
-- **Relaisdaten sind nur so gut wie ihre Quellen.** QRT-Relais bleiben in manchen Listen
-  stehen, Ablagen sind falsch herum eingetragen, Töne fehlen. Den Vergleichs-Tab prüfen und
-  Korrekturen melden - das verbessert den Codeplug aller Nutzer dieser Liste.
-- **Kanalzahlen wachsen schneller als gedacht.** Ein Relais in einer Geo-Zone, einer
-  DOK-Zone und zwei Scanlisten kann bei AnyTone (je Scanliste) und Hytera (je Roamingzone)
-  mehrere Kanaleinträge werden.
-- **Namen sind kurz.** Geräte erlauben 16 Zeichen oder weniger; cpgen kürzt in der Mitte
-  (`~`), dadurch sind ähnliche Namen manchmal schwer zu unterscheiden.
-- **Landesgrenzen.** Eine in Deutschland erlaubte Frequenz ist es in der Schweiz vielleicht
-  nicht; länderübergreifende Zonen verlieren solche Kanäle mit einer Warnung.
-- **Roaming nur mit BrandMeister-DMR-Relais**, bei Hytera nicht mit Simplex-Relais.
-  Scanlisten enthalten nur FM-Kanäle.
-- **Gehörte Kontakte.** „Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln“ kann Tausende DMR-IDs finden (ganze
-  Talkgroups werden abgefragt); cpgen behält zuerst die über die Relais der eigenen Zonen
-  gehörten, dann die häufigsten, bis der freie Kontaktspeicher des Geräts voll ist.
-- **AnyTone OptionalSetting.** Der Import setzt den Einschalttext, stellt aber im CPS alle
-  programmierbaren Tasten zurück (standardmäßig aus).
-- **Der erste Lauf ist langsam.** Listen und Geländekacheln laden und die Abdeckung
-  berechnen kann lange dauern; spätere Läufe nutzen die Caches.
 
 ### Gerätegrenzen
 
@@ -502,10 +485,15 @@ verweigert, die Grenze, Anzahl und Abhilfe nennt (kleinere Zonen, weniger Lände
 DOKs, ...). Es wird nie ein Codeplug geschrieben, den das Gerät oder sein CPS abschneiden
 würde. Die GUI zeigt die Zahlen gegen die Grenzen schon beim Bearbeiten.
 
+Kanalzahlen wachsen schneller als die Relaiszahl: Ein Relais in einer Geo-Zone, einer
+DOK-Zone und zwei Scanlisten wird bei AnyTone mehrere Kanaleinträge (je Scanliste), bei
+Hytera einer je Roamingzone.
+
 ### Was die Vorberechnung macht
 
 Die Abdeckungsprüfung (oben) ist aufwendig: Eine Zone kann Hunderttausende Geländeprofile
-brauchen. cpgen rechnet deshalb im Hintergrund, solange die GUI offen ist (der Balken rechts in
+brauchen - deshalb kann der erste Lauf (Listen und Geländekacheln laden, Abdeckung
+berechnen) lange dauern. cpgen rechnet deshalb im Hintergrund, solange die GUI offen ist (der Balken rechts in
 der Werkzeugleiste, „Start/Pause“):
 
 - Es geht alle Codeplugs der aktuellen Konfiguration durch, auch ungespeicherte Änderungen,
