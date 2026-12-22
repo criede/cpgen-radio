@@ -285,6 +285,11 @@ etwas anderes bedeutet:
 - **Die Quellen stimmen ab, der Nutzer entscheidet.** Widersprüche zwischen Quellen werden
   per Mehrheit und Vertrauen in die Quelle aufgelöst; jeder Widerspruch bleibt im
   Vergleichs-Tab sichtbar, von wo aus man der Quelle eine Korrektur melden kann.
+- **In der Quelle korrigieren, nicht in den eigenen Daten.** Ein falsches Relais nicht von
+  Hand im eigenen Codeplug oder als manuellen Kanal zurechtbiegen - davon hat niemand sonst
+  etwas, und überall anders bleibt der falsche Wert stehen. Stattdessen der Quelle melden
+  („Daten korrigieren“): Ist es dort behoben, haben alle, die diese Quelle nutzen, etwas
+  davon.
 
 ### Fallstricke
 

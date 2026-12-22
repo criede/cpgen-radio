@@ -271,6 +271,10 @@ different:
 - **Sources vote, the user decides.** Disagreements between sources are resolved by majority
   and source trust, and every disagreement stays visible in the comparison tab, where you can
   report a correction to the source.
+- **Correct at the source, not in your own data.** Do not patch a wrong repeater by hand in
+  your codeplug or as a manual channel - that helps nobody else, and the next update brings
+  the wrong value back into every other list. Report it to the source instead ("Correct
+  data"): once fixed there, everyone using that source gets it right.
 
 ### Pitfalls
 
