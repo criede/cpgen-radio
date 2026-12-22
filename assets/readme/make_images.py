@@ -51,7 +51,7 @@ GREEN, RED, BLUE, INK, ORANGE = "#2e7d32", "#c62828", "#1565c0", "#263238", "#ef
 
 TEXT["en"].update({
     "gs_title": "Three shapes from the same three points",
-    "gs_1": "area, one point", "gs_1s": "a circle around the point",
+    "gs_1": "one point", "gs_1s": "area or waypoints: a circle",
     "gs_2": "area, several points", "gs_2s": "one outline around all points",
     "gs_3": "waypoints", "gs_3s": "a corridor along the legs",
     "in_zone": "in the zone", "not_zone": "not in the zone", "pt": "point",
@@ -84,7 +84,7 @@ TEXT["en"].update({
 })
 TEXT["de"].update({
     "gs_title": "Drei Formen aus denselben drei Punkten",
-    "gs_1": "area, ein Punkt", "gs_1s": "ein Kreis um den Punkt",
+    "gs_1": "ein Punkt", "gs_1s": "area oder waypoints: ein Kreis",
     "gs_2": "area, mehrere Punkte", "gs_2s": "ein Umriss um alle Punkte",
     "gs_3": "waypoints", "gs_3s": "ein Schlauch entlang der Teilstücke",
     "in_zone": "in der Zone", "not_zone": "nicht in der Zone", "pt": "Punkt",

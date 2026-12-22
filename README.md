@@ -240,7 +240,7 @@ coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel,
 | `area`, several points | One outline around the circles of all points (convex hull) - a single region that also covers the space between the points. | A region: a county, a group of valleys. |
 | `waypoints`, two or more points | A corridor of the radius along each leg from point to point. A repeater belongs to the zone if any leg reaches it; land far beside the route is not included. | A route: a drive, a tour. |
 
-![The same three points as a circle (area, one point), an outline around all points (area, several points) and a corridor along the legs (waypoints)](assets/readme/geo-shapes.en.png)
+![The same three points as a circle (one point, area or waypoints alike), an outline around all points (area, several points) and a corridor along the legs (waypoints)](assets/readme/geo-shapes.en.png)
 
 `waypoints` with only one point is a circle, like `area` with one point. Each geo-zone can
 also have its own band/mode/network filter; the codeplug-wide filters always apply first.

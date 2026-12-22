@@ -253,7 +253,7 @@ und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, G
 | `area`, mehrere Punkte | Ein Umriss um die Kreise aller Punkte (konvexe Hülle) - ein einziges Gebiet, das auch den Raum zwischen den Punkten abdeckt. | Eine Region: einen Landkreis, eine Gruppe von Tälern. |
 | `waypoints`, zwei oder mehr Punkte | Ein Korridor mit dem Radius entlang jeder Teilstrecke von Punkt zu Punkt. Ein Relais gehört zur Zone, wenn irgendeine Teilstrecke es erreicht; Land weit neben der Route gehört nicht dazu. | Eine Route: eine Fahrt, eine Tour. |
 
-![Dieselben drei Punkte als Kreis (area, ein Punkt), als Umriss um alle Punkte (area, mehrere Punkte) und als Schlauch entlang der Teilstücke (waypoints)](assets/readme/geo-shapes.de.png)
+![Dieselben drei Punkte als Kreis (ein Punkt, area oder waypoints gleich), als Umriss um alle Punkte (area, mehrere Punkte) und als Schlauch entlang der Teilstücke (waypoints)](assets/readme/geo-shapes.de.png)
 
 `waypoints` mit nur einem Punkt ist ein Kreis, wie `area` mit einem Punkt. Jede Geo-Zone kann
 zusätzlich einen eigenen Band-/Betriebsart-/Netzfilter haben; die Filter des ganzen Codeplugs
