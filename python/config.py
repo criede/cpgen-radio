@@ -841,9 +841,9 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 # global set (see CpgenConfig.codeplugs()'s own docstring). They are names of global
 # geo_zones entries / DOK codes / Distrikt names - resolved against the global "zones:"
 # block at load time, appended to this codeplug's effective list, and then consumed by
-# Codeplug.generate_zones() EXACTLY like any locally configured zone (same roaming/scan/
-# enabled/coverage treatment, since roaming & scan selection are name-based and coverage is
-# computed over the final merged list).
+# Codeplug.generate_zones() like any locally configured zone - except that DMR/GPS roaming
+# and the external-repeater coverage of an imported zone follow the GLOBAL setting (see
+# _add_included_global_zones()); scan lists and zone contents stay per codeplug.
 _INCLUDED_GLOBAL_ZONE_KEYS = (
     "include_global_geo_zones",
     "include_global_dok_zones",
@@ -926,6 +926,19 @@ def _add_included_global_zones(
             global_on = {str(n) for n in (global_zone_settings.get(key) or [])} & names
             local = [str(n) for n in (zone_filters.get(key) or []) if str(n) not in names]
             zone_filters[key] = local + sorted(global_on)
+    # Same owner rule for "Funkabdeckung außerhalb der Zonengrenzen": an imported zone uses the
+    # global on/off and minimum quality, not the codeplug's own (whose zones block, once
+    # local, always carries explicit values that would otherwise win for every zone).
+    global_quality = float(global_zone_settings.get("coverage_min_quality_percent", 50.0))
+    coverage = {
+        kind: {
+            name: (global_quality if global_zone_settings.get(_COVERAGE_KEYS[kind], True) else None)
+            for name in names
+        }
+        for kind, names in imported.items() if names
+    }
+    if coverage:
+        zone_filters["included_global_coverage"] = coverage
     return zone_filters
 
 
@@ -935,4 +948,23 @@ _INCLUDED_ROAMING_KEYS = {
     "dok": ("roaming_dok_zones", "gps_roaming_dok_zones"),
     "distrikt": ("roaming_distrikt_zones", "gps_roaming_distrikt_zones"),
 }
+
+_COVERAGE_KEYS = {
+    "geo": "coverage_for_geo_zones",
+    "dok": "coverage_for_dok_zones",
+    "distrikt": "coverage_for_dok_distrikt_zones",
+}
+
+
+def zone_coverage_quality(zone_filters: dict[str, Any], kind: str, name: str) -> float | None:
+    """Minimum quality for one zone's external-repeater coverage, or None when coverage is
+    off for it. kind: "geo", "dok" or "distrikt". An imported global zone follows the global
+    setting (see _add_included_global_zones()); every other zone the codeplug's own. Shared
+    by cpgen.build_codeplug_channels() and the background planner so both pick the same zones."""
+    imported = (zone_filters.get("included_global_coverage") or {}).get(kind) or {}
+    if name in imported:
+        return imported[name]
+    if not zone_filters.get(_COVERAGE_KEYS[kind], True):
+        return None
+    return float(zone_filters.get("coverage_min_quality_percent", 50.0))
 

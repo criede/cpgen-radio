@@ -8674,3 +8674,13 @@ executable is never in the way.
     radioid.net in that order only until the budget is filled, so the rest costs no lookup.
     `cpgen.add_heard_contacts()` is the one path for generation, preview and background
     warm-up; a log line explains where the many IDs come from (TG-wide queries).
+
+467. **Imported global zones use the global coverage setting.** Owner: the "Funkabdeckung
+    außerhalb der Zonengrenzen" switch of "Zonen (global)" had no effect on global zones
+    imported into a codeplug. A local zones block always carries explicit
+    `coverage_for_*`/`coverage_min_quality_percent` values, which won for every zone.
+    `config._add_included_global_zones()` now records the global on/off and minimum
+    quality per imported zone (`included_global_coverage`), and
+    `config.zone_coverage_quality()` is the one lookup both `cpgen.build_codeplug_channels()`
+    and the background planner use - same owner rule as the roaming setting (#463/#464).
+    Zone contents already fall back to the global value; scan lists stay per codeplug.

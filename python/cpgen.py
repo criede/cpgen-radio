@@ -1830,7 +1830,7 @@ def build_codeplug_channels(
         attenuation_cache_hits = 0
         attenuation_cache_misses = 0
 
-        coverage_jobs: list[tuple[dict, str, str, Any, list]] = []
+        coverage_jobs: list[tuple[dict, str, str, Any, list, float]] = []
         completed_zones = 0
         calculated_zones = 0
         calculation_seconds = 0.0
@@ -1841,7 +1841,8 @@ def build_codeplug_channels(
                                       zones_total=len(coverage_jobs), zones_calculated=calculated_zones,
                                       zone_calculation_seconds=calculation_seconds))
 
-        def coverage_for(name: str, polygons, candidates: list) -> radiohorizon_zones.ZoneRepeaterResult:
+        def coverage_for(name: str, polygons, candidates: list,
+                         quality: float) -> radiohorizon_zones.ZoneRepeaterResult:
             nonlocal reachability_cache_hits, reachability_cache_misses
             nonlocal attenuation_cache_hits, attenuation_cache_misses
             result = radiohorizon_zones.select_repeaters_for_zone(
@@ -1849,9 +1850,7 @@ def build_codeplug_channels(
                 assumptions.repeater_station, assumptions.radio_station,
                 assumptions.repeater_height_m, assumptions.radio_height_m,
                 elevations, coverage_cpgen_config.cache_dir,
-                minimum_quality_percent=float(
-                    codeplug.zone_filters.get("coverage_min_quality_percent", 50.0)
-                ),
+                minimum_quality_percent=quality,
                 # select_repeaters_for_zone() already classifies/gates its own progress
                 # messages (DEBUG/WARNING) against the process-wide log level - this just
                 # relays whatever it decided to send, unconditionally.
@@ -1872,45 +1871,48 @@ def build_codeplug_channels(
             )
             return result
 
-        if codeplug.zone_filters.get("coverage_for_geo_zones", True):
-            for spec in geo_zone_specs:
-                if not spec.enabled:
-                    continue
-                scoped = _filter_repeaters(
-                    globally_scoped, None, spec.bands, spec.modes, spec.networks
-                )
-                coverage_jobs.append((geo_zone_extra_repeaters, spec.name,
-                    f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped))
+        filters = codeplug.zone_filters
+        for spec in geo_zone_specs:
+            quality = config.zone_coverage_quality(filters, "geo", spec.name)
+            if not spec.enabled or quality is None:
+                continue
+            scoped = _filter_repeaters(
+                globally_scoped, None, spec.bands, spec.modes, spec.networks
+            )
+            coverage_jobs.append((geo_zone_extra_repeaters, spec.name,
+                f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped, quality))
 
         selected_ov_doks = set(codeplug.zone_filters.get("dok_zones") or ())
         selected_distrikte = set(codeplug.zone_filters.get("dok_distrikt_zones") or ())
         if selected_ov_doks or selected_distrikte:
             _groups, cells, names, distrikte, _sites = _dok_group_data([], ov_sites, [])
-            if selected_ov_doks and codeplug.zone_filters.get("coverage_for_dok_zones", True):
-                for dok in sorted(selected_ov_doks):
-                    cell = cells.get(dok)
-                    if cell:
-                        coverage_jobs.append((dok_zone_extra_repeaters, dok,
-                            f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped))
-            if selected_distrikte and codeplug.zone_filters.get("coverage_for_dok_distrikt_zones", True):
-                for distrikt in sorted(selected_distrikte):
-                    district_cells = [
-                        cell for dok, cell in cells.items()
-                        if cell and distrikte.get(dok) == distrikt
-                    ]
-                    polygons = _merge_distrikt_cells(district_cells)
-                    if polygons:
-                        coverage_jobs.append((dok_distrikt_zone_extra_repeaters, distrikt,
-                            f"Distrikt: {distrikt}", polygons, globally_scoped))
+            for dok in sorted(selected_ov_doks):
+                cell = cells.get(dok)
+                quality = config.zone_coverage_quality(filters, "dok", dok)
+                if cell and quality is not None:
+                    coverage_jobs.append((dok_zone_extra_repeaters, dok,
+                        f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped, quality))
+            for distrikt in sorted(selected_distrikte):
+                quality = config.zone_coverage_quality(filters, "distrikt", distrikt)
+                if quality is None:
+                    continue
+                district_cells = [
+                    cell for dok, cell in cells.items()
+                    if cell and distrikte.get(dok) == distrikt
+                ]
+                polygons = _merge_distrikt_cells(district_cells)
+                if polygons:
+                    coverage_jobs.append((dok_distrikt_zone_extra_repeaters, distrikt,
+                        f"Distrikt: {distrikt}", polygons, globally_scoped, quality))
 
         publish(ZoneProgress("zones", status="waiting"))
-        for target, key, name, polygons, candidates in coverage_jobs:
+        for target, key, name, polygons, candidates, quality in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
             if coverage_cpgen_config.log_level == "DEBUG":
                 print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
             zone_started = time.monotonic()
             try:
-                result = coverage_for(name, polygons, candidates)
+                result = coverage_for(name, polygons, candidates, quality)
                 target[key] = list(result.repeaters)
             except Exception:
                 publish(ZoneProgress("zone", zone=name, status="error"))

@@ -195,30 +195,29 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     """The (zone name, device parameters) units this codeplug's coverage phase computes -
     same selection rules as cpgen.build_codeplug_channels()'s coverage_jobs. Two codeplugs
     with the same zone and the same Radio Horizon parameters share one unit (one cache entry)."""
+    import config
     import radiohorizon_zones
 
     filters = codeplug.zone_filters
     assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, codeplug)
-    signature = f"{assumptions!r}|{float(filters.get('coverage_min_quality_percent', 50.0))}"
-    names: list[str] = []
-    if filters.get("coverage_for_geo_zones", True):
-        names += [
-            f"GEO: {entry['name']}" for entry in (filters.get("geo_zones") or [])
-            if entry.get("enabled", True) and entry.get("name")
-        ]
+    units: set[tuple[str, str]] = set()
+
+    def add(kind: str, key: str, name: str) -> None:
+        quality = config.zone_coverage_quality(filters, kind, key)
+        if quality is not None:
+            units.add((name, f"{assumptions!r}|{quality}"))
+
+    for entry in filters.get("geo_zones") or []:
+        if entry.get("enabled", True) and entry.get("name"):
+            add("geo", str(entry["name"]), f"GEO: {entry['name']}")
     _groups, cells, dok_names, distrikte, _sites = dok_data
-    if filters.get("coverage_for_dok_zones", True):
-        names += [
-            f"DOK: {dok} {dok_names.get(dok, '')}".strip()
-            for dok in sorted(set(filters.get("dok_zones") or ())) if cells.get(dok)
-        ]
-    if filters.get("coverage_for_dok_distrikt_zones", True):
-        wanted = set(filters.get("dok_distrikt_zones") or ())
-        names += [
-            f"Distrikt: {distrikt}" for distrikt in sorted(wanted)
-            if any(cell and distrikte.get(dok) == distrikt for dok, cell in cells.items())
-        ]
-    return {(name, signature) for name in names}
+    for dok in sorted(set(filters.get("dok_zones") or ())):
+        if cells.get(dok):
+            add("dok", dok, f"DOK: {dok} {dok_names.get(dok, '')}".strip())
+    for distrikt in sorted(set(filters.get("dok_distrikt_zones") or ())):
+        if any(cell and distrikte.get(dok) == distrikt for dok, cell in cells.items()):
+            add("distrikt", distrikt, f"Distrikt: {distrikt}")
+    return units
 
 
 def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:

@@ -1004,6 +1004,8 @@ class Codeplug:
         coverage_for_geo_zones: bool = True,
         coverage_for_dok_zones: bool = True,
         coverage_for_dok_distrikt_zones: bool = True,
+        # Same: per-zone coverage of imported global zones (config.zone_coverage_quality()).
+        included_global_coverage: dict[str, dict[str, float | None]] | None = None,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
