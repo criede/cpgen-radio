@@ -30,6 +30,29 @@ cpgen rechnet das Gelände zwischen deinem Gebiet und jedem Relais ringsum durch
 Rückweg, siehe [Radiohorizont](FEATURES.md#radio-horizon)) und nimmt die erreichbaren in deine
 Zonen auf - auch von außerhalb der Gebietsgrenze.
 
+### Kanäle und Zonen im Funkgerät
+
+- Ein **Kanal** ist eine Frequenzeinstellung: Empfangs- und Sendefrequenz, Betriebsart (FM,
+  DMR, ...) und deren Parameter - CTCSS-Ton bei FM; Color Code, Zeitschlitz und
+  Talkgroup/Kontakt bei DMR. Ein Relaiskanal sendet auf der Eingabe des Relais und hört auf
+  dessen Ausgabe.
+- Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
+  Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
+- Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
+  AnyTone hat jeder Kanal genau ein Feld „Scanliste“ - ein Kanal in zwei Scanlisten braucht
+  also zwei Kanaleinträge.
+- **DMR-Roaming** (AnyTone, Hytera): Eine Roamingzone ist eine Gruppe von DMR-Relais eines
+  Netzes; ist das aktuelle Relais nicht mehr erreichbar, wechselt das Gerät selbst zum
+  stärksten der Gruppe - ganz ohne GPS. cpgen bildet Roamingzonen nur aus
+  BrandMeister-DMR-Relais, damit das Gerät nicht in ein anderes Netz roamt.
+- **GPS-Roaming** (AnyTone „GPS Ranging“): Eine normale Zone wird automatisch aktiviert,
+  wenn die GPS-Position des Geräts in einen Kreis um sie kommt. Hat trotz des Namens nichts mit
+  DMR-Roaming zu tun.
+- **Kontakte, Talkgroups, Empfangsgruppen**: die DMR-IDs, die das Gerät rufen oder mit Namen
+  anzeigen kann, und welche Talkgroups ein Kanal mithört.
+- **APRS**: Positionsbaken auf der APRS-Frequenz des Bandplans (analog) oder über eine
+  DMR-APRS-Talkgroup.
+
 ### Woher die Daten kommen
 
 | Daten | Kommen von |
@@ -110,29 +133,6 @@ ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen
 Der Tab „Kanäle (Quellenvergleich)“ zeigt jeden verbliebenen Widerspruch; ein Klick öffnet
 alle Quelldatensätze eines Kanals, jeweils mit einem Knopf, um der Quelle eine Korrektur zu
 melden.
-
-### Kanäle und Zonen im Funkgerät
-
-- Ein **Kanal** ist eine Frequenzeinstellung: Empfangs- und Sendefrequenz, Betriebsart (FM,
-  DMR, ...) und deren Parameter - CTCSS-Ton bei FM; Color Code, Zeitschlitz und
-  Talkgroup/Kontakt bei DMR. Ein Relaiskanal sendet auf der Eingabe des Relais und hört auf
-  dessen Ausgabe.
-- Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
-  Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
-- Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
-  AnyTone hat jeder Kanal genau ein Feld „Scanliste“ - ein Kanal in zwei Scanlisten braucht
-  also zwei Kanaleinträge.
-- **DMR-Roaming** (AnyTone, Hytera): Eine Roamingzone ist eine Gruppe von DMR-Relais eines
-  Netzes; ist das aktuelle Relais nicht mehr erreichbar, wechselt das Gerät selbst zum
-  stärksten der Gruppe - ganz ohne GPS. cpgen bildet Roamingzonen nur aus
-  BrandMeister-DMR-Relais, damit das Gerät nicht in ein anderes Netz roamt.
-- **GPS-Roaming** (AnyTone „GPS Ranging“): Eine normale Zone wird automatisch aktiviert,
-  wenn die GPS-Position des Geräts in einen Kreis um sie kommt. Hat trotz des Namens nichts mit
-  DMR-Roaming zu tun.
-- **Kontakte, Talkgroups, Empfangsgruppen**: die DMR-IDs, die das Gerät rufen oder mit Namen
-  anzeigen kann, und welche Talkgroups ein Kanal mithört.
-- **APRS**: Positionsbaken auf der APRS-Frequenz des Bandplans (analog) oder über eine
-  DMR-APRS-Talkgroup.
 
 ### Was die Geräte können
 

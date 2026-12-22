@@ -28,6 +28,27 @@ useless. cpgen models the terrain between your area and every repeater around it
 downlink, see [Radio Horizon](FEATURES.md#radio-horizon)) and puts the reachable ones into
 your zones - also from outside the area's border.
 
+### Channels and zones on a radio
+
+- A **channel** is one frequency setup: receive and transmit frequency, mode (FM, DMR, ...),
+  and the mode's parameters - CTCSS tone for FM; color code, timeslot and talkgroup/contact
+  for DMR. A repeater channel transmits on the repeater's input and listens on its output.
+- A **zone** is a named list of channels the radio shows together; the channel knob steps
+  through the current zone. One channel can be in several zones.
+- A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel
+  has one "scan list" field, so a channel in two scan lists needs two channel entries.
+- **DMR roaming** (AnyTone, Hytera): a roaming zone is a group of DMR repeaters of one
+  network; when the current repeater is no longer reachable, the radio switches to the
+  strongest one of the group by itself - no GPS involved. cpgen builds roaming zones only
+  from BrandMeister DMR repeaters, so the radio cannot roam into another network.
+- **GPS roaming** (AnyTone "GPS Ranging"): a normal zone is switched on automatically when
+  the radio's GPS position enters a circle around it. Despite the name it has nothing to do
+  with DMR roaming.
+- **Contacts, talkgroups, receive groups**: the DMR IDs the radio can call or show by name,
+  and which talkgroups a channel listens to.
+- **APRS**: position beacons on the band plan's APRS frequency (analog) or a DMR APRS
+  talkgroup.
+
 ### Where the data comes from
 
 | Data | Comes from |
@@ -104,27 +125,6 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
 
 The "Kanäle (Quellenvergleich)" tab shows every remaining disagreement; a click opens all
 source records of a channel, each with a button to report a correction to that source.
-
-### Channels and zones on a radio
-
-- A **channel** is one frequency setup: receive and transmit frequency, mode (FM, DMR, ...),
-  and the mode's parameters - CTCSS tone for FM; color code, timeslot and talkgroup/contact
-  for DMR. A repeater channel transmits on the repeater's input and listens on its output.
-- A **zone** is a named list of channels the radio shows together; the channel knob steps
-  through the current zone. One channel can be in several zones.
-- A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel
-  has one "scan list" field, so a channel in two scan lists needs two channel entries.
-- **DMR roaming** (AnyTone, Hytera): a roaming zone is a group of DMR repeaters of one
-  network; when the current repeater is no longer reachable, the radio switches to the
-  strongest one of the group by itself - no GPS involved. cpgen builds roaming zones only
-  from BrandMeister DMR repeaters, so the radio cannot roam into another network.
-- **GPS roaming** (AnyTone "GPS Ranging"): a normal zone is switched on automatically when
-  the radio's GPS position enters a circle around it. Despite the name it has nothing to do
-  with DMR roaming.
-- **Contacts, talkgroups, receive groups**: the DMR IDs the radio can call or show by name,
-  and which talkgroups a channel listens to.
-- **APRS**: position beacons on the band plan's APRS frequency (analog) or a DMR APRS
-  talkgroup.
 
 ### What the radios implement
 
