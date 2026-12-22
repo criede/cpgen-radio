@@ -26,9 +26,9 @@ erreichbaren Relais funken:
   Hügel. Und ich will je nach Standort über genau diese potenziell erreichbaren Relais
   scannen können.
 
-Die ganze Welt passt in kein Funkgerät. Was ich darin haben will, hängt vom Gerät ab:
+Die ganze Welt passt in kein Funkgerät. Was ich darin haben kann, hängt vom Gerät ab:
 
-| Kanalspeicher | Beispiel | Bänder | Was ich darin haben will |
+| Kanalspeicher | Beispiel | Bänder | Was ich darin haben kann |
 |---|---|---|---|
 | Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |

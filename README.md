@@ -22,9 +22,9 @@ I want to pull out my radio almost anywhere in the world and work the repeaters 
   where I am - the distant one on a mountain too, but not the nearby one behind the hill.
   And I want to scan exactly these potentially reachable repeaters, depending on where I am.
 
-No radio holds the whole world. What I want in it depends on the radio:
+No radio holds the whole world. What I can have in it depends on the radio:
 
-| Channel memory | Example | Bands | What I want in it |
+| Channel memory | Example | Bands | What I can have in it |
 |---|---|---|---|
 | Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where I stay, with automatic DMR roaming; those along my travel routes |
 | Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where I stay, with automatic DMR roaming; those along my travel routes |
