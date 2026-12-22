@@ -9,6 +9,7 @@ current public repeater data and your own configuration. GUI and command line.
 
 I want to pull out my radio almost anywhere in the world and work the repeaters I can reach there:
 
+- **At home, at work?** I want every repeater I can reach from there in the radio.
 - **A new holiday spot, a family gathering?** I want to prepare it at home: enter the place,
   and the right channels are in the radio at the push of a button.
 - **Somewhere unplanned?** I want to pick as many repeaters as possible straight by callsign

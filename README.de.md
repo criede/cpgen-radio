@@ -12,6 +12,7 @@ englischen gepflegt.*
 Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die dort
 erreichbaren Relais funken:
 
+- **Zuhause, am Arbeitsort?** Ich will alle von dort erreichbaren Relais im Gerät haben.
 - **Neuer Urlaubsort, Familientreffen?** Ich will das zuhause vorbereiten: Ort eintragen,
   und die passenden Kanäle sind auf Knopfdruck im Gerät.
 - **Ungeplant irgendwo?** Ich will möglichst viele Relais direkt über ihr Rufzeichen anwählen
