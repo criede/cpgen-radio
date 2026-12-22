@@ -312,7 +312,7 @@ of all on 70 cm. cpgen does not know in which country you press the PTT - but yo
 pick the zone that fits the country you are in. And when you build a zone, you tell cpgen
 where you will be (the ground rule "say where you are"). So cpgen checks each repeater's
 **input** - the frequency your radio transmits on - against the
-[CEPT country list](#hardcoded) of **the countries where you stand when you use the zone**,
+[CEPT country list](#built-in-data) of **the countries where you stand when you use the zone**,
 and leaves the repeater out of that zone where it would be illegal (with a warning in the
 log naming the repeater and the country). The country the repeater itself is in does not
 decide; where you are does.
@@ -338,6 +338,15 @@ transmit there.
 | Default | `+COPENHAGEN` (pieces `+COPENHAGEN 1`, `+COPENHAGEN 2`, ... if too big) | Left out of every piece whose part of the route also lies in Denmark - that piece is used on both sides of the border, so it must be legal on both. Pieces only in Germany keep them. |
 | "Split the zone into one zone per country when it covers several countries" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` | Kept in `+COPENHAGEN DL`: each zone is checked against its own country only, because you use it only there. |
 | "For routes, split by country first" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` (then `+COPENHAGEN DL 1`, `+COPENHAGEN DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
+
+**Example: a circle around Flensburg, 40 km**, reaching into Denmark. You may stand on
+either side, so by default it becomes one zone `+FLENSBURG` without the German 70 cm
+repeaters (inputs 431.0-431.8 MHz, not allowed in Denmark); the Danish ones stay (inputs
+432-438 MHz, allowed in Germany too). With "Split the zone into one zone per country when
+it covers several countries" you get `+FLENSBURG DL` with the German repeaters and
+`+FLENSBURG OZ` with the Danish ones - each checked only against its own country, and you
+pick the one of the country you are in. "For routes, split by country first" applies to
+routes only.
 
 **How to influence it:**
 
@@ -443,6 +452,11 @@ right of the toolbar, "Start/Pause"):
 
 ## Information Sources
 
+Which data comes from which source is in the table [Where the data comes from](#where-the-data-comes-from).
+This section describes each source: what it covers, what it needs, and its terms.
+
+### API keys
+
 **For beginners:** cpgen works right away, without registering anywhere. Start without API
 keys; add them later when you want more repeaters, especially outside Germany, Austria and
 Switzerland.
@@ -458,114 +472,79 @@ cpgen's "General" tab, and from then on cpgen sends it with every request. Treat
 password: do not share it or post it publicly. Without the key cpgen simply skips that
 source; everything else still works.
 
-| Source | Setup | What you get |
-|---|---|---|
-| Fixed data (band plans, DARC DOK list, CEPT list, license-free and marine plans) | none | calling/APRS channels, DOK zones, legality checks |
-| radioid.net, BrandMeister | none | DMR repeaters and DMR IDs worldwide, talkgroups, Last Heard |
-| ÖVSV, USKA, DL3EL/DF6AX | none | national lists for Austria, Switzerland, Germany (FM with tones) |
-| SRAL, ukrepeater.net, przemienniki.net | none | Finland, UK, Poland and neighbours |
-| HearHam, ircDDB | none | worldwide lists (all modes, D-Star) |
-| EchoLink, FM-Funknetz | none | networks and online state of known repeaters |
-| geoapi.world | none | coordinates for place names in geo-zones |
-| Copernicus DEM | none | terrain heights for the reachability calculation |
-| repeatermap.de | API key, on request (see below) | large European list, many FM and digital repeaters |
-| RepeaterBook | API key (procedure still unclear, see below) | large list, strong in North America, also Europe |
-| Open Repeater | free API key, register on openrepeater.org | further repeaters, 30 requests per day |
+Only three sources need a key: repeatermap.de, RepeaterBook and Open Repeater (see
+[Repeater sources with a key](#repeater-sources-with-a-key)).
 
-Keys are entered in the "General" tab. Every source can be switched off there too.
+### Built-in data
 
-### Hardcoded
+Shipped with cpgen, no download:
 
-- List of all DARC DOKs and districts with OV Frequencies and locators
-- Band plans per ITU region and country (`data/bandplans.yaml`, band edges also from the
-  CEPT country list): band edges, APRS frequencies 2m and 70cm (Analog, not LORA) and FM
-  calling frequencies 2m and 70cm (25kHz). The codeplug's callsign selects the country; the
-  plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited there
-- Repeater input shifts from the band plans (IARU Region 1 2 m, DARC 70 cm for Germany): a
+- **DARC DOK list**: all DARC DOKs and districts with OV frequencies and locators - for the
+  DOK/Distrikt zones and the OV round-table channels.
+- **Band plans** per ITU region and country (`data/bandplans.yaml`, band edges also from the
+  CEPT country list): band edges, APRS frequencies 2 m and 70 cm (analog, not LoRa) and FM
+  calling frequencies 2 m and 70 cm (25 kHz). The codeplug's callsign selects the country;
+  the plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited
+  there.
+- **Repeater shifts** from the band plans (IARU Region 1 2 m, DARC 70 cm for Germany): a
   source that lists a repeater without its input gets it filled in where the output lies in
-  exactly one repeater range; otherwise the input stays empty - never guessed
-- Frequencies allowed per country for visitors (`data/cept-frequencies.yaml`): taken from
-  DARC's compiled [CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) ("Countries with CEPT Licence", as of
-  2026-08-30). A range counts as allowed when at least one licence class of that country
-  may use it. It is DARC's compilation, not checked against each country's own law; a
-  country missing from the list blocks nothing. Used to keep a zone spanning several
-  countries legal everywhere
+  exactly one repeater range; otherwise the input stays empty - never guessed.
+- **Frequencies allowed per country for visitors** (`data/cept-frequencies.yaml`): taken
+  from DARC's compiled [CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/)
+  ("Countries with CEPT Licence", as of 2026-08-30). A range counts as allowed when at least
+  one licence class of that country may use it. It is DARC's compilation, not checked
+  against each country's own law; a country missing from the list blocks nothing. Used for
+  [Zones across borders](#zones-across-borders).
+- **PMR446, Freenet, LPD433 and marine VHF channel plans** for the listen-only zones.
 
-### Queries to public databases via API
+### Repeater sources without a key
 
-RepeaterBook, repeatermap.de and Open Repeater need an API key (see above); all other sources work without one.
+| Source | Covers | Role |
+|---|---|---|
+| radioid.net | DMR repeaters worldwide; DMR IDs and names of contacts, your own DMR ID | Creates channels. |
+| BrandMeister | DMR repeaters worldwide; static talkgroups, Last Heard | Creates channels. |
+| ÖVSV (repeater.oevsv.at, CC BY 4.0) | Austria | Creates channels; ranks first for frequencies, tones and status there. |
+| USKA (uska.ch) | Switzerland | As ÖVSV. |
+| DL3EL list via df6ax.de | Germany: the DARC relay list, FM with input frequency and CTCSS tone | The list creates channels; the network data df6ax.de collects (BrandMeister, DMR+, FM-Funknetz, EchoLink) only adds networks, online state and a missing tone. |
+| SRAL (automatic.sral.fi) | Finland; non-commercial use only | Creates channels. |
+| ukrepeater.net | United Kingdom | Creates channels. |
+| przemienniki.net | Poland and neighbours (partly copies of other national lists) | Creates channels. |
+| HearHam (hearham.com) | Worldwide, all modes | Creates channels. |
+| ircDDB (status.ircddb.net) | D-Star repeaters registered with ircDDB, worldwide | Creates channels. |
+| EchoLink (echolink.org), FM-Funknetz (fmdash.dg7aa.de) | Nodes with their output frequency only; refreshed every 4 hours | Never creates a channel; adds the network, the online state and a missing CTCSS tone (for uplink and downlink) to a repeater another source lists. |
 
-#### Repeatermap
+Repeaters a national list reports as QRT or planned get no channel - by majority, see
+[How the data is checked and merged](#how-the-data-is-checked-and-merged).
 
-Apply for API here: <https://repeatermap.de/Imprint.php> . Mention that you are using my cpgen application to generate a codeplug.
+### Repeater sources with a key
 
-The response can contain multiple countries. cpgen assigns fixed repeater callsigns to
-their country before merging the selected countries' sources and creating alphabetical
-zones (`#DL`, `#OE`, `#HB9`, etc.). Existing caches are handled automatically. Callsigns
-with unknown or ambiguous allocations are reported instead of being assigned to Germany.
+| Source | Covers | How to get the key |
+|---|---|---|
+| repeatermap.de | Large European list, many FM and digital repeaters | Apply at <https://repeatermap.de/Imprint.php> and mention that you use cpgen to generate codeplugs. |
+| RepeaterBook | Large list, strong in North America, also Europe | The procedure is still unclear; this will be updated when known. |
+| Open Repeater (openrepeater.org) | Further repeaters | Free: register on openrepeater.org. A key allows 30 requests per day; cpgen asks once per country and cache age. |
 
-#### Repeaterbook
+repeatermap.de answers with several countries at once. cpgen assigns fixed repeater
+callsigns to their country before merging, so each repeater lands in the right country
+zone; a callsign whose allocation is unknown or ambiguous is reported instead of being
+assigned to Germany.
 
-The exact procedure is still unclear. Information on repeaterbook API keys will be updated here when available.
+### Other services
 
-#### Radioid.net
+- **geoapi.world** - coordinates for place names in geo-zone points. No key.
+- **Copernicus DEM GLO-30** - the global elevation model of ESA's Copernicus programme
+  (about 30 m grid), for the reachability calculation. cpgen downloads the 1° × 1° tiles it
+  needs as public GeoTIFF files from AWS Open Data
+  (<https://registry.opendata.aws/copernicus-dem/>) - plain download, no account, no key.
+  A tile is several MB to a few tens of MB and stays in the cache for good, as terrain does
+  not change; only the first calculation in a new region downloads.
 
-The API can be used without authentication.
-
-#### Brandmeister
-
-The API can be used without authentication.
-
-#### geoapi.world
-
-The API can be used without authentication.
-
-#### Copernicus DEM (terrain)
-
-The Copernicus DEM GLO-30, the global elevation model of ESA's Copernicus programme
-(about 30 m grid). cpgen downloads the 1° × 1° tiles it needs as public GeoTIFF files from
-AWS Open Data (<https://registry.opendata.aws/copernicus-dem/>) - plain download, no account,
-no key. Tiles are several MB to a few tens of MB each and are kept in the cache for good, as
-terrain does not change; only the first calculation in a new region downloads.
-
-#### ÖVSV (Austria) and USKA (Switzerland)
-
-The national repeater lists of the Austrian and Swiss clubs, used for repeaters in Austria
-and Switzerland. No authentication. ÖVSV data: repeater.oevsv.at, CC BY 4.0. USKA data:
-uska.ch. Their frequencies, tones and status rank before the other sources; repeaters they
-report as QRT or planned get no channel (by majority, see "How the data is checked and merged").
-
-#### DF6AX relay map (Germany)
-
-df6ax.de publishes the DL3EL list (the DARC relay list: FM channels with input frequency and
-CTCSS tone) together with what it collects from BrandMeister, DMR+, FM-Funknetz and
-EchoLink. No authentication. cpgen uses the DL3EL channels as a normal source and the
-network part only to add networks, online state and a missing tone.
-
-#### EchoLink and FM-Funknetz
-
-The EchoLink node list (echolink.org) and the FM-Funknetz dashboard (fmdash.dg7aa.de). No
-authentication, refreshed every 4 hours. They only know a node's output frequency, so they
-never create a channel; they add the network, the online state and a missing CTCSS tone
-(used for uplink and downlink) to a repeater another source lists.
-
-#### SRAL, ukrepeater.net, przemienniki.net, HearHam, ircDDB
-
-No authentication. SRAL (automatic.sral.fi, Finland; non-commercial use only) and
-ukrepeater.net (United Kingdom) are national lists. przemienniki.net covers Poland and its
-neighbours (partly copies of other national lists), HearHam (hearham.com) the whole world. ircDDB (status.ircddb.net) lists the D-Star repeaters
-registered with the ircDDB network worldwide.
-
-#### Open Repeater
-
-Needs a free API key: register on openrepeater.org and enter it in the "General" tab.
-Each key allows 30 requests per day; cpgen asks once per country and cache age.
-
-Every generated codeplug contains a `SOURCES.txt` naming the sources of its repeater data.
+### Switching sources off, naming them
 
 Every repeater source can be switched off in the "General" tab ("Repeater data sources"),
-saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Help" menu ("Data
-Sources") and the About dialog name the sources.
+saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`; API keys are entered
+there too. Every generated codeplug contains a `SOURCES.txt` naming the sources of its
+repeater data, and the "Help" menu ("Data Sources") and the About dialog name them as well.
 
 ## Expert mode
 

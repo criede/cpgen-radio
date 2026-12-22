@@ -355,6 +355,15 @@ darf man dort nicht senden.
 | „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` | Bleiben in `+KOPENHAGEN DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
 | „Bei Routen zuerst nach Ländern aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` (danach `+KOPENHAGEN DL 1`, `+KOPENHAGEN DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
 
+**Beispiel: ein Kreis um Flensburg, 40 km**, der nach Dänemark reicht. Man kann auf beiden
+Seiten stehen, also wird daraus standardmäßig eine Zone `+FLENSBURG` ohne die deutschen
+70-cm-Relais (Eingaben 431,0-431,8 MHz, in Dänemark verboten); die dänischen bleiben
+(Eingaben 432-438 MHz, auch in Deutschland erlaubt). Mit „Zone bei mehreren abgedeckten
+Ländern in je eine Zone pro Land aufteilen“ entstehen `+FLENSBURG DL` mit den deutschen und
+`+FLENSBURG OZ` mit den dänischen Relais - jede nur gegen ihr eigenes Land geprüft, und man
+wählt die des Landes, in dem man ist. „Bei Routen zuerst nach Ländern aufteilen“ gilt nur
+für Routen.
+
 **So beeinflusst man es:**
 
 - Für eine Reise über eine Grenze mit unterschiedlichen Bereichen eine der beiden
@@ -465,6 +474,12 @@ der Werkzeugleiste, „Start/Pause“):
 
 ## Informationsquellen
 
+Welche Daten aus welcher Quelle kommen, steht in der Tabelle [Woher die Daten kommen](#woher-die-daten-kommen).
+Dieser Abschnitt beschreibt die Quellen selbst: was sie abdecken, was sie brauchen und ihre
+Bedingungen.
+
+### API-Schlüssel
+
 **Für Einsteiger:** cpgen funktioniert sofort, ohne sich irgendwo anzumelden. Am besten ohne
 API-Schlüssel anfangen und sie später ergänzen, wenn man mehr Relais haben möchte, vor allem
 außerhalb von Deutschland, Österreich und der Schweiz.
@@ -481,123 +496,82 @@ dann schickt cpgen ihn bei jeder Abfrage mit. Wie ein Passwort behandeln: nicht 
 und nicht öffentlich posten. Ohne Schlüssel lässt cpgen diese Quelle einfach weg; alles
 andere funktioniert trotzdem.
 
-| Quelle | Einrichtung | Was man bekommt |
-|---|---|---|
-| Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk und Seefunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
-| radioid.net, BrandMeister | keine | DMR-Relais und DMR-IDs weltweit, Talkgroups, Last Heard |
-| ÖVSV, USKA, DL3EL/DF6AX | keine | nationale Listen für Österreich, Schweiz, Deutschland (FM mit Tönen) |
-| SRAL, ukrepeater.net, przemienniki.net | keine | Finnland, Vereinigtes Königreich, Polen und Nachbarländer |
-| HearHam, ircDDB | keine | weltweite Listen (alle Betriebsarten, D-Star) |
-| EchoLink, FM-Funknetz | keine | Netze und Online-Status bekannter Relais |
-| geoapi.world | keine | Koordinaten für Ortsnamen in Geo-Zonen |
-| Copernicus DEM | keine | Geländehöhen für die Erreichbarkeitsberechnung |
-| repeatermap.de | API-Schlüssel, auf Anfrage (siehe unten) | große europäische Liste, viele FM- und Digitalrelais |
-| RepeaterBook | API-Schlüssel (Verfahren noch unklar, siehe unten) | große Liste, stark in Nordamerika, auch Europa |
-| Open Repeater | kostenloser API-Schlüssel, Registrierung auf openrepeater.org | weitere Relais, 30 Abfragen am Tag |
-
-Schlüssel werden im Tab „Allgemein“ eingetragen. Dort lässt sich auch jede Quelle abschalten.
+Nur drei Quellen brauchen einen Schlüssel: repeatermap.de, RepeaterBook und Open Repeater
+(siehe [Relaisquellen mit Schlüssel](#relaisquellen-mit-schlüssel)).
 
 ### Fest eingebaut
 
-- Liste aller DARC-DOKs und -Distrikte mit OV-Frequenzen und Locatoren
-- Bandpläne je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
+Mit cpgen mitgeliefert, ohne Download:
+
+- **DARC-DOK-Liste**: alle DARC-DOKs und -Distrikte mit OV-Frequenzen und Locatoren - für
+  die DOK-/Distrikt-Zonen und die OV-Trefffrequenzen.
+- **Bandpläne** je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
   CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa) und
   FM-Anruffrequenzen 2 m und 70 cm (25 kHz). Das Rufzeichen des Codeplugs bestimmt das Land;
   die genutzten Pläne werden in `cpgen-config.yaml` unter `bandplans:` kopiert und lassen
-  sich dort ändern
-- Relaisablagen aus den Bandplänen (IARU Region 1 2 m, DARC 70 cm für Deutschland): Listet
-  eine Quelle ein Relais ohne Eingabe, wird sie ergänzt, wenn die Ausgabe in genau einem
-  Relaisbereich liegt; sonst bleibt die Eingabe leer - nie geraten
-- Je Land für Gäste erlaubte Frequenzen (`data/cept-frequencies.yaml`): übernommen aus der
-  vom DARC zusammengestellten [CEPT-Länderliste](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) („Countries with CEPT Licence“,
-  Stand 30.08.2026). Ein Bereich gilt als erlaubt, wenn mindestens eine Lizenzklasse des
-  Landes ihn nutzen darf. Es ist die Zusammenstellung des DARC, nicht gegen das Recht jedes
-  Landes geprüft; ein Land, das in der Liste fehlt, sperrt nichts. Dient dazu, eine Zone über
-  mehrere Länder überall legal zu halten
+  sich dort ändern.
+- **Relaisablagen** aus den Bandplänen (IARU Region 1 2 m, DARC 70 cm für Deutschland):
+  Listet eine Quelle ein Relais ohne Eingabe, wird sie ergänzt, wenn die Ausgabe in genau
+  einem Relaisbereich liegt; sonst bleibt die Eingabe leer - nie geraten.
+- **Je Land für Gäste erlaubte Frequenzen** (`data/cept-frequencies.yaml`): übernommen aus
+  der vom DARC zusammengestellten [CEPT-Länderliste](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/)
+  („Countries with CEPT Licence“, Stand 30.08.2026). Ein Bereich gilt als erlaubt, wenn
+  mindestens eine Lizenzklasse des Landes ihn nutzen darf. Es ist die Zusammenstellung des
+  DARC, nicht gegen das Recht jedes Landes geprüft; ein Land, das in der Liste fehlt, sperrt
+  nichts. Genutzt für [Zonen über Grenzen](#zonen-über-grenzen).
+- **Kanalpläne PMR446, Freenet, LPD433 und Seefunk UKW** für die Zonen nur zum Empfang.
 
-### Abfragen öffentlicher Datenbanken per API
+### Relaisquellen ohne Schlüssel
 
-RepeaterBook, repeatermap.de und Open Repeater brauchen einen API-Schlüssel (siehe oben);
-alle anderen Quellen funktionieren ohne.
+| Quelle | Deckt ab | Rolle |
+|---|---|---|
+| radioid.net | DMR-Relais weltweit; DMR-IDs und Namen der Kontakte, eigene DMR-ID | Erzeugt Kanäle. |
+| BrandMeister | DMR-Relais weltweit; statische Talkgroups, Last Heard | Erzeugt Kanäle. |
+| ÖVSV (repeater.oevsv.at, CC BY 4.0) | Österreich | Erzeugt Kanäle; hat dort Vorrang bei Frequenzen, Tönen und Status. |
+| USKA (uska.ch) | Schweiz | Wie ÖVSV. |
+| DL3EL-Liste über df6ax.de | Deutschland: die DARC-Relaisliste, FM mit Eingabefrequenz und CTCSS-Ton | Die Liste erzeugt Kanäle; die Netzdaten, die df6ax.de sammelt (BrandMeister, DMR+, FM-Funknetz, EchoLink), ergänzen nur Netze, Online-Status und einen fehlenden Ton. |
+| SRAL (automatic.sral.fi) | Finnland; nur nichtkommerzielle Nutzung | Erzeugt Kanäle. |
+| ukrepeater.net | Vereinigtes Königreich | Erzeugt Kanäle. |
+| przemienniki.net | Polen und Nachbarländer (teils Kopien anderer nationaler Listen) | Erzeugt Kanäle. |
+| HearHam (hearham.com) | Weltweit, alle Betriebsarten | Erzeugt Kanäle. |
+| ircDDB (status.ircddb.net) | Im ircDDB-Netz registrierte D-Star-Relais, weltweit | Erzeugt Kanäle. |
+| EchoLink (echolink.org), FM-Funknetz (fmdash.dg7aa.de) | Knoten nur mit Ausgabefrequenz; alle 4 Stunden aktualisiert | Erzeugt nie einen Kanal; ergänzt Netz, Online-Status und einen fehlenden CTCSS-Ton (für Ein- und Ausgabe) bei einem Relais, das eine andere Quelle listet. |
 
-#### Repeatermap
+Relais, die eine nationale Liste als QRT oder geplant meldet, bekommen keinen Kanal - per
+Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden).
 
-API hier beantragen: <https://repeatermap.de/Imprint.php>. Dabei angeben, dass man die
-Anwendung cpgen zum Erzeugen eines Codeplugs nutzt.
+### Relaisquellen mit Schlüssel
 
-Die Antwort kann mehrere Länder enthalten. cpgen ordnet feste Relaisrufzeichen ihrem Land zu,
-bevor die Quellen der gewählten Länder zusammengeführt und die alphabetischen Zonen (`#DL`,
-`#OE`, `#HB9` usw.) gebildet werden. Vorhandene Caches werden automatisch behandelt.
-Rufzeichen mit unbekannter oder mehrdeutiger Zuteilung werden gemeldet statt Deutschland
-zugeordnet.
+| Quelle | Deckt ab | So bekommt man den Schlüssel |
+|---|---|---|
+| repeatermap.de | Große europäische Liste, viele FM- und Digitalrelais | Unter <https://repeatermap.de/Imprint.php> beantragen und angeben, dass man cpgen zum Erzeugen von Codeplugs nutzt. |
+| RepeaterBook | Große Liste, stark in Nordamerika, auch Europa | Das Verfahren ist noch unklar; folgt hier, sobald bekannt. |
+| Open Repeater (openrepeater.org) | Weitere Relais | Kostenlos: auf openrepeater.org registrieren. Ein Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land und Cache-Alter. |
 
-#### Repeaterbook
+repeatermap.de antwortet mit mehreren Ländern auf einmal. cpgen ordnet feste
+Relaisrufzeichen vor dem Zusammenführen ihrem Land zu, damit jedes Relais in der richtigen
+Länderzone landet; ein Rufzeichen mit unbekannter oder mehrdeutiger Zuteilung wird gemeldet
+statt Deutschland zugeordnet.
 
-Das genaue Verfahren ist noch unklar. Informationen zu RepeaterBook-API-Schlüsseln folgen
-hier, sobald verfügbar.
+### Weitere Dienste
 
-#### Radioid.net
+- **geoapi.world** - Koordinaten für Ortsnamen in den Punkten einer Geo-Zone. Ohne
+  Schlüssel.
+- **Copernicus DEM GLO-30** - das weltweite Höhenmodell des Copernicus-Programms der ESA
+  (etwa 30-m-Raster), für die Erreichbarkeitsberechnung. cpgen lädt die benötigten
+  1° × 1°-Kacheln als öffentliche GeoTIFF-Dateien von AWS Open Data
+  (<https://registry.opendata.aws/copernicus-dem/>) - einfacher Download, ohne Konto, ohne
+  Schlüssel. Eine Kachel ist einige MB bis einige zehn MB groß und bleibt dauerhaft im Cache,
+  weil sich Gelände nicht ändert; nur die erste Berechnung in einer neuen Gegend lädt
+  herunter.
 
-Die API ist ohne Anmeldung nutzbar.
-
-#### Brandmeister
-
-Die API ist ohne Anmeldung nutzbar.
-
-#### geoapi.world
-
-Die API ist ohne Anmeldung nutzbar.
-
-#### Copernicus DEM (Gelände)
-
-Das Copernicus DEM GLO-30, das weltweite Höhenmodell des Copernicus-Programms der ESA (etwa
-30-m-Raster). cpgen lädt die benötigten 1° × 1°-Kacheln als öffentliche GeoTIFF-Dateien von
-AWS Open Data (<https://registry.opendata.aws/copernicus-dem/>) - einfacher Download, ohne
-Konto, ohne Schlüssel. Eine Kachel ist einige MB bis einige zehn MB groß und bleibt dauerhaft
-im Cache, weil sich Gelände nicht ändert; nur die erste Berechnung in einer neuen Gegend lädt
-herunter.
-
-#### ÖVSV (Österreich) und USKA (Schweiz)
-
-Die nationalen Relaislisten der österreichischen und Schweizer Verbände, genutzt für Relais in
-Österreich und der Schweiz. Ohne Anmeldung. ÖVSV-Daten: repeater.oevsv.at, CC BY 4.0.
-USKA-Daten: uska.ch. Ihre Frequenzen, Töne und ihr Status haben Vorrang vor den anderen
-Quellen; Relais, die sie als QRT oder geplant melden, bekommen keinen Kanal (per Mehrheit,
-siehe „Wie die Daten geprüft und zusammengeführt werden“).
-
-#### DF6AX-Relaiskarte (Deutschland)
-
-df6ax.de veröffentlicht die DL3EL-Liste (die DARC-Relaisliste: FM-Kanäle mit Eingabefrequenz
-und CTCSS-Ton) zusammen mit dem, was es von BrandMeister, DMR+, FM-Funknetz und EchoLink
-sammelt. Ohne Anmeldung. cpgen nutzt die DL3EL-Kanäle als normale Quelle und den Netzteil nur,
-um Netze, Online-Status und einen fehlenden Ton zu ergänzen.
-
-#### EchoLink und FM-Funknetz
-
-Die EchoLink-Knotenliste (echolink.org) und das FM-Funknetz-Dashboard (fmdash.dg7aa.de). Ohne
-Anmeldung, alle 4 Stunden aktualisiert. Sie kennen nur die Ausgabefrequenz eines Knotens,
-erzeugen also nie einen Kanal; sie ergänzen Netz, Online-Status und einen fehlenden CTCSS-Ton
-(für Ein- und Ausgabe) bei einem Relais, das eine andere Quelle listet.
-
-#### SRAL, ukrepeater.net, przemienniki.net, HearHam, ircDDB
-
-Ohne Anmeldung. SRAL (automatic.sral.fi, Finnland; nur nichtkommerzielle Nutzung) und
-ukrepeater.net (Vereinigtes Königreich) sind nationale Listen. przemienniki.net deckt Polen
-und Nachbarländer ab (teils Kopien anderer nationaler Listen), HearHam (hearham.com) die ganze
-Welt. ircDDB (status.ircddb.net) listet die weltweit im ircDDB-Netz registrierten
-D-Star-Relais.
-
-#### Open Repeater
-
-Braucht einen kostenlosen API-Schlüssel: auf openrepeater.org registrieren und im Tab
-„Allgemein“ eintragen. Jeder Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land
-und Cache-Alter.
-
-Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
+### Quellen abschalten und nennen
 
 Jede Relaisquelle lässt sich im Tab „Allgemein“ („Repeater-Datenquellen“) abschalten,
-gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. Das Menü „Hilfe“
-(„Datenquellen“) und der Über-Dialog nennen die Quellen.
+gespeichert als `repeater_sources: {key: true/false}` in `cpgen-config.yaml`; dort werden auch
+die API-Schlüssel eingetragen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den
+Quellen seiner Relaisdaten, und das Menü „Hilfe“ („Datenquellen“) und der Über-Dialog nennen
+sie ebenfalls.
 
 ## Expert-Modus
 
