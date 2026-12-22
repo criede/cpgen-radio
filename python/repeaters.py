@@ -412,10 +412,10 @@ class Repeater:
         Escaping for HTML and CSV still happens at each output - this only removes what
         no real record contains."""
         self.callsign = _CALLSIGN_FORBIDDEN.sub("", plain_text(self.callsign))
-        self.city, self.state, self.country = plain_text(self.city), plain_text(self.state), plain_text(self.country)
-        self.notes, self.grid_square = plain_text(self.notes), plain_text(self.grid_square)
-        self.modes = {plain_text(mode) for mode in self.modes if plain_text(mode)}
-        self.networks = {plain_text(network) for network in self.networks if plain_text(network)}
+        self.city, self.state, self.country = _record_text(self.city), _record_text(self.state), plain_text(self.country)
+        self.notes, self.grid_square = _record_text(self.notes), plain_text(self.grid_square)
+        self.modes = {_record_text(mode) for mode in self.modes if plain_text(mode)}
+        self.networks = {_record_text(network) for network in self.networks if plain_text(network)}
         if not self.entry_url.startswith("https://"):
             self.entry_url = ""
         for name in ("rx_frequency", "tx_frequency"):
@@ -441,6 +441,13 @@ def plain_text(value: Any) -> str:
     if value is None:
         return ""
     return _CONTROL_CHARS.sub(" ", str(value)).strip()
+
+
+def _record_text(value: Any) -> str:
+    """plain_text() with angle brackets as look-alikes: Qt shows a tooltip, label or
+    message box as rich text as soon as it starts with something tag-like, so a "<a
+    href=...>" in a city name would render there; no real place name contains one."""
+    return plain_text(value).replace("<", "\u2039").replace(">", "\u203a")
 
 
 def _valid_coordinates(lat: Any, lon: Any) -> tuple[float, float] | None:

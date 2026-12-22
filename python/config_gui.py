@@ -611,6 +611,71 @@ def _script_json(value: Any) -> str:
     return json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+LEAFLET_DIR = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent.parent / "data") / "leaflet"
+_MAP_BASE_URL = "https://cpgen.local/"
+_LEAFLET_CDN = re.compile(
+    r'<link rel="stylesheet" href="https://unpkg\.com/leaflet@1\.9\.4/dist/leaflet\.css"\s*/?>\s*'
+    r'<script src="https://unpkg\.com/leaflet@1\.9\.4/dist/leaflet\.js"></script>'
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _leaflet_inline() -> tuple[str, str]:
+    """Leaflet 1.9.4 (BSD-2-Clause) as shipped in data/leaflet - CSS with its images as data
+    URLs, and the script - inlined into every map page: no CDN fetch (works offline, and no
+    third-party script; DECISIONS #520)."""
+    import base64
+
+    css = (LEAFLET_DIR / "leaflet.css").read_text(encoding="utf-8")
+    for image in sorted((LEAFLET_DIR / "images").glob("*.png")):
+        data = base64.b64encode(image.read_bytes()).decode("ascii")
+        css = css.replace(f"url(images/{image.name})", f"url(data:image/png;base64,{data})")
+    return css, (LEAFLET_DIR / "leaflet.js").read_text(encoding="utf-8")
+
+
+def _harden_map_html(page: str) -> str:
+    """A map page as it is loaded: Leaflet inlined, every <script> given a fresh nonce, and
+    a Content-Security-Policy that runs only those scripts - source text injected into a
+    tooltip can neither run an event handler nor load a script; images only over https
+    (map tiles) or as data URLs."""
+    import secrets
+
+    nonce = secrets.token_urlsafe(16)
+    page = page.replace("<script>", f'<script nonce="{nonce}">')
+    css, script = _leaflet_inline()
+    page = _LEAFLET_CDN.sub(lambda _match: f'<style>{css}</style>\n<script nonce="{nonce}">{script}</script>', page, count=1)
+    policy = (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
+              "img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'")
+    return re.sub(r'<meta charset="utf-8">', lambda match: match.group(0)
+                  + f'\n<meta http-equiv="Content-Security-Policy" content="{policy}">', page, count=1, flags=re.I)
+
+
+def _set_map_html(view: Any, page: str) -> None:
+    """The one way a map page is loaded into a QWebEngineView (hardened, fixed base URL)."""
+    view.setHtml(_harden_map_html(page), baseUrl=QUrl(_MAP_BASE_URL))
+
+
+def _map_web_view() -> Any:
+    """A QWebEngineView for a map page whose page never navigates away: a clicked link
+    (map attribution, a link in source data) opens in the browser if it is http(s), any
+    other navigation (script, form, other scheme) is refused. Only the page's own load
+    (setHtml with _MAP_BASE_URL) passes."""
+    from PySide6.QtWebEngineCore import QWebEnginePage
+
+    class _MapPage(QWebEnginePage):
+        def acceptNavigationRequest(self, url, navigation_type, is_main_frame) -> bool:  # noqa: N802 - Qt override
+            if url.scheme() in ("data", "about") or url.toString() == _MAP_BASE_URL:
+                return True
+            if navigation_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+                _open_external_url(url.toString())
+            return False
+
+    assert QWebEngineView is not None
+    view = QWebEngineView()
+    view.setPage(_MapPage(view))
+    return view
+
+
 def _tile_layer_js(source_keys: Iterable[str] = ()) -> str:
     """The Leaflet tile layer of the global map type - one place for every map page - with
     the repeater sources the map shows next to the tile provider in its attribution."""
@@ -2055,10 +2120,12 @@ KNOWN_TOP_LEVEL_KEYS = {
 
 
 def _wrapped_tooltip(text: str) -> str:
-    """A long tooltip as rich text: Qt wraps rich-text tooltips, a plain one is one endless line."""
+    """A long tooltip as rich text: Qt wraps rich-text tooltips, a plain one is one endless line.
+    Escaped, so it is also the way to show source data or a server message in a tooltip:
+    plain tooltip text that looks like HTML would be rendered as HTML (DECISIONS #518)."""
     import html
 
-    return f"<p>{html.escape(text)}</p>"
+    return "<p>" + html.escape(text).replace("\n", "<br>") + "</p>"
 
 
 def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
@@ -4316,7 +4383,7 @@ class GeoZoneDialog(QDialog):
         layout.addLayout(top)
 
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
+            self.map_view = _map_web_view()
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
@@ -4388,7 +4455,7 @@ class GeoZoneDialog(QDialog):
             [self._current_zone_payload()], repeaters, show_labels,
             initial_view=initial_view, source_keys=self._matched_source_keys if repeaters else (),
         )
-        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+        _set_map_html(self.map_view, html)
 
     def _refresh_map_preserving_view(self) -> None:
         """Same as _refresh_map(), but keeps the user's current pan/zoom instead of
@@ -4791,7 +4858,7 @@ class GeoZonesEditor(QWidget):
 
     def _create_inline_map_view(self) -> QWidget:
         assert QWebEngineView is not None
-        view = QWebEngineView()
+        view = _map_web_view()
         view.titleChanged.connect(lambda title: _dispatch_zone_edit(title, self.edit_named_zone))
         self.inline_map_view = view
         self._refresh_inline_map()
@@ -4810,7 +4877,7 @@ class GeoZonesEditor(QWidget):
                 "points": points,
             })
         html = _build_map_html(resolved_zones, None, False, editable_zones=True)
-        self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+        _set_map_html(self.inline_map_view, html)
 
     def set_dmr_supported(self, supported: bool) -> None:
         """Owner: hide the DMR-only options (static talkgroups, heard contacts) for a device
@@ -5361,7 +5428,7 @@ class GeoZonesMapWindow(QDialog):
         layout.addLayout(top)
 
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
+            self.map_view = _map_web_view()
             if self._edit_zone is not None:
                 self.map_view.titleChanged.connect(functools.partial(_dispatch_zone_edit, edit=self._edit_zone))
             layout.addWidget(self.map_view)
@@ -5410,7 +5477,7 @@ class GeoZonesMapWindow(QDialog):
             initial_view=initial_view, editable_zones=self._edit_zone is not None,
             source_keys=self._matched_source_keys if repeaters else (),
         )
-        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+        _set_map_html(self.map_view, html)
 
     def _render_map_preserving_view(self) -> None:
         """Same as _render_map(), but keeps the user's current pan/zoom - see
@@ -6221,18 +6288,18 @@ def _dok_roaming_map_script(
   }}
 
   function attrKey(key) {{
-    // JSON.stringify() always double-quotes its output - embedding that raw inside an
-    // onchange="..." attribute (itself double-quote-delimited) let the browser's own HTML
-    // parser treat the FIRST embedded quote as the attribute's own closing quote, silently
-    // truncating onchange down to just "toggleRoaming(" and dumping the rest of the intended
-    // handler text as bogus extra attributes on the <input> instead - confirmed live (real
-    // DevTools inspection of the parsed DOM) as the reason a right-click popup's DMR-/GPS-
-    // Roaming checkbox had NO effect at all, however it was clicked: "hat der Haken überhaupt
-    // eine Wirkung?" HTML-entity-escaping the embedded quotes here (decoded back to real `"`
-    // by the browser before the attribute text is ever parsed as JS) fixes it without
-    // changing the attribute's own delimiter or quoting convention anywhere else.
-    return JSON.stringify(key).replace(/"/g, '&quot;');
+    // The key travels as JSON in a data attribute; esc() keeps its quotes inside it.
+    return esc(JSON.stringify(key));
   }}
+
+  // One delegated listener instead of onchange="..." attributes: the page's
+  // Content-Security-Policy (_harden_map_html()) runs no inline event handler.
+  document.addEventListener('change', function (event) {{
+    var box = event.target;
+    if (box && box.dataset && box.dataset.roamingKind) {{
+      toggleRoaming(JSON.parse(box.dataset.roamingKey), box.dataset.roamingKind, box.checked);
+    }}
+  }});
 
   function openRoamingContextMenu(key, label, latlng) {{
     if (!selectedKeys.has(key)) {{
@@ -6245,16 +6312,16 @@ def _dok_roaming_map_script(
     var gpsChecked = gpsRoaming.has(key) ? 'checked' : '';
     var scanChecked = scanRoaming.has(key) ? 'checked' : '';
     var html = '<div style="font-size:13px;min-width:170px">' +
-      '<div style="font-weight:bold;margin-bottom:6px">' + label + '</div>' +
+      '<div style="font-weight:bold;margin-bottom:6px">' + esc(label) + '</div>' +
       '<label style="display:block;margin-bottom:4px">' +
-      '<input type="checkbox" ' + dmrChecked + ' onchange="toggleRoaming(' +
-      attrKey(key) + ', \\'dmr\\', this.checked)"> DMR-Roaming</label>' +
+      '<input type="checkbox" ' + dmrChecked + ' data-roaming-kind="dmr" data-roaming-key="' +
+      attrKey(key) + '"> DMR-Roaming</label>' +
       '<label style="display:block;margin-bottom:4px{"" if gps_roaming_supported else ";color:#999"}">' +
-      '<input type="checkbox" ' + gpsChecked + ' {"" if gps_roaming_supported else "disabled "}onchange="toggleRoaming(' +
-      attrKey(key) + ', \\'gps\\', this.checked)"> GPS-Roaming</label>' +
+      '<input type="checkbox" ' + gpsChecked + ' {"" if gps_roaming_supported else "disabled "}data-roaming-kind="gps" data-roaming-key="' +
+      attrKey(key) + '"> GPS-Roaming</label>' +
       '<label style="display:block{"" if scan_supported else ";color:#999"}">' +
-      '<input type="checkbox" ' + scanChecked + ' {"" if scan_supported else "disabled "}onchange="toggleRoaming(' +
-      attrKey(key) + ', \\'scan\\', this.checked)"> {tr("Scanliste")}</label>' +
+      '<input type="checkbox" ' + scanChecked + ' {"" if scan_supported else "disabled "}data-roaming-kind="scan" data-roaming-key="' +
+      attrKey(key) + '"> {tr("Scanliste")}</label>' +
       '</div>';
     L.popup({{closeButton: true}}).setLatLng(latlng).setContent(html).openOn(map);
   }}
@@ -6537,16 +6604,13 @@ class DokMapPickerDialog(QDialog):
         self._scan_supported = scan_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
+            self.map_view = _map_web_view()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {dok for dok, check in check_by_dok.items() if check.isChecked()}
-            self.map_view.setHtml(
-                _build_dok_picker_map_html(
+            _set_map_html(self.map_view, _build_dok_picker_map_html(
                     cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported,
                     scan_roaming, scan_supported,
-                ),
-                baseUrl=QUrl("https://cpgen.local/"),
-            )
+                ))
             layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
             self.map_view = None
@@ -6723,16 +6787,13 @@ class DistriktMapPickerDialog(QDialog):
         self._scan_supported = scan_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
+            self.map_view = _map_web_view()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {distrikt for distrikt, check in check_by_distrikt.items() if check.isChecked()}
-            self.map_view.setHtml(
-                _build_distrikt_picker_map_html(
+            _set_map_html(self.map_view, _build_distrikt_picker_map_html(
                     cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported,
                     scan_roaming, scan_supported,
-                ),
-                baseUrl=QUrl("https://cpgen.local/"),
-            )
+                ))
             layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
             self.map_view = None
@@ -11155,7 +11216,7 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def _create_map_view(self) -> QWidget:
         assert QWebEngineView is not None
-        view = QWebEngineView()
+        view = _map_web_view()
         view.titleChanged.connect(self._edit_zone_from_map)
         self.map_view = view
         self._render_map()
@@ -11785,7 +11846,7 @@ class CodeplugChannelsMapPanel(QWidget):
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
             initial_view=initial_view, editable_zones=self.edit_zone is not None, source_keys=source_keys,
         )
-        self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
+        _set_map_html(self.map_view, page_html)
 
     def _render_map_preserving_view(self) -> None:
         """Same as _render_map(), but keeps the user's current pan/zoom - wired to
@@ -11980,7 +12041,7 @@ class AprsSymbolPickerDialog(QDialog):
             if query and query not in self._search_key_for(table, code, description):
                 continue
             item = QListWidgetItem()
-            item.setToolTip(f"{table}{code}  —  {description}")
+            item.setToolTip(_wrapped_tooltip(f"{table}{code}  —  {description}"))
             item.setData(Qt.ItemDataRole.UserRole, (table, code))
             pixmap = aprs_symbol_pixmap(table, code, size=40)
             if pixmap is not None:
@@ -12696,7 +12757,7 @@ class CodeplugWidget(QScrollArea):
             return
         self.dmr_id_combo.clear()
         self.dmr_id_combo.addItem(tr("DMR-ID-Abfrage bei radioid.net fehlgeschlagen"), 0)
-        self.dmr_id_combo.setToolTip(message)
+        self.dmr_id_combo.setToolTip(_wrapped_tooltip(message))
         self.dmr_id_combo.setEnabled(True)
 
     def values(self) -> dict[str, Any]:
@@ -14865,11 +14926,11 @@ class RadioHorizonDialog(QDialog):
         # Sources of the repeaters on the map and in the selector (_repeaters_fetched()).
         self.source_attribution = _source_attribution_label()
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
+            self.map_view = _map_web_view()
             self.map_view.setMinimumHeight(120)
             self.map_view.titleChanged.connect(self._map_title_changed)
             self.map_view.loadFinished.connect(self._map_loaded)
-            self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
+            _set_map_html(self.map_view, _radiohorizon_map_html())
             map_holder = QWidget()
             map_holder_layout = QVBoxLayout(map_holder)
             map_holder_layout.setContentsMargins(0, 0, 0, 0)
@@ -16566,7 +16627,7 @@ class GeneralTab(QWidget):
             # source module's own _download(), which appends "(sent headers: {...})" to
             # every raised exception) - a tooltip makes that fully readable even though the
             # "Status" column itself is usually too narrow to show it all at once.
-            item.setToolTip(message)
+            item.setToolTip(_wrapped_tooltip(message))
             self.connectivity_table.setItem(row, 1, item)
         self.connectivity_table.resizeRowsToContents()
 
@@ -17146,8 +17207,8 @@ class _ChannelComparisonDetailDialog(QDialog):
                 elif not value and column_keys[col]:
                     item.setToolTip(tr("Bei dieser Quelle für dieses Relais nicht angegeben."))
                 if raw is not None:
-                    item.setToolTip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
-                                    .format(value=getter(record)))
+                    item.setToolTip(_wrapped_tooltip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
+                                    .format(value=getter(record))))
                 fault = fault_cells.get((column_keys[col], label))
                 fault_color = ChannelComparisonTab.SEVERITY_COLORS.get(fault) if fault else None
                 if fault_color is not None:
@@ -18476,8 +18537,8 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
                 font.setUnderline(True)
                 item.setFont(font)
                 item.setData(Qt.ItemDataRole.UserRole, links)
-                item.setToolTip(tr("Klicken: Eintrag bei der Quelle öffnen") + "\n"
-                                + "\n".join(url for _label, url in links))
+                item.setToolTip(_wrapped_tooltip(tr("Klicken: Eintrag bei der Quelle öffnen") + "\n"
+                                                 + "\n".join(url for _label, url in links)))
             table.setItem(row_index, sources_column, item)
     if sources_column is not None:
         header_item = table.horizontalHeaderItem(sources_column)

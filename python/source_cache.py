@@ -35,6 +35,7 @@ RESPONSE_DEADLINE_S = 600.0
 _CHUNK_BYTES = 256 * 1024
 # An error page is only read for its message.
 MAX_ERROR_BODY_BYTES = 64 * 1024
+_MAX_ERROR_TEXT = 1000
 
 
 def read_response(
@@ -62,11 +63,15 @@ def read_response(
 
 
 def error_text(error: Any) -> str:
-    """An HTTP error page's text for a log message, bounded."""
+    """An HTTP error page's text for a log message: bounded, one line, and without angle
+    brackets - the message also reaches GUI tooltips and message boxes, which Qt renders
+    as rich text when it looks like HTML (an error page usually is)."""
     try:
-        return read_response(error, MAX_ERROR_BODY_BYTES, 30.0).decode("utf-8", errors="replace")
+        text = read_response(error, MAX_ERROR_BODY_BYTES, 30.0).decode("utf-8", errors="replace")
     except OSError:
         return ""
+    text = " ".join(text.split()).replace("<", "\u2039").replace(">", "\u203a")
+    return text if len(text) <= _MAX_ERROR_TEXT else text[:_MAX_ERROR_TEXT] + " …"
 
 
 def write_atomic(path: Path, data: bytes) -> None:
