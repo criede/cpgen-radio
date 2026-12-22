@@ -9011,3 +9011,12 @@ executable is never in the way.
     group opened in the detail window). The map panel's zone table gets the same right-click
     (`_repeater_sources_menu()`, shared with the CSV tabs); a channel without a position has
     no marker reference, so it searches every configured country.
+
+498. **Map zones and table zones in two separate lists (amends the single zone list).** Owner:
+    "oben gehts um zonen die in der karte dargestellt werden, unten um die zone, die rechts in
+    der tabelle erscheint. das besser trennen". One list mixed checkable map shapes with
+    clickable "Zonen im Codeplug" rows, so a click in the upper part seemed to do nothing for
+    the table. Now a vertical splitter holds `zone_select_list` ("Auf der Karte zeigen",
+    checkboxes only, drives `_render_map()`) and `codeplug_zone_list` ("Zonen im Codeplug →
+    Tabelle", current row drives `_show_zone_channels()`), the latter hidden while no build
+    has produced zone details.
