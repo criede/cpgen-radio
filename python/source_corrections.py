@@ -23,10 +23,11 @@ from i18n import tr
 
 def repeater_input_text(repeater: Any) -> str:
     """A repeater's input for display: "–" when the source gave none (tx == rx) and the band
-    plan could not fill it unambiguously, "(Bandplan)" when it was filled from the band plan
+    plan could not fill it unambiguously, a "not in the source, guessed from
+    the band plan" note when it was filled from the band plan
     (repeaters.complete_missing_inputs())."""
     if getattr(repeater, "tx_from_bandplan", False):
-        return f"{repeater.tx_frequency:.4f} " + tr("(Bandplan)")
+        return f"{repeater.tx_frequency:.4f} " + tr("(fehlt in Quelle, nach Bandplan geraten)")
     if abs(repeater.tx_frequency - repeater.rx_frequency) < 1e-6:
         return "–"
     return f"{repeater.tx_frequency:.4f}"
