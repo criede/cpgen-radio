@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.27 (2026-12-22)
+
 - README: new section "Reporting problems" - where a problem belongs (source, DOK list, cpgen) and what an issue should contain; remove API tokens and own name/email before attaching the configuration.
 - README: new section "Scanning and roaming on the radio" - what cpgen sets up for AnyTone and Hytera and what you do on the radio yourself.
 - Fixed: with expert mode off, a codeplug tab showed only its map - callsign, device and model could not be edited. Now "Codeplug settings" stays; the override tabs (incl. "Zones" and "Manual channels", which stayed visible though ignored) and the default talkgroup are hidden.
