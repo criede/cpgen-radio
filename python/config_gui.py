@@ -8764,6 +8764,10 @@ class ZonesEditor(QWidget):
         self.roaming_zones_editor = RoamingZonesEditor() if include_roaming_zones_editor else None
         roaming_zones_editor = self.roaming_zones_editor
         if roaming_zones_editor is not None:
+            # The global tab is manufacturer-agnostic (any Hytera/AnyTone codeplug may
+            # inherit it), so its "Scanlist aktivieren" boxes are always usable - they start
+            # disabled and only a codeplug tab sets them per manufacturer.
+            roaming_zones_editor.set_manual_scan_zones_supported(True)
             # Narrowed local, not self.roaming_zones_editor directly: narrowing an
             # attribute access doesn't survive into a lambda's own later-evaluated body
             # (pyright can't prove the attribute stays unchanged in between), but a plain

@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Zonen (global)": the "Scanlist aktivieren" checklists are usable again (they stayed greyed
+  out there, since only a codeplug tab ever enabled them).
 - Global zones picked under "Globale Zonen zusätzlich übernehmen" now appear in the codeplug's
   roaming and scan-list checklists, so their roaming can be switched on per codeplug.
 - Hytera (and OpenGD77/VGC): no BrandMeister-cluster roaming zones are generated and their
