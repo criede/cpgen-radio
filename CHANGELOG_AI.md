@@ -14,7 +14,9 @@ before the tag is pushed, not after.
   no recipient) with the whole comparison and every source's correction link, e.g. for the
   repeater's operator. RepeaterBook values are never in it, only its link. Correction mails
   to other sources also no longer carry a RepeaterBook value hidden in a conflict text
-  (e.g. a tone "taken from another source").
+  (e.g. a tone "taken from another source"). An HTML version with the table and clickable
+  links is put on the clipboard (paste over the draft for an HTML mail); mails without
+  RepeaterBook data ask the reader to check its linked entry too.
 
 ## v0.0.29 (2026-12-22)
 

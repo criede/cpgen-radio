@@ -45,9 +45,11 @@ All available sources are used. API keys might be necessary, see above. Accessib
   opens a mail draft without a recipient (German or English) with the whole comparison -
   every field per source, cpgen's result, conflicts, each source's entry and correction
   route - for the repeater's operator, asking them to correct the sources or send the right
-  data back. The text also goes to the clipboard (mail programs may cut long mailto texts).
+  data back. mailto: carries plain text only, so the clipboard gets an HTML version (the
+  window's table, clickable entry and correction links): pasted over the draft (Ctrl+A,
+  Ctrl+V) it makes an HTML mail - and survives mail programs that cut long mailto texts.
   RepeaterBook's values are left out and the result is merged again without them; its entry
-  is only linked.
+  is only linked, with a request to check it there too (also in per-source correction mails).
 - Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code a channel is generated.
 - Only channels for bands and modes are generated that are supported by the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 

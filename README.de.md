@@ -245,7 +245,9 @@ So korrigiert man sie:
    Mail-Entwurf (deutsch oder englisch, ohne Empfänger) mit dem ganzen Vergleich und den
    Korrekturlinks aller Quellen - z. B. an den Relaisbetreiber, mit der Bitte, die Einträge zu
    korrigieren oder einem die richtigen Daten zu schicken. RepeaterBook-Werte stehen nicht
-   drin (Nutzungsbedingungen), nur der Link auf den Eintrag.
+   drin (Nutzungsbedingungen), nur der Link auf den Eintrag, mit der Bitte, ihn dort auch zu
+   prüfen. Für eine HTML-Mail mit Tabelle und klickbaren Links im Entwurf alles markieren und
+   einfügen (Strg+A, Strg+V): Die HTML-Fassung liegt in der Zwischenablage.
 5. Hat die Quelle es behoben, ihre Daten aktualisieren (Tools → 🗄️ Cache-Management) und neu
    berechnen: Der Punkt liegt dann an der richtigen Stelle.
 

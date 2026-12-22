@@ -233,7 +233,9 @@ How to correct them:
    mail draft (German or English, no recipient) with the whole comparison and every source's
    correction link - e.g. to the repeater's operator, asking them to correct the entries or
    to send you the right data. RepeaterBook's values are left out (its terms of use), only
-   its entry is linked.
+   its entry is linked, with a request to check it there too. For an HTML mail with a table and
+   clickable links, select everything in the draft and paste (Ctrl+A, Ctrl+V): the HTML
+   version is on the clipboard.
 5. Once the source has fixed it, refresh its data (Tools → 🗄️ Cache Management) and calculate
    again: the point moves to the right place.
 

@@ -386,6 +386,7 @@ def entry_text(repeater: Any) -> str:
 # forbids using its data to build or refresh another repeater directory without written
 # permission - a correction mail to another source must carry none of its values.
 WITHHELD_SOURCE = "repeaterbook"
+_WITHHELD_CHECK = "Der Fehler kann auch bei RepeaterBook liegen - bitte prüfe den Eintrag dort auch."
 
 
 @dataclass
@@ -480,6 +481,7 @@ def explanation(report: Report, german: bool) -> str:
         lines += [
             t("Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in "
               "dieser Mail stehen; der Eintrag dort ist nur verlinkt."),
+            t(_WITHHELD_CHECK),
             "",
         ]
     if found:
@@ -539,37 +541,56 @@ def _field_value(label: str, getter: Callable[[Any], str], record: Any, translat
     return value
 
 
-def full_report_text(
+@dataclass
+class FullReport:
+    """The whole detail window as one mail: plain text for the mailto: draft, HTML (a table
+    like the window, clickable links) for the clipboard - mailto: carries text only."""
+
+    subject: str
+    text: str
+    html: str
+
+
+def full_report(
     comparison: Any, sources: list[Any], labels: dict[str, str], german: bool, sender: Sender,
-) -> tuple[str, str]:
-    """(subject, body) of the whole detail window as one mail to anyone - typically the
-    repeater's operator, asked to correct the sources or send the correct data back. Not
-    addressed to a source, so WITHHELD_SOURCE's values are left out (its data-use policy,
-    see above) and the result is merged again without them; its entry is only linked."""
+) -> FullReport:
+    """The detail window as one mail to anyone - typically the repeater's operator, asked to
+    correct the sources or send the correct data back. Not addressed to a source, so
+    WITHHELD_SOURCE's values are left out (its data-use policy, see above) and the result is
+    merged again without them; its entry is only linked."""
+    import html as html_module
+
     import repeater_sources
 
     t = lambda text: _text(german, text)  # noqa: E731
+    e = html_module.escape
     shared = _shareable(comparison, "", sources)
     withheld = shared is not comparison
     merged = repeaters.resolve_comparison(shared, sources)[0] if shared.per_source else None
     keys = sorted(shared.per_source)
-    country = i18n.render(i18n.country_message(comparison.country), (lambda text: text) if german else i18n.english)
-    lines = [
-        t("Hallo,"),
-        "",
-        t("beim Abgleich mehrerer Relaislisten mit cpgen habe ich mir das Relais {callsign} ({country}) "
-          "angesehen. Die Quellen geben dazu Folgendes an:").format(callsign=comparison.callsign, country=country),
-        "",
-    ]
+    render = (lambda text: text) if german else i18n.english  # countries too (i18n.render())
+    country = i18n.render(i18n.country_message(comparison.country), render)
+    greeting = t("Hallo,")
+    intro = t("beim Abgleich mehrerer Relaislisten mit cpgen habe ich mir das Relais {callsign} ({country}) "
+              "angesehen. Die Quellen geben dazu Folgendes an:").format(callsign=comparison.callsign, country=country)
+    lines = [greeting, "", intro, ""]
+    columns = ([t("Ergebnis")] if merged is not None else []) + [_name(labels, key) for key in keys]
+    table = ["<table border='1' cellspacing='0' cellpadding='3' style='border-collapse:collapse'>",
+             "<tr><th></th>" + "".join(f"<th>{e(column)}</th>" for column in columns) + "</tr>"]
     for label, getter, _group in FIELDS:
         groups: dict[str, list[str]] = {}
         silent: list[str] = []
+        cells = []
+        if merged is not None:
+            cells.append(f"<td><b>{e(_field_value(label, getter, merged, t) or '–')}</b></td>")
         for key in keys:
             value = _field_value(label, getter, shared.per_source[key], t)
             if value or delivers(shared, key, label):
                 groups.setdefault(value or t("(keine Angabe)"), []).append(_name(labels, key))
+                cells.append(f"<td>{e(value or '–')}</td>")
             else:
                 silent.append(_name(labels, key))
+                cells.append(f"<td style='color:#888'>{e(t('n. v.'))}</td>")
         parts = []
         if merged is not None:
             parts.append(t("Ergebnis: {value}").format(value=_field_value(label, getter, merged, t) or "–"))
@@ -577,43 +598,63 @@ def full_report_text(
         if silent:
             parts.append(t("nicht geliefert von: {sources}").format(sources=", ".join(silent)))
         lines.append(f"- {t(label)}: " + " | ".join(parts))
+        table.append(f"<tr><th align='left'>{e(t(label))}</th>" + "".join(cells) + "</tr>")
+    table.append("</table>")
     lines.append("")
+    body_html = [f"<p>{e(greeting)}</p>", f"<p>{e(intro)}</p>", *table]
+    paragraphs: list[str] = []
     if merged is not None:
-        lines += [t("\"Ergebnis\" ist das, was cpgen daraus macht (Mehrheit bzw. verlässlichste Quelle) - "
-                    "das muss nicht stimmen, auch die Mehrheit kann irren."), ""]
-    render = (lambda text: text) if german else i18n.english  # countries too (i18n.render())
-    notes = [f"- {i18n.render(conflict.message, render)}" for conflict in shared.conflicts]
-    notes += [f"- {i18n.render(warning, render)}" for warning in shared.warnings]
+        paragraphs.append(t("\"Ergebnis\" ist das, was cpgen daraus macht (Mehrheit bzw. verlässlichste Quelle) - "
+                            "das muss nicht stimmen, auch die Mehrheit kann irren."))
+    lines += [*paragraphs, ""]
+    # Only the table has "n. v." cells; the text says "nicht geliefert von" instead.
+    paragraphs.append(t("\u201e–\u201c = fehlt in der Quelle, \u201en. v.\u201c = liefert die Quelle nicht."))
+    body_html += [f"<p>{e(text)}</p>" for text in paragraphs]
+    notes = [i18n.render(conflict.message, render) for conflict in shared.conflicts]
+    notes += [i18n.render(warning, render) for warning in shared.warnings]
     if notes:
-        lines += [t("Konflikte und Warnungen:"), *notes, ""]
+        lines += [t("Konflikte und Warnungen:"), *(f"- {note}" for note in notes), ""]
+        body_html += [f"<p>{e(t('Konflikte und Warnungen:'))}</p><ul>",
+                      *(f"<li>{e(note)}</li>" for note in notes), "</ul>"]
     by_key = {source.key: source for source in sources}
-    lines.append(t("Einträge und Korrekturwege der Quellen:"))
+    heading = t("Einträge und Korrekturwege der Quellen:")
+    lines.append(heading)
+    body_html += [f"<p>{e(heading)}</p><ul>"]
     for key in sorted(comparison.per_source):
         record = comparison.per_source[key]
         source = by_key.get(key)
         correction = source.correction(record) if source is not None else None
         pages = [url for _label, url in repeater_sources.record_links(record)]
-        route = ""
+        text_parts, html_parts = list(pages), [f"<a href='{e(url)}'>{e(t('Eintrag'))}</a>" for url in pages]
         if correction is not None and correction.url.startswith("mailto:"):
-            route = t("Korrektur per Mail an {address}").format(address=correction.url[len("mailto:"):])
+            address = correction.url[len("mailto:"):]
+            text_parts.append(t("Korrektur per Mail an {address}").format(address=address))
+            html_parts.append(e(t("Korrektur per Mail an {address}")).format(
+                address=f"<a href='mailto:{e(address)}'>{e(address)}</a>"))
         elif correction is not None and correction.url and correction.url not in pages:
-            route = t("Korrektur: {url}").format(url=correction.url)
+            text_parts.append(t("Korrektur: {url}").format(url=correction.url))
+            html_parts.append(f"<a href='{e(correction.url)}'>{e(t('Korrektur'))}</a>")
         elif correction is not None and not correction.url:
-            route = t(correction.hint)
-        lines.append(f"- {_name(labels, key)}: " + "; ".join(part for part in (*pages, route) if part))
+            text_parts.append(t(correction.hint))
+            html_parts.append(e(t(correction.hint)))
+        lines.append(f"- {_name(labels, key)}: " + "; ".join(text_parts))
+        body_html.append(f"<li>{e(_name(labels, key))}: " + " · ".join(html_parts) + "</li>")
     lines.append("")
+    body_html.append("</ul>")
+    closing: list[str] = []
     if withheld:
-        lines += [t("Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in "
-                    "dieser Mail stehen; der Eintrag dort ist nur verlinkt."), ""]
-    lines += [
-        t("Falls etwas davon nicht stimmt: bitte die Einträge über die Links oben korrigieren - oder "
-          "mir die richtigen Daten schicken, dann korrigiere ich sie selbst."),
-        "",
-        t("Vielen Dank und 73"),
-        *sender.signature(t),
-    ]
+        closing.append(t("Aufgrund der Nutzungsbedingungen von RepeaterBook dürfen keine RepeaterBook-Daten in "
+                         "dieser Mail stehen; der Eintrag dort ist nur verlinkt.") + " " + t(_WITHHELD_CHECK))
+    closing.append(t("Falls etwas davon nicht stimmt: bitte die Einträge über die Links oben korrigieren - oder "
+                     "mir die richtigen Daten schicken, dann korrigiere ich sie selbst."))
+    for text in closing:
+        lines += [text, ""]
+        body_html.append(f"<p>{e(text)}</p>")
+    signature = [t("Vielen Dank und 73"), *sender.signature(t)]
+    lines += signature
+    body_html.append("<p>" + "<br>".join(e(line) for line in signature) + "</p>")
     subject = t("Relaisdaten {callsign}: Abgleich der Quellen").format(callsign=comparison.callsign)
-    return subject, "\n".join(lines)
+    return FullReport(subject, "\n".join(lines), "<html><body>" + "\n".join(body_html) + "</body></html>")
 
 
 def full_report_mail_url(subject: str, body: str) -> str:

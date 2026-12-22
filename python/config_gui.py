@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence
 from generation_progress_widget import ZoneProgressWidget
 
 import yaml
-from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QMimeData, QUrl, Signal
 from PySide6.QtGui import (
     QActionGroup, QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
     QKeySequence, QPainter, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
@@ -17026,7 +17026,8 @@ class _ChannelComparisonDetailDialog(QDialog):
             "Öffnet einen Mail-Entwurf ohne Empfänger mit dem ganzen Report (alle Quellen, Konflikte, "
             "Korrekturlinks) - z. B. an den Relaisbetreiber, mit der Bitte um Korrektur oder um die "
             "richtigen Daten. RepeaterBook-Werte stehen nicht drin (Nutzungsbedingungen), nur der Link. "
-            "Der Text liegt zusätzlich in der Zwischenablage, falls das Mailprogramm lange Texte kürzt."
+            "Für eine HTML-Mail mit Tabelle und klickbaren Links liegt sie zusätzlich in der "
+            "Zwischenablage: im Entwurf alles markieren und einfügen (Strg+A, Strg+V)."
         ))
         report_menu = QMenu(self.report_button)
         report_menu.addAction(tr("Deutsch"), lambda: self._mail_full_report(True))
@@ -17045,11 +17046,14 @@ class _ChannelComparisonDetailDialog(QDialog):
         sender = self._ask_sender()
         if sender is None:
             return
-        subject, body = source_corrections.full_report_text(
-            comparison, self._sources, self._labels, german, sender,
-        )
-        QGuiApplication.clipboard().setText(body)
-        _open_external_url(source_corrections.full_report_mail_url(subject, body))
+        report = source_corrections.full_report(comparison, self._sources, self._labels, german, sender)
+        # mailto: carries plain text only; the HTML version (table, clickable links) goes to
+        # the clipboard, pasted over the draft's text it makes an HTML mail.
+        clipboard_data = QMimeData()
+        clipboard_data.setHtml(report.html)
+        clipboard_data.setText(report.text)
+        QGuiApplication.clipboard().setMimeData(clipboard_data)
+        _open_external_url(source_corrections.full_report_mail_url(report.subject, report.text))
 
     def show_comparison(
         self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
