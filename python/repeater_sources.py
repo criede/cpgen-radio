@@ -166,6 +166,14 @@ class RepeaterSource:
         raise NotImplementedError
 
 
+def cache_fingerprint(sources: "list[RepeaterSource]", country: str) -> dict[str, float | None]:
+    """mtime of each covering source's cache for `country` (None: not cached). Everything
+    derived from repeater data (comparison, channel preview, the background plan's "done
+    today") is stale once this changes - e.g. after the cache dialog invalidated or refreshed
+    a source."""
+    return {source.key: source.cache_mtime(country) for source in sources if source.covers(country)}
+
+
 def _mtime(path) -> float | None:
     try:
         return path.stat().st_mtime

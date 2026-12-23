@@ -863,7 +863,7 @@ Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-da
 | Quelle | Deckt ab | So bekommt man den Schlüssel |
 |---|---|---|
 | repeatermap.de | Große europäische Liste, viele FM- und Digitalrelais | Unter <https://repeatermap.de/Imprint.php> beantragen und angeben, dass man cpgen zum Erzeugen von Codeplugs nutzt. |
-| RepeaterBook | Große Liste, stark in Nordamerika, auch Europa | Das Verfahren ist noch unklar; folgt hier, sobald bekannt. |
+| RepeaterBook | Große Liste, stark in Nordamerika, auch Europa | Auf repeaterbook.com registrieren, dann My Dashboard → API Access → API Apps & Tokens und dort ein Token für die App „cpgen – amateur radio codeplug generator“ anfordern. Direkter Link: <https://www.repeaterbook.com/user/api_apps.php> |
 | Open Repeater (openrepeater.org) | Weitere Relais | Kostenlos: auf openrepeater.org registrieren. Ein Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land und Cache-Alter. |
 
 **RepeaterBook-Daten sind zur persönlichen Nutzung.** Die Datennutzungsregeln von

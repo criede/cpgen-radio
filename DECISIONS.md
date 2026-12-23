@@ -9288,3 +9288,14 @@ executable is never in the way.
     cpgen never calls ImageMath, and the PDF opens map tiles only as PNG/JPEG/WEBP
     (`_TILE_FORMATS`), so a crafted mode-I TIFF never reaches it. The weekly Dependabot uv
     update bumps Pillow once a fixed version exists. Do not add ImageMath on untrusted images.
+
+526. **The background plan's "done today" is tied to the repeater data.** Owner: after
+    invalidating RepeaterBook's cache the background calculation did not start, although new
+    data had come in. `_completed_units_today()` only keyed on day + (zone, parameters), so
+    every unit stayed "done" against the old data, and nothing requested a replan after a
+    cache-dialog action. Now the state stores `completed_data`, a hash of every source cache's
+    mtime for the plan's countries (`repeater_sources.cache_fingerprint()`, the same signature
+    the comparison and channel-preview caches use); a different hash means computing again.
+    The cache dialog's invalidate/refresh requests a replan right away. A background download
+    during a plan changes the hash once more, so the next plan recomputes once - accepted,
+    the zone caches underneath are content-addressed.

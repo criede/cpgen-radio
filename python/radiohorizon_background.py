@@ -235,16 +235,32 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     return units
 
 
-def _completed_units_today(cache_dir: Path) -> set[tuple[str, str]]:
+def _repeater_data_stamp(cpgen_config: Any, definitions: list[Any]) -> str:
+    """Hash of every source cache's mtime for the plan's countries
+    (repeater_sources.cache_fingerprint()). Owner: after RepeaterBook's cache was invalidated
+    and fetched again, the background did not run - its units were "done today" against the
+    old data."""
+    import repeater_sources
+
+    countries = set(cpgen_config.zone_settings.get("countries") or [])
+    for _backend, codeplug in definitions:
+        countries.update(codeplug.zone_filters.get("countries") or [])
+    sources = cpgen_config.repeater_sources()
+    stamp = {country: repeater_sources.cache_fingerprint(sources, country) for country in sorted(countries)}
+    return hashlib.sha256(json.dumps(stamp, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _completed_units_today(cache_dir: Path, data_stamp: str) -> set[tuple[str, str]]:
     """(zone, parameters) units an earlier plan finished today. A replan (every form edit,
     the end of each foreground job) used to rebuild every codeplug from the first one, so
     codeplugs late in the list were rarely reached before the next replan; a codeplug whose
-    units are all in here is skipped instead. Today only: repeater data changes daily."""
+    units are all in here is skipped instead. Today only and only for the same repeater
+    data (`data_stamp`, _repeater_data_stamp()): new data means computing again."""
     try:
         data = json.loads(_state_path(cache_dir).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
-    if data.get("completed_day") != time.strftime("%Y-%m-%d"):
+    if data.get("completed_day") != time.strftime("%Y-%m-%d") or data.get("completed_data") != data_stamp:
         return set()
     return {(str(name), str(sig)) for name, sig in data.get("completed_units") or []}
 
@@ -506,7 +522,8 @@ def _run_plan(
             log(f"Progress scope not determinable: {exc}", "WARNING")
             codeplug_units = {}
         all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
-        done_today = _completed_units_today(cpgen_config.cache_dir)
+        data_stamp = _repeater_data_stamp(cpgen_config, definitions)
+        done_today = _completed_units_today(cpgen_config.cache_dir, data_stamp)
         completed_units: set[tuple[str, str]] = done_today & all_units
         report(units_done=len(completed_units), units_total=len(all_units))
         log(f"{len(all_units)} unique zone/device parameter combination(s), "
@@ -521,6 +538,7 @@ def _run_plan(
             report(state="running", units_done=len(completed_units))
             _save_state(cpgen_config.cache_dir, {
                 "completed_day": time.strftime("%Y-%m-%d"),
+                "completed_data": data_stamp,
                 "completed_units": sorted([name, sig] for name, sig in done_today),
             })
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())

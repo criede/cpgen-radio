@@ -827,7 +827,7 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 | Source | Covers | How to get the key |
 |---|---|---|
 | repeatermap.de | Large European list, many FM and digital repeaters | Apply at <https://repeatermap.de/Imprint.php> and mention that you use cpgen to generate codeplugs. |
-| RepeaterBook | Large list, strong in North America, also Europe | The procedure is still unclear; this will be updated when known. |
+| RepeaterBook | Large list, strong in North America, also Europe | Register at repeaterbook.com, then My Dashboard → API Access → API Apps & Tokens and request a token for the app "cpgen – amateur radio codeplug generator". Direct link: <https://www.repeaterbook.com/user/api_apps.php> |
 | Open Repeater (openrepeater.org) | Further repeaters | Free: register on openrepeater.org. A key allows 30 requests per day; cpgen asks once per country and cache age. |
 
 **RepeaterBook data is for personal use.** RepeaterBook's data-use policy

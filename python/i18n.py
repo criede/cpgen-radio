@@ -1660,14 +1660,21 @@ _CATALOG_EN: dict[str, str] = {
         "Overrides the default User-Agent (\"{default}\") on EVERY "
         "request to repeaterbook.com, repeatermap.de, radioid.net, geoapi.world, and "
         "BrandMeister - not just a single source.",
-    "Ein neu eingegebener Token/Key wird erst beim nächsten Speichern der Konfiguration "
-    "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
-    "Stand.":
-        "A newly entered token/key only takes effect the next time the configuration is "
-        "saved - until then, \"🔒 ... stored\" still shows the last saved state.",
+    "Ein neu eingegebener Token/Key wird erst beim Speichern der Konfiguration übernommen "
+    "(\"💾 Speichern\" neben dem Feld) - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin "
+    "den zuletzt gespeicherten Stand.":
+        "A newly entered token/key only takes effect once the configuration is saved "
+        "(\"💾 Save\" next to the field) - until then, \"🔒 ... stored\" still shows the "
+        "last saved state.",
+    "Speichert die gesamte Konfiguration einschließlich des neuen Tokens/Keys.":
+        "Saves the whole configuration, including the new token/key.",
+    "Token: auf repeaterbook.com registrieren, dann My Dashboard → API Access → "
+    "API Apps & Tokens, App \"cpgen – amateur radio codeplug generator\". "
     "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
     "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
     "liefern weiterhin Daten.":
+        "Token: register at repeaterbook.com, then My Dashboard → API Access → "
+        "API Apps & Tokens, app \"cpgen – amateur radio codeplug generator\". "
         "Without a token, repeaterbook.com is skipped as a source (no request, no "
         "cache) - the other sources (BrandMeister, radioid.net, repeatermap.de) "
         "keep providing data.",

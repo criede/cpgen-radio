@@ -3894,9 +3894,7 @@ def _country_source_fingerprint(country: str, repeater_sources, borders_dir: Pat
     instead of recomputed whenever this still matches what it was last computed against.
     The set of keys itself changes when a source is added or switched off, which also
     forces a recompute."""
-    fingerprint: dict[str, float | None] = {
-        source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
-    }
+    fingerprint = repeater_sources_module.cache_fingerprint(repeater_sources, country)
     # Bumped whenever the comparison logic changes what a cached result would contain.
     # A result computed before the border file existed (offline) lacks the location check.
     fingerprint["country_borders"] = country_borders.border_file_mtime(borders_dir)
@@ -16101,6 +16099,9 @@ class RadioHorizonDialog(QDialog):
 
 
 class GeneralTab(QWidget):
+    # A token field's own "💾 Speichern" button: MainWindow saves the whole configuration.
+    save_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         import radiohorizon
@@ -16210,6 +16211,7 @@ class GeneralTab(QWidget):
         # something new, overwrite it" - an empty field alone would otherwise be ambiguous
         # between those two (see values()'s own docstring... see _resolve_secret()).
         self._stored_secrets: dict[str, str] = {}
+        self._secret_save_buttons: dict[str, QPushButton] = {}
         # Each hint also gets its own "🗑 Löschen" button (visible only alongside the hint
         # itself - nothing meaningful to delete otherwise) - explicitly requested: "jeweils
         # ein knopf zum löschen der gespeicherten API-Keys einbauen". Clicking it clears
@@ -16252,6 +16254,15 @@ class GeneralTab(QWidget):
             delete_btn.clicked.connect(
                 lambda _checked=False, k=storage_key, e=edit, h=hint, b=delete_btn: self._delete_stored_secret(k, e, h, b)
             )
+            # Owner: a token is only used once saved, and the Save action was easy to miss
+            # next to the field - enabled while something is typed; after the save,
+            # refresh_secret_fields() clears the field, which disables it again.
+            save_btn = QPushButton(tr("💾 Speichern"))
+            save_btn.setToolTip(tr("Speichert die gesamte Konfiguration einschließlich des neuen Tokens/Keys."))
+            save_btn.setEnabled(False)
+            edit.textChanged.connect(lambda text, b=save_btn: b.setEnabled(bool(text.strip())))
+            save_btn.clicked.connect(self.save_requested.emit)
+            self._secret_save_buttons[storage_key] = save_btn
 
         self.radiohorizon_repeater_editor = RadioHorizonRepeaterSettingsEditor()
         radiohorizon_box = QGroupBox(tr("Radiohorizont"))
@@ -16345,9 +16356,9 @@ class GeneralTab(QWidget):
         # hint below still describes whatever was last saved, not what's currently typed,
         # which could otherwise read as "my new token wasn't accepted".
         self._form.addRow(_wrapped_label(tr(
-            "Ein neu eingegebener Token/Key wird erst beim nächsten Speichern der Konfiguration "
-            "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
-            "Stand."
+            "Ein neu eingegebener Token/Key wird erst beim Speichern der Konfiguration übernommen "
+            "(\"💾 Speichern\" neben dem Feld) - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin "
+            "den zuletzt gespeicherten Stand."
         )))
         # RepeaterBook's data-use policy forbids redistribution without written permission
         # (repeater_sources.PERSONAL_USE_NOTICE goes into SOURCES.txt of such a codeplug).
@@ -16358,6 +16369,8 @@ class GeneralTab(QWidget):
         )))
         self.repeaterbook_token_edit.setToolTip(
             tr(
+                "Token: auf repeaterbook.com registrieren, dann My Dashboard → API Access → "
+                "API Apps & Tokens, App \"cpgen – amateur radio codeplug generator\". "
                 "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
                 "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
                 "liefern weiterhin Daten."
@@ -16393,6 +16406,7 @@ class GeneralTab(QWidget):
             token_row.addWidget(delete_btn)
             token_row.addWidget(request_link)
             token_row.addWidget(edit, 1)
+            token_row.addWidget(self._secret_save_buttons[source_key])
             token_widgets[source_key] = token_widget
         self._form.addRow(self._radioid_header)
         # Unlike repeaterbook.com/repeatermap.de above, a missing token here is NOT treated
@@ -16410,6 +16424,7 @@ class GeneralTab(QWidget):
         self._radioid_token_row.addWidget(self.radioid_token_hint)
         self._radioid_token_row.addWidget(self.radioid_token_delete_btn)
         self._radioid_token_row.addWidget(self.radioid_token_edit)
+        self._radioid_token_row.addWidget(self._secret_save_buttons["radioid"])
         self._form.addRow(tr("API-Token (optional):"), self._radioid_token_row)
         self._form.addRow(self._geoapi_header)
         self.geoapi_world_key_edit.setToolTip(
@@ -16422,6 +16437,7 @@ class GeneralTab(QWidget):
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_delete_btn)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_edit)
+        self._geoapi_key_row.addWidget(self._secret_save_buttons["geoapi_world"])
         self._form.addRow(tr("API-Key (optional):"), self._geoapi_key_row)
         self._form.addRow(self._radiohorizon_box)
 
@@ -20309,7 +20325,7 @@ class CacheManagerDialog(QDialog):
         )
         layout.addWidget(self._radiohorizon_background_codeplug_progress)
         layout.addWidget(self._radiohorizon_background_progress)
-        main_window = self.parent()
+        main_window = self._main_window()
         general_tab = getattr(main_window, "general_tab", None)
         self._radiohorizon_background_enabled = QCheckBox(tr("Hintergrundberechnung aktiv"))
         self._radiohorizon_background_enabled.setChecked(
@@ -20345,14 +20361,28 @@ class CacheManagerDialog(QDialog):
     def _show_radiohorizon_background_log(self) -> None:
         _open_radiohorizon_background_log(self)
 
+    def _main_window(self) -> Any:
+        """The MainWindow - the dialog's parent is the comparison tab when opened from there."""
+        parent = self.parentWidget()
+        return parent.window() if parent is not None else None
+
+    def _repeater_data_changed(self) -> None:
+        """Owner: after invalidating RepeaterBook's cache the background did not start
+        again. Changed repeater data makes the plan's "done today" stale (its repeater
+        fingerprint no longer matches, see radiohorizon_background), so plan again now."""
+        main_window = self._main_window()
+        if hasattr(main_window, "_request_background_replan"):
+            main_window._request_background_replan()
+        self._refresh_radiohorizon_background_status()
+
     def _enable_radiohorizon_background(self, enabled: bool) -> None:
-        main_window = self.parent()
+        main_window = self._main_window()
         if hasattr(main_window, "set_background_enabled"):
             main_window.set_background_enabled(enabled)
         self._refresh_radiohorizon_background_status()
 
     def _set_radiohorizon_background_workers(self, count: int) -> None:
-        main_window = self.parent()
+        main_window = self._main_window()
         if hasattr(main_window, "set_background_workers"):
             main_window.set_background_workers(count)
 
@@ -20369,7 +20399,7 @@ class CacheManagerDialog(QDialog):
 
     def _resume_radiohorizon_background(self) -> None:
         self._last_background_error = ""
-        parent = self.parent()
+        parent = self._main_window()
         source = parent._background_plan_source() if hasattr(parent, "_background_plan_source") else None
         _set_radiohorizon_background_running(True, source)
         self._refresh_status()
@@ -20598,6 +20628,7 @@ class CacheManagerDialog(QDialog):
             QMessageBox.warning(self, tr("Invalidieren nicht möglich"), str(exc))
             return
         self._refresh_status()
+        self._repeater_data_changed()
         QMessageBox.information(
             self, tr("Invalidiert"), tr("{count} Cache-Datei(en) gelöscht.").format(count=deleted)
         )
@@ -20638,6 +20669,7 @@ class CacheManagerDialog(QDialog):
         self.setEnabled(True)
         self.setWindowTitle(tr("Cache-Management"))
         self._refresh_status()
+        self._repeater_data_changed()
         QMessageBox.information(
             self, tr("Aktualisiert"),
             tr("Aktualisiert: {countries}").format(countries=", ".join(i18n.country(c) for c in countries)) if countries
@@ -22003,6 +22035,7 @@ class MainWindow(QMainWindow):
 
         self.general_tab = GeneralTab()
         self.general_tab.background_enabled_check.toggled.connect(self.set_background_enabled)
+        self.general_tab.save_requested.connect(self.save_file)
         self.general_tab.background_workers_spin.valueChanged.connect(self.set_background_workers)
         self.general_tab.background_toggle_button.clicked.connect(
             self._toggle_radiohorizon_background_from_toolbar

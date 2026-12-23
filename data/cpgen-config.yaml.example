@@ -83,7 +83,8 @@ radiohorizon_device:
     receiver_sensitivity_dbm: -120.0
 
 # repeaterbook.com now requires an app token (X-RB-App-Token header).
-# Request one via https://www.repeaterbook.com/api/token_request.php
+# Register, then My Dashboard -> API Access -> API Apps & Tokens, app
+# "cpgen - amateur radio codeplug generator": https://www.repeaterbook.com/user/api_apps.php
 repeaterbook:
   api_token: "portable installer contains preloaded cache files - api key only needed when updating the cache"
   # Overrides the auto-built "cpgen-repeaterbook-client/1.0 (<callsign>)"

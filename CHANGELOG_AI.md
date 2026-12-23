@@ -12,6 +12,13 @@ before the tag is pushed, not after.
 
 - VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
   beacons reach APRS receivers.
+- Background calculation starts again after Cache Management invalidates or refreshes a
+  repeater source, and recomputes zones whose repeater data changed the same day.
+- Each API token/key field in the General tab has its own "💾 Save" button, active once
+  something is typed; it saves the whole configuration.
+- README, config example and the RepeaterBook token tooltip describe how to get the token
+  (My Dashboard → API Access → API Apps & Tokens, app "cpgen – amateur radio codeplug
+  generator").
 
 ## v0.0.30 (2026-12-23)
 
