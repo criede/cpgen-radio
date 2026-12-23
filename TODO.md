@@ -653,9 +653,8 @@ Decisions (owner accepted the recommendations):
       then "Neu erzeugen".
     - Input is the structured error event from `generation_progress`, never log text.
     - An optional "Mit Assistent besprechen" (model chosen on first use, see phase 5)
-      passes the same context to the chat
-      panel/MCP for intent questions and combined fixes.
-    - Can ship before the MCP server, right after phase 1/1b.
+      passes the same context to the chat panel/MCP for intent questions and combined
+      fixes.
   - Models:
     - advice: Claude Sonnet 5.5;
     - tangled multi-device cases: Opus 5.5;
@@ -664,6 +663,13 @@ Decisions (owner accepted the recommendations):
       thanks to `suggest_fixes`. Phase 6 measures it.
     - Rough cost per advice case: 50-150k tokens, so 10-40 ct on Sonnet 5.5, less with
       caching. No extra cost via a Claude Desktop subscription.
+- [ ] Phase 1c, recommendations without AI (owner request), shipped before any MCP or LLM work:
+  - The "Empfehlungen" button described in 1b, built on `diagnose` + `suggest_fixes`.
+  - Fixes are shown with exact numbers; "Übernehmen" applies one with diff and undo; then
+    "Neu erzeugen".
+  - Works for everyone with no model, GPU or key, and answers in seconds.
+  - It is the baseline the assistant builds on: the LLM only adds intent questions and
+    combined fixes on top of the same tools.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
   - Writes run diff, then elicitation, then write.
   - stdout carries only the protocol: logs go to stderr or a file, and `cpgen.main()` output
@@ -711,6 +717,8 @@ Decisions (owner accepted the recommendations):
       Changeable later in settings, "Assistent" section.
     - Also offered: "Extern (Claude Desktop/MCP)", which copies the structured context
       for an MCP client instead of chatting in the GUI.
+    - Always offered too: "Ohne KI" - back to the deterministic recommendations of phase
+      1c, which never need a model.
   - It uses the same in-GUI apply path as phase 3 (same diff dialog and undo, no pipe).
   - `_LowPriorityThread` workers.
   - API keys stored `enc:`.
