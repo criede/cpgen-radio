@@ -977,6 +977,8 @@ before.
 - Several radios that need different settings - one with its own zones, contacts or
   talkgroups, or one deliberately filtered to only DMR or only FM. A radio that can only do
   DMR or only FM gets only matching channels anyway - that needs no expert mode.
+- A codeplug with its own callsign (e.g. a club station): without expert mode every new
+  codeplug takes the callsign of the existing one.
 - Your own band/mode/network filter, zone size and split settings, or license-free zones.
 - A shorter max. cache age (new repeaters sooner), a longer "HTTP Timeout" on a slow connection, or
   the DEBUG log level when something goes wrong.

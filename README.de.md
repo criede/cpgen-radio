@@ -1026,6 +1026,8 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
   Kontakten oder Talkgroups, oder eines bewusst nur auf DMR oder nur auf FM gefiltert. Ein
   Gerät, das nur DMR oder nur FM kann, bekommt ohnehin nur passende Kanäle - dafür braucht
   man den Expert-Modus nicht.
+- Ein Codeplug mit eigenem Rufzeichen (z. B. eine Klubstation): Ohne Expert-Modus übernimmt
+  jeder neue Codeplug das Rufzeichen des vorhandenen.
 - Eigener Band-/Modus-/Netzfilter, Zonengröße und Aufteilung, oder lizenzfreie Zonen.
 - Ein kürzeres max. Cache-Alter (neue Relais früher), ein längeres „HTTP-Timeout“ bei langsamer
   Verbindung oder das Log-Level DEBUG, wenn etwas schiefgeht.
