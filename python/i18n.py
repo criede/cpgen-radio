@@ -2993,4 +2993,6 @@ _CATALOG_EN: dict[str, str] = {
         'Where does the area end? Every place belongs to the geographically nearest Ortsverband. So the border lies halfway between two Ortsverbände.',
     'Und wenn Sie woanders sind? Dann passiert nichts Besonderes: Die Zone bleibt im Gerät, alle ihre Relais lassen sich direkt anwählen. Es sind eben die Relais für die Gegend um diesen Ortsverband - von woanders erreichen Sie vielleicht nicht alle. Für eine andere Gegend können Sie später eine weitere Zone anlegen.':
         'And if you are somewhere else? Then nothing special happens: the zone stays in the radio, and all its repeaters can be selected directly. They are simply the repeaters for the area around this Ortsverband - from elsewhere you may not reach all of them. For another area you can add another zone later.',
+    "Relais mit diesen Rufzeichen kommen in keine Zone - unabhängig von allen anderen Einstellungen. Die Vorschau-Karte und die Empfehlungen nennen sie weiter als \"ausgeschlossen\".": "Repeaters with these callsigns go into no zone - regardless of every other setting. The preview map and the recommendations still list them as \"excluded\".",
+    "Nie aufnehmen:": "Never include:",
 }

@@ -163,7 +163,6 @@ from config import (
     _migrate_dok_zone_keys,
     _normalize_aprs_talkgroups,
     decrypt_secret_fields,
-    encrypt_secret_fields,
 )
 # DE/EN localization (see i18n.py's own docstring) - "tr" is the conventional short name
 # for a translation lookup (matches Qt's own QObject.tr(), even though this is a separate,
@@ -2060,11 +2059,11 @@ def backup_existing(path: Path) -> Path | None:
 def save_yaml(path: Path, data: dict[str, Any]) -> None:
     """Write `data` to `path` as YAML, first backing up any existing content (see
     backup_existing()) - the only safety net against PyYAML's lossy round-trip (see the
-    module docstring), not a full undo history."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    backup_existing(path)
-    with path.open("w", encoding="utf-8") as handle:
-        yaml.safe_dump(encrypt_secret_fields(data), handle, allow_unicode=True, sort_keys=False)
+    module docstring), not a full undo history. Goes through config_store.write_config(),
+    the one config writer shared with the CLI and cpgen-mcp (lock, backup, atomic replace)."""
+    import config_store
+
+    config_store.write_config(path, data)
 
 
 def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) -> str:
@@ -9345,6 +9344,13 @@ class ZonesEditor(QWidget):
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
+        # Pin "never include" (T4 of the assistant plan): callsigns dropped from the repeater
+        # pool before any zone is built - see cpgen.build_codeplug_channels().
+        self.exclude_repeaters_editor = StringListEditor(None, tr("Rufzeichen"), sort_alphabetically=True)
+        self.exclude_repeaters_editor.setToolTip(tr(
+            "Relais mit diesen Rufzeichen kommen in keine Zone - unabhängig von allen anderen "
+            "Einstellungen. Die Vorschau-Karte und die Empfehlungen nennen sie weiter als \"ausgeschlossen\"."
+        ))
 
         self.split_zones_by_combo = NoWheelComboBox()
         self.split_zones_by_combo.addItem(tr("(keine)"), "")
@@ -9635,6 +9641,7 @@ class ZonesEditor(QWidget):
         filter_form.addRow(tr("Bänder:"), self.bands_editor)
         filter_form.addRow(tr("Modi:"), self.modes_editor)
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
+        filter_form.addRow(tr("Nie aufnehmen:"), self.exclude_repeaters_editor)
         self._filter_box = filter_box
 
         split_box = _CollapsibleGroupBox(tr("Aufteilung der Zonen"))
@@ -9867,6 +9874,10 @@ class ZonesEditor(QWidget):
                 result["networks"] = self.networks_editor.values()
             if self.split_zones_by_combo.currentData():
                 result["split_zones_by"] = self.split_zones_by_combo.currentData()
+        # Not gated on expert mode: a pin set by the recommendations/assistant must survive a
+        # save even while the filter box is hidden.
+        if self.exclude_repeaters_editor.values():
+            result["exclude_repeaters"] = self.exclude_repeaters_editor.values()
         # generate_country_zones (unlike every other zones boolean here) defaults to True
         # when absent from a "zones:" mapping - see set_values() below and
         # codeplug.generate_zones()'s own signature - so it must be written explicitly
@@ -10016,6 +10027,7 @@ class ZonesEditor(QWidget):
         self.bands_editor.set_values(data.get("bands") or [])
         self.modes_editor.set_values(data.get("modes") or [])
         self.networks_editor.set_values(data.get("networks") or [])
+        self.exclude_repeaters_editor.set_values([str(v) for v in data.get("exclude_repeaters") or []])
         split_by = data.get("split_zones_by")
         self.split_zones_by_combo.setCurrentIndex(max(0, self.split_zones_by_combo.findData(split_by if split_by in ("mode", "network") else "")))
         self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
