@@ -645,8 +645,16 @@ Decisions (owner accepted the recommendations):
     2. `simulate` the variants;
     3. show the numbers and let the user choose;
     4. diff, confirm, apply.
-  - GUI: an "Assistent fragen" button in the generation dialog on a limit error. It passes
-    the structured error event from `generation_progress`, not log text.
+  - GUI, owner request: an "Empfehlungen" button on the error page (the generation dialog's
+    failed codeplug tab and the viewer's red tab).
+    - It needs no LLM: it shows `diagnose` + `suggest_fixes` directly, as a list of fixes
+      with their exact simulated numbers.
+    - Each fix has "Übernehmen", which applies it via `config_tools` with a diff and undo,
+      then "Neu erzeugen".
+    - Input is the structured error event from `generation_progress`, never log text.
+    - An optional "Mit Assistent besprechen" passes the same context to the chat
+      panel/MCP for intent questions and combined fixes.
+    - Can ship before the MCP server, right after phase 1/1b.
   - Models:
     - advice: Claude Sonnet 5.5;
     - tangled multi-device cases: Opus 5.5;
