@@ -926,7 +926,10 @@ def _add_included_global_zones(
         for entry in global_geo:
             name = str(entry.get("name"))
             if name in wanted_set and name not in local_names:
-                local_geo.append(dict(entry))
+                # An explicit pick turns the zone on (DECISIONS #553): "enabled: false" in the
+                # global block only keeps it out of the GLOBAL set, it must not silently drop a
+                # zone the codeplug named - the preview map drew it, the radio got none.
+                local_geo.append({**entry, "enabled": True})
                 local_names.add(name)
                 imported["geo"].add(name)
         zone_filters["geo_zones"] = local_geo
