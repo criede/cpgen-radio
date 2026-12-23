@@ -668,6 +668,8 @@ Decisions (owner accepted the recommendations):
   - Fixes are shown with exact numbers; "Übernehmen" applies one with diff and undo; then
     "Neu erzeugen".
   - Works for everyone with no model, GPU or key, and answers in seconds.
+  - Brings forward from phase 3 the GUI undo/redo (Ctrl+Z/Y from config snapshots), which
+    "Übernehmen" needs.
   - It is the baseline the assistant builds on: the LLM only adds intent questions and
     combined fixes on top of the same tools.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
@@ -688,8 +690,8 @@ Decisions (owner accepted the recommendations):
     only the affected tab. Reads see unsaved edits.
   - Long ops (`preview_stats`, `generate`) run on the existing workers and answer
     asynchronously with progress.
-  - Undo/redo (Ctrl+Z/Y) from config snapshots covers GUI and MCP changes. Status line
-    "changed by assistant" with an undo link.
+  - Undo/redo (built in phase 1c) also covers MCP changes. Status line "changed by
+    assistant" with an undo link.
   - `show_in_gui(codeplug)`.
   - A GUI with another config open has a different pipe name, so file mode applies.
 - [ ] Phase 4, delivery:
