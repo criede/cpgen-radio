@@ -155,7 +155,10 @@ class ZoneCheckCancelled(Exception):
     also writes to (see _cross_process_file_lock()'s own docstring on why that overlap is
     dangerous even now that it's lock-protected - stopping it is still strictly better than
     relying on the lock alone). Caught by CodeplugChannelsWorker.run() to exit quietly,
-    with no `failed` signal - this is an intentional stop, not an error."""
+    with no `failed` signal - this is an intentional stop, not an error. Also raised when
+    the GUI's generation window is closed mid-run (GenerationWorker.cancel()); cpgen.main()
+    then keeps the codeplug's previous output instead of writing a failure log (DECISIONS
+    #540) - the message therefore says only "cancelled", not why."""
 
 
 class ZoneNotCached(ZoneCheckCancelled):
@@ -2227,7 +2230,7 @@ def select_repeaters_for_zone(
     def _check_cancelled() -> None:
         if cancel_event is not None and cancel_event.is_set():
             raise ZoneCheckCancelled(
-                f"Zone {zone_name}: build cancelled (superseded by a newer build)."
+                f"Zone {zone_name}: build cancelled."
             )
 
     cache_miss_lock = threading.Lock()

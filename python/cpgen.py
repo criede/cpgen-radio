@@ -2458,6 +2458,11 @@ def main(
                 (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
                 with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
                     zip_file.writestr(LOG_FILENAME, log_text)
+            elif isinstance(sys.exc_info()[1], radiohorizon_zones.ZoneCheckCancelled):
+                # The generation window was closed: a stop, not a failure. The previous run's
+                # files stay as they were - a failure log would replace them with an
+                # "Unexpected error" traceback (owner report, DECISIONS #540).
+                print(f"[{label}] Generation cancelled; previous output kept.", file=original_stderr)
             else:
                 if failure_message is None and sys.exc_info()[0] is not None:
                     # An unexpected exception (a bug, not a handled CodeplugError): without this

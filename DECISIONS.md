@@ -9432,3 +9432,13 @@ executable is never in the way.
     units, GUI load) takes it from; an absent key now means 1, an explicit 0 stays 0. The GUI
     saves the key whenever it differs from the default (so "aus" survives), and the wizard
     always writes it. Existing configs without the key change from 0 to 1 - intended.
+
+540. **A cancelled generation keeps the previous output.** Owner report: closing the
+    generation window mid-run produced "=== ERROR (prevents codeplug generation) ===
+    Unexpected error ... ZoneCheckCancelled: build cancelled (superseded by a newer build)".
+    GenerationWorker.cancel() (window closed) is a deliberate stop, but cpgen.main()'s
+    per-codeplug `finally` treated the exception like a bug: it wrote a failure log, which
+    also deletes the previous run's CSVs/zip (_write_failure_log()). Now a
+    ZoneCheckCancelled there only prints "Generation cancelled; previous output kept." and
+    leaves the files alone; the exception still ends the run. The message no longer claims
+    "superseded by a newer build", which was only true for the live preview.
