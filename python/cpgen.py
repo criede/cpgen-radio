@@ -82,6 +82,8 @@ from codeplug import (
     _channel_name_builder,
     _filter_repeaters,
     _merge_distrikt_cells,
+    dok_zone_cells,
+    dok_zone_members,
     _dok_group_data,
     _dok_voronoi_zones_to_map_payload,
     _gps_roaming_zones_to_map_payload,
@@ -1947,12 +1949,16 @@ def build_codeplug_channels(
         selected_distrikte = set(codeplug.zone_filters.get("dok_distrikt_zones") or ())
         if selected_ov_doks or selected_distrikte:
             _groups, cells, names, distrikte, _sites = _dok_group_data([], ov_sites, [])
+            # A DOK zone with neighbours covers their merged area (codeplug.dok_zone_members()).
+            members = dok_zone_members(
+                {str(dok) for dok in selected_ov_doks}, filters.get("dok_neighbor_degree") or 0, ov_sites, cells,
+            )
             for dok in sorted(selected_ov_doks):
-                cell = cells.get(dok)
+                polygons = dok_zone_cells(members[dok], cells)
                 quality = config.zone_coverage_quality(filters, "dok", dok)
-                if cell and quality is not None:
+                if polygons and quality is not None:
                     coverage_jobs.append((dok_zone_extra_repeaters, dok,
-                        f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped, quality))
+                        f"DOK: {dok} {names.get(dok, '')}".strip(), polygons, globally_scoped, quality))
             for distrikt in sorted(selected_distrikte):
                 quality = config.zone_coverage_quality(filters, "distrikt", distrikt)
                 if quality is None:

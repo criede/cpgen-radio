@@ -12,6 +12,10 @@ before the tag is pushed, not after.
 
 - VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
   beacons reach APRS receivers.
+- DOK zones can include their neighbouring DOKs: "Include neighbouring DOKs, degree" (DOK
+  zone editor and DOK map) makes every DOK zone the Ortsverband plus all Ortsverbände up to
+  n borders away. The DOK map shows such neighbours in the zone's colour, lighter. The
+  neighbourhoods are precomputed and shipped (`data/dok-neighbors.json`).
 - A Distrikt zone too big for the radio is halved along its longer side (north/south or
   west/east), then quartered along the diagonals (N/E/S/W), before the split by mode and
   network. Each piece has its own outline on the map. The compass letters follow the

@@ -401,6 +401,19 @@ Das Gebiet ist der Ort, an dem man ist - das Funkgerät, nicht das Relais:
 - **Eine Distrikt-Zone** (`-DISTRIKT-B`) legt die Gebiete aller ihrer Ortsverbände zu einem
   Gebiet zusammen; ihre Grenze folgt also genau den OV-Grenzen.
 
+**Benachbarte DOKs einschließen.** „Benachbarte DOKs einschließen, Grad“ (im
+DOK-Zonen-Editor und in der DOK-Karte) gilt für alle DOK-Zonen: Bei Grad 1 besteht eine
+DOK-Zone aus dem Ortsverband und allen Ortsverbänden, deren Gebiet an seines grenzt; bei
+Grad 2 auch aus deren Nachbarn, und so weiter. Die Zone behält ihren Namen
+(`-P11STUTTGART`), enthält die Relais und Trefffrequenzen all dieser Gebiete, und die
+Abdeckungsprüfung nimmt ihr gemeinsames Gebiet. Aus (0) heißt: nur der Ortsverband selbst.
+In der DOK-Karte erscheint eine Zelle, die eine Zone als Nachbarn aufnimmt, in der Farbe
+dieser Zone, heller und gestrichelt umrandet; eine selbst ausgewählte Zelle bleibt normal
+gefärbt, auch wenn sie zugleich Nachbar einer anderen Zone ist. Zwei Gebiete sind
+Nachbarn, wenn sie eine gemeinsame Grenze haben (ein Insel-Ortsverband zählt das nächste
+Gebiet jenseits des Wassers). cpgen berechnet diese Nachbarschaften einmal aus der
+DOK-Liste und liefert sie mit (`data/dok-neighbors.json`).
+
 Was aus den Gebieten folgt:
 
 - Wo Ortsverbände dicht liegen (in der Stadt), sind die Gebiete klein, auf dem Land groß.
@@ -833,6 +846,10 @@ Mit cpgen mitgeliefert, ohne Download:
   Entwickler und ein neues Release. Fehlt eine OV-Frequenz oder stimmt sie nicht: als
   Issue melden (siehe [Probleme melden](#probleme-melden)), mit Beleg (z. B. die Webseite
   des Ortsverbands) - nicht als manuellen Kanal anlegen.
+- **DOK-Nachbarschaften** (`data/dok-neighbors.json`): welche Ortsverbandsgebiete
+  aneinandergrenzen, berechnet aus der DOK-Liste (`python python/dok_neighbors.py` nach
+  einer Änderung; eine veraltete Datei wird ignoriert und die Nachbarschaften zur Laufzeit
+  berechnet).
 - **Bandpläne** je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
   CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa) und
   FM-Anruffrequenzen 2 m und 70 cm (25 kHz). Das Rufzeichen des Codeplugs bestimmt das Land;

@@ -228,7 +228,9 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     _groups, cells, dok_names, distrikte, _sites = dok_data
     for dok in sorted(set(filters.get("dok_zones") or ())):
         if cells.get(dok):
-            add("dok", dok, f"DOK: {dok} {dok_names.get(dok, '')}".strip())
+            # The neighbour degree changes the zone's area (codeplug.dok_zone_members()).
+            add("dok", dok, f"DOK: {dok} {dok_names.get(dok, '')}".strip(),
+                f"neighbors={int(filters.get('dok_neighbor_degree') or 0)}")
     for distrikt in sorted(set(filters.get("dok_distrikt_zones") or ())):
         if any(cell and distrikte.get(dok) == distrikt for dok, cell in cells.items()):
             add("distrikt", distrikt, f"Distrikt: {distrikt}")

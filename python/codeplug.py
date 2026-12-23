@@ -1037,6 +1037,7 @@ class Codeplug:
         cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
         dok_zones: list[str] | None = None,
         dok_distrikt_zones: list[str] | None = None,
+        dok_neighbor_degree: int = 0,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
@@ -1438,8 +1439,11 @@ class Codeplug:
                 if id(channel.repeater) in wanted and id(channel) not in existing:
                     dok_groups[dok].append(channel)
                     existing.add(id(channel))
+        # Owner: a DOK zone may include its neighbour DOKs up to degree n (dok_neighbors.py).
+        dok_members = dok_zone_members(set(dok_zones or []), dok_neighbor_degree, ov_sites or [], cell_by_dok)
         dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id = _build_dok_voronoi_zones(
             dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
+            members=dok_members,
             call_channels=call_channels,
             content_for_key=lambda dok: resolve_zone_content(
                 model, (dok_zone_contents or {}).get(dok), (global_dok_zone_contents or {}).get(dok)
@@ -1579,7 +1583,7 @@ class Codeplug:
         }
         _add_empty_dok_zone_map_entries(
             dok_voronoi_zone_points, dok_voronoi_zone_cells, dok_voronoi_zone_label_points,
-            ortsverband_by_dok, cell_by_dok, site_by_dok, set(dok_zones or []), model,
+            ortsverband_by_dok, cell_by_dok, site_by_dok, set(dok_zones or []), model, dok_members,
         )
         dok_distrikt_zone_points = {
             zone.name: [
@@ -4849,7 +4853,8 @@ def _dok_group_data(
 def _build_dok_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
-    *, call_channels: list[GeneratedChannel] | None = None,
+    *, members: dict[str, list[str]] | None = None,
+    call_channels: list[GeneratedChannel] | None = None,
     roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
     scan_doks: frozenset[str] = frozenset(),
     content_for_key=None, ov_channel_ids: frozenset[int] = frozenset(),
@@ -4883,12 +4888,27 @@ def _build_dok_voronoi_zones(
       channels, is what config_gui.py should use for this zone's own map label.
     `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
     same always-added band-plan FM calling channels a geo-zone already gets.
+    `members` (dok_zone_members(), default each DOK alone): the DOKs one selected DOK's zone
+    is made of - itself plus its neighbours up to the configured degree. The zone holds all
+    their channels (each once) and their merged cells; it keeps the selected DOK's name and
+    label anchor.
     No-op (returns ([], {}, {})) if `selected_doks` is empty."""
     if not selected_doks:
         return [], {}, {}
-    content = _split_groups_by_content(groups, sorted(selected_doks), content_for_key, ov_channel_ids)
+    members = members or {}
+    zone_groups: dict[str, list[GeneratedChannel]] = {}
+    for dok in selected_doks:
+        seen: set[int] = set()
+        zone_groups[dok] = []
+        for member in members.get(dok, [dok]):
+            for channel in groups.get(member, []):
+                if id(channel) not in seen:
+                    seen.add(id(channel))
+                    zone_groups[dok].append(channel)
+    content = _split_groups_by_content(zone_groups, sorted(selected_doks), content_for_key, ov_channel_ids)
     cells_wrapped = {
-        part: [cell] for part, dok in content.origin.items() if (cell := cell_by_dok.get(dok))
+        part: cells for part, dok in content.origin.items()
+        if (cells := dok_zone_cells(members.get(dok, [dok]), cell_by_dok))
     }
     anchors = {part: site_by_dok[dok] for part, dok in content.origin.items() if dok in site_by_dok}
     return _zones_from_groups(
@@ -4913,6 +4933,7 @@ def _add_empty_dok_zone_map_entries(
     site_by_dok: dict[str, tuple[float, float]],
     selected_doks: set[str],
     model,
+    members: dict[str, list[str]] | None = None,
 ) -> None:
     """Mutates `zone_points`/`zone_cells`/`zone_label_points` (Codeplug.
     dok_voronoi_zone_points/_cells/_label_points) in place, adding a map-only entry - empty
@@ -4939,12 +4960,37 @@ def _add_empty_dok_zone_map_entries(
         if name in zone_points:
             continue  # _build_dok_voronoi_zones() already gave it a real zone above
         zone_points[name] = []
-        cell = cell_by_dok.get(dok)
-        if cell:
-            zone_cells[name] = [cell]
+        cells = dok_zone_cells((members or {}).get(dok, [dok]), cell_by_dok)
+        if cells:
+            zone_cells[name] = cells
         anchor = site_by_dok.get(dok)
         if anchor:
             zone_label_points[name] = anchor
+
+
+def dok_zone_members(
+    selected_doks: set[str], degree: int, ov_sites: list[ov_frequenzen.OvSite],
+    cell_by_dok: dict[str, list[tuple[float, float]] | None] | None = None,
+) -> dict[str, list[str]]:
+    """Selected DOK -> the DOKs its zone is made of: itself and every DOK at most `degree`
+    neighbourhood steps away (dok_neighbors.graph(), precomputed). Shared by the zone build,
+    the Radio Horizon coverage polygons (cpgen) and the background plan units."""
+    degree = max(0, int(degree or 0))
+    if degree == 0 or not selected_doks:
+        return {dok: [dok] for dok in selected_doks}
+    import dok_neighbors
+
+    graph = dok_neighbors.graph(ov_sites, cell_by_dok)
+    return {dok: sorted(dok_neighbors.neighbourhood(graph, dok, degree)) for dok in selected_doks}
+
+
+def dok_zone_cells(
+    members: list[str], cell_by_dok: dict[str, list[tuple[float, float]] | None],
+) -> list[list[tuple[float, float]]]:
+    """The outline of a DOK zone made of `members` (dok_zone_members()): one cell, or the
+    merged cells of a DOK with its neighbours."""
+    cells = [cell for member in members if (cell := cell_by_dok.get(member))]
+    return cells if len(cells) <= 1 else _merge_distrikt_cells(cells)
 
 
 def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:

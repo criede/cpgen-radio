@@ -1681,6 +1681,12 @@ _CATALOG_EN: dict[str, str] = {
         "A newly entered token/key only takes effect once the configuration is saved "
         "(\"💾 Save\" next to the field) - until then, \"🔒 ... stored\" still shows the "
         "last saved state.",
+    "Nachbar-DOK einer Zone (heller)": "Neighbour DOK of a zone (lighter)",
+    "Benachbarte DOKs einschließen, Grad:": "Include neighbouring DOKs, degree:",
+    "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
+    "direkt angrenzenden OVs, 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen.":
+        "Every DOK zone also takes in the neighbouring DOKs up to this degree: 1 = every "
+        "directly bordering OV, 2 = their neighbours too, and so on. Applies to all DOK zones.",
     "Speichert die gesamte Konfiguration einschließlich des neuen Tokens/Keys.":
         "Saves the whole configuration, including the new token/key.",
     "Token: auf repeaterbook.com registrieren, dann My Dashboard → API Access → "

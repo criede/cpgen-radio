@@ -2,7 +2,7 @@
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - and cpgen-cli(.exe), the console command line (cpgen.py, see add_cli()), plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
-config, DARC-DOK.yaml, cept-frequencies.yaml, bandplans.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
+config, DARC-DOK.yaml (+ dok-neighbors.json), cept-frequencies.yaml, bandplans.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
 the native `radiohorizon_precompute` worker, plus
 an optional radiohorizon_preload/ directory if supplied locally (no preload data is
@@ -226,6 +226,7 @@ def _pyinstaller_args(
         "--add-data", f"{version_path}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'data' / 'dok-neighbors.json'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cept-frequencies.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'bandplans.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         # Leaflet (with its BSD-2-Clause LICENSE), inlined into every map page - no CDN.

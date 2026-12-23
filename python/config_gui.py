@@ -6209,6 +6209,9 @@ _DOK_ZONE_NORMAL_COLOR = "#1b7f2a"
 _DOK_ZONE_DMR_ROAMING_COLOR = ROAMING_MEMBER_OUTLINE_COLOR
 _DOK_ZONE_GPS_ROAMING_COLOR = "#0033cc"
 _DOK_ZONE_SCAN_COLOR = "#ffc800"
+# A neighbour DOK taken into a selected DOK's zone: that zone's fill, this much lighter
+# than a selected cell's 0.85 - still clearly above an unselected cell's 0.15.
+_DOK_NEIGHBOR_FILL_OPACITY = 0.38
 #: Prefix of the SVG hatch patterns the map JS generates for cells with two or three of the
 #: DMR-roaming / GPS-roaming / scan-list flags set (one pattern per combination, see
 #: ensureHatchPatterns() in _dok_roaming_map_script()).
@@ -6295,22 +6298,46 @@ def _dok_roaming_map_script(
     return {{color: selected ? '#000000' : '#333333', weight: selected ? 2 : 1, fillColor: fillColor, fillOpacity: fillOpacity}};
   }}
 
+  // Set by the DOK picker only (neighbour DOKs, _dok_neighbor_map_script()): key -> the
+  // selected DOK whose zone also takes this cell, or null.
+  var neighborCoreOf = null;
+  var onCellsChanged = null;
+
+  function styleFor(key) {{
+    var selected = selectedKeys.has(key);
+    var core = (!selected && neighborCoreOf) ? neighborCoreOf(key) : null;
+    if (core) {{
+      // Owner: a neighbour taken into a zone in that zone's colour, clearly lighter.
+      var style = cellStyle(true, dmrRoaming.has(core), gpsRoaming.has(core), scanRoaming.has(core));
+      style.fillOpacity = {_DOK_NEIGHBOR_FILL_OPACITY};
+      style.color = '#555555';
+      style.weight = 1;
+      style.dashArray = '4 3';
+      return style;
+    }}
+    var plain = cellStyle(selected, dmrRoaming.has(key), gpsRoaming.has(key), scanRoaming.has(key));
+    plain.dashArray = null;
+    return plain;
+  }}
+
   function refreshCellStyle(key) {{
     var layers = cellLayers[key];
     if (!layers) {{ return; }}
-    var style = cellStyle(selectedKeys.has(key), dmrRoaming.has(key), gpsRoaming.has(key), scanRoaming.has(key));
+    var style = styleFor(key);
     asLayerArray(layers).forEach(function(layer) {{ layer.setStyle(style); }});
   }}
 
   function setCellSelected(key, selected) {{
     if (selected) {{ selectedKeys.add(key); }} else {{ selectedKeys.delete(key); }}
     refreshCellStyle(key);
+    if (onCellsChanged) {{ onCellsChanged(); }}
   }}
 
   function setCellRoaming(key, kind, value) {{
     var set = kind === 'dmr' ? dmrRoaming : (kind === 'gps' ? gpsRoaming : scanRoaming);
     if (value) {{ set.add(key); }} else {{ set.delete(key); }}
     refreshCellStyle(key);
+    if (onCellsChanged) {{ onCellsChanged(); }}
   }}
 
   function toggleRoaming(key, kind, checked) {{
@@ -6359,7 +6386,7 @@ def _dok_roaming_map_script(
 """
 
 
-def _dok_roaming_legend_html() -> str:
+def _dok_roaming_legend_html(neighbors: bool = False) -> str:
     """A function, not a module-level constant: its text goes through tr(), which must be
     resolved when a picker dialog actually opens (after i18n.load_language_preference() has
     run in main()) - not once, frozen, at config_gui.py's own import time."""
@@ -6381,6 +6408,11 @@ def _dok_roaming_legend_html() -> str:
         (stripes(gps, scan), tr("GPS-Roaming + Scanliste")),
         (stripes(dmr, gps, scan), tr("DMR- + GPS-Roaming + Scanliste")),
     ]
+    if neighbors:
+        rows.append((
+            f"{_DOK_ZONE_NORMAL_COLOR}{round(_DOK_NEIGHBOR_FILL_OPACITY * 255):02x}",
+            tr("Nachbar-DOK einer Zone (heller)"),
+        ))
     body = "\n  ".join(
         f'<div><span class="cpgen-swatch" style="background:{background}"></span>{label}</div>'
         for background, label in rows
@@ -6406,6 +6438,7 @@ def _build_dok_picker_map_html(
     cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
     dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
     scan_roaming: set[str] | None = None, scan_supported: bool = True,
+    neighbor_graph: "dict[str, tuple[str, ...]] | None" = None, neighbor_degree: int = 0,
 ) -> str:
     """A dedicated Leaflet map for DokMapPickerDialog - one clickable polygon per known
     Ortsverband's own real Voronoi cell (`cells`: (dok, label, polygon) triples, from
@@ -6447,7 +6480,7 @@ def _build_dok_picker_map_html(
 </head><body>
 <div id="map"></div>
 <div class="cpgen-dok-hint">{tr("Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming und Scanliste um.")}</div>
-{_dok_roaming_legend_html()}
+{_dok_roaming_legend_html(neighbors=True)}
 <script>
   {_JS_ESC}
   // Always on, unlike the click-to-enable dance the main channel map uses (see its own
@@ -6466,10 +6499,10 @@ def _build_dok_picker_map_html(
   var cellLayers = {{}};
   var bounds = [];
 {_dok_roaming_map_script("cpgen-dok-roaming", gps_roaming_supported, scan_supported)}
+{_dok_neighbor_map_script(neighbor_graph or {}, neighbor_degree)}
   var cells = {_script_json(payload)};
   cells.forEach(function(c) {{
-    var selected = selectedKeys.has(c.dok);
-    var layer = L.polygon(c.points, cellStyle(selected, dmrRoaming.has(c.dok), gpsRoaming.has(c.dok), scanRoaming.has(c.dok))).addTo(map);
+    var layer = L.polygon(c.points, styleFor(c.dok)).addTo(map);
     layer.bindTooltip(esc(c.label));
     layer.on('click', function() {{
       document.title = 'cpgen-dok-picker:' + c.dok + ':' + Date.now();
@@ -6496,6 +6529,55 @@ def _build_dok_picker_map_html(
   map.on('resize', fitAllBounds);
 </script>
 </body></html>"""
+
+
+def _dok_neighbor_map_script(graph: "dict[str, tuple[str, ...]]", degree: int) -> str:
+    """DOK picker: cells a selected DOK's zone takes in as neighbours (dok_neighbors.py, up to
+    `degree` steps) get that zone's colour, lighter (styleFor()). A cell selected itself stays
+    normally coloured even when it is also some zone's neighbour (owner). A neighbour of
+    several zones takes the nearest one's colour (multi-source search from the selected DOKs
+    in name order). setNeighborDegree(n) is called from Python when the degree changes."""
+    return f"""
+  var neighborGraph = {_script_json({dok: list(found) for dok, found in graph.items()})};
+  var neighborDegree = {int(degree)};
+  var neighborCores = {{}};
+
+  function computeNeighborCores() {{
+    var cores = {{}};
+    if (neighborDegree <= 0) {{ return cores; }}
+    var distance = {{}};
+    var queue = Array.from(selectedKeys).sort();
+    queue.forEach(function(key) {{ distance[key] = 0; cores[key] = key; }});
+    for (var i = 0; i < queue.length; i++) {{
+      var current = queue[i];
+      if (distance[current] >= neighborDegree) {{ continue; }}
+      (neighborGraph[current] || []).forEach(function(next) {{
+        if (!(next in distance)) {{
+          distance[next] = distance[current] + 1;
+          cores[next] = cores[current];
+          queue.push(next);
+        }}
+      }});
+    }}
+    return cores;
+  }}
+
+  function refreshNeighbors() {{
+    var before = neighborCores;
+    neighborCores = computeNeighborCores();
+    var keys = new Set(Object.keys(before).concat(Object.keys(neighborCores)));
+    keys.forEach(function(key) {{ refreshCellStyle(key); }});
+  }}
+
+  function setNeighborDegree(degree) {{
+    neighborDegree = degree;
+    refreshNeighbors();
+  }}
+
+  neighborCoreOf = function(key) {{ return neighborCores[key] || null; }};
+  onCellsChanged = refreshNeighbors;
+  neighborCores = computeNeighborCores();
+"""
 
 
 def _limit_count_html(text: str, over: bool) -> str:
@@ -6594,6 +6676,19 @@ def _add_roaming_bulk_buttons(
     layout.addLayout(row)
 
 
+def _dok_neighbor_degree_spin() -> QSpinBox:
+    """Neighbour degree of every DOK zone ("dok_neighbor_degree"): 0 = the DOK alone, n = the
+    DOK and every DOK up to n borders away (dok_neighbors.py)."""
+    spin = QSpinBox()
+    spin.setRange(0, 5)
+    spin.setSpecialValueText(tr("aus"))
+    spin.setToolTip(tr(
+        "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
+        "direkt angrenzenden OVs, 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen."
+    ))
+    return spin
+
+
 class DokMapPickerDialog(QDialog):
     """Map-based alternative to DokZonesEditor's own individual-OV checkboxes, explicitly
     requested: every known Ortsverband's real Voronoi cell (codeplug._dok_group_data(),
@@ -6622,6 +6717,8 @@ class DokMapPickerDialog(QDialog):
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
         on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
         limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
+        neighbor_graph: "dict[str, tuple[str, ...]] | None" = None,
+        neighbor_degree_spin: "QSpinBox | None" = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -6640,7 +6737,8 @@ class DokMapPickerDialog(QDialog):
             selected = {dok for dok, check in check_by_dok.items() if check.isChecked()}
             _set_map_html(self.map_view, _build_dok_picker_map_html(
                     cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported,
-                    scan_roaming, scan_supported,
+                    scan_roaming, scan_supported, neighbor_graph,
+                    neighbor_degree_spin.value() if neighbor_degree_spin is not None else 0,
                 ))
             layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
@@ -6650,10 +6748,28 @@ class DokMapPickerDialog(QDialog):
                 "nicht installiert."
             )))
         layout.addWidget(self._limits_label)
+        # The same setting as the DOK editor's own field (owner: settable in both places) -
+        # this one writes through to the editor's spin box, which is the one saved.
+        self._editor_degree_spin = neighbor_degree_spin
+        if neighbor_degree_spin is not None:
+            self.neighbor_degree_spin = _dok_neighbor_degree_spin()
+            self.neighbor_degree_spin.setValue(neighbor_degree_spin.value())
+            self.neighbor_degree_spin.valueChanged.connect(self._on_neighbor_degree_changed)
+            degree_row = QHBoxLayout()
+            degree_row.addWidget(QLabel(tr("Benachbarte DOKs einschließen, Grad:")))
+            degree_row.addWidget(self.neighbor_degree_spin)
+            degree_row.addStretch(1)
+            layout.addLayout(degree_row)
         _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
+
+    def _on_neighbor_degree_changed(self, degree: int) -> None:
+        if self._editor_degree_spin is not None:
+            self._editor_degree_spin.setValue(degree)
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript(f"setNeighborDegree({int(degree)});")
 
     def _bulk_roaming(self, kind: str, value: bool) -> None:
         selected = [key for key, check in self._check_by_dok.items() if check.isChecked()]
@@ -7197,6 +7313,7 @@ class DokZonesEditor(QWidget):
         # actually clicked once, since building the full Voronoi tessellation for every
         # known site isn't needed at all for anyone who never opens that dialog.
         self._dok_picker_cells: list[tuple[str, str, list[tuple[float, float]]]] | None = None
+        self._dok_picker_graph: dict[str, tuple[str, ...]] = {}
         # Lazily computed/cached by _open_distrikt_map_picker() - same reasoning as
         # _dok_picker_cells above. One entry per Distrikt: (distrikt, label, polygons) -
         # `polygons` is a LIST since codeplug._merge_distrikt_cells() can return more than
@@ -7277,6 +7394,15 @@ class DokZonesEditor(QWidget):
         bulk_row.addWidget(self.distrikt_map_picker_btn)
         bulk_row.addWidget(self.dok_map_picker_btn)
         layout.addLayout(bulk_row)
+
+        # Owner: every DOK zone may take in its neighbour DOKs up to degree n.
+        self.neighbor_degree_spin = _dok_neighbor_degree_spin()
+        self.neighbor_degree_spin.valueChanged.connect(lambda _value: self.changed.emit())
+        neighbor_row = QHBoxLayout()
+        neighbor_row.addWidget(QLabel(tr("Benachbarte DOKs einschließen, Grad:")))
+        neighbor_row.addWidget(self.neighbor_degree_spin)
+        neighbor_row.addStretch(1)
+        layout.addLayout(neighbor_row)
 
         # One QWidget per Distrikt row (QHBoxLayout inside, stacked in this outer
         # QVBoxLayout) rather than a single QGridLayout across all 24 Distrikte - a
@@ -7429,9 +7555,12 @@ class DokZonesEditor(QWidget):
             # DARC-DOK.yaml, same coordinates) across repeated openings.
             import codeplug as codeplug_module
 
+            import dok_neighbors
+
             _groups, cell_by_dok, ortsverband_by_dok, _dok_to_distrikt, _site_by_dok = (
                 codeplug_module._dok_group_data([], list(_cached_ov_sites()), [])
             )
+            self._dok_picker_graph = dok_neighbors.graph(list(_cached_ov_sites()), cell_by_dok)
             self._dok_picker_cells = [
                 (dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip(), cell)
                 for dok, cell in cell_by_dok.items()
@@ -7470,6 +7599,7 @@ class DokZonesEditor(QWidget):
             self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
             roaming_editor.selection_limits if roaming_editor else None,
+            self._dok_picker_graph, getattr(self, "neighbor_degree_spin", None),
         )
         dialog.exec()
 
@@ -7537,6 +7667,15 @@ class DokZonesEditor(QWidget):
 
     def selected_distrikte(self) -> list[str]:
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
+
+    def neighbor_degree(self) -> int:
+        spin = getattr(self, "neighbor_degree_spin", None)
+        return spin.value() if spin is not None else 0
+
+    def set_neighbor_degree(self, degree: int) -> None:
+        spin = getattr(self, "neighbor_degree_spin", None)
+        if spin is not None:
+            spin.setValue(max(0, min(int(degree or 0), spin.maximum())))
 
     def selected_doks(self) -> list[str]:
         if not self._dok_lists_built:
@@ -9649,6 +9788,8 @@ class ZonesEditor(QWidget):
             result["dok_zones"] = self.dok_zones_editor.selected_doks()
         if self.dok_zones_editor.selected_distrikte() or include_empty_lists:
             result["dok_distrikt_zones"] = self.dok_zones_editor.selected_distrikte()
+        if self.dok_zones_editor.neighbor_degree() or include_empty_lists:
+            result["dok_neighbor_degree"] = self.dok_zones_editor.neighbor_degree()
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values() or include_empty_lists:
@@ -9753,6 +9894,7 @@ class ZonesEditor(QWidget):
         self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
         self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
         self.dok_zones_editor.set_selected(data.get("dok_zones") or [], data.get("dok_distrikt_zones") or [])
+        self.dok_zones_editor.set_neighbor_degree(int(data.get("dok_neighbor_degree") or 0))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
         if self.roaming_zones_editor is not None:

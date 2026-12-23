@@ -270,7 +270,11 @@ repeater-data fetch or channel build.
   (`_assign_nearest_site()`, great-circle distance via `_haversine_km()`, still with no "too
   far away" cutoff among that Germany-only candidate pool, computed once in
   `_dok_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
-  every neighboring site to be geometrically correct), plus, per Ortsverband, its own OV
+  every neighboring site to be geometrically correct; with `dok_neighbor_degree` n > 0 a DOK
+  zone is the union of its own and its neighbours' groups and cells up to n steps -
+  `codeplug.dok_zone_members()` over the precomputed graph of `dok_neighbors.py` /
+  `data/dok-neighbors.json`, shared by zone build, coverage polygons and background plan
+  units, #529), plus, per Ortsverband, its own OV
   round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
   channels, folded in by DOK), plus the same always-added band-plan FM calling
   channels a geo-zone already gets regardless of what matched geographically (see the module

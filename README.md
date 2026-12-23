@@ -383,6 +383,18 @@ The area is the place where you are - your radio, not the repeater:
 - **A Distrikt zone** (`-DISTRIKT-B`) puts the areas of all its Ortsverbände together into
   one area, so its border follows exactly the OV borders.
 
+**Including neighbouring DOKs.** "Include neighbouring DOKs, degree" (in the DOK zone editor
+and in the DOK map) applies to every DOK zone: with degree 1 a DOK zone is the Ortsverband
+together with every Ortsverband whose area borders it; with degree 2 also their neighbours,
+and so on. The zone keeps its name (`-P11STUTTGART`), holds the repeaters and round-table
+frequencies of all these areas, and the coverage check uses their joined area. Off (0) is
+the Ortsverband alone. On the DOK map, a cell a zone takes in as a neighbour is shown in that
+zone's colour, lighter and with a dashed border; a cell that is selected itself stays in its
+normal colour even if it is also another zone's neighbour. Two areas are neighbours when
+they share a border (an island Ortsverband counts its nearest area across the water). cpgen
+works out these neighbourhoods once from the DOK list and ships them
+(`data/dok-neighbors.json`).
+
 What follows from the areas:
 
 - Where Ortsverbände are close together (a city), the areas are small; in the countryside
@@ -797,6 +809,9 @@ Shipped with cpgen, no download:
   ships with cpgen, and a change needs a developer and a new release. A missing or wrong OV
   frequency: report it as an issue (see [Reporting problems](#reporting-problems)) with a
   reference (e.g. the Ortsverband's web page) - not as a manual channel.
+- **DOK neighbourhoods** (`data/dok-neighbors.json`): which Ortsverband areas border each
+  other, computed from the DOK list (`python python/dok_neighbors.py` after changing it; an
+  outdated file is ignored and the neighbourhoods are computed at run time).
 - **Band plans** per ITU region and country (`data/bandplans.yaml`, band edges also from the
   CEPT country list): band edges, APRS frequencies 2 m and 70 cm (analog, not LoRa) and FM
   calling frequencies 2 m and 70 cm (25 kHz). The codeplug's callsign selects the country;

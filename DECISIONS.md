@@ -9321,3 +9321,19 @@ executable is never in the way.
     background planner process (`_child_main()`) load the saved GUI language first - both
     used to run with the module default - and the channel-preview cache key includes the
     language, so switching language does not reuse a preview with the other letters.
+
+529. **DOK zones can include neighbouring DOKs up to degree n; the neighbourhood graph is
+    precomputed.** Owner request. Two DOKs are neighbours when their Voronoi cells (clipped to
+    Germany, the cells the map shows) share at least ~10 m of border - a corner point is not
+    enough; an island cell bordering nothing gets its nearest cell (Helgoland, Norderney,
+    Fehmarn). `dok_neighbors.py` writes the graph with a digest of the DOK sites to
+    `data/dok-neighbors.json` (bundled); a file whose digest no longer matches DARC-DOK.yaml
+    is ignored and the graph computed once per process, so a stale file can never give
+    wrong neighbours. One global zone setting, `dok_neighbor_degree` (0 = off), applies to
+    every DOK zone (owner: "Eigenschaft für alle DOK-Zonen"). `codeplug.dok_zone_members()`
+    is the single expansion used by the zone build, the Radio Horizon coverage polygons
+    (merged cells) and the background plan units (degree in the unit signature). A zone keeps
+    its core DOK's name and label anchor; zones of neighbouring cores overlap, like any other
+    zones. Map: a neighbour cell takes the colour of the nearest selected core (multi-source
+    search, ties by name) at fill opacity 0.38 with a dashed border; a cell that is itself
+    selected keeps its normal style.
