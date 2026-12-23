@@ -12,6 +12,10 @@ before the tag is pushed, not after.
 
 - Closing the generation window mid-run no longer reports an "Unexpected error" and no
   longer replaces the codeplug's previous files with a failure log - they stay as they were.
+- An unexpected error in one codeplug (e.g. a rejected API token) no longer stops the whole
+  generation: the following codeplugs are still built, instead of showing an older run's
+  result.
+
 ## v0.0.32 (2026-12-23)
 
 - DOK zones include their direct neighbours (degree 1) by default; set the degree to "off"

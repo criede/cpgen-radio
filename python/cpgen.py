@@ -2200,6 +2200,7 @@ def main(
         # function's own docstring) instead of leaving config_gui.py to guess which part of
         # the free-text log is the real failure.
         failure_message: str | None = None
+        cancelled = False
         try:
             print(f"[{label}] Generation started.")
             builder_cls = BUILDERS.get(codeplug.manufacturer)
@@ -2447,6 +2448,18 @@ def main(
                 f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
             )
             success = True
+        except radiohorizon_zones.ZoneCheckCancelled:
+            cancelled = True
+            raise
+        except Exception as exc:  # noqa: BLE001 - one broken codeplug must not stop the others
+            # Without this, one codeplug's unexpected error (e.g. a source rejecting its API
+            # token) ended the whole run: every codeplug after it was never built and its
+            # folder kept an older run's output - which the viewer then showed as if it were
+            # this run's failure (owner report, DECISIONS #541).
+            failure_message = f"[{label}] Unexpected error:\n" + traceback.format_exc().rstrip()
+            # One line live; the full traceback goes into generate.log's error block.
+            print(f"[{label}] Unexpected error: {exc}", file=sys.stderr)
+            exit_code = 1
         finally:
             sys.stdout, sys.stderr = original_stdout, original_stderr
             log_text = log_buffer.getvalue()
@@ -2458,7 +2471,7 @@ def main(
                 (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
                 with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
                     zip_file.writestr(LOG_FILENAME, log_text)
-            elif isinstance(sys.exc_info()[1], radiohorizon_zones.ZoneCheckCancelled):
+            elif cancelled:
                 # The generation window was closed: a stop, not a failure. The previous run's
                 # files stay as they were - a failure log would replace them with an
                 # "Unexpected error" traceback (owner report, DECISIONS #540).

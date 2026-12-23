@@ -9442,3 +9442,13 @@ executable is never in the way.
     ZoneCheckCancelled there only prints "Generation cancelled; previous output kept." and
     leaves the files alone; the exception still ends the run. The message no longer claims
     "superseded by a newer build", which was only true for the live preview.
+
+541. **One codeplug's unexpected error no longer ends the whole generation run.** Owner
+    report: after a run, PD985's tab showed an old "build cancelled" traceback. Cause: the
+    D890UV codeplug before it hit an unexpected error (RepeaterBook rejected a newly entered
+    API token, HTTP 401). cpgen.main()'s per-codeplug `try` had only a `finally`, so the
+    exception left main() after writing D890UV's failure log; every later codeplug was never
+    built and its folder kept an earlier run's output, which the viewer showed as if it were
+    this run's result. Now an `except Exception` records the traceback as that codeplug's
+    failure (same failure log as before) and the loop continues. ZoneCheckCancelled is
+    re-raised (window closed: stop the run, #540); BaseException (Ctrl+C) still ends it.
