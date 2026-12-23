@@ -51,7 +51,7 @@ APP_NAME = "cpgen"
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
     "anytone", "bandplan", "benshi_protocol", "benshi_transport", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
-    "copernicus_dem", "cpgen", "qdmr",
+    "copernicus_dem", "cpgen", "qdmr", "codeplug_advisor", "codeplug_analysis", "config_store", "config_tools",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
     "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",
@@ -145,6 +145,9 @@ def build_icon() -> Path | None:
 
 
 CLI_NAME = f"{APP_NAME}-cli"
+# The MCP server (cpgen_mcp.py, stdio) - a console executable like the CLI, started by an MCP
+# client such as Claude Desktop.
+MCP_NAME = f"{APP_NAME}-mcp"
 
 
 def build_exe() -> Path:
@@ -167,11 +170,16 @@ def build_exe() -> Path:
     app_dir = DIST_DIR / APP_NAME
     verify_bundled_rust_worker(app_dir)
     add_cli(app_dir, icon_path, version_path, rust_worker)
+    add_cli(app_dir, icon_path, version_path, rust_worker, name=MCP_NAME, entry=PYTHON_DIR / "cpgen_mcp.py")
     return app_dir
 
 
-def add_cli(app_dir: Path, icon_path: Path | None, version_path: Path, rust_worker: Path) -> None:
-    """Put a console executable `cpgen-cli` (cpgen.py's cli()) beside the GUI executable.
+def add_cli(
+    app_dir: Path, icon_path: Path | None, version_path: Path, rust_worker: Path,
+    name: str = CLI_NAME, entry: Path = PYTHON_DIR / "cpgen.py",
+) -> None:
+    """Put a console executable `cpgen-cli` (cpgen.py's cli()) beside the GUI executable -
+    or, with `name`/`entry`, another console program (`cpgen-mcp`, cpgen_mcp.py).
     The GUI one is --windowed: on Windows it has no console, so a CLI run from it would
     print nothing. The CLI is built as its own onedir with the same options; its executable
     carries its own Python modules, and the binaries/data it needs are a subset of the GUI's
@@ -179,13 +187,13 @@ def add_cli(app_dir: Path, icon_path: Path | None, version_path: Path, rust_work
     file of its _internal the GUI build lacks."""
     import PyInstaller.__main__
 
-    cli_dist = BUILD_DIR / "cli-dist"
+    cli_dist = BUILD_DIR / f"{name}-dist"
     PyInstaller.__main__.run(_pyinstaller_args(
-        CLI_NAME, PYTHON_DIR / "cpgen.py", False, cli_dist, BUILD_DIR / "cli",
+        name, entry, False, cli_dist, BUILD_DIR / name,
         icon_path, version_path, rust_worker,
     ))
-    exe_name = f"{CLI_NAME}.exe" if sys.platform == "win32" else CLI_NAME
-    built = cli_dist / CLI_NAME
+    exe_name = f"{name}.exe" if sys.platform == "win32" else name
+    built = cli_dist / name
     targets = [app_dir]
     mac_app = DIST_DIR / f"{APP_NAME}.app" / "Contents" / "MacOS"
     if sys.platform == "darwin" and mac_app.is_dir():
@@ -201,7 +209,7 @@ def add_cli(app_dir: Path, icon_path: Path | None, version_path: Path, rust_work
             shutil.copy2(source, destination)
             added += 1
     if added:
-        print(f"{CLI_NAME}: {added} file(s) the GUI build lacked were added to {internal}.")
+        print(f"{name}: {added} file(s) the GUI build lacked were added to {internal}.")
     completed = subprocess.run(
         [str(app_dir / exe_name), "--help"], text=True, encoding="utf-8", errors="replace",
         capture_output=True, timeout=120,
@@ -239,7 +247,7 @@ def _pyinstaller_args(
         "--add-binary", f"{rust_worker}{';' if sys.platform == 'win32' else ':'}.",
     ]
     # The user documents the GUI's "Hilfe" menu shows (config_gui.DOCS_DIR).
-    for doc in ("README.md", "README.de.md", "QUICKSTART.md", "QUICKSTART.de.md", "FEATURES.md"):
+    for doc in ("README.md", "README.de.md", "QUICKSTART.md", "QUICKSTART.de.md", "FEATURES.md", "docs/assistant.md"):
         args += ["--add-data", f"{ROOT / doc}{';' if sys.platform == 'win32' else ':'}docs"]
     # Their pictures, at the same relative path the Markdown uses.
     for picture in sorted((ROOT / "assets" / "readme").glob("*.png")):
@@ -289,6 +297,8 @@ def _pyinstaller_args(
         # backend at runtime, invisible to import analysis; on Windows that backend sits on
         # the compiled WinRT projection packages.
         "--collect-submodules", "bleak",
+        # cpgen_mcp.py: the MCP SDK loads transports and extensions lazily.
+        "--collect-submodules", "mcp",
     ]
     if sys.platform == "win32":
         args += ["--collect-all", "winrt"]

@@ -32,6 +32,8 @@ runtime = [
     "pywin32; sys_platform == 'win32'",
     "pywinauto; sys_platform == 'win32'",
     "openpyxl; sys_platform == 'win32'",
+    # cpgen_mcp.py: the MCP server (stdio) for Claude Desktop and other MCP clients.
+    "mcp>=2",
 ]
 # Packaging only (build_portable.py): PyInstaller, and Pillow for the icon conversion.
 build = [

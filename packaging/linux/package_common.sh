@@ -19,6 +19,7 @@ stage_package() {
   cp -a "$ROOT/dist/cpgen/." "$destination/usr/lib/cpgen/"
   ln -s /usr/lib/cpgen/cpgen "$destination/usr/bin/cpgen"
   ln -s /usr/lib/cpgen/cpgen-cli "$destination/usr/bin/cpgen-cli"
+  ln -s /usr/lib/cpgen/cpgen-mcp "$destination/usr/bin/cpgen-mcp"
   cp "$ROOT/assets/icon.png" "$destination/usr/share/pixmaps/cpgen.png"
   cp "$ROOT/LICENSE" "$destination/usr/share/licenses/cpgen/LICENSE"
   cat > "$destination/usr/share/applications/cpgen.desktop" <<EOF

@@ -10,3 +10,4 @@ cat dist/linux-startup.log
 [ "$status" -eq 124 ] || { echo "GUI exited early: $status" >&2; exit 1; }
 ! grep -Ei 'Traceback|error while loading shared libraries|Could not load the Qt platform plugin' dist/linux-startup.log
 /usr/bin/cpgen-cli --help | grep -q usage || { echo "cpgen-cli --help failed" >&2; exit 1; }
+/usr/bin/cpgen-mcp --help | grep -q usage || { echo "cpgen-mcp --help failed" >&2; exit 1; }
