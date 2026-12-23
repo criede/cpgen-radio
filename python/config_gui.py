@@ -73,6 +73,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QBoxLayout,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -21934,6 +21935,11 @@ class _DokAreaWorker(_LowPriorityThread):
         self.done.emit((cells, names, graph))
 
 
+# Two columns need two of these side by side plus the wizard's own margins.
+_WIZARD_DOK_COLUMN_WIDTH = 440
+_WIZARD_DOK_TWO_COLUMN_MIN_SCREEN = 1100
+
+
 class _WizardDokPage(QWizardPage):
     """Step 3: optional Heimat-DOK pick - a plain searchable combo (not the Leaflet
     DokMapPickerDialog, which needs the optional PySide6-Addons/QtWebEngineWidgets this
@@ -22025,12 +22031,26 @@ class _WizardDokPage(QWizardPage):
         # Owner: "Nicht alles sichtbar und kein scrollbar" - the page scrolls when the
         # window can't grow any more (_fit_wizard_to_content()); squeezed into a fixed height
         # the wrapped labels used to overlap the degree row.
+        # Owner: "passt das auf kleine Bildschirme? besser nebeneinander?" - side by side
+        # where the screen is wide enough, stacked otherwise; scrolling either way.
+        screen = QApplication.primaryScreen()
+        side_by_side = screen is not None and screen.availableGeometry().width() >= _WIZARD_DOK_TWO_COLUMN_MIN_SCREEN
         self._content = QWidget()
         layout = QVBoxLayout(self._content)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
-        layout.addWidget(explanation_box)
-        layout.addWidget(self.neighbor_box)
+        columns = QBoxLayout(QBoxLayout.Direction.LeftToRight if side_by_side else QBoxLayout.Direction.TopToBottom)
+        left, right = QVBoxLayout(), QVBoxLayout()
+        left.addWidget(explanation_box)
+        left.addStretch(1)
+        right.addWidget(self.neighbor_box)
+        right.addStretch(1)
+        if side_by_side:
+            explanation_box.setMinimumWidth(_WIZARD_DOK_COLUMN_WIDTH)
+            self.neighbor_box.setMinimumWidth(_WIZARD_DOK_COLUMN_WIDTH)
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        layout.addLayout(columns)
         layout.addStretch(1)
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
@@ -22060,18 +22080,30 @@ class _WizardDokPage(QWizardPage):
         self._update_neighbors()
 
     def _fit_wizard_to_content(self) -> None:
-        """Grow the wizard so the page needs no scrolling, up to the screen's height (owner:
-        "requester wenn möglich auf größe anpassen"). Never shrinks it."""
+        """Grow the wizard so the page needs no scrolling, up to the screen's size (owner:
+        "requester wenn möglich auf größe anpassen"). Width first (the two columns), then the
+        height for that width. Never shrinks it."""
         wizard = self.wizard()
         if wizard is None or not self.isVisible():
             return
+        screen = wizard.screen().availableGeometry()
         viewport = self._scroll.viewport()
+        extra_width = self._content.minimumSizeHint().width() - viewport.width()
+        if extra_width > 0:
+            frame_width = wizard.frameGeometry().width() - wizard.width()
+            width = min(wizard.width() + extra_width, screen.width() - frame_width)
+            if width > wizard.width():
+                wizard.resize(width, wizard.height())
+                frame = wizard.frameGeometry()
+                if frame.right() > screen.right():
+                    wizard.move(max(screen.left(), screen.right() - frame.width()), frame.y())
+                QTimer.singleShot(0, self._fit_wizard_to_content)  # the height for the new width
+                return
         needed = (self._content.heightForWidth(viewport.width()) if self._content.hasHeightForWidth()
                   else self._content.sizeHint().height())
         extra = needed - viewport.height()
         if extra <= 0:
             return
-        screen = wizard.screen().availableGeometry()
         frame_extra = wizard.frameGeometry().height() - wizard.height()
         height = min(wizard.height() + extra, screen.height() - frame_extra)
         wizard.resize(wizard.width(), height)

@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Wizard, Heimat-DOK page: explanation and neighbour map side by side on wide screens,
+  stacked on small ones, with scroll bars when needed.
 - Wizard and README explain why an OV zone helps: field day, emergency exercise,
   blackout or a real emergency - the whole club has the same repeaters programmed.
 - Codeplug names (callsign/device ID) may contain umlauts and other letters, e.g.

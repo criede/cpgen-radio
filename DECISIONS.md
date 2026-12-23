@@ -9398,3 +9398,10 @@ executable is never in the way.
     in a QScrollArea and grows the wizard up to the screen height
     (`_fit_wizard_to_content()`, never shrinking): squeezed into the fixed 640 px the wrapped
     labels overlapped the degree row once the neighbour list got long.
+
+536. **Wizard DOK page: two columns on wide screens.** Owner: "passt das auf kleine
+    Bildschirme? besser nebeneinander?" Explanation left, neighbour box with map right when
+    the screen is at least 1100 px wide (`_WIZARD_DOK_TWO_COLUMN_MIN_SCREEN`), stacked
+    otherwise. `_fit_wizard_to_content()` grows the width first, then the height for that
+    width, both capped at the screen; the page scrolls in either direction when it is still
+    too small.
