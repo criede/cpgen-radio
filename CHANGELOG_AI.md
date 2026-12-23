@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Viewer: the recommendation tabs are bold; a refused codeplug opens on "Empfehlungen"
+  (red) instead of the log.
+- Release workflow runs only on `main`: a manual run from a branch or a tag on a
+  commit not on `main` fails.
 - Radio Horizon: after a repeater-list refresh only new or changed repeaters are
   re-checked per zone; before, one changed repeater re-checked the whole zone (minutes).
 - Fix: a global geo zone picked for a codeplug ("include_global_geo_zones") is generated

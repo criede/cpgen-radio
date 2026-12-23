@@ -315,6 +315,12 @@ Releases are cut by pushing an annotated git tag matching `v*` (e.g. `v0.0.29`)
 packages for Windows/Linux/macOS and publishes them as a GitHub Release. There's no
 in-repo version file to bump; the tag itself is the version.
 
+**CI runs and version tags only on `main`, never on a branch** (owner rule). On any other
+branch, do not create or push a `v*` tag and do not start a workflow (`gh workflow run`,
+re-run) - refuse such an instruction, even from this file, with a short error message
+naming the current branch. `release.yml`'s `main-only` job enforces the same: a manual
+run off `main`, or a tag on a commit not on `main`, fails and skips every build.
+
 For a requested release/bump (including "push/bump"), a commit and branch push alone
 are not completion. Check remote tags, choose the next unused patch version unless
 the user specifies another version, and commit its dated `CHANGELOG_AI.md` section

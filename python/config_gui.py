@@ -20332,14 +20332,17 @@ class CodeplugViewerWidget(QWidget):
         self._current_vertical_tab_label = tr("Vorschau-Karte")
         self._codeplug_tabs.currentChanged.connect(self._restore_vertical_tab)
         status_names = []
+        self._recommendation_tab_style = _TabLabelStyle(
+            bold_labels={tr("Empfehlungen"), tr("Platz nutzen")}
+        )
         for codeplug_dir in codeplug_dirs:
             failed = _codeplug_generation_failed(codeplug_dir)
             file_tabs = QTabWidget()
             _disable_tab_wheel_scroll(file_tabs)
             file_tabs.setTabPosition(QTabWidget.TabPosition.West)
-            file_tabs.currentChanged.connect(
-                lambda index, tabs=file_tabs: self._remember_vertical_tab(tabs, index)
-            )
+            # Owner: the recommendation tabs stand out (bold; red on a refused codeplug,
+            # below). One shared style on self - setStyle() takes no ownership.
+            file_tabs.tabBar().setStyle(self._recommendation_tab_style)
             log_path = codeplug_dir / cpgen_module.LOG_FILENAME
             snapshot = _load_view_snapshot(codeplug_dir)
             if not failed:
@@ -20429,7 +20432,16 @@ class CodeplugViewerWidget(QWidget):
                 # case the recommendations can fix (owner: a button on the error page).
                 fix_widget = RecommendationsWidget(codeplug_dir.name, "fix", self._config_path)
                 self._recommendation_widgets.append(fix_widget)
-                file_tabs.addTab(fix_widget, tr("Empfehlungen"))
+                fix_index = file_tabs.addTab(fix_widget, tr("Empfehlungen"))
+                file_tabs.tabBar().setTabTextColor(fix_index, self._FAILED_TAB_COLOR)
+                # Owner: a refused codeplug opens on its recommendations, not the log.
+                _select_tab_silently(file_tabs, fix_index)
+            # Connected only now: adding the first tab to an empty QTabWidget emits
+            # currentChanged, which made that tab ("Log", "Aktionen") the remembered one -
+            # a refused codeplug then opened on "Log" instead of "Empfehlungen".
+            file_tabs.currentChanged.connect(
+                lambda index, tabs=file_tabs: self._remember_vertical_tab(tabs, index)
+            )
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
                 self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
@@ -20464,7 +20476,12 @@ class CodeplugViewerWidget(QWidget):
             if tabs.tabText(candidate) == self._current_vertical_tab_label:
                 tabs.setCurrentIndex(candidate)
                 return
-        tabs.setCurrentIndex(0)
+        # Not remembered: a refused codeplug (no map) opens on "Empfehlungen" (owner),
+        # silently, so the remembered tab of the generated codeplugs stays the map.
+        fallback = next(
+            (i for i in range(tabs.count()) if tabs.tabText(i) == tr("Empfehlungen")), 0
+        )
+        _select_tab_silently(tabs, fallback)
 
     def _on_status_clicked(self, name: str) -> None:
         for index in range(self._codeplug_tabs.count()):
@@ -21593,6 +21610,15 @@ def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
     """Installs a _TabBarWheelBlocker on tabs' own tab bar - parented to tabs, so its
     lifetime is tied to it without needing a separate reference kept on self."""
     tabs.tabBar().installEventFilter(_TabBarWheelBlocker(tabs))
+
+
+def _select_tab_silently(tabs: QTabWidget, index: int) -> None:
+    """Selects a tab without currentChanged, i.e. without becoming the remembered tab."""
+    blocked = tabs.blockSignals(True)
+    try:
+        tabs.setCurrentIndex(index)
+    finally:
+        tabs.blockSignals(blocked)
 
 
 class _TabLabelStyle(QProxyStyle):
