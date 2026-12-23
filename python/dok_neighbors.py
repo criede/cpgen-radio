@@ -1,5 +1,10 @@
 """Neighbourhood graph of the DARC Ortsverbände (DOKs): two DOKs are neighbours when their
-Voronoi cells (codeplug._dok_group_data(), clipped to Germany) share a border.
+Voronoi cells (codeplug._dok_group_data(), clipped to Germany) share a border or meet at a
+corner (owner: "benachbart über eine gemeinsame Ecke auch als benachbart zählen", DECISIONS
+#537). In a Voronoi diagram three cells meet at every corner, all sharing borders; what looks
+like two cells touching at a corner on the map is two corners a few hundred metres apart with
+a short border of two other cells between them (B01 Fürth / B16: ~0.7 km). So cells closer
+than _CORNER_GAP_KM count as neighbours.
 
 Owner: precomputed and kept ready in the program. `data/dok-neighbors.json` holds the
 graph together with a digest of the DOK sites it was computed from; it is used while the
@@ -21,11 +26,13 @@ from typing import Any, Iterable
 # Bundled at the bundle root like DARC-DOK.yaml (build_portable.py, ov_frequenzen.DEFAULT_PATH).
 DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", None) or (Path(__file__).resolve().parent.parent / "data")) / "dok-neighbors.json"
 
-# Two cells must share at least this much border (degrees, ~10 m) - touching in one corner
-# point is not a neighbourhood.
-_MIN_SHARED_BORDER_DEG = 1e-4
-# Tolerance for border segments the two cells computed independently (clipping).
-_BORDER_TOLERANCE_DEG = 1e-5
+# Cells this close (km) meet at a corner: at the scale of a DOK map (cells 10-30 km across)
+# a gap below 1 km looks like a shared corner. 125 pairs more than shared borders alone.
+_CORNER_GAP_KM = 1.0
+# Kilometres per degree for the gap test: latitude, and longitude at Germany's middle (51°N;
+# ±10 % over Germany, irrelevant for a 1 km threshold).
+_KM_PER_DEG_LAT = 110.57
+_KM_PER_DEG_LON = 111.32 * 0.6293
 
 _cache: dict[str, dict[str, tuple[str, ...]]] = {}
 
@@ -38,7 +45,8 @@ def sites_digest(ov_sites: Iterable[Any]) -> str:
         (site.dok, round(site.latitude, 6), round(site.longitude, 6), getattr(site, "territorial", True))
         for site in ov_sites if site.latitude is not None and site.longitude is not None
     )
-    return hashlib.sha256(json.dumps(sites).encode("utf-8")).hexdigest()
+    # The rule is part of it: a file computed with another corner gap is stale.
+    return hashlib.sha256(json.dumps([_CORNER_GAP_KM, sites]).encode("utf-8")).hexdigest()
 
 
 def compute_graph(cell_by_dok: dict[str, list[tuple[float, float]] | None]) -> dict[str, tuple[str, ...]]:
@@ -50,16 +58,19 @@ def compute_graph(cell_by_dok: dict[str, list[tuple[float, float]] | None]) -> d
     except ImportError:
         return {}
     doks = [dok for dok, cell in cell_by_dok.items() if cell and len(cell) >= 3]
-    polygons = [Polygon(cell_by_dok[dok] or []).buffer(0) for dok in doks]
+    # Cells are (lat, lon); in km, so the gap test is a distance.
+    polygons = [
+        Polygon([(lon * _KM_PER_DEG_LON, lat * _KM_PER_DEG_LAT) for lat, lon in cell_by_dok[dok] or []]).buffer(0)
+        for dok in doks
+    ]
     tree = STRtree(polygons)
     neighbours: dict[str, set[str]] = {dok: set() for dok in doks}
     for index, polygon in enumerate(polygons):
-        for other in tree.query(polygon.buffer(_BORDER_TOLERANCE_DEG)):
+        for other in tree.query(polygon.buffer(_CORNER_GAP_KM)):
             other = int(other)
             if other <= index:
                 continue
-            shared = polygon.boundary.intersection(polygons[other].buffer(_BORDER_TOLERANCE_DEG)).length
-            if shared >= _MIN_SHARED_BORDER_DEG:
+            if polygon.distance(polygons[other]) <= _CORNER_GAP_KM:
                 neighbours[doks[index]].add(doks[other])
                 neighbours[doks[other]].add(doks[index])
     # An island cell (clipped to Germany, so separated by water) borders nothing - its

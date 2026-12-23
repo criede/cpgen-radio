@@ -396,7 +396,9 @@ frequencies of all these areas, and the coverage check uses their joined area. O
 the Ortsverband alone. On the DOK map, a cell a zone takes in as a neighbour is shown in that
 zone's colour, lighter and with a dashed border; a cell that is selected itself stays in its
 normal colour even if it is also another zone's neighbour. Two areas are neighbours when
-they share a border (an island Ortsverband counts its nearest area across the water). cpgen
+they share a border or meet at a corner - on the map, two areas whose corners come within
+1 km of each other (a Voronoi corner always joins three areas, so a "corner contact" is two
+corners close together); an island Ortsverband counts its nearest area across the water. cpgen
 works out these neighbourhoods once from the DOK list and ships them
 (`data/dok-neighbors.json`).
 

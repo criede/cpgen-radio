@@ -6782,7 +6782,7 @@ def _dok_neighbor_degree_spin() -> QSpinBox:
     spin.setSpecialValueText(tr("aus"))
     spin.setToolTip(tr(
         "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
-        "direkt angrenzenden OVs, 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen."
+        "direkt angrenzenden OVs (auch nur an einer Ecke), 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen."
     ))
     return spin
 
@@ -22057,7 +22057,7 @@ class _WizardDokPage(QWizardPage):
         neighbor_layout = QVBoxLayout(self.neighbor_box)
         neighbor_layout.addWidget(_wrapped_label(tr(
             "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
-            "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt. Grad 2: auch deren "
+            "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt, auch nur an einer Ecke. Grad 2: auch deren "
             "Nachbarn, und so weiter. Das ergibt EINE größere Zone mit allen Relais dieser "
             "Gebiete - nicht für jeden Nachbarn eine eigene Zone. Warum? Jede Zone belegt "
             "einen Zonenplatz im Gerät, und jede Zone wiederholt die Relais, die sie mit den "

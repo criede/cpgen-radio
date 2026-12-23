@@ -415,8 +415,10 @@ Abdeckungsprüfung nimmt ihr gemeinsames Gebiet. Aus (0) heißt: nur der Ortsver
 In der DOK-Karte erscheint eine Zelle, die eine Zone als Nachbarn aufnimmt, in der Farbe
 dieser Zone, heller und gestrichelt umrandet; eine selbst ausgewählte Zelle bleibt normal
 gefärbt, auch wenn sie zugleich Nachbar einer anderen Zone ist. Zwei Gebiete sind
-Nachbarn, wenn sie eine gemeinsame Grenze haben (ein Insel-Ortsverband zählt das nächste
-Gebiet jenseits des Wassers). cpgen berechnet diese Nachbarschaften einmal aus der
+Nachbarn, wenn sie eine gemeinsame Grenze haben oder sich an einer Ecke treffen - auf der
+Karte zwei Gebiete, deren Ecken sich bis auf 1 km nahekommen (an einer Voronoi-Ecke treffen
+sich immer drei Gebiete, eine „Eckberührung“ sind also zwei dicht beieinanderliegende Ecken);
+ein Insel-Ortsverband zählt das nächste Gebiet jenseits des Wassers. cpgen berechnet diese Nachbarschaften einmal aus der
 DOK-Liste und liefert sie mit (`data/dok-neighbors.json`).
 
 ![Links: Ortsverband E und seine sechs Nachbarn als sieben einzelne Zonen - sieben Zonenplätze, 59 Kanaleinträge, weil Relais an den Grenzen in mehreren Zonen stehen. Rechts: eine Zone „E + Nachbarn“, Grad 1 - ein Zonenplatz, 36 Kanaleinträge, jedes Relais einmal](assets/readme/dok-neighbours.de.png)

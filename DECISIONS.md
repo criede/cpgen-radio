@@ -9405,3 +9405,13 @@ executable is never in the way.
     otherwise. `_fit_wizard_to_content()` grows the width first, then the height for that
     width, both capped at the screen; the page scrolls in either direction when it is still
     too small.
+
+537. **DOK neighbours include corner contacts (cells within 1 km).** Owner: "benachbart über
+    eine gemeinsame Ecke auch als benachbart zählen". A true corner-only contact does not
+    occur in a Voronoi diagram: every corner joins three cells that pairwise share borders.
+    What reads as a corner on the map is two corners close together with a short border of
+    two other cells between them (B01 Fürth / B16: ~0.7 km). `dok_neighbors.compute_graph()`
+    therefore links cells less than `_CORNER_GAP_KM` = 1 km apart, measured in km (degrees
+    differ by direction), replacing the old "at least 1e-4° of shared border" rule: 125
+    more pairs, 6.1 instead of 5.9 neighbours per DOK. The gap is part of
+    `sites_digest()`, so a graph file from another rule is recomputed.

@@ -1695,7 +1695,7 @@ _CATALOG_EN: dict[str, str] = {
         "set stay in the configuration but have no effect for this device.",
     "Nachbar-DOKs einbeziehen": "Include neighbouring DOKs",
     "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
-    "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt. Grad 2: auch deren "
+    "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt, auch nur an einer Ecke. Grad 2: auch deren "
     "Nachbarn, und so weiter. Das ergibt EINE größere Zone mit allen Relais dieser "
     "Gebiete - nicht für jeden Nachbarn eine eigene Zone. Warum? Jede Zone belegt "
     "einen Zonenplatz im Gerät, und jede Zone wiederholt die Relais, die sie mit den "
@@ -1703,7 +1703,7 @@ _CATALOG_EN: dict[str, str] = {
     "eine gemeinsame Zone braucht nur einen Platz. Sie bleibt aber auf die "
     "Kanalzahl pro Zone begrenzt - wird sie zu groß, einen kleineren Grad wählen.":
         "The zone can also cover the areas of the neighbouring Ortsverbände. Degree 1: "
-        "every Ortsverband whose area borders yours. Degree 2: their neighbours too, and so "
+        "every Ortsverband whose area borders yours, even at a single corner. Degree 2: their neighbours too, and so "
         "on. This makes ONE larger zone with all repeaters of these areas - not a zone of "
         "its own for every neighbour. Why? Every zone takes a zone slot in the radio, and "
         "every zone repeats the repeaters it shares with the neighbouring zones. Many single "
@@ -1715,9 +1715,9 @@ _CATALOG_EN: dict[str, str] = {
         "No neighbouring DOKs - the zone is only the area of {dok}.",
     "Benachbarte DOKs einschließen, Grad:": "Include neighbouring DOKs, degree:",
     "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
-    "direkt angrenzenden OVs, 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen.":
+    "direkt angrenzenden OVs (auch nur an einer Ecke), 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen.":
         "Every DOK zone also takes in the neighbouring DOKs up to this degree: 1 = every "
-        "directly bordering OV, 2 = their neighbours too, and so on. Applies to all DOK zones.",
+        "directly bordering OV (also at a single corner), 2 = their neighbours too, and so on. Applies to all DOK zones.",
     "Speichert die gesamte Konfiguration einschließlich des neuen Tokens/Keys.":
         "Saves the whole configuration, including the new token/key.",
     "Token: auf repeaterbook.com registrieren, dann My Dashboard → API Access → "
