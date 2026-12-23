@@ -1510,6 +1510,8 @@ _CATALOG_EN: dict[str, str] = {
     "Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming und Scanliste um.": "Click a cell to select or deselect its DOK. Right-click a selected cell to toggle DMR/GPS roaming and scan list.",
     "Mehrere DOKs teilen sich dieses Gebiet:": "Several DOKs share this area:",
     "Gebiete der Ortsverbände werden berechnet …": "Computing the Ortsverband areas …",
+    "Wozu?": "Why?",
+    "Fieldday, Notfunkübung, Blackout oder ein echter Notfall: Haben alle Funkamateure Ihres Clubs diese Zone im Codeplug, können alle sofort über die programmierten Kanäle miteinander funken - niemand muss erst eine Frequenz suchen.": "Field day, emergency-communication exercise, blackout or a real emergency: when every radio amateur of your club has this zone in the codeplug, everybody can talk on the programmed channels at once - nobody has to look up a frequency first.",
     "Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming und Scanliste um.": "Click an area to select or deselect its district. Right-click a selected area to toggle DMR/GPS roaming and scan list.",
     "alle an": "all on",
     "alle aus": "all off",

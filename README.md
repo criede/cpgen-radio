@@ -363,6 +363,11 @@ clicking cells on the map).
 
 ![The DOK map: one cell per Ortsverband; a click selects it, a right-click adds roaming or a scan list](assets/readme/gui-dok-map.en.png)
 
+**Why?** Field day, emergency-communication exercise, blackout or a real emergency: when
+every radio amateur of your club has the same OV zone with all repeaters of the area in the
+codeplug, everybody can talk on the programmed channels at once - nobody has to look up or
+program a frequency first.
+
 An OV zone is built like a geo-zone: you say **where you are** - "in the area of my
 Ortsverband" - and cpgen works out which repeaters you reach from there. Only, an
 Ortsverband has no official area; the DOK list only names its town. So cpgen draws one:

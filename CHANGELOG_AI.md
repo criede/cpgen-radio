@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Wizard and README explain why an OV zone helps: field day, emergency exercise,
+  blackout or a real emergency - the whole club has the same repeaters programmed.
 - Codeplug names (callsign/device ID) may contain umlauts and other letters, e.g.
   "db9cr-Funkgerät-2" - before, such a codeplug was skipped.
 - Wizard, Heimat-DOK page: the OV areas are computed in the background with a progress

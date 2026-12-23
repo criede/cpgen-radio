@@ -380,6 +380,11 @@ per Klick auf die Zellen der Karte).
 
 ![Die DOK-Karte: eine Zelle je Ortsverband; Klick wählt sie aus, Rechtsklick ergänzt Roaming oder Scanliste](assets/readme/gui-dok-map.de.png)
 
+**Wozu?** Fieldday, Notfunkübung, Blackout oder ein echter Notfall: Haben alle
+Funkamateure deines Clubs dieselbe OV-Zone mit allen Relais der Gegend im Codeplug, können
+alle sofort über die programmierten Kanäle miteinander funken - niemand muss erst eine
+Frequenz suchen oder einprogrammieren.
+
 Eine OV-Zone entsteht wie eine Geo-Zone: Man sagt, **wo man ist** - „im Gebiet meines
 Ortsverbands“ -, und cpgen berechnet, welche Relais man von dort erreicht. Nur hat ein
 Ortsverband kein amtliches Gebiet; die DOK-Liste nennt nur seinen Ort. Also zeichnet cpgen
