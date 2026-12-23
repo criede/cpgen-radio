@@ -9346,3 +9346,12 @@ executable is never in the way.
     around them (`_build_dok_area_map_html()`, 8 px padding). The map is optional: without
     QtWebEngine the page works as before, matching the page's own "no hard WebEngine
     dependency" rule.
+
+531. **DOK/Distrikt map pickers honour the device's roaming support.** Owner: on a VR-N76
+    the DOK map offered DMR- and GPS-roaming. The codeplug already hid its roaming section
+    for OpenGD77/VGC (`CodeplugWidget._roaming_supported`), but the map pickers only knew
+    "GPS unsupported" (Hytera) and "scan list unsupported". `RoamingZonesEditor` now also
+    caches `dmr_roaming_supported()`; GPS is supported only with roaming at all and not on
+    Hytera. Unsupported toggles are greyed out (popup, bulk buttons), their counts drop from
+    the limits line, flags kept in the config are not coloured (they do nothing there), and
+    a yellow notice names the features this device lacks (owner request).

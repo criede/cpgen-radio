@@ -6220,6 +6220,7 @@ _DOK_ZONE_HATCH_PATTERN_PREFIX = "cpgen-dok-hatch"
 
 def _dok_roaming_map_script(
     message_prefix: str, gps_roaming_supported: bool = True, scan_supported: bool = True,
+    dmr_roaming_supported: bool = True,
 ) -> str:
     """Shared JS for both DokMapPickerDialog's and DistriktMapPickerDialog's own map: the
     fill (unselected/normal/DMR-roaming/GPS-roaming/scan list - one solid colour each; two or
@@ -6371,8 +6372,8 @@ def _dok_roaming_map_script(
     var scanChecked = scanRoaming.has(key) ? 'checked' : '';
     var html = '<div style="font-size:13px;min-width:170px">' +
       '<div style="font-weight:bold;margin-bottom:6px">' + esc(label) + '</div>' +
-      '<label style="display:block;margin-bottom:4px">' +
-      '<input type="checkbox" ' + dmrChecked + ' data-roaming-kind="dmr" data-roaming-key="' +
+      '<label style="display:block;margin-bottom:4px{"" if dmr_roaming_supported else ";color:#999"}">' +
+      '<input type="checkbox" ' + dmrChecked + ' {"" if dmr_roaming_supported else "disabled "}data-roaming-kind="dmr" data-roaming-key="' +
       attrKey(key) + '"> DMR-Roaming</label>' +
       '<label style="display:block;margin-bottom:4px{"" if gps_roaming_supported else ";color:#999"}">' +
       '<input type="checkbox" ' + gpsChecked + ' {"" if gps_roaming_supported else "disabled "}data-roaming-kind="gps" data-roaming-key="' +
@@ -6438,6 +6439,7 @@ def _build_dok_picker_map_html(
     cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
     dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
     scan_roaming: set[str] | None = None, scan_supported: bool = True,
+    dmr_roaming_supported: bool = True,
     neighbor_graph: "dict[str, tuple[str, ...]] | None" = None, neighbor_degree: int = 0,
 ) -> str:
     """A dedicated Leaflet map for DokMapPickerDialog - one clickable polygon per known
@@ -6498,7 +6500,7 @@ def _build_dok_picker_map_html(
   var scanRoaming = new Set({_script_json(sorted(scan_roaming or set()))});
   var cellLayers = {{}};
   var bounds = [];
-{_dok_roaming_map_script("cpgen-dok-roaming", gps_roaming_supported, scan_supported)}
+{_dok_roaming_map_script("cpgen-dok-roaming", gps_roaming_supported, scan_supported, dmr_roaming_supported)}
 {_dok_neighbor_map_script(neighbor_graph or {}, neighbor_degree)}
   var cells = {_script_json(payload)};
   cells.forEach(function(c) {{
@@ -6637,10 +6639,25 @@ def _apply_roaming_bulk(
         )
 
 
+def _unsupported_features_label(dmr_supported: bool, gps_supported: bool, scan_supported: bool) -> QLabel:
+    """Owner: the DOK/Distrikt map pickers say which of their features this device lacks,
+    instead of only greying the switches out. Hidden when everything is supported."""
+    missing = [name for name, supported in (
+        ("DMR-Roaming", dmr_supported), ("GPS-Roaming", gps_supported), (tr("Scanliste"), scan_supported),
+    ) if not supported]
+    label = _wrapped_label(tr(
+        "Auf diesem Gerät nicht verfügbar: {features}. Diese Schalter sind ausgegraut; bereits "
+        "gesetzte Haken bleiben in der Konfiguration, wirken für dieses Gerät aber nicht."
+    ).format(features=", ".join(missing)))
+    label.setStyleSheet("QLabel { background-color: #fff4c2; border: 1px solid #d9b800; padding: 4px 8px; }")
+    label.setVisible(bool(missing))
+    return label
+
+
 def _add_roaming_bulk_buttons(
     dialog: QDialog, layout: QVBoxLayout,
     on_roaming_bulk: "Callable[[str, list[str], bool], None] | None",
-    gps_supported: bool, scan_supported: bool,
+    gps_supported: bool, scan_supported: bool, dmr_supported: bool = True,
 ) -> None:
     """Six buttons under a map picker (DMR-/GPS-roaming/scan list: all on / all off), coloured
     like the zone colours on the map. They act on every currently SELECTED zone (roaming only
@@ -6648,7 +6665,7 @@ def _add_roaming_bulk_buttons(
     then the map cells are restyled from the JavaScript side."""
     row = QHBoxLayout()
     for kind, name, color, text_color, supported in (
-        ("dmr", "DMR-Roaming", _DOK_ZONE_DMR_ROAMING_COLOR, "#ffffff", True),
+        ("dmr", "DMR-Roaming", _DOK_ZONE_DMR_ROAMING_COLOR, "#ffffff", dmr_supported),
         ("gps", "GPS-Roaming", _DOK_ZONE_GPS_ROAMING_COLOR, "#ffffff", gps_supported),
         ("scan", tr("Scanliste"), _DOK_ZONE_SCAN_COLOR, "#000000", scan_supported),
     ):
@@ -6719,6 +6736,7 @@ class DokMapPickerDialog(QDialog):
         limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
         neighbor_graph: "dict[str, tuple[str, ...]] | None" = None,
         neighbor_degree_spin: "QSpinBox | None" = None,
+        dmr_roaming_supported: bool = True,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -6729,6 +6747,7 @@ class DokMapPickerDialog(QDialog):
         self._limits_label = _make_limits_label(limits_provider)
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
+        self._dmr_roaming_supported = dmr_roaming_supported
         self._scan_supported = scan_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
@@ -6737,8 +6756,9 @@ class DokMapPickerDialog(QDialog):
             selected = {dok for dok, check in check_by_dok.items() if check.isChecked()}
             _set_map_html(self.map_view, _build_dok_picker_map_html(
                     cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported,
-                    scan_roaming, scan_supported, neighbor_graph,
-                    neighbor_degree_spin.value() if neighbor_degree_spin is not None else 0,
+                    scan_roaming, scan_supported, dmr_roaming_supported,
+                    neighbor_graph=neighbor_graph,
+                    neighbor_degree=neighbor_degree_spin.value() if neighbor_degree_spin is not None else 0,
                 ))
             layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
@@ -6747,6 +6767,7 @@ class DokMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported))
         layout.addWidget(self._limits_label)
         # The same setting as the DOK editor's own field (owner: settable in both places) -
         # this one writes through to the editor's spin box, which is the one saved.
@@ -6760,7 +6781,9 @@ class DokMapPickerDialog(QDialog):
             degree_row.addWidget(self.neighbor_degree_spin)
             degree_row.addStretch(1)
             layout.addLayout(degree_row)
-        _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
+        _add_roaming_bulk_buttons(
+            self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported, dmr_roaming_supported,
+        )
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
@@ -6789,7 +6812,8 @@ class DokMapPickerDialog(QDialog):
             self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
         elif title.startswith("cpgen-dok-roaming:"):
             _prefix, kind, dok, flag, _timestamp = title.split(":", 4)
-            if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
+            if ((kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported)
+                    or (kind == "dmr" and not self._dmr_roaming_supported)):
                 return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(dok, kind, flag == "1")
             self._limits_label.refresh()
@@ -6799,6 +6823,7 @@ def _build_distrikt_picker_map_html(
     cells: list[tuple[str, str, list[list[tuple[float, float]]]]], selected_distrikte: set[str],
     dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
     scan_roaming: set[str] | None = None, scan_supported: bool = True,
+    dmr_roaming_supported: bool = True,
 ) -> str:
     """A dedicated Leaflet map for DistriktMapPickerDialog - one clickable territory per
     DARC-Distrikt (`cells`: (distrikt, label, polygons) triples, `polygons` a LIST since
@@ -6857,7 +6882,7 @@ def _build_distrikt_picker_map_html(
   var scanRoaming = new Set({_script_json(sorted(scan_roaming or set()))});
   var cellLayers = {{}};
   var bounds = [];
-{_dok_roaming_map_script("cpgen-distrikt-roaming", gps_roaming_supported, scan_supported)}
+{_dok_roaming_map_script("cpgen-distrikt-roaming", gps_roaming_supported, scan_supported, dmr_roaming_supported)}
   var cells = {_script_json(payload)};
   cells.forEach(function(c) {{
     var selected = selectedKeys.has(c.distrikt);
@@ -6921,6 +6946,7 @@ class DistriktMapPickerDialog(QDialog):
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
         on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
         limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
+        dmr_roaming_supported: bool = True,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
@@ -6931,6 +6957,7 @@ class DistriktMapPickerDialog(QDialog):
         self._limits_label = _make_limits_label(limits_provider)
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
+        self._dmr_roaming_supported = dmr_roaming_supported
         self._scan_supported = scan_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
@@ -6939,7 +6966,7 @@ class DistriktMapPickerDialog(QDialog):
             selected = {distrikt for distrikt, check in check_by_distrikt.items() if check.isChecked()}
             _set_map_html(self.map_view, _build_distrikt_picker_map_html(
                     cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported,
-                    scan_roaming, scan_supported,
+                    scan_roaming, scan_supported, dmr_roaming_supported,
                 ))
             layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
@@ -6948,8 +6975,11 @@ class DistriktMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported))
         layout.addWidget(self._limits_label)
-        _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
+        _add_roaming_bulk_buttons(
+            self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported, dmr_roaming_supported,
+        )
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
@@ -6972,7 +7002,8 @@ class DistriktMapPickerDialog(QDialog):
             self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
         elif title.startswith("cpgen-distrikt-roaming:"):
             _prefix, kind, distrikt, flag, _timestamp = title.split(":", 4)
-            if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
+            if ((kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported)
+                    or (kind == "dmr" and not self._dmr_roaming_supported)):
                 return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(distrikt, kind, flag == "1")
             self._limits_label.refresh()
@@ -7567,8 +7598,14 @@ class DokZonesEditor(QWidget):
                 if cell
             ]
         roaming_editor = self._roaming_zones_editor
-        dmr_roaming = set(roaming_editor.roaming_dok_zones()) if roaming_editor else set()
-        gps_roaming = set(roaming_editor.gps_roaming_dok_zones()) if roaming_editor else set()
+        # A device without roaming (OpenGD77, VGC) shows no roaming colours: a flag kept in
+        # the config does nothing there.
+        dmr_roaming = (
+            set(roaming_editor.roaming_dok_zones()) if roaming_editor and roaming_editor.dmr_roaming_supported() else set()
+        )
+        gps_roaming = (
+            set(roaming_editor.gps_roaming_dok_zones()) if roaming_editor and roaming_editor.gps_roaming_supported() else set()
+        )
         scan_roaming = set(roaming_editor.scan_dok_zones()) if roaming_editor else set()
         gps_roaming_supported = roaming_editor.gps_roaming_supported() if roaming_editor else True
         scan_supported = roaming_editor.manual_scan_zones_supported() if roaming_editor else True
@@ -7600,6 +7637,7 @@ class DokZonesEditor(QWidget):
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
             roaming_editor.selection_limits if roaming_editor else None,
             self._dok_picker_graph, getattr(self, "neighbor_degree_spin", None),
+            roaming_editor.dmr_roaming_supported() if roaming_editor else True,
         )
         dialog.exec()
 
@@ -7625,8 +7663,14 @@ class DokZonesEditor(QWidget):
                 if cells
             ]
         roaming_editor = self._roaming_zones_editor
-        dmr_roaming = set(roaming_editor.roaming_distrikt_zones()) if roaming_editor else set()
-        gps_roaming = set(roaming_editor.gps_roaming_distrikt_zones()) if roaming_editor else set()
+        # A device without roaming (OpenGD77, VGC) shows no roaming colours: a flag kept in
+        # the config does nothing there.
+        dmr_roaming = (
+            set(roaming_editor.roaming_distrikt_zones()) if roaming_editor and roaming_editor.dmr_roaming_supported() else set()
+        )
+        gps_roaming = (
+            set(roaming_editor.gps_roaming_distrikt_zones()) if roaming_editor and roaming_editor.gps_roaming_supported() else set()
+        )
         scan_roaming = set(roaming_editor.scan_distrikt_zones()) if roaming_editor else set()
         gps_roaming_supported = roaming_editor.gps_roaming_supported() if roaming_editor else True
         scan_supported = roaming_editor.manual_scan_zones_supported() if roaming_editor else True
@@ -7662,6 +7706,7 @@ class DokZonesEditor(QWidget):
             self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
             roaming_editor.selection_limits if roaming_editor else None,
+            roaming_editor.dmr_roaming_supported() if roaming_editor else True,
         )
         dialog.exec()
 
@@ -8035,6 +8080,8 @@ class RoamingZonesEditor(QWidget):
         self._max_scan_lists: int | None = None
         # Cached by set_gps_roaming_supported() - see its own docstring/gps_roaming_supported().
         self._gps_roaming_supported = True
+        # Cached by set_dmr_roaming_supported() - see dmr_roaming_supported().
+        self._dmr_roaming_supported = True
         # Cached by set_manual_scan_zones_supported() - see its own docstring/
         # manual_scan_zones_supported(). Named distinctly from ZonesEditor's own, unrelated
         # set_scan_lists_supported() (the marine/pmr/freenet/lpd license-free scan checkboxes,
@@ -8307,6 +8354,16 @@ class RoamingZonesEditor(QWidget):
         stays in the config; cpgen._build_cluster_roaming_zones() skips it for such a device."""
         self._cluster_box.setVisible(supported)
 
+    def set_dmr_roaming_supported(self, supported: bool) -> None:
+        """Owner: a device without any roaming (OpenGD77, VGC VR-N76) must not offer DMR
+        roaming in the DOK/Distrikt map pickers either - the codeplug already hides its
+        roaming section for it (CodeplugWidget._roaming_supported). Only cached; the map
+        pickers grey their DMR toggles out from it."""
+        self._dmr_roaming_supported = supported
+
+    def dmr_roaming_supported(self) -> bool:
+        return self._dmr_roaming_supported
+
     def gps_roaming_supported(self) -> bool:
         """The value set_gps_roaming_supported() last cached (True until ever called - GPS-
         Roaming is supported by default, e.g. AnyTone, or before any manufacturer is known
@@ -8381,7 +8438,9 @@ class RoamingZonesEditor(QWidget):
         zones (only where supported) and scan lists (only where supported) - what the map pickers
         show live, red when over the maximum."""
         dmr, gps, scan = self._selection_counts()
-        entries: list[tuple[str, int, int | None]] = [(tr("DMR-Roamingzonen"), dmr, self._max_roaming_zones)]
+        entries: list[tuple[str, int, int | None]] = []
+        if self._dmr_roaming_supported:
+            entries.append((tr("DMR-Roamingzonen"), dmr, self._max_roaming_zones))
         if self._gps_roaming_supported:
             entries.append((tr("GPS-Roamingzonen"), gps, self._max_gps_roaming_zones))
         if self._manual_scan_zones_supported:
@@ -12711,7 +12770,8 @@ class CodeplugWidget(QScrollArea):
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
-        self.roaming_zones_editor.set_gps_roaming_supported(manufacturer != "Hytera")
+        self.roaming_zones_editor.set_gps_roaming_supported(self._roaming_supported and manufacturer != "Hytera")
+        self.roaming_zones_editor.set_dmr_roaming_supported(self._roaming_supported)
         # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own opt-in mechanism, shared
         # by Hytera and AnyTone (the only two manufacturers with a scan-list concept) - see
         # RoamingZonesEditor.set_manual_scan_zones_supported()'s own docstring for why this is

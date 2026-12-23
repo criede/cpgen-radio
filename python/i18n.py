@@ -1682,6 +1682,10 @@ _CATALOG_EN: dict[str, str] = {
         "(\"💾 Save\" next to the field) - until then, \"🔒 ... stored\" still shows the "
         "last saved state.",
     "Nachbar-DOK einer Zone (heller)": "Neighbour DOK of a zone (lighter)",
+    "Auf diesem Gerät nicht verfügbar: {features}. Diese Schalter sind ausgegraut; bereits "
+    "gesetzte Haken bleiben in der Konfiguration, wirken für dieses Gerät aber nicht.":
+        "Not available on this device: {features}. These switches are greyed out; ticks already "
+        "set stay in the configuration but have no effect for this device.",
     "Nachbar-DOKs einbeziehen": "Include neighbouring DOKs",
     "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
     "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt. Grad 2: auch deren "
