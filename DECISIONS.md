@@ -9481,3 +9481,14 @@ executable is never in the way.
     and every upload now pass `make_latest: false`; `build-windows` runs `gh release edit
     --latest` after its upload. If the Windows build fails, the previous release stays
     latest and the link keeps working.
+
+545. **Every release asset has a version-free name; "latest" waits for all builds.** Owner
+    request: direct latest-download links for every platform in QUICKSTART. A
+    `releases/latest/download/<file>` link needs a stable file name, so the .deb/.rpm
+    files lose the version (`cpgen_<distro>_amd64.deb`, `cpgen-<distro>.x86_64.rpm`); the
+    package metadata still carries it, and `apt`/`zypper install ./file` do not care about
+    the name. Supersedes #544's "build-windows marks latest": a separate `mark-latest` job
+    needs all three builds, because Linux finishes up to 20 minutes after Windows and
+    macOS sometimes gets no runner at all - marking latest after Windows would point the
+    Linux/macOS links at missing files. A failed platform build now keeps the previous
+    release latest for every platform.

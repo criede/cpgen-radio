@@ -57,7 +57,8 @@ bash packaging/linux/build_all.sh
 `build_portable.py` builds the native Radio Horizon worker with Cargo and starts the copy
 inside the finished PyInstaller directory to verify its protocol before packaging continues.
 
-Examples: `cpgen_0.0.0_debian-12_amd64.deb` and
-`cpgen-0.0.0-opensuse-leap-16.0.x86_64.rpm`. The workflow names the common archive
+Examples: `cpgen_debian-12_amd64.deb` and
+`cpgen-opensuse-leap-16.0.x86_64.rpm` - no version in the file name (the package metadata
+still carries it), so QUICKSTART can link `releases/latest/download/<name>`. The workflow names the common archive
 `cpgen-linux-portable.zip`. Tags upload it and all seven packages directly to the
 release; manual runs validate without publishing.

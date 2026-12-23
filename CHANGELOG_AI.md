@@ -10,8 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- QUICKSTART links the Windows installer of the latest release directly; a new release only
-  becomes "latest" once its installer is uploaded, so the link never leads to a 404.
+- QUICKSTART links every package of the latest release directly (Windows, macOS, each
+  Debian/Ubuntu/openSUSE version, portable archives). The Linux packages no longer carry
+  the version in their file name, and a new release only becomes "latest" once all
+  platforms are built, so the links never lead to a 404.
 
 ## v0.0.34 (2026-12-23)
 

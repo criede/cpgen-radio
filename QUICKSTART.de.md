@@ -20,16 +20,15 @@ Das Paket für das eigene System aus dem
 [neuesten Release](https://github.com/criede/cpgen-radio/releases/latest) herunterladen.
 Python oder anderes braucht man nicht.
 
-**Windows:** [Installer direkt herunterladen](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) (`cpgen-windows-setup.exe`, neuester Release).
-
-| System | Datei | So geht's |
+| System | Download (neuester Release) | So geht's |
 |---|---|---|
-| Windows | `cpgen-windows-setup.exe` | Ausführen; cpgen steht danach im Startmenü. |
-| Windows, ohne Installation | `cpgen-windows-portable.zip` | Irgendwohin entpacken und `cpgen.exe` starten. |
-| macOS | `cpgen.dmg` | Öffnen und cpgen in „Programme“ ziehen. |
-| Debian, Ubuntu | `cpgen_..._amd64.deb` (passende Version wählen) | `sudo apt install ./cpgen_*.deb` |
-| openSUSE | `cpgen-....x86_64.rpm` | `sudo zypper install ./cpgen-*.rpm` |
-| Linux, ohne Installation | `cpgen-linux-portable.zip` | Entpacken und `cpgen` starten. |
+| Windows | [`cpgen-windows-setup.exe`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) | Ausführen; cpgen steht danach im Startmenü. |
+| Windows, ohne Installation | [`cpgen-windows-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-portable.zip) | Irgendwohin entpacken und `cpgen.exe` starten. |
+| macOS | [`cpgen.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen.dmg) | Öffnen und cpgen in „Programme“ ziehen. |
+| macOS, ohne Installation | [`cpgen-macos-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-macos-portable.zip) | Entpacken und `cpgen` starten. |
+| Debian, Ubuntu | [Debian 12](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_debian-12_amd64.deb) · [Debian 13](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_debian-13_amd64.deb) · [Ubuntu 22.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-22.04_amd64.deb) · [Ubuntu 24.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-24.04_amd64.deb) · [Ubuntu 26.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-26.04_amd64.deb) | `sudo apt install ./cpgen_*.deb` |
+| openSUSE | [Leap 16.0](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-opensuse-leap-16.0.x86_64.rpm) · [Tumbleweed](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-opensuse-tumbleweed.x86_64.rpm) | `sudo zypper install ./cpgen-*.rpm` |
+| Linux, ohne Installation | [`cpgen-linux-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-linux-portable.zip) | Entpacken und `cpgen` starten. |
 
 Linux: Die Pakete sind für x86_64. Debian 12/13 und Ubuntu 22.04/24.04/26.04 nutzen `.deb`,
 openSUSE Leap 16.0 und Tumbleweed `.rpm`; nur die zur Distribution passende Datei wählen. Das

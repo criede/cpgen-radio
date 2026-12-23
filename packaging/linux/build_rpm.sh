@@ -31,4 +31,5 @@ EOF
 # Preserve frozen libraries: RPM stripping/debug rewriting can damage PyInstaller data.
 rpmbuild -bb --define "_topdir $WORK" --define '__os_install_post %{nil}' \
   --define '_build_id_links none' "$WORK/cpgen.spec"
-cp "$WORK/RPMS/x86_64/"*.rpm "$ROOT/dist/cpgen-${VERSION}-${DISTRO}.x86_64.rpm"
+# No version in the file name: QUICKSTART links releases/latest/download/<name> (DECISIONS #545).
+cp "$WORK/RPMS/x86_64/"*.rpm "$ROOT/dist/cpgen-${DISTRO}.x86_64.rpm"

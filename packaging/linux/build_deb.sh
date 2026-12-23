@@ -18,4 +18,5 @@ Description: Codeplug generator for amateur radio DMR/analog transceivers
  radioid.net and generates amateur-radio codeplugs.
 EOF
 chmod 755 "$WORK/DEBIAN"
-dpkg-deb --build --root-owner-group "$WORK" "$ROOT/dist/cpgen_${VERSION}_${DISTRO}_amd64.deb"
+# No version in the file name: QUICKSTART links releases/latest/download/<name> (DECISIONS #545).
+dpkg-deb --build --root-owner-group "$WORK" "$ROOT/dist/cpgen_${DISTRO}_amd64.deb"

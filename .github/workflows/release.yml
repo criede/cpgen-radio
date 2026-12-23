@@ -52,9 +52,9 @@ jobs:
           # Appends GitHub's own auto-generated notes (full commit list since the previous
           # tag, "Full Changelog" compare link) below the curated CHANGELOG_AI.md body above.
           generate_release_notes: true
-          # Not "latest" yet: README/QUICKSTART link releases/latest/download/cpgen-windows-setup.exe,
-          # which would 404 while the builds below run. build-windows marks it latest once
-          # its installer is uploaded.
+          # Not "latest" yet: QUICKSTART links releases/latest/download/<file> for every
+          # package, which would 404 while the builds below run. mark-latest does that once
+          # all three builds have uploaded (DECISIONS #545).
           make_latest: false
 
   build-windows:
@@ -105,11 +105,6 @@ jobs:
             dist/cpgen-windows-portable.zip
             dist/cpgen-windows-setup.exe
             dist/*.sha256
-      - name: Mark release as latest
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ github.ref_name }}" --latest --repo "${{ github.repository }}"
 
   build-linux:
     needs: create-release
@@ -149,7 +144,7 @@ jobs:
           bash packaging/linux/build_all.sh
       - name: Test installed Ubuntu package startup
         run: |
-          sudo apt-get install -y ./dist/cpgen_*_ubuntu-22.04_amd64.deb
+          sudo apt-get install -y ./dist/cpgen_ubuntu-22.04_amd64.deb
           bash packaging/linux/smoke_test.sh
       - name: Write checksums
         run: python packaging/write_checksums.py dist/cpgen-linux-portable.zip "dist/cpgen_*_amd64.deb" "dist/cpgen-*.x86_64.rpm"
@@ -210,3 +205,16 @@ jobs:
             dist/cpgen-macos-portable.zip
             dist/cpgen.dmg
             dist/*.sha256
+
+  # Only when every build uploaded its files: a failed or skipped build (e.g. no macOS
+  # runner) leaves the previous release latest, so no QUICKSTART download link breaks.
+  mark-latest:
+    needs: [build-windows, build-linux, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ github.ref_name }}" --latest --repo "${{ github.repository }}"
