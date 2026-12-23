@@ -522,7 +522,54 @@ Researched and not worth adding:
   `hytera_automation.py`: import cpgen's CSV/LST set and write the radio from cpgen
   (Windows). Alternative to a direct USB module (protocol reverse-engineered by qdmr, layout
   per model and firmware version).
-  
+
+## Direct radio programming (USB/serial) - plan
+
+Owner-requested plan (2026-12-23), nothing built yet. Same pattern as the VR-N76 Bluetooth
+transfer: one module per device; back the radio up first, change only cpgen's own fields,
+keep unknown bytes, read everything back. Official protocol docs exist only for the Icom
+IC-705 (CI-V) and the Kenwood TM-D700 (PC commands). Everything else is reverse-engineered,
+mostly in CHIRP or qdmr. Both are GPLv3 like cpgen, so their code may be ported with
+attribution. CPEditor (MM7DBT, GD-88/RT73/DB25-D) is closed source and not reusable.
+
+Size: S small, M medium, L large, XL very large.
+
+| Radio | Link | Source | Write style | Size | Route |
+| --- | --- | --- | --- | --- | --- |
+| AnyTone 868/878/578 | USB serial, no driver | qdmr, dmrconfig, dmr-tools memory maps | full image, layout per model and firmware | link S, layouts L | port qdmr layouts; check firmware, refuse unknown |
+| AnyTone D890UV | as above | dmr-tools maps only, not in qdmr | image | L | own work |
+| OpenGD77 (GD-77, 1801, RD-5R) | USB serial, OpenGD77 driver | qdmr `opengd77_*` | EEPROM + flash image | M | port from qdmr |
+| OpenGD77 on STM32 (UV380, 1701, 2017, 9600?) | USB serial | qdmr `openuv380_*` | image | M | as above |
+| Hytera PD7xx/9xx | USB | nothing open; Hytera forbids RE | - | XL | no; keep CPS automation |
+| Baofeng GT-5R | K-plug cable | CHIRP `uv5r.py` | 6 KB image | S | port CHIRP |
+| Quansheng TK11 | USB-C (CH340?) | CHIRP `tk11.py` | 140 KB image | S-M | port CHIRP |
+| Retevis A3 | unknown | nothing found | ? | blocked | capture protocol first |
+| Radioddity GD-73A/E | raw USB (libusb), no COM port | qdmr `gd73_*` | blocks | M | pyusb; Windows needs Zadig driver |
+| Radioddity GD-88 | USB serial (PL2303) | CPEditor (closed); RT73-utils (Python, GPLv3) related | paged image, firmware-dependent | L | adapt RT73-utils; needs test radio |
+| Yaesu FT-818 | ACC jack, CAT cable | CHIRP `ft818.py` | 6.5 KB image | S | port CHIRP |
+| Yaesu FT3D | DATA jack (SCU-19) or microSD | CHIRP `ft2d.py` | 130 KB image | M | port CHIRP; or ADMS file for SD |
+| Icom IC-705 | USB virtual COM | official CI-V `1A 00` (memory incl. D-STAR); CSV via microSD | per channel | S-M | small CI-V module |
+| Kenwood TM-D700 | RS-232 + USB adapter | official MW/MR/MNA; CHIRP `kenwood_d7.py` | per channel | S | small module |
+| Icom IC-E92D | OPC-1799 | CHIRP `ic9x*.py` | per channel | M | port CHIRP |
+| Alinco DJ-G7 | ERW-7 + adapter | CHIRP `alinco.py` (fw 4_10+) | 108 KB image | M | port CHIRP |
+
+Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB interface.
+
+- [ ] Shared base, built once: `radio_serial.py` (pyserial, port by USB id, baud,
+  timeouts; pyserial into `pyproject.toml`) and `radio_programming.py` (the
+  `vgc_bluetooth` flow generalized: identify model/firmware, full read + backup, change own
+  areas only, write, read back, compare, wall-clock progress, restore). Two kinds: image
+  radios (write changed blocks only) and channel radios (per channel, like the VR-N76).
+  Memory layouts as own bit tables like `benshi_protocol` (CHIRP is not on PyPI). GUI: the
+  VR-N76 widget becomes a generic "program radio" block.
+- [ ] Order: 1. AnyTone 878/868/578; 2. OpenGD77 (GD-77 family, then STM32); 3. TM-D700,
+  IC-705, GT-5R, FT-818; 4. FT3D, TK11, IC-E92D, DJ-G7, GD-73; 5. waiting: GD-88, Retevis A3,
+  D890UV; 6. Hytera stays on CPS automation.
+- [ ] Owner decisions open: (1) AnyTone direct USB vs CPS remote control (or remote first);
+  (2) `dmrconf` (qdmr CLI on cpgen's qdmr YAML) as an interim route; (3) which test radios
+  are available - no write access without a real-radio test; (4) analog radios without zones
+  need a device model with verified limits first (the "Bands and Radios" items).
+
 ## Security
 
 Findings of the security review (DECISIONS #518):
