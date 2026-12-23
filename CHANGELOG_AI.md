@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.32 (2026-12-23)
+
 - DOK zones include their direct neighbours (degree 1) by default; set the degree to "off"
   for the Ortsverband alone. Configs without the setting now get degree 1.
 - Neighbouring DOKs: areas that come within 1 km of each other without touching count as
@@ -22,6 +24,7 @@ before the tag is pushed, not after.
   with a button per repeater to open its page.
 - README: a diagram of neighbouring DOKs as separate zones vs one neighbourhood zone, and
   what each puts into the radio.
+
 ## v0.0.31 (2026-12-23)
 
 - Wizard, Heimat-DOK page: explanation and neighbour map side by side on wide screens,
