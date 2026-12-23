@@ -400,6 +400,14 @@ they share a border (an island Ortsverband counts its nearest area across the wa
 works out these neighbourhoods once from the DOK list and ships them
 (`data/dok-neighbors.json`).
 
+![Left: Ortsverband E and its six neighbours as seven separate zones - seven zone slots, 59 channel entries, because repeaters near the borders are in several zones. Right: one zone "E + neighbours", degree 1 - one zone slot, 36 channel entries, each repeater once](assets/readme/dok-neighbours.en.png)
+
+What it does in the radio: on the left you would have selected E and its six neighbours one by
+one - the radio gets seven zones, one per Ortsverband, and a repeater near a border is in two
+or three of them. On the right you selected only E with degree 1 - the radio gets one zone
+with every repeater of the seven areas, each once. Switching zones while driving through the
+area is not needed: everything is in one zone.
+
 Why one wider zone rather than a zone for every neighbour? Every zone takes a zone slot in
 the radio, and neighbouring zones repeat the repeaters they share - many single zones often
 do not fit. One wider zone takes one slot; it is still limited to the radio's channels per

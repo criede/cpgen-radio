@@ -1,5 +1,5 @@
 """Draws the README's pictures (terrain, coverage map, zone shapes, route split, DOK cells, data
-flow, cross-border route) in English and
+flow, cross-border route, DOK neighbour zones) in English and
 German as SVG and renders each to PNG - PNG because the in-app document viewer
 (QTextBrowser) shows it without the SVG plugin. Run: python assets/readme/make_images.py"""
 
@@ -724,6 +724,114 @@ def border_route(t: dict[str, str]) -> str:
 '''
 
 
+TEXT["en"].update({
+    "dn_title": "Neighbouring DOKs: separate zones or one neighbourhood zone?",
+    "dn_sep": "Each neighbour its own zone", "dn_one": "One zone, neighbours degree 1",
+    "dn_radio": "Zone list in the radio", "dn_zone": "zone", "dn_ch": "{n} channels",
+    "dn_core": "OV {k}", "dn_union": "OV E + neighbours",
+    "dn_sep_sum": "{z} zone slots, {c} channel entries", "dn_one_sum": "1 zone slot, {c} channel entries",
+    "dn_sep_why": "border repeaters appear in several zones",
+    "dn_one_why": "every repeater once - capped at channels per zone",
+    "dn_sel": "selected OV", "dn_nb": "neighbour taken in (degree 1)",
+    "dn_rep": "repeater",
+})
+TEXT["de"].update({
+    "dn_title": "Nachbar-DOKs: einzelne Zonen oder eine Nachbarschaftszone?",
+    "dn_sep": "Jeder Nachbar eine eigene Zone", "dn_one": "Eine Zone, Nachbarn Grad 1",
+    "dn_radio": "Zonenliste im Funkgerät", "dn_zone": "Zone", "dn_ch": "{n} Kanäle",
+    "dn_core": "OV {k}", "dn_union": "OV E + Nachbarn",
+    "dn_sep_sum": "{z} Zonenplätze, {c} Kanaleinträge", "dn_one_sum": "1 Zonenplatz, {c} Kanaleinträge",
+    "dn_sep_why": "Relais an den Grenzen stehen in mehreren Zonen",
+    "dn_one_why": "jedes Relais einmal - begrenzt auf Kanäle je Zone",
+    "dn_sel": "ausgewähltes OV", "dn_nb": "über Nachbarschaft dazu (Grad 1)",
+    "dn_rep": "Relais",
+})
+
+
+def dok_neighbours(t: dict[str, str]) -> str:
+    """Owner: a picture of "neighbours as separate zones" vs "one neighbourhood zone" - what
+    each puts into the radio. Same schematic cells as dok_voronoi(); the counts are those of
+    the drawn repeaters, each zone also taking the repeaters within 25 px of its area (standing
+    for "reachable from somewhere in it", as in dok_voronoi())."""
+    box: list[Point] = [(0, 0), (330, 0), (330, 330), (0, 330)]
+    sites: list[Point] = [(45, 60), (150, 35), (270, 70), (60, 175), (170, 160), (285, 200), (45, 290),
+                          (150, 280), (265, 300)]
+    core = 4
+    cells = [voronoi_cell(s, sites, box) for s in sites]
+    key = lambda p: (round(p[0], 3), round(p[1], 3))  # noqa: E731
+    core_vertices = {key(p) for p in cells[core]}
+    neighbours = [k for k in range(len(sites)) if k != core and len(core_vertices & {key(p) for p in cells[k]}) >= 2]
+    members = [core] + neighbours
+    rng = random.Random(5)
+    repeaters = [(rng.uniform(8, 322), rng.uniform(8, 322)) for _ in range(46)]
+
+    def nearest(p: Point) -> int:
+        return min(range(len(sites)), key=lambda k: math.dist(p, sites[k]))
+
+    def zone_of(chosen: set[int]) -> set[int]:
+        def gap(p: Point) -> float:
+            return min(route_dist(p, cells[k] + cells[k][:1]) for k in chosen)
+        return {i for i, p in enumerate(repeaters) if nearest(p) in chosen or gap(p) <= 25}
+
+    letters = "ABCDEFGHI"
+    colours = ["#1565c0", "#6a1b9a", "#00838f", "#ef6c00", "#2e7d32", "#ad1457", "#5d4037", "#283593", "#827717"]
+
+    def base(fills: str, outlines: str, title: str) -> str:
+        edges = "".join(f'<path d="{path_d(c)} Z" fill="none" stroke="#b0bec5" stroke-width="1"/>' for c in cells)
+        marks = "".join(dot(x, y, GREY, 4) for x, y in repeaters)
+        centres = "".join(f'<rect x="{x - 5}" y="{y - 5}" width="10" height="10" fill="{INK}"/>'
+                          + text(x + 8, y - 6, letters[k], 12, True) for k, (x, y) in enumerate(sites))
+        return text(165, -14, title, 15, True, "middle") + fills + edges + outlines + marks + centres
+
+    sep_fill = "".join(f'<path d="{path_d(cells[k])} Z" fill="{colours[k]}" fill-opacity="0.18"/>' for k in members)
+    sep_out = "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="{colours[k]}" stroke-width="3" '
+                      f'stroke-linejoin="round"/>' for k in members + [core])
+    # Opaque fills drawn over a thick outline of every member cell: the inner halves of the
+    # strokes are covered, only the outline of the whole zone stays (as in dok_voronoi()).
+    sel_colour, nb_colour = "#4f9a52", "#b8d9b4"
+    one_fill = ""
+    one_out = "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="{INK}" stroke-width="6"/>' for k in members)
+    one_out += (f'<path d="{path_d(cells[core])} Z" fill="{sel_colour}"/>'
+                + "".join(f'<path d="{path_d(cells[k])} Z" fill="{nb_colour}"/>' for k in neighbours))
+    one_out += "".join(f'<path d="{path_d(cells[k])} Z" fill="none" stroke="#78909c" stroke-width="1"/>' for k in members)
+
+    sep_zones = [(letters[k], len(zone_of({k})), colours[k]) for k in members]
+    union = zone_of(set(members))
+    sep_total = sum(n for _l, n, _c in sep_zones)
+
+    def display(x: float, rows: list[tuple[str, str, str]], summary: str, why: str) -> str:
+        height = 34 + 19 * len(rows)
+        out = (f'<rect x="{x}" y="440" width="330" height="{height}" rx="8" fill="#263238"/>'
+               + text(x + 12, 460, t["dn_radio"], 12, True, color="#b2dfdb"))
+        for i, (name, count, colour) in enumerate(rows):
+            y = 482 + 19 * i
+            out += (f'<rect x="{x + 12}" y="{y - 10}" width="10" height="10" fill="{colour}"/>'
+                    + text(x + 30, y, f'{i + 1}  {name}', 13, color="#e0f2f1")
+                    + text(x + 318, y, count, 13, anchor="end", color="#80cbc4"))
+        out += text(x, 440 + height + 22, summary, 14, True) + text(x, 440 + height + 41, why, 13)
+        return out
+
+    left = display(25, [(t["dn_core"].format(k=letters[k]), t["dn_ch"].format(n=n), c) for (_l, n, c), k
+                        in zip(sep_zones, members)],
+                   t["dn_sep_sum"].format(z=len(members), c=sep_total), t["dn_sep_why"])
+    right = display(405, [(t["dn_union"], t["dn_ch"].format(n=len(union)), sel_colour)],
+                    t["dn_one_sum"].format(c=len(union)), t["dn_one_why"])
+    y = 440 + 34 + 19 + 75
+    legend = (f'<rect x="405" y="{y}" width="14" height="14" fill="{sel_colour}"/>' + text(427, y + 12, t["dn_sel"], 13)
+              + f'<rect x="405" y="{y + 24}" width="14" height="14" fill="{nb_colour}"/>'
+              + text(427, y + 36, t["dn_nb"], 13)
+              + dot(412, y + 55, GREY, 4) + text(427, y + 60, t["dn_rep"], 13))
+    height = 440 + 34 + 19 * len(members) + 60
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="760" height="{height}" viewBox="0 0 760 {height}">
+<rect width="760" height="{height}" fill="#f4f8ef"/>
+{text(380, 30, t["dn_title"], 17, True, "middle")}
+<g transform="translate(25,85)">{base(sep_fill, sep_out, t["dn_sep"])}</g>
+<g transform="translate(405,85)">{base(one_fill, one_out, t["dn_one"])}</g>
+{left}{right}{legend}
+</svg>
+"""
+
+
 def render_png(svg_path: Path) -> None:
     # Not "offscreen": that platform has no fonts, every letter became a box.
     from PySide6.QtCore import QRectF
@@ -748,7 +856,7 @@ def main() -> None:
                             ("border-route", border_route),
                             ("geo-shapes", geo_shapes), ("waypoints-placement", waypoints_bk),
                             ("circle-distance-sort", circle_sort), ("data-flow", data_flow),
-                            ("route-split", route_split), ("dok-voronoi", dok_voronoi),
+                            ("route-split", route_split), ("dok-voronoi", dok_voronoi), ("dok-neighbours", dok_neighbours),
                             ("roaming-shared-channel", roaming_shared)):
             path = HERE / f"{stem}.{lang}.svg"
             path.write_text(draw(t), encoding="utf-8")

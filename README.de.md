@@ -419,6 +419,14 @@ Nachbarn, wenn sie eine gemeinsame Grenze haben (ein Insel-Ortsverband zählt da
 Gebiet jenseits des Wassers). cpgen berechnet diese Nachbarschaften einmal aus der
 DOK-Liste und liefert sie mit (`data/dok-neighbors.json`).
 
+![Links: Ortsverband E und seine sechs Nachbarn als sieben einzelne Zonen - sieben Zonenplätze, 59 Kanaleinträge, weil Relais an den Grenzen in mehreren Zonen stehen. Rechts: eine Zone „E + Nachbarn“, Grad 1 - ein Zonenplatz, 36 Kanaleinträge, jedes Relais einmal](assets/readme/dok-neighbours.de.png)
+
+Was das im Funkgerät bewirkt: Links hätte man E und seine sechs Nachbarn einzeln ausgewählt -
+das Gerät bekommt sieben Zonen, eine je Ortsverband, und ein Relais an einer Grenze steht in
+zwei oder drei davon. Rechts ist nur E mit Grad 1 gewählt - das Gerät bekommt eine Zone mit
+allen Relais der sieben Gebiete, jedes einmal. Wer durch die Gegend fährt, muss die Zone
+nicht wechseln: Alles steht in einer Zone.
+
 Warum eine größere Zone statt einer Zone je Nachbar? Jede Zone belegt einen Zonenplatz im
 Gerät, und benachbarte Zonen wiederholen die Relais, die sie gemeinsam haben - viele einzelne
 Zonen passen oft nicht hinein. Eine größere Zone braucht einen Platz; sie bleibt aber auf die
