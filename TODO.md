@@ -815,11 +815,17 @@ Decisions (owner accepted the recommendations):
     - the whole diff.
   - Extend mode: reads the existing codeplug (`summarize_intent`), offers only what's
     missing, and shows the diff against today's config with undo.
-  - Open owner decision: use-case zones are per codeplug, which today needs expert mode
-    (otherwise every codeplug gets the global zones). Options:
-    - (a) the wizard switches on per-codeplug zones for that codeplug and says so;
-    - (b) use cases go global and each device gets the subset that fits;
-    - (c) a new non-expert "use-case zones" concept.
+  - Owner decision (b) (2026-12-23): use cases are global, like every non-expert zone.
+    - Each codeplug gets the subset that fits its device, in the user's priority order
+      with the reserve.
+    - A small radio (e.g. a Hytera handheld) automatically keeps only the high-priority
+      use cases that fit; the preview shows per device which use cases it got and which
+      it skipped, and why.
+    - Rejected: (a) switching on per-codeplug zones (expert mode) and (c) a separate
+      non-expert per-codeplug concept.
+    - Must stay deterministic and must never truncate. A skipped use case is dropped
+      whole, never cut, and the hard limit check still refuses anything over the limit.
+    - Record in DECISIONS when built.
   - All texts through `tr()`; wheel guard on inputs.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
   - Writes run diff, then elicitation, then write.
