@@ -9337,3 +9337,12 @@ executable is never in the way.
     zones. Map: a neighbour cell takes the colour of the nearest selected core (multi-source
     search, ties by name) at fill opacity 0.38 with a dashed border; a cell that is itself
     selected keeps its normal style.
+
+530. **The wizard asks for the DOK neighbour degree and shows the area.** Owner request: right
+    after the home DOK, `_WizardDokPage` asks for `dok_neighbor_degree` (#529), explains
+    "one wider zone instead of a zone per neighbour" (zone slots, repeated repeaters - too
+    many zones do not fit), lists the DOKs the degree adds (`codeplug.dok_zone_members()`,
+    the same expansion as generation) and draws only those cells on a read-only map fitted
+    around them (`_build_dok_area_map_html()`, 8 px padding). The map is optional: without
+    QtWebEngine the page works as before, matching the page's own "no hard WebEngine
+    dependency" rule.

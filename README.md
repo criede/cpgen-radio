@@ -395,6 +395,13 @@ they share a border (an island Ortsverband counts its nearest area across the wa
 works out these neighbourhoods once from the DOK list and ships them
 (`data/dok-neighbors.json`).
 
+Why one wider zone rather than a zone for every neighbour? Every zone takes a zone slot in
+the radio, and neighbouring zones repeat the repeaters they share - many single zones often
+do not fit. One wider zone takes one slot; it is still limited to the radio's channels per
+zone, so choose a smaller degree if it gets too big. The new-configuration wizard asks for
+the degree right after the home Ortsverband, lists the Ortsverbände it adds and shows the
+zone's area on a map.
+
 What follows from the areas:
 
 - Where Ortsverbände are close together (a city), the areas are small; in the countryside

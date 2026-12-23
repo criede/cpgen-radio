@@ -414,6 +414,13 @@ Nachbarn, wenn sie eine gemeinsame Grenze haben (ein Insel-Ortsverband zählt da
 Gebiet jenseits des Wassers). cpgen berechnet diese Nachbarschaften einmal aus der
 DOK-Liste und liefert sie mit (`data/dok-neighbors.json`).
 
+Warum eine größere Zone statt einer Zone je Nachbar? Jede Zone belegt einen Zonenplatz im
+Gerät, und benachbarte Zonen wiederholen die Relais, die sie gemeinsam haben - viele einzelne
+Zonen passen oft nicht hinein. Eine größere Zone braucht einen Platz; sie bleibt aber auf die
+Kanalzahl pro Zone des Geräts begrenzt, wird sie zu groß, einen kleineren Grad wählen. Der
+Assistent für eine neue Konfiguration fragt den Grad direkt nach dem Heimat-DOK ab, listet
+die hinzukommenden Ortsverbände auf und zeigt das Gebiet der Zone auf einer Karte.
+
 Was aus den Gebieten folgt:
 
 - Wo Ortsverbände dicht liegen (in der Stadt), sind die Gebiete klein, auf dem Land groß.

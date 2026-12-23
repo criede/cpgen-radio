@@ -21723,11 +21723,52 @@ class _WizardIdentityPage(QWizardPage):
 # picked, see _WizardDokPage/NewCodeplugWizard.accept().
 
 
+def _build_dok_area_map_html(cells: "list[tuple[str, str, list[tuple[float, float]], bool]]") -> str:
+    """Read-only map of a few DOK cells - (dok, label, polygon, is_core) - for the wizard:
+    the core in the normal zone colour, neighbours lighter (the DOK map picker's colours),
+    the view fitted just around them (owner: "Kartenausschnitt minimal größer als die
+    angezeigten Gebiete")."""
+    payload = [
+        {"label": label, "points": [[lat, lon] for lat, lon in polygon], "core": is_core}
+        for _dok, label, polygon, is_core in cells if len(polygon) >= 3
+    ]
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html, body, #map {{ height: 100%; margin: 0; }}</style>
+</head><body>
+<div id="map"></div>
+<script>
+  {_JS_ESC}
+  var map = L.map('map', {{scrollWheelZoom: false}}).setView([51.1657, 10.4515], 6);
+  {_tile_layer_js()}
+  var bounds = [];
+  {_script_json(payload)}.forEach(function(c) {{
+    L.polygon(c.points, c.core
+      ? {{color: '#000000', weight: 2, fillColor: '{_DOK_ZONE_NORMAL_COLOR}', fillOpacity: 0.85}}
+      : {{color: '#555555', weight: 1, dashArray: '4 3', fillColor: '{_DOK_ZONE_NORMAL_COLOR}',
+          fillOpacity: {_DOK_NEIGHBOR_FILL_OPACITY}}}).addTo(map).bindTooltip(esc(c.label));
+    c.points.forEach(function(p) {{ bounds.push(p); }});
+  }});
+  function fit() {{
+    if (bounds.length) {{ map.invalidateSize(); map.fitBounds(bounds, {{padding: [8, 8]}}); }}
+  }}
+  fit();
+  map.whenReady(function() {{ setTimeout(fit, 0); setTimeout(fit, 200); }});
+  map.on('resize', fit);
+</script>
+</body></html>"""
+
+
 class _WizardDokPage(QWizardPage):
     """Step 3: optional Heimat-DOK pick - a plain searchable combo (not the Leaflet
     DokMapPickerDialog, which needs the optional PySide6-Addons/QtWebEngineWidgets this
     single pick shouldn't hard-depend on). "Kein DOK" is always the first entry and carries
     userData=None, so selected_dok() naturally returns None for it.
+
+    With a DOK picked, the page also asks for the neighbour degree of the DOK zone, lists the
+    DOKs it adds and shows the zone's area on a small map (only if QtWebEngine is installed -
+    the page works without it).
 
     Only a whole new config gets this page (NewCodeplugWizard._fresh): a codeplug added to
     an existing config simply uses the global zones - owner: "wenn schon ein codeplug
@@ -21769,12 +21810,79 @@ class _WizardDokPage(QWizardPage):
         form = QFormLayout()
         form.addRow(tr("Heimat-DOK:"), self.dok_combo)
 
+        # Owner: ask whether the neighbouring DOKs go into the zone, list the DOKs that
+        # come in, and show the area on a map (dok_zone_members(), DECISIONS #529).
+        self.neighbor_degree_spin = _dok_neighbor_degree_spin()
+        self.neighbor_box = QGroupBox(tr("Nachbar-DOKs einbeziehen"))
+        neighbor_layout = QVBoxLayout(self.neighbor_box)
+        neighbor_layout.addWidget(_wrapped_label(tr(
+            "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
+            "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt. Grad 2: auch deren "
+            "Nachbarn, und so weiter. Das ergibt EINE größere Zone mit allen Relais dieser "
+            "Gebiete - nicht für jeden Nachbarn eine eigene Zone. Warum? Jede Zone belegt "
+            "einen Zonenplatz im Gerät, und jede Zone wiederholt die Relais, die sie mit den "
+            "Nachbarzonen teilt. Viele einzelne Zonen passen deshalb oft nicht ins Gerät; "
+            "eine gemeinsame Zone braucht nur einen Platz. Sie bleibt aber auf die "
+            "Kanalzahl pro Zone begrenzt - wird sie zu groß, einen kleineren Grad wählen."
+        )))
+        degree_row = QHBoxLayout()
+        degree_row.addWidget(QLabel(tr("Benachbarte DOKs einschließen, Grad:")))
+        degree_row.addWidget(self.neighbor_degree_spin)
+        degree_row.addStretch(1)
+        neighbor_layout.addLayout(degree_row)
+        self.neighbor_list_label = QLabel()
+        self.neighbor_list_label.setWordWrap(True)
+        neighbor_layout.addWidget(self.neighbor_list_label)
+        self.area_map = _map_web_view() if QWebEngineView is not None else None
+        if self.area_map is not None:
+            self.area_map.setMinimumHeight(240)
+            neighbor_layout.addWidget(self.area_map, 1)
+        # Cells and neighbourhood graph, computed on first use (a Voronoi diagram of every OV).
+        self._area_cells: "dict[str, list[tuple[float, float]] | None] | None" = None
+        self._area_names: dict[str, str] = {}
+        self._area_graph: dict[str, tuple[str, ...]] = {}
+
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(explanation_box)
+        layout.addWidget(self.neighbor_box, 1)
 
         self.dok_combo.currentTextChanged.connect(self._update_explanation)
+        self.neighbor_degree_spin.valueChanged.connect(self._update_neighbors)
         self._update_explanation()
+
+    def neighbor_degree(self) -> int:
+        return self.neighbor_degree_spin.value() if self.selected_dok() else 0
+
+    def _update_neighbors(self, *_args: Any) -> None:
+        """The DOKs the chosen degree adds, and the map of the zone's area."""
+        dok = self.selected_dok()
+        self.neighbor_box.setVisible(bool(dok))
+        if not dok:
+            return
+        import codeplug as codeplug_module
+        import dok_neighbors
+
+        sites = list(_cached_ov_sites())
+        if self._area_cells is None:
+            _groups, self._area_cells, self._area_names, _distrikte, _anchors = (
+                codeplug_module._dok_group_data([], sites, [])
+            )
+            self._area_graph = dok_neighbors.graph(sites, self._area_cells)
+        members = codeplug_module.dok_zone_members({dok}, self.neighbor_degree_spin.value(), sites, self._area_cells)[dok]
+        added = [member for member in members if member != dok]
+        if added:
+            self.neighbor_list_label.setText(tr("Kommen hinzu ({count}): {doks}").format(
+                count=len(added),
+                doks=", ".join(f"{member} {self._area_names.get(member, '')}".strip() for member in added),
+            ))
+        else:
+            self.neighbor_list_label.setText(tr("Keine Nachbar-DOKs - die Zone ist nur das Gebiet von {dok}.").format(dok=dok))
+        if self.area_map is not None:
+            _set_map_html(self.area_map, _build_dok_area_map_html([
+                (member, f"{member} {self._area_names.get(member, '')}".strip(), cell, member == dok)
+                for member in members if (cell := self._area_cells.get(member))
+            ]))
 
     def selected_dok(self) -> str | None:
         """None unless the field's displayed text still exactly matches the currently
@@ -21805,6 +21913,7 @@ class _WizardDokPage(QWizardPage):
                 "aktiviert."
             ).format(capital=_default_home_area()[1], radius=DEMO_GEO_ZONE_RADIUS_KM)
         self.explanation_label.setText(text)
+        self._update_neighbors()
         self.dok_meaning_label.setVisible(bool(dok))
         if dok:
             # Owner on the first version: "das kapiert niemand. langsam und zum mitschreiben
@@ -21895,6 +22004,8 @@ class NewCodeplugWizard(QWizard):
             zones["coverage_for_dok_zones"] = True
             if dok:
                 zones["dok_zones"] = [dok]
+                if self._dok_page.neighbor_degree():
+                    zones["dok_neighbor_degree"] = self._dok_page.neighbor_degree()
                 # The demo zone is only for a config without a home DOK.
                 zones.pop("geo_zones", None)
             main_window._populate(data)

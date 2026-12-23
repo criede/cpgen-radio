@@ -16,6 +16,9 @@ before the tag is pushed, not after.
   zone editor and DOK map) makes every DOK zone the Ortsverband plus all Ortsverbände up to
   n borders away. The DOK map shows such neighbours in the zone's colour, lighter. The
   neighbourhoods are precomputed and shipped (`data/dok-neighbors.json`).
+- The new-configuration wizard asks whether the home DOK zone includes its neighbours and to
+  which degree, explains why (one zone instead of many that would not fit), lists the DOKs
+  that come in and shows the zone's area on a map.
 - A Distrikt zone too big for the radio is halved along its longer side (north/south or
   west/east), then quartered along the diagonals (N/E/S/W), before the split by mode and
   network. Each piece has its own outline on the map. The compass letters follow the

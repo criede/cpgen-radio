@@ -1682,6 +1682,26 @@ _CATALOG_EN: dict[str, str] = {
         "(\"💾 Save\" next to the field) - until then, \"🔒 ... stored\" still shows the "
         "last saved state.",
     "Nachbar-DOK einer Zone (heller)": "Neighbour DOK of a zone (lighter)",
+    "Nachbar-DOKs einbeziehen": "Include neighbouring DOKs",
+    "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
+    "Grad 1: alle Ortsverbände, deren Gebiet an Ihres grenzt. Grad 2: auch deren "
+    "Nachbarn, und so weiter. Das ergibt EINE größere Zone mit allen Relais dieser "
+    "Gebiete - nicht für jeden Nachbarn eine eigene Zone. Warum? Jede Zone belegt "
+    "einen Zonenplatz im Gerät, und jede Zone wiederholt die Relais, die sie mit den "
+    "Nachbarzonen teilt. Viele einzelne Zonen passen deshalb oft nicht ins Gerät; "
+    "eine gemeinsame Zone braucht nur einen Platz. Sie bleibt aber auf die "
+    "Kanalzahl pro Zone begrenzt - wird sie zu groß, einen kleineren Grad wählen.":
+        "The zone can also cover the areas of the neighbouring Ortsverbände. Degree 1: "
+        "every Ortsverband whose area borders yours. Degree 2: their neighbours too, and so "
+        "on. This makes ONE larger zone with all repeaters of these areas - not a zone of "
+        "its own for every neighbour. Why? Every zone takes a zone slot in the radio, and "
+        "every zone repeats the repeaters it shares with the neighbouring zones. Many single "
+        "zones therefore often do not fit the radio; one joint zone needs only one slot. It "
+        "is still limited to the channels per zone - if it gets too big, choose a smaller "
+        "degree.",
+    "Kommen hinzu ({count}): {doks}": "Added ({count}): {doks}",
+    "Keine Nachbar-DOKs - die Zone ist nur das Gebiet von {dok}.":
+        "No neighbouring DOKs - the zone is only the area of {dok}.",
     "Benachbarte DOKs einschließen, Grad:": "Include neighbouring DOKs, degree:",
     "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
     "direkt angrenzenden OVs, 2 = auch deren Nachbarn, usw. Gilt für alle DOK-Zonen.":
