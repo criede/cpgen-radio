@@ -105,8 +105,8 @@ Details: [FEATURES.md](FEATURES.md).
   [README](README.md#information-sources)).
 - **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
   tab - no expert mode needed; every codeplug uses the global zones. An FM-only or DMR-only
-  radio automatically gets only the channels it can use.
+  radio automatically gets only the channels it can use. A different callsign (e.g. a club
+  station) is changed in the codeplug's "Codeplug settings" tab - also without expert mode.
 - **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
-  and the finer settings; you only need it when radios need different settings or zones, or a codeplug needs its
-  own callsign (e.g. a club station):
+  and the finer settings; you only need it when radios need different settings or zones:
   [README](README.md#expert-mode).

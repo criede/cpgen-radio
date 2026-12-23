@@ -977,8 +977,6 @@ before.
 - Several radios that need different settings - one with its own zones, contacts or
   talkgroups, or one deliberately filtered to only DMR or only FM. A radio that can only do
   DMR or only FM gets only matching channels anyway - that needs no expert mode.
-- A codeplug with its own callsign (e.g. a club station): without expert mode every new
-  codeplug takes the callsign of the existing one.
 - Your own band/mode/network filter, zone size and split settings, or license-free zones.
 - A shorter max. cache age (new repeaters sooner), a longer "HTTP Timeout" on a slow connection, or
   the DEBUG log level when something goes wrong.
@@ -998,7 +996,9 @@ Also when off:
   precomputing radio coverage in the background."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
 - "+ New Codeplug" (and the wizard from the Tools menu) asks only for device name,
   manufacturer and model and reuses the callsign of the existing codeplug; with expert mode
-  on it also asks for the callsign. The new codeplug uses the global zones either way.
+  on it also asks for the callsign. A codeplug with its own callsign (e.g. a club station)
+  needs no expert mode: change the callsign in its "Codeplug settings" tab, which is always
+  shown. The new codeplug uses the global zones either way.
 
 To give one radio the settings of another, right-click the source codeplug's tab → "Copy
 settings to" → the target. A dialog lists the sections (codeplug settings, device defaults,

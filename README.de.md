@@ -1026,8 +1026,6 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
   Kontakten oder Talkgroups, oder eines bewusst nur auf DMR oder nur auf FM gefiltert. Ein
   Gerät, das nur DMR oder nur FM kann, bekommt ohnehin nur passende Kanäle - dafür braucht
   man den Expert-Modus nicht.
-- Ein Codeplug mit eigenem Rufzeichen (z. B. eine Klubstation): Ohne Expert-Modus übernimmt
-  jeder neue Codeplug das Rufzeichen des vorhandenen.
 - Eigener Band-/Modus-/Netzfilter, Zonengröße und Aufteilung, oder lizenzfreie Zonen.
 - Ein kürzeres max. Cache-Alter (neue Relais früher), ein längeres „HTTP-Timeout“ bei langsamer
   Verbindung oder das Log-Level DEBUG, wenn etwas schiefgeht.
@@ -1049,7 +1047,9 @@ Außerdem, wenn ausgeschaltet:
   Expert-Modus.
 - „+ Neuer Codeplug“ (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
   und Modell ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
-  fragt er auch das Rufzeichen. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
+  fragt er auch das Rufzeichen. Ein Codeplug mit eigenem Rufzeichen (z. B. eine Klubstation)
+  braucht keinen Expert-Modus: das Rufzeichen in seinem Tab „Codeplug-Einstellungen“ ändern,
+  der immer angezeigt wird. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
 
 Um einem Gerät die Einstellungen eines anderen zu geben: Rechtsklick auf den Tab des
 Quell-Codeplugs → „Einstellungen kopieren nach“ → das Ziel. Ein Dialog listet die Bereiche
