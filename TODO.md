@@ -683,10 +683,61 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
   Missing: elicitation, progress notifications.
 - [x] Phase 4 part: `cpgen-mcp` executable, Linux symlink, `mcp>=2` in `pyproject.toml`.
   Missing: `.mcpb` bundle in the release workflow.
-- [ ] Still open: T1 in the GUI (right-click "warum drin/fehlt"), T5, phase 1d layout goals,
-  profiles and GPS tiling, phase 1e wizard, phase 3 GUI bridge, phase 5 chat panel, phase 6
-  model test, more `config_tools` operations (codeplugs, talkgroups, APRS, routes, scan
-  lists), output-dir lock.
+- [ ] Still open after the first running version:
+  - [ ] Commit `config.save_raw_config()` via `config_store` by hand (see first item).
+  - [ ] T1 in the GUI: right-click "Warum drin / warum fehlt?" in the viewer table and on the
+    map. `codeplug_analysis.explain_repeater()` exists; its reasons are English (MCP only) and
+    need `i18n.message` texts before the GUI shows them.
+  - [ ] T3: search/filter in the change log window; undo to an older state from the log
+    (today only the in-session undo stack and the single `.bak`).
+  - [ ] T4: pin "always" (a repeater kept even when a fix shrinks its zone) and protected
+    zones (never touched by `suggest_fixes`/`suggest_expansions`).
+  - [ ] T5: visible weights and side-by-side alternatives in the recommendation tabs.
+  - [ ] Phase 1d: zone layout goals (small vs. large zones), use-case profiles, splitting an
+    area into overlapping GPS-roaming zones.
+  - [ ] Phase 1e: use-case wizard that builds or extends a codeplug.
+  - [ ] More `config_tools` operations: add/remove/copy codeplug, device, callsign,
+    talkgroups, APRS, routes of places, scan lists, license-free channels. Today
+    recommendations and MCP only change zones, countries, radius, DOK degree, flags, pins.
+  - [ ] Advisor candidates beyond zones: per-zone channel caps (e.g. a "Max. Kanäle in einer
+    Zone" at 100 %), band/mode filters, scan-list and contact/TG reduction.
+  - [ ] Output-dir lock: one generation per codeplug at a time (GUI, CLI, MCP).
+  - [ ] MCP: elicitation (ask the user through the client) and progress notifications for
+    long simulations/generations.
+  - [ ] Phase 3: GUI bridge (`QLocalServer`), so MCP changes go through the open GUI.
+  - [ ] Phase 4: `.mcpb` bundle in the release workflow; verify the packaged `cpgen-mcp`
+    (`--help`, Linux `smoke_test.sh`) in CI.
+  - [ ] Phase 5: chat panel with provider dialog (Ollama, local API, OpenAI/Anthropic) + T6.
+  - [ ] Phase 6: model test (local models on CPU/8 GB GPU against fixed scenarios).
+  - [ ] T7: FEATURES chapter on how proposals arise (algorithms in words, reserve, no
+    truncation) - partly in "Recommendations and free space".
+  - [ ] Try everything with real configs, above all the refused multi-limit case from the
+    owner's screenshot; then merge `feature/assistant` into `main`.
+- Known limits of the first version (by design for now, revisit later):
+  - A simulation skips the live BrandMeister calls (cluster roaming, static talkgroups,
+    heard contacts): contact/TG and roaming counts in a simulation can differ from a real
+    run.
+  - Without cached Radio Horizon coverage a simulation runs without it and is marked
+    approximate; nothing is computed or downloaded for a simulation.
+  - Only Radio Horizon is forced cache-only in a simulation; repeater sources use their
+    normal cache/fetch rules, so an uncached country can make a simulation slow (network).
+  - `suggest_fixes` combines at most 3 steps greedily from the closest non-fitting
+    candidate - not an optimum, may miss a gentler combination.
+  - `suggest_expansions` only proposes changes that keep a 90 % reserve on every limit.
+  - "Übernehmen" only loads the proposal into the editor; the user still saves. In expert
+    mode zone changes go to the codeplug's own `zones:`, otherwise to the global block (can
+    affect other codeplugs - the diff shows it).
+  - An MCP write is not seen by an open GUI (no bridge yet); the hash check refuses a
+    stale proposal, but the GUI saves without a hash check, so a GUI save afterwards
+    silently overwrites the MCP change. To do: GUI passes `expected_sha256` from its
+    load/save and asks on `ConfigChangedError`.
+  - The MCP server runs stdio only, single user, no auth beyond the OS account; `generate`
+    can be disabled (`--no-generate`, `CPGEN_MCP_ALLOW_GENERATE=0`).
+  - The undo/redo stack lives only in the session and is cleared when another file loads.
+  - The lazily built zone editor adds default keys (`geo_zones: []` ...) to a codeplug
+    override on first open - existing behaviour, shows up in diffs.
+  - The generation diff compares only with the previous run's snapshot in the same output
+    directory; the first run has no diff.
 
 - [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
   Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
