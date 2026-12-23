@@ -103,6 +103,8 @@ Details: [FEATURES.md](FEATURES.md).
 - **More repeaters**: later add API keys in the "General" tab and tick "Active" for that
   source - in a new configuration these sources are off (what an API key is:
   [README](README.md#information-sources)).
+- **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
+  tab - no expert mode needed; every codeplug uses the global zones.
 - **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
-  and the finer settings; you only need it for several radios with different settings:
+  and the finer settings; you only need it when radios need different settings or zones:
   [README](README.md#expert-mode).

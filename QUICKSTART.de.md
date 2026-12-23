@@ -107,6 +107,9 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 - **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen und bei der Quelle
   „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen aus (was ein
   API-Schlüssel ist: [README](README.de.md#informationsquellen)).
+- **Weitere Geräte** mit gleichen Einstellungen und Zonen: „+ Neuer Codeplug“ im Tab
+  „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen.
 - **Expert-Modus** (Tab „Allgemein“; in einer neuen Konfiguration aus) zeigt eigene
-  Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst für mehrere Geräte mit unterschiedlichen Einstellungen:
+  Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst, wenn Geräte
+  unterschiedliche Einstellungen oder Zonen brauchen:
   [README](README.de.md#expert-modus).
