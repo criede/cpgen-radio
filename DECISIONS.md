@@ -9547,3 +9547,12 @@ executable is never in the way.
     unknown top-level key would make the GUI offer to delete it. Until the GUI bridge
     (phase 3) exists, a write here is not seen by a GUI with unsaved edits; the
     instructions tell the model to ask the user to close or reload the GUI.
+
+553. **An explicitly imported global geo zone is always enabled in the importing codeplug
+    (partly overturns #385(b)).** `_add_included_global_zones()` copied the global entry
+    unchanged, including `enabled: false`. A global zone switched off only so it stays out
+    of the global set, then picked by name in a codeplug's "include_global_geo_zones",
+    showed on the preview map but was silently dropped by `generate_zones()` - a VR-N76
+    with six picked zones got one. The pick itself is the user's "on": the imported copy
+    gets `enabled: True`; the global entry stays untouched. To leave a zone out of a
+    codeplug, remove it from the pick list.

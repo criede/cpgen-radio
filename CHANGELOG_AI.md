@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix: a global geo zone picked for a codeplug ("include_global_geo_zones") is generated
+  even when it is switched off globally - before, it showed on the preview map but the
+  radio got no zone for it.
 - Recommendations without AI: a codeplug refused for device limits gets an "Empfehlungen"
   tab with simulated fixes (numbers, channels lost, YAML diff); a generated one gets "Platz
   nutzen" with proposals that keep a 10 % reserve. "Übernehmen" loads the change into the
