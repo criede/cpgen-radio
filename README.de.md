@@ -161,6 +161,11 @@ geändertes oder QRT gegangenes Relais im Codeplug ankommt. Weiß man von so ein
 vor dem Erzeugen den Cache dieses Landes unter „Tools → Cache-Management“ erneuern oder
 löschen - oder ein kürzeres `max_cache_age_days` einstellen.
 
+Jeder Download wird zu einem zufälligen Zeitpunkt in den letzten 7 Tagen vor seinem
+Höchstalter erneuert (bei kurzen Höchstaltern im letzten Viertel), damit gemeinsam geholte
+Länder nicht alle am selben Tag ablaufen - gerade RepeaterBook erlaubt nur wenige Länder
+pro Tag.
+
 Schlägt eine Aktualisierung fehl, arbeitet cpgen mit der älteren Kopie weiter - eine veraltete
 Liste ist besser als keine - außer bei RepeaterBook, dessen Kopie nach 30 Tagen gelöscht wird. „Tools → Cache-Management“ erneuert oder löscht einen Cache auf
 Wunsch. Eine nicht erreichbare Quelle ohne vorhandenen Cache wird mit einer Warnung

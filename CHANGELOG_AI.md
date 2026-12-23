@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Repeater caches no longer all expire on the same day: each download is refreshed at a
+  random point in the last 7 days before its maximum age, so a run does not have to fetch
+  every country again at once (RepeaterBook allows only a few countries per day).
+
 ## v0.0.33 (2026-12-23)
 
 - Closing the generation window mid-run no longer reports an "Unexpected error" and no

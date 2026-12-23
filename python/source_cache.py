@@ -8,6 +8,7 @@ locked, atomic cache write - they differ only in URL, parsing and conversion.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -91,13 +92,43 @@ class SourceFetchError(RuntimeError):
     on without that source, like it always did for RepeaterBook/repeatermap.de."""
 
 
+# Owner request: files downloaded together (every country of one generation run) must not
+# all expire on the same day and then have to be fetched again at once - RepeaterBook allows
+# only a few regions per day. Each download refreshes up to this much earlier than its
+# maximum age; a quarter of the maximum age for short-lived caches.
+REFRESH_SPREAD_MAX_DAYS = 7.0
+
+
+def refresh_age_days(path: Path, mtime: float, max_age_days: float) -> float:
+    """Age at which this download of `path` is refreshed: `max_age_days` minus a random part
+    of the spread window. Random per download but derived from the file name and mtime, so
+    every check (and every process) agrees until the next download rewrites the file -
+    a fresh random draw per check would flip the same file between fresh and stale. Never
+    later than `max_age_days`, so a hard retention limit (RepeaterBook) still holds."""
+    window = min(REFRESH_SPREAD_MAX_DAYS, max_age_days / 4)
+    digest = hashlib.sha256(f"{path.name}|{mtime!r}".encode("utf-8")).digest()
+    return max_age_days - window * (int.from_bytes(digest[:8], "big") / 2**64)
+
+
+def is_cache_fresh(path: Path, max_age_days: float) -> bool:
+    """Whether `path` exists and is younger than its spread refresh age (refresh_age_days())."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return False
+    return (time.time() - mtime) / 86400 < refresh_age_days(path, mtime, max_age_days)
+
+
 def cache_file_status(path: Path, max_age_days: float) -> dict[str, Any]:
     """{"exists", "age_days", "max_age_days", "remaining_days", "expired"} for one cache
-    file - "age_days"/"remaining_days"/"expired" are None when "exists" is False."""
-    if not path.exists():
+    file - "age_days"/"remaining_days"/"expired" are None when "exists" is False.
+    "remaining_days" counts to this download's spread refresh age (refresh_age_days())."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
         return {"exists": False, "age_days": None, "max_age_days": max_age_days, "remaining_days": None, "expired": None}
-    age_days = (time.time() - path.stat().st_mtime) / 86400
-    remaining_days = max_age_days - age_days
+    age_days = (time.time() - mtime) / 86400
+    remaining_days = refresh_age_days(path, mtime, max_age_days) - age_days
     return {
         "exists": True, "age_days": age_days, "max_age_days": max_age_days,
         "remaining_days": remaining_days, "expired": remaining_days <= 0,
@@ -150,11 +181,7 @@ class JsonFileCache:
         self.max_age_hours = max_age_hours
 
     def is_fresh(self) -> bool:
-        try:
-            age_s = time.time() - self.path.stat().st_mtime
-        except OSError:
-            return False
-        return age_s < self.max_age_hours * 3600
+        return is_cache_fresh(self.path, self.max_age_hours / 24)
 
     def read(self) -> Any:
         return json.loads(self.path.read_text(encoding="utf-8"))

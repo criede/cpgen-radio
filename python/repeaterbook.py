@@ -14,7 +14,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
-from source_cache import read_response, error_text, write_atomic
+from source_cache import is_cache_fresh, read_response, error_text, write_atomic
 import i18n
 import secret_store
 
@@ -153,7 +153,7 @@ class RepeaterBook:
                     return self._read_cache(cache_path)
                 except ValueError:  # damaged or undecryptable: fetch again
                     cache_path.unlink(missing_ok=True)
-        else:
+        elif not self._may_keep(cache_path):
             # Older than REPEATERBOOK_MAX_CACHE_DAYS: the API terms do not allow keeping it.
             cache_path.unlink(missing_ok=True)
         if not self.config.download_allowed:
@@ -259,10 +259,16 @@ class RepeaterBook:
         )
 
     def _is_cache_fresh(self, path: Path) -> bool:
-        if not path.exists():
+        return is_cache_fresh(path, self._max_cache_age_days())
+
+    def _may_keep(self, path: Path) -> bool:
+        """Younger than the retention limit itself - unlike _is_cache_fresh(), which turns
+        false up to REFRESH_SPREAD_MAX_DAYS earlier so refreshes spread out; such a file is
+        still allowed as a fallback when the refresh is blocked."""
+        try:
+            return time.time() - path.stat().st_mtime < self._max_cache_age_days() * 86400
+        except OSError:
             return False
-        age_seconds = time.time() - path.stat().st_mtime
-        return age_seconds < self._max_cache_age_days() * 86400
 
     def _max_cache_age_days(self) -> int:
         return min(self.config.max_cache_age_days, REPEATERBOOK_MAX_CACHE_DAYS)

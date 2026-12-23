@@ -33,7 +33,6 @@ docstring for what that means for this client.
 from __future__ import annotations
 
 import json
-import time
 import warnings
 import urllib.error
 import urllib.request
@@ -43,7 +42,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
-from source_cache import read_response, error_text, write_atomic
+from source_cache import is_cache_fresh, read_response, error_text, write_atomic
 import i18n
 
 API_URL = "https://repeatermap.de/api/v1/repeaters.php"
@@ -143,10 +142,7 @@ class RepeaterMap:
         return self.config.cache_dir / CACHE_FILENAME
 
     def _is_cache_fresh(self, path: Path) -> bool:
-        if not path.exists():
-            return False
-        age_seconds = time.time() - path.stat().st_mtime
-        return age_seconds < self.config.max_cache_age_days * 86400
+        return is_cache_fresh(path, self.config.max_cache_age_days)
 
     def _read_cache(self, path: Path) -> list[dict[str, Any]]:
         return json.loads(path.read_text(encoding="utf-8"))

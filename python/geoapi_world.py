@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,7 +26,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
 import i18n
-from source_cache import read_response, error_text, write_atomic
+from source_cache import is_cache_fresh, read_response, error_text, write_atomic
 
 SEARCH_API_URL = "https://geoapi.world/api/search.php"
 
@@ -137,10 +136,7 @@ class GeoApiWorld:
         return self.config.cache_dir / f"{_slugify(place_name)}.json"
 
     def _is_cache_fresh(self, path: Path) -> bool:
-        if not path.exists():
-            return False
-        age_seconds = time.time() - path.stat().st_mtime
-        return age_seconds < self.config.max_cache_age_days * 86400
+        return is_cache_fresh(path, self.config.max_cache_age_days)
 
     def _read_cache(self, path: Path) -> list[float] | None:
         cached = json.loads(path.read_text(encoding="utf-8"))

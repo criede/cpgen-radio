@@ -1216,7 +1216,9 @@ Each live data source (`repeaterbook.py`, `brandmeister.py`, `repeatermapde.py`,
 `radioid.py`, `geoapi_world.py`) keeps its own on-disk JSON cache under a per-source
 subdirectory of `cache_dir` (`config.CpgenConfig.cache_dir`, defaulting to
 `~/.cache/cpgen` / `%LOCALAPPDATA%/cpgen`), with its own TTL
-(`max_cache_age_days`)  and, for RepeaterBook, a persisted rate-limit cooldown so a 429
+(`max_cache_age_days`; the freshness check is `source_cache.is_cache_fresh()`, which
+refreshes each download at a random point up to 7 days - a quarter of a short TTL - before
+the TTL, seeded by file name and mtime so it is stable until the next download) and, for RepeaterBook, a persisted rate-limit cooldown so a 429
 doesn't get retried immediately by a later process (its length from `Retry-After` when
 sent). RepeaterBook's own cache lives at most `REPEATERBOOK_MAX_CACHE_DAYS` (30 days, its
 terms allow no lasting offline copy); an older file is deleted, not kept as a fallback, and the

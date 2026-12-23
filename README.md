@@ -153,6 +153,10 @@ to 90 days to show up in your codeplug. If you know of such a change, refresh or
 country's cache in Tools → Cache Management before generating, or set a shorter
 `max_cache_age_days`.
 
+Each download is refreshed at a random point in the last 7 days before its maximum age
+(a quarter of it for short ones), so countries fetched together do not all expire on the
+same day - RepeaterBook in particular allows only a few countries per day.
+
 If a refresh fails, cpgen keeps working with the older copy - an outdated list is better
 than none - except RepeaterBook, whose copy is deleted after 30 days. Tools → Cache Management refreshes or clears a cache on request. A source that is
 unreachable and has no cache yet is left out with a warning. Every generated codeplug contains a

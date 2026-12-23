@@ -23,7 +23,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 import i18n
-from source_cache import read_response, write_atomic
+from source_cache import is_cache_fresh, read_response, write_atomic
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
@@ -244,11 +244,7 @@ class Radioid:
         return self.config.cache_dir / f"{_slugify(key)}.json"
 
     def _is_cache_fresh(self, path: Path) -> bool:
-        try:
-            mtime = path.stat().st_mtime
-        except FileNotFoundError:
-            return False
-        return time.time() - mtime < self.config.max_cache_age_days * 86400
+        return is_cache_fresh(path, self.config.max_cache_age_days)
 
     def _read_cache(self, path: Path) -> list[dict[str, Any]]:
         return json.loads(path.read_text(encoding="utf-8"))

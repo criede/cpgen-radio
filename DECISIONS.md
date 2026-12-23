@@ -9461,3 +9461,14 @@ executable is never in the way.
     now counts like an explicit "Stop retries": the credentials marker (fingerprint of
     token + User-Agent) is written and the run continues without RepeaterBook data; a new
     token lifts it. A token containing "://" is refused before any request.
+
+543. **Cache refreshes are spread over the 7 days before expiry.** Owner request: every
+    country of one generation run is downloaded at once, so with a hard TTL they all
+    expired on the same day and had to be fetched again together - RepeaterBook allows only
+    5 regions per rolling 24 h (app agreement). `source_cache.refresh_age_days()` moves each
+    download's refresh to a random point in the last min(7 days, TTL/4); the random draw is a
+    hash of file name and mtime, not `random`, so every check and every process agrees until
+    the file is rewritten (a fresh draw per check would flip it between fresh and stale).
+    It is never later than the TTL. RepeaterBook still deletes a file only at its 30-day
+    retention limit (`_may_keep()`), so a refresh blocked inside the window falls back to
+    the cached copy. The five copies of the freshness check now share `is_cache_fresh()`.
