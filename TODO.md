@@ -570,6 +570,115 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   are available - no write access without a real-radio test; (4) analog radios without zones
   need a device model with verified limits first (the "Bands and Radios" items).
 
+## MCP server and LLM assistant (hybrid) - plan
+
+Owner-requested plan (2026-12-23), nothing built yet. Goal: change the config by text
+("add DOK C12", "second codeplug for a D878") from an MCP client (Claude Desktop/Code) or
+later a chat panel in the GUI. Changes show live when the GUI runs; the server still works
+when it doesn't. No code duplication: every route calls the same core.
+
+```
+MCP client --stdio--> cpgen-mcp --+-- GUI running --> named pipe --> GUI applies to form, diff dialog, live
+                                  +-- GUI closed   --> config_store: file, lock, hash check, atomic write
+                         both routes call config_tools (shared core)
+```
+
+Decisions (owner accepted the recommendations):
+- stdio to the client, no login: the trust boundary is the OS user. No HTTP server in the
+  GUI (port, token, DNS rebinding, GIL load, GUI-only) - the GUI is reached through a
+  user-only `QLocalServer` named pipe instead.
+- With the GUI running only the GUI writes; otherwise `config_store` writes the file.
+- Every write needs confirmation with a diff: GUI dialog when the GUI runs, MCP
+  elicitation otherwise (fallback: `propose` then `apply_change(id)`).
+- An MCP change in a running GUI stays in memory; saving follows today's rules.
+- `generate` allowed, switchable off (`mcp.allow_generate`).
+- Secrets never reach the model (masked); no cache refresh/invalidate tool (RepeaterBook
+  agreement #187). Source data in results marked as data (prompt injection, #518).
+- Autosave not needed any more; optional comfort setting later.
+- Chat panel after phase 4; default cloud model Claude Haiku 5.5, Sonnet 5.5 for hard tasks.
+
+- [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
+  Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
+  `QLocalServer` `UserAccessOption` really user-only on Windows/Linux/macOS.
+- [ ] Phase 1, core:
+  - `config_store.py`: `save_yaml()` moves out of `config_gui.py`.
+    - Reading returns data and hash.
+    - Writing takes a lock (`cache_lock`), checks the hash, writes with `write_atomic()`,
+      and raises `ConfigChangedError` on mismatch.
+    - GUI, CLI and MCP all write through it.
+  - `config_tools.py`: pure operations on the config dict (no Qt, no MCP), strictly
+    validated against `config.py`, each returning a diff.
+    - Read: `list_codeplugs`, `get_codeplug`, `list_models`, `find_dok`/`find_district`,
+      `preview_stats` (via `cpgen.build_codeplug_channels()`), `explain_missing_repeater`.
+    - Write: `add_codeplug(copy_from)`, `remove_codeplug`, `set_device`, `set_callsign`,
+      DOK, district and geo zones (also a route of places), talkgroups, APRS,
+      license-free.
+    - Action: `generate(only)`.
+  - Output-dir lock: one generation per codeplug, whether from GUI, CLI or MCP.
+  - Secret masking on every result.
+- [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
+  - Writes run diff, then elicitation, then write.
+  - stdout carries only the protocol: logs go to stderr or a file, and `cpgen.main()` output
+    is redirected.
+  - `generate` reports progress from `generation_progress`.
+  - `--config PATH`, defaulting to the same file as GUI/CLI.
+- [ ] Phase 3, GUI bridge:
+  - The GUI runs a `QLocalServer`.
+    - Name: `cpgen-<user>-<config path hash>`, with `UserAccessOption`.
+    - It runs in the GUI event loop: no Python thread, no app-wide filter.
+  - Protocol: JSON lines `{v, id, op, args}` -> `{id, result|error|progress}`, with a version
+    check.
+  - Router in `cpgen-mcp`: try the pipe on every call, otherwise fall back to file mode (a
+    GUI started later is picked up).
+  - The GUI applies a change as `collect()` -> `config_tools` op -> diff dialog -> refill
+    only the affected tab. Reads see unsaved edits.
+  - Long ops (`preview_stats`, `generate`) run on the existing workers and answer
+    asynchronously with progress.
+  - Undo/redo (Ctrl+Z/Y) from config snapshots covers GUI and MCP changes. Status line
+    "changed by assistant" with an undo link.
+  - `show_in_gui(codeplug)`.
+  - A GUI with another config open has a different pipe name, so file mode applies.
+- [ ] Phase 4, delivery:
+  - `cpgen-mcp` exe in `build_portable.py`.
+  - A `cpgen.mcpb` per platform in the release workflow.
+  - `mcp` in `pyproject.toml` (runtime), then `uv lock`.
+- [ ] Phase 5, chat panel (later): GUI dock "Assistent".
+  - Providers:
+    - local OpenAI-compatible (Ollama, LM Studio, llama-server);
+    - Anthropic (`anthropic` SDK, Haiku 5.5 default, prompt caching);
+    - OpenAI.
+  - It uses the same in-GUI apply path as phase 3 (same diff dialog and undo, no pipe).
+  - `_LowPriorityThread` workers.
+  - API keys stored `enc:`.
+  - A privacy notice to confirm before the first cloud use.
+  - All texts through `tr()`; wheel guard on new inputs.
+- [ ] Phase 6, local model test:
+  - 15-20 real tasks with expected diffs.
+  - Models:
+    - candidates: Qwen3.5-4B/9B, Gemma 4 E4B, Bonsai-8B, Qwen3.5-35B-A3B;
+    - reference: Haiku 5.5 and Sonnet 5.5.
+  - Measure: correct tool calls, time to first answer, tokens/s on CPU and on an 8 GB GPU.
+  - Hardware recommendation in FEATURES.md. Expected, to be confirmed by the test:
+    - 8 GB GPU: Qwen3.5-9B;
+    - 32 GB RAM: 35B-A3B (MoE);
+    - weak CPU: 4B or Bonsai.
+- [ ] Stays GUI-only:
+  - map and zone drawing;
+  - viewer and detail windows;
+  - correction reports;
+  - cache administration;
+  - entering tokens and keys;
+  - wizard and help;
+  - direct radio programming.
+- [ ] Docs when built:
+  - ARCHITECTURE;
+  - DECISIONS (hybrid instead of HTTP, stdio without login, single writer, undo, no cache
+    tool, masked secrets);
+  - FEATURES (Claude Desktop setup via `.mcpb` and JSON, tools, model recommendation);
+  - README EN/DE short section;
+  - AGENTS.md hard rule "write the config only through `config_store`, operations only in
+    `config_tools`".
+
 ## Security
 
 Findings of the security review (DECISIONS #518):
