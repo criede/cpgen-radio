@@ -21911,6 +21911,29 @@ def _build_dok_area_map_html(cells: "list[tuple[str, str, list[tuple[float, floa
 </body></html>"""
 
 
+class _DokAreaWorker(_LowPriorityThread):
+    """The Voronoi cells of every OV and the neighbourhood graph for the wizard's DOK page -
+    several seconds of work (owner: "wenn man den DOK wählt, dann passiert sekundenlang
+    nichts"), so it runs here, started as soon as the wizard is built."""
+
+    done = Signal(object)
+
+    def __init__(self, sites: "list[ov_frequenzen.OvSite]", parent=None):
+        super().__init__(parent)
+        self._sites = sites
+
+    def run(self) -> None:
+        import codeplug as codeplug_module
+        import dok_neighbors
+
+        try:
+            _groups, cells, names, _distrikte, _anchors = codeplug_module._dok_group_data([], self._sites, [])
+            graph = dok_neighbors.graph(self._sites, cells)
+        except Exception:  # noqa: BLE001 - the page then simply shows no neighbours/map
+            cells, names, graph = {}, {}, {}
+        self.done.emit((cells, names, graph))
+
+
 class _WizardDokPage(QWizardPage):
     """Step 3: optional Heimat-DOK pick - a plain searchable combo (not the Leaflet
     DokMapPickerDialog, which needs the optional PySide6-Addons/QtWebEngineWidgets this
@@ -21984,19 +22007,42 @@ class _WizardDokPage(QWizardPage):
         self.neighbor_list_label = QLabel()
         self.neighbor_list_label.setWordWrap(True)
         neighbor_layout.addWidget(self.neighbor_list_label)
+        self.area_busy = QProgressBar()
+        self.area_busy.setRange(0, 0)  # indeterminate: the Voronoi build reports no steps
+        self.area_busy.setFormat("")
+        self.area_busy_label = QLabel(tr("Gebiete der Ortsverbände werden berechnet …"))
+        neighbor_layout.addWidget(self.area_busy_label)
+        neighbor_layout.addWidget(self.area_busy)
         self.area_map = _map_web_view() if QWebEngineView is not None else None
         if self.area_map is not None:
-            self.area_map.setMinimumHeight(240)
-            neighbor_layout.addWidget(self.area_map, 1)
-        # Cells and neighbourhood graph, computed on first use (a Voronoi diagram of every OV).
+            self.area_map.setFixedHeight(260)
+            neighbor_layout.addWidget(self.area_map)
+        # Cells and neighbourhood graph (a Voronoi diagram of every OV), from _DokAreaWorker.
         self._area_cells: "dict[str, list[tuple[float, float]] | None] | None" = None
         self._area_names: dict[str, str] = {}
         self._area_graph: dict[str, tuple[str, ...]] = {}
 
-        layout = QVBoxLayout(self)
+        # Owner: "Nicht alles sichtbar und kein scrollbar" - the page scrolls when the
+        # window can't grow any more (_fit_wizard_to_content()); squeezed into a fixed height
+        # the wrapped labels used to overlap the degree row.
+        self._content = QWidget()
+        layout = QVBoxLayout(self._content)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
         layout.addWidget(explanation_box)
-        layout.addWidget(self.neighbor_box, 1)
+        layout.addWidget(self.neighbor_box)
+        layout.addStretch(1)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setWidget(self._content)
+        page_layout = QVBoxLayout(self)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.addWidget(self._scroll)
+
+        self._area_worker = _DokAreaWorker(list(_cached_ov_sites()))
+        self._area_worker.done.connect(self._on_area_data)
+        self._area_worker.start()
 
         self.dok_combo.currentTextChanged.connect(self._update_explanation)
         self.neighbor_degree_spin.valueChanged.connect(self._update_neighbors)
@@ -22005,21 +22051,53 @@ class _WizardDokPage(QWizardPage):
     def neighbor_degree(self) -> int:
         return self.neighbor_degree_spin.value() if self.selected_dok() else 0
 
+    def initializePage(self) -> None:  # noqa: N802 - Qt override
+        super().initializePage()
+        QTimer.singleShot(0, self._fit_wizard_to_content)
+
+    def _on_area_data(self, data: Any) -> None:
+        self._area_cells, self._area_names, self._area_graph = data
+        self._update_neighbors()
+
+    def _fit_wizard_to_content(self) -> None:
+        """Grow the wizard so the page needs no scrolling, up to the screen's height (owner:
+        "requester wenn möglich auf größe anpassen"). Never shrinks it."""
+        wizard = self.wizard()
+        if wizard is None or not self.isVisible():
+            return
+        viewport = self._scroll.viewport()
+        needed = (self._content.heightForWidth(viewport.width()) if self._content.hasHeightForWidth()
+                  else self._content.sizeHint().height())
+        extra = needed - viewport.height()
+        if extra <= 0:
+            return
+        screen = wizard.screen().availableGeometry()
+        frame_extra = wizard.frameGeometry().height() - wizard.height()
+        height = min(wizard.height() + extra, screen.height() - frame_extra)
+        wizard.resize(wizard.width(), height)
+        frame = wizard.frameGeometry()
+        if frame.bottom() > screen.bottom():
+            wizard.move(frame.x(), max(screen.top(), screen.bottom() - frame.height()))
+
     def _update_neighbors(self, *_args: Any) -> None:
         """The DOKs the chosen degree adds, and the map of the zone's area."""
         dok = self.selected_dok()
         self.neighbor_box.setVisible(bool(dok))
         if not dok:
             return
+        pending = self._area_cells is None
+        self.area_busy.setVisible(pending)
+        self.area_busy_label.setVisible(pending)
+        self.neighbor_degree_spin.setEnabled(not pending)
+        self.neighbor_list_label.setVisible(not pending)
+        if self.area_map is not None:
+            self.area_map.setVisible(not pending)
+        QTimer.singleShot(0, self._fit_wizard_to_content)
+        if self._area_cells is None:
+            return
         import codeplug as codeplug_module
-        import dok_neighbors
 
         sites = list(_cached_ov_sites())
-        if self._area_cells is None:
-            _groups, self._area_cells, self._area_names, _distrikte, _anchors = (
-                codeplug_module._dok_group_data([], sites, [])
-            )
-            self._area_graph = dok_neighbors.graph(sites, self._area_cells)
         members = codeplug_module.dok_zone_members({dok}, self.neighbor_degree_spin.value(), sites, self._area_cells)[dok]
         added = [member for member in members if member != dok]
         if added:

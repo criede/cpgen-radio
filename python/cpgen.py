@@ -752,7 +752,9 @@ class _TeeStream:
         self.original.flush()
 
 
-_SAFE_OUTPUT_NAME = re.compile(r"[A-Za-z0-9_+\-][A-Za-z0-9 _.+\-]*")
+# \w is Unicode: umlauts and other letters are allowed (owner: "db9cr-Funkgerät-2" was
+# refused); path separators, drive colons and the like still are not.
+_SAFE_OUTPUT_NAME = re.compile(r"[\w+\-][\w .+\-]*")
 
 
 def is_safe_output_name(name: str) -> bool:

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug names (callsign/device ID) may contain umlauts and other letters, e.g.
+  "db9cr-Funkgerät-2" - before, such a codeplug was skipped.
+- Wizard, Heimat-DOK page: the OV areas are computed in the background with a progress
+  bar (picking a DOK no longer freezes the window), the window grows to fit the page and
+  the page scrolls when the screen is too small.
 - DOK zones: Ortsverbände now sit at their town's own point (GeoNames) where the name
   allows it, instead of the middle of a 6 × 4.6 km locator square - neighbouring towns such
   as Mannheim (A10) and Ludwigshafen (K06) get separate areas. OVs of one city that still

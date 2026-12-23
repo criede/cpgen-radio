@@ -9386,3 +9386,15 @@ executable is never in the way.
     pick the DOK for roaming) - replacing #532's "click toggles only the top DOK".
     `dok_neighbors.sites_digest()` includes the territorial flag; the graph file is
     regenerated.
+
+534. **Output folder names allow Unicode letters.** Owner: "db9cr-Funkgerät-2" was refused
+    ("umlaute erlauben"). `cpgen._SAFE_OUTPUT_NAME` uses `\w` (Unicode) instead of
+    `A-Za-z0-9`; #518's purpose is untouched - path separators, drive colons, "..", a
+    leading dot and a trailing space/dot are still refused.
+
+535. **Wizard DOK page: background cell build, scrolling, window grows to fit.** Building
+    every OV's Voronoi cell froze the wizard for seconds after picking a DOK; `_DokAreaWorker`
+    now starts with the page and an indeterminate bar shows until it is done. The page sits
+    in a QScrollArea and grows the wizard up to the screen height
+    (`_fit_wizard_to_content()`, never shrinking): squeezed into the fixed 640 px the wrapped
+    labels overlapped the degree row once the neighbour list got long.
