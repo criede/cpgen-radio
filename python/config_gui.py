@@ -20474,23 +20474,7 @@ class CodeplugViewerWidget(QWidget):
                     device_widget = CpsInstructionsWidget(codeplug_dir, resolved_codeplug.manufacturer)
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)
                 file_tabs.addTab(actions_widget, tr("Aktionen"))
-                map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
-                map_panel.configure(
-                    config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
-                    match_provider=lambda name=codeplug_dir.name: name,
-                )
-                map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
-                if isinstance(map_data, dict):
-                    saved_zones = list(map_data.get("zones") or [])
-                    default_selection = map_panel.default_channel_filter(saved_zones)
-                    map_panel.seed(
-                        [tuple(channel) for channel in map_data.get("channels") or []],
-                        set(map_data.get("geo_zone_channel_names") or []),
-                        saved_zones, default_selection, map_data,
-                        alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
-                        geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
-                    )
-                file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
+                file_tabs.addTab(self._snapshot_map_panel(codeplug_dir, snapshot), tr("Vorschau-Karte"))
                 expand_widget = RecommendationsWidget(codeplug_dir.name, "expand", self._config_path)
                 self._recommendation_widgets.append(expand_widget)
                 file_tabs.addTab(expand_widget, tr("Platz nutzen"))
@@ -20511,6 +20495,14 @@ class CodeplugViewerWidget(QWidget):
                 stats = snapshot.get("stats") if isinstance(snapshot, dict) else None
                 if stats is not None:
                     self.codeplug_status_bar.update_stats(codeplug_dir.name, stats)
+            map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
+            if failed and isinstance(map_data, dict):
+                # Owner: a refused codeplug still shows what WAS generated - map, zones and
+                # channels from its snapshot (no device files exist for it).
+                file_tabs.addTab(self._snapshot_map_panel(codeplug_dir, snapshot), tr("Vorschau-Karte"))
+                zones_table, channels_table = _snapshot_zone_tables(map_data)
+                file_tabs.addTab(zones_table, tr("Zonen"))
+                file_tabs.addTab(channels_table, tr("Kanäle"))
             if log_path.exists():
                 file_tabs.addTab(_load_log_into_view(log_path, failed=failed), tr("Log"))
             if failed and snapshot is not None:
@@ -20550,6 +20542,25 @@ class CodeplugViewerWidget(QWidget):
             return self.codeplug_dirs[index]
         return None
 
+    def _snapshot_map_panel(self, codeplug_dir: Path, snapshot: Any) -> "CodeplugChannelsMapPanel":
+        map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
+        map_panel.configure(
+            config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
+            match_provider=lambda name=codeplug_dir.name: name,
+        )
+        map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
+        if isinstance(map_data, dict):
+            saved_zones = list(map_data.get("zones") or [])
+            default_selection = map_panel.default_channel_filter(saved_zones)
+            map_panel.seed(
+                [tuple(channel) for channel in map_data.get("channels") or []],
+                set(map_data.get("geo_zone_channel_names") or []),
+                saved_zones, default_selection, map_data,
+                alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
+                geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
+            )
+        return map_panel
+
     def _remember_vertical_tab(self, tabs: QTabWidget, index: int) -> None:
         if index >= 0:
             self._current_vertical_tab_label = tabs.tabText(index)
@@ -20558,16 +20569,17 @@ class CodeplugViewerWidget(QWidget):
         tabs = self._codeplug_tabs.currentWidget()
         if not isinstance(tabs, QTabWidget):
             return
+        # Owner: a refused codeplug always opens on "Empfehlungen" - silently, so the
+        # remembered tab of the generated codeplugs stays what the user picked.
+        for candidate in range(tabs.count()):
+            if tabs.tabText(candidate) == tr("Empfehlungen"):
+                _select_tab_silently(tabs, candidate)
+                return
         for candidate in range(tabs.count()):
             if tabs.tabText(candidate) == self._current_vertical_tab_label:
                 tabs.setCurrentIndex(candidate)
                 return
-        # Not remembered: a refused codeplug (no map) opens on "Empfehlungen" (owner),
-        # silently, so the remembered tab of the generated codeplugs stays the map.
-        fallback = next(
-            (i for i in range(tabs.count()) if tabs.tabText(i) == tr("Empfehlungen")), 0
-        )
-        _select_tab_silently(tabs, fallback)
+        _select_tab_silently(tabs, 0)
 
     def _on_status_clicked(self, name: str) -> None:
         for index in range(self._codeplug_tabs.count()):
@@ -21696,6 +21708,42 @@ def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
     """Installs a _TabBarWheelBlocker on tabs' own tab bar - parented to tabs, so its
     lifetime is tied to it without needing a separate reference kept on self."""
     tabs.tabBar().installEventFilter(_TabBarWheelBlocker(tabs))
+
+
+def _snapshot_zone_tables(map_data: dict[str, Any]) -> tuple[QTableWidget, QTableWidget]:
+    """Zones (name, channel count) and channels (zone, name, frequency, mode, callsign) from a
+    view snapshot's "zone_channels" - for a refused codeplug, which has no device files."""
+    zone_rows = [
+        (str(zone.get("name", "")), list(zone.get("channels") or []))
+        for zone in map_data.get("zone_channels") or [] if isinstance(zone, dict)
+    ]
+
+    def table(headers: list[str], rows: list[list[Any]]) -> QTableWidget:
+        widget = QTableWidget(len(rows), len(headers))
+        widget.setHorizontalHeaderLabels(headers)
+        widget.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for row_index, row in enumerate(rows):
+            for column, value in enumerate(row):
+                item = QTableWidgetItem()
+                item.setData(Qt.ItemDataRole.DisplayRole, value)
+                widget.setItem(row_index, column, item)
+        widget.setSortingEnabled(True)
+        widget.resizeColumnsToContents()
+        return widget
+
+    zones = table(
+        [tr("Zone"), tr("Kanäle")],
+        [[name, len(channels)] for name, channels in zone_rows],
+    )
+    channels = table(
+        [tr("Zone"), tr("Kanal"), tr("Frequenz RX / TX"), tr("Modus"), tr("Rufzeichen")],
+        [
+            [name, *[str(value) for value in list(channel)[:4]]]
+            for name, zone_channels in zone_rows for channel in zone_channels
+            if isinstance(channel, (list, tuple))
+        ],
+    )
+    return zones, channels
 
 
 def _select_tab_silently(tabs: QTabWidget, index: int) -> None:

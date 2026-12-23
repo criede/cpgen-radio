@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A codeplug refused for device limits still shows what was generated: "Vorschau-Karte",
+  "Zonen" and "Kanäle" tabs from its snapshot; it opens on "Empfehlungen".
 - Recommendations list every variant before it is simulated and check it off as it
   finishes (fits / limits exceeded / could not be simulated), combination rounds included.
 - Recommendations show "Variante n von höchstens m" with a progress bar and an estimate of

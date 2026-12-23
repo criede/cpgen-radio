@@ -255,6 +255,7 @@ _CATALOG_EN: dict[str, str] = {
     "fertig": "finished",
     "Fehler": "Error",
     "Zonen": "Zones",
+    "Zone": "Zone",
     "Codeplugs": "Codeplugs",
     "Hintergrund: {unit} %v/%m (%p%)": "Background: {unit} %v/%m (%p%)",
     "Hintergrund: {state}": "Background: {state}",
