@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.34 (2026-12-23)
+
 - Repeater caches no longer all expire on the same day: each download is refreshed at a
   random point in the last 7 days before its maximum age, so a run does not have to fetch
   every country again at once (RepeaterBook allows only a few countries per day).
