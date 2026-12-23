@@ -652,7 +652,8 @@ Decisions (owner accepted the recommendations):
     - Each fix has "Übernehmen", which applies it via `config_tools` with a diff and undo,
       then "Neu erzeugen".
     - Input is the structured error event from `generation_progress`, never log text.
-    - An optional "Mit Assistent besprechen" passes the same context to the chat
+    - An optional "Mit Assistent besprechen" (model chosen on first use, see phase 5)
+      passes the same context to the chat
       panel/MCP for intent questions and combined fixes.
     - Can ship before the MCP server, right after phase 1/1b.
   - Models:
@@ -691,9 +692,25 @@ Decisions (owner accepted the recommendations):
   - `mcp` in `pyproject.toml` (runtime), then `uv lock`.
 - [ ] Phase 5, chat panel (later): GUI dock "Assistent".
   - Providers:
-    - local OpenAI-compatible (Ollama, LM Studio, llama-server);
-    - Anthropic (`anthropic` SDK, Haiku 5.5 default, prompt caching);
-    - OpenAI.
+    - local Ollama;
+    - other local OpenAI-compatible APIs already running (LM Studio, llama-server);
+    - Anthropic (`anthropic` SDK, Haiku 5.5 default, Sonnet 5.5 for advice, prompt caching);
+    - OpenAI;
+    - other OpenAI-compatible cloud APIs (base URL + key).
+  - Owner request - first use without a configured model: "Mit Assistent besprechen" (and
+    the panel) opens a model choice dialog instead of failing.
+    - It probes the local servers on localhost first, with a short timeout and loopback
+      only: Ollama :11434 `/api/tags`, LM Studio :1234 and llama-server :8080 `/v1/models`.
+    - Found local models are offered, with the hardware recommendation from phase 6 as a
+      hint, e.g. "Qwen4-35B-A3B found - fine for advice, slow on CPU only".
+    - Nothing found: offer to install Ollama with the recommended model (link plus
+      the `ollama pull` command), or set up a cloud provider.
+    - Cloud: provider, model and API key, plus the privacy notice.
+    - Shows the expected speed and cost per advice case.
+    - The choice is saved in the config (`assistant.provider/model/base_url`, key `enc:`).
+      Changeable later in settings, "Assistent" section.
+    - Also offered: "Extern (Claude Desktop/MCP)", which copies the structured context
+      for an MCP client instead of chatting in the GUI.
   - It uses the same in-GUI apply path as phase 3 (same diff dialog and undo, no pipe).
   - `_LowPriorityThread` workers.
   - API keys stored `enc:`.
