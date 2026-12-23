@@ -451,10 +451,22 @@ Postleitzahlenverzeichnis Deutschlands (GeoNames, CC BY 4.0), beschränkt auf di
 Bundesländer des Distrikts; die Position ist der Mittelpunkt der Postleitzahl-Punkte dieses
 Orts. Ein Ortsverband, der nach einem Landkreis heißt, bekommt die Mitte des Kreises, einer
 eines Stadtteils eine dort gewählte Postleitzahl. Geraten wird nichts: Ein Ortsverband ohne
-Ort im Namen bekommt die Mitte seines Distrikts und ist zur Prüfung markiert. Der
+Ort im Namen bekommt die Mitte seines Distrikts und ist zur Prüfung markiert. Ist der Name
+ein Ort oder Stadtteil, den GeoNames nahe diesem Feld kennt, ist der Mittelpunkt stattdessen
+der Punkt dieses Orts (725 von 982 Ortsverbänden) - das Feld allein legte Nachbarstädte wie
+Mannheim (A10) und Ludwigshafen (K06) auf denselben Punkt. Doppelnamen („Kamen-Unna“)
+bekommen die Mitte beider Orte; ein Name mit Himmelsrichtung („Bochum-Ost“) behält sein
+Feld, das absichtlich neben die Stadtmitte gesetzt wurde. Der
 Mittelpunkt ist also der Ort des Ortsverbands - nicht seine Clubstation oder die Wohnorte
 der Mitglieder. Ein falsch gesetzter Mittelpunkt verschiebt die Grenzen: wie eine
 falsche Frequenz als Issue melden (siehe [Probleme melden](#probleme-melden)).
+
+Manche Ortsverbände teilen sich weiter einen Punkt (mehrere OVs einer Stadt, etwa die fünf
+in Dresden), und manche haben gar kein Gebiet - Online-, Schul-, Hochschul- und
+Interessen-OVs (17, in der Liste markiert). Beide teilen sich das Gebiet eines örtlichen
+Ortsverbands, statt sich ein eigenes herauszuschneiden: dasselbe Gebiet, dieselben Relais.
+Auf der DOK-Karte nennt so ein Gebiet alle seine DOKs, und ein Klick fragt, welches gemeint
+ist.
 
 #### Wenn eine Zone zu groß fürs Gerät ist
 

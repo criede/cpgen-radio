@@ -6324,8 +6324,8 @@ def _dok_roaming_map_script(
     return plain;
   }}
 
-  // Keys whose cells are the same shape (DOKs sharing one locator - 68 groups in the DOK
-  // list, e.g. A10/K06): set by the DOK picker. Stacked semi-transparent fills added up to a
+  // Keys whose cells are the same shape (DOKs sharing one cell, codeplug.dok_cell_hosts() -
+  // e.g. the five Dresden OVs): set by the DOK picker. Stacked semi-transparent fills added up to a
   // darker green (owner: "3 Grünfarben, sollten nur 2 sein"), so only the group's last layer
   // (the one on top, which takes the clicks) is drawn, in the strongest state of the group.
   var cellGroups = {{}};
@@ -6530,20 +6530,59 @@ def _build_dok_picker_map_html(
 {_dok_roaming_map_script("cpgen-dok-roaming", gps_roaming_supported, scan_supported, dmr_roaming_supported)}
 {_dok_neighbor_map_script(neighbor_graph or {}, neighbor_degree)}
   var cells = {_script_json(payload)};
+  var labelOf = {{}};
+  var choiceLatLng = null;
+
+  // One cell shared by several DOKs (codeplug.dok_cell_hosts(): two OVs of one town, or an
+  // OV without an area of its own): a click asks which DOK is meant.
+  function openCellChoice(keys, latlng, forRoaming) {{
+    choiceLatLng = latlng;
+    var rows = keys.map(function(k) {{
+      if (forRoaming) {{
+        return '<a href="#" style="display:block;margin-bottom:4px" data-roam-key="' + attrKey(k) + '">' + esc(labelOf[k]) + '</a>';
+      }}
+      return '<label style="display:block;margin-bottom:4px"><input type="checkbox" ' +
+        (selectedKeys.has(k) ? 'checked ' : '') + 'data-pick-key="' + attrKey(k) + '"> ' + esc(labelOf[k]) + '</label>';
+    }});
+    L.popup({{closeButton: true}}).setLatLng(latlng).setContent(
+      '<div style="font-size:13px;min-width:170px"><div style="font-weight:bold;margin-bottom:6px">' +
+      esc({_script_json(tr("Mehrere DOKs teilen sich dieses Gebiet:"))}) + '</div>' + rows.join('') + '</div>'
+    ).openOn(map);
+  }}
+  document.addEventListener('change', function (event) {{
+    var box = event.target;
+    if (box && box.dataset && box.dataset.pickKey) {{
+      document.title = 'cpgen-dok-picker:' + JSON.parse(box.dataset.pickKey) + ':' + Date.now();
+    }}
+  }});
+  document.addEventListener('click', function (event) {{
+    var link = event.target;
+    if (link && link.dataset && link.dataset.roamKey) {{
+      event.preventDefault();
+      var key = JSON.parse(link.dataset.roamKey);
+      openRoamingContextMenu(key, labelOf[key], choiceLatLng);
+    }}
+  }});
+
   cells.forEach(function(c) {{
+    labelOf[c.dok] = c.label;
     var layer = L.polygon(c.points, styleFor(c.dok)).addTo(map);
     layer.bindTooltip(esc(c.label));
-    layer.on('click', function() {{
+    layer.on('click', function(e) {{
+      var keys = groupKeys(c.dok);
+      if (keys.length > 1) {{ openCellChoice(keys, e.latlng, false); return; }}
       document.title = 'cpgen-dok-picker:' + c.dok + ':' + Date.now();
     }});
     layer.on('contextmenu', function(e) {{
       L.DomEvent.preventDefault(e);
+      var keys = groupKeys(c.dok);
+      if (keys.length > 1) {{ openCellChoice(keys, e.latlng, true); return; }}
       openRoamingContextMenu(c.dok, c.label, e.latlng);
     }});
     cellLayers[c.dok] = layer;
     c.points.forEach(function(p) {{ bounds.push(p); }});
   }});
-  // Same-shape cells (one locator, several DOKs): one visible cell, tooltip naming them all.
+  // Same-shape cells (several DOKs, one shared cell): one visible cell, tooltip naming them all.
   var byShape = {{}};
   cells.forEach(function(c) {{
     var shape = JSON.stringify(c.points);

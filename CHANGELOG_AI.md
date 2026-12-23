@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK zones: Ortsverbände now sit at their town's own point (GeoNames) where the name
+  allows it, instead of the middle of a 6 × 4.6 km locator square - neighbouring towns such
+  as Mannheim (A10) and Ludwigshafen (K06) get separate areas. OVs of one city that still
+  share a point, and 17 OVs without an area (online, school, university, interest groups),
+  share a local OV's area and repeaters; before, one of them got every repeater and the
+  others none. On the DOK map a click on such an area asks which DOK is meant.
 - VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
   beacons reach APRS receivers.
 - DOK map: only two greens - dark for selected DOKs, light for neighbours taken in.

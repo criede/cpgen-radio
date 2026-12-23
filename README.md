@@ -432,9 +432,20 @@ from the Ortsverband's name: matched against a place and postcode directory of G
 mean of that place's postcode points. An Ortsverband named after a county gets the middle of
 the county, one of a city district a chosen postcode there. Nothing is guessed: an
 Ortsverband with no place in its name gets the middle of its Distrikt and is marked for
-checking. So the centre is the Ortsverband's town - not its club station or where its
-members live. A centre in the wrong place moves the borders: report it like a wrong
-frequency, as an issue (see [Reporting problems](#reporting-problems)).
+checking. Where the name is a town or a city district that GeoNames knows near that square,
+the centre is that place's own point instead (725 of 982 Ortsverbände) - the square alone
+put neighbouring towns such as Mannheim (A10) and Ludwigshafen (K06) onto the same spot.
+Twin-town names ("Kamen-Unna") get the middle of both towns; a name with a compass suffix
+("Bochum-Ost") keeps its square, which was set off the town centre on purpose. So the centre
+is the Ortsverband's town - not its club station or where its members live. A centre in the
+wrong place moves the borders: report it like a wrong frequency, as an issue (see
+[Reporting problems](#reporting-problems)).
+
+Some Ortsverbände still share one point (several OVs of one city, such as the five in
+Dresden), and some have no area at all - online, school, university and interest-group OVs
+(17, marked in the list). Both share the area of a local Ortsverband instead of cutting
+their own out of it: the same area, the same repeaters. On the DOK map such an area names
+all its DOKs, and a click asks which one you mean.
 
 #### When a zone is too big for the radio
 

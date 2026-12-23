@@ -274,7 +274,8 @@ repeater-data fetch or channel build.
   zone is the union of its own and its neighbours' groups and cells up to n steps -
   `codeplug.dok_zone_members()` over the precomputed graph of `dok_neighbors.py` /
   `data/dok-neighbors.json`, shared by zone build, coverage polygons and background plan
-  units, #529), plus, per Ortsverband, its own OV
+  units, #529; OVs at one point and OVs without an area share a host's cell and channels,
+  `codeplug.dok_cell_hosts()`, positions from `dok_geocode.py`, #533), plus, per Ortsverband, its own OV
   round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
   channels, folded in by DOK), plus the same always-added band-plan FM calling
   channels a geo-zone already gets regardless of what matched geographically (see the module

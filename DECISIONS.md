@@ -9365,3 +9365,24 @@ executable is never in the way.
     only the top layer (the one taking clicks, as before) is drawn, in the group's strongest
     state (selected > neighbour > none), tooltip naming every DOK; the wizard map dedupes the
     same way. Clicking still toggles only the top DOK of such a group - unchanged.
+
+533. **DOK positions from GeoNames town points; shared cells instead of duplicate sites.**
+    Owner on A10 Mannheim / K06 Ludwigshafen: one locator square, so one point. Worse than
+    the colour: `_assign_nearest_site()`'s tie gave the first DOK at a point every channel
+    and the others none. Three parts, all agreed with the owner:
+    (1) `dok_geocode.py` (maintenance tool, GeoNames `DE.txt`, CC BY 4.0) writes `lat`/`lon`
+    for 725 of 982 entries; `ov_frequenzen` prefers them over the square. Only a name match
+    within 15 km of the old point counts, so a same-named place elsewhere never moves an OV.
+    A compass suffix ("Bochum-Ost") keeps the old point - it was set off the centre on
+    purpose ("richtungssektor"); "City-District" for a city of 100,000+ takes the district or
+    nothing, because the city point would land on the main OV again; twin towns take the
+    midpoint only if both are found. 68 co-located groups -> 14.
+    (2) `ueberoertlich: true` on 17 OVs without an area (online, schools/universities,
+    interest groups): no Voronoi site, so they take no area from local OVs.
+    (3) `codeplug.dok_cell_hosts()`: an OV at an already-used point, or non-territorial,
+    shares the cell and channels of its host (first territorial OV at that point, else the
+    nearest one - which is the cell containing its point). Distrikt unions dedupe channels by
+    id. The DOK picker opens a chooser for such a cell (left click: tick DOKs; right click:
+    pick the DOK for roaming) - replacing #532's "click toggles only the top DOK".
+    `dok_neighbors.sites_digest()` includes the territorial flag; the graph file is
+    regenerated.

@@ -4823,7 +4823,14 @@ def _dok_group_data(
       channel's own coordinates above. Used only as a safe map-label anchor (see
       _zones_from_groups()'s own `label_anchors`), never for zone membership/shape.
 
-    Empty ({}, {}, ..., ..., {}) if no `ov_sites` entry has a resolved coordinate at all."""
+    Empty ({}, {}, ..., ..., {}) if no `ov_sites` entry has a resolved coordinate at all.
+
+    Shared cells (DECISIONS #533): OVs at the same point (two OVs of one town) and OVs
+    without an area of their own (`OvSite.territorial` False) are no Voronoi site of their
+    own. Each shares the cell and channels of its host - the first territorial OV at the
+    same point, else the nearest territorial OV (dok_cell_hosts()). Before, two OVs at one
+    point both were sites; the nearest-site tie gave one of them every channel and the
+    other none."""
     ortsverband_by_dok = {site.dok: site.ortsverband for site in ov_sites}
     dok_to_distrikt = {site.dok: site.distrikt for site in ov_sites if site.distrikt}
     sites: dict[str, tuple[float, float]] = {
@@ -4834,7 +4841,10 @@ def _dok_group_data(
     if not sites:
         return {}, {}, ortsverband_by_dok, dok_to_distrikt, {}
 
-    groups = _assign_nearest_site(country_channels, sites)
+    host_of = dok_cell_hosts(ov_sites)
+    host_sites = {dok: sites[dok] for dok in sites if host_of[dok] == dok}
+    host_groups = _assign_nearest_site(country_channels, host_sites)
+    groups = {dok: list(host_groups[host_of[dok]]) for dok in sites}
     for channel in ov_channel_list:
         dok = channel.repeater.callsign
         if dok in groups:
@@ -4844,10 +4854,31 @@ def _dok_group_data(
     # diagram's own cell boundaries depend on ALL the sites around them, so computing this
     # only for the (much smaller) selected subset would give every one of them a wrong,
     # inflated territory.
-    doks_in_order = list(sites)
-    cell_polygons = _bounded_voronoi_cells([sites[dok] for dok in doks_in_order])
-    cell_by_dok = dict(zip(doks_in_order, cell_polygons))
+    hosts_in_order = list(host_sites)
+    host_cells = dict(zip(hosts_in_order, _bounded_voronoi_cells([host_sites[dok] for dok in hosts_in_order])))
+    cell_by_dok = {dok: host_cells.get(host_of[dok]) for dok in sites}
     return groups, cell_by_dok, ortsverband_by_dok, dok_to_distrikt, sites
+
+
+def dok_cell_hosts(ov_sites: list[ov_frequenzen.OvSite]) -> dict[str, str]:
+    """DOK -> the DOK whose Voronoi cell it uses (itself for a cell of its own), for every
+    OV with a position - see _dok_group_data(). A non-territorial OV goes to the nearest
+    territorial one; with no territorial OV at all, every OV keeps its own cell."""
+    positioned = [
+        (site, (round(site.latitude, 6), round(site.longitude, 6)))
+        for site in ov_sites if site.latitude is not None and site.longitude is not None
+    ]
+    territorial = [entry for entry in positioned if entry[0].territorial] or positioned
+    first_at: dict[tuple[float, float], str] = {}
+    for site, point in territorial:
+        first_at.setdefault(point, site.dok)
+    hosts: dict[str, str] = {}
+    for site, point in positioned:
+        host = first_at.get(point)
+        if host is None:
+            host = min(first_at.items(), key=lambda item: _haversine_km(point[0], point[1], item[0][0], item[0][1]))[1]
+        hosts[site.dok] = host
+    return hosts
 
 
 def _build_dok_voronoi_zones(
@@ -5301,7 +5332,9 @@ def _build_dok_distrikt_zones(
     for dok, distrikt in dok_to_distrikt.items():
         if distrikt not in distrikt_groups:
             continue
-        distrikt_groups[distrikt].extend(groups.get(dok, []))
+        # OVs sharing one cell (dok_cell_hosts()) share their channels too - once each.
+        known = {id(channel) for channel in distrikt_groups[distrikt]}
+        distrikt_groups[distrikt].extend(channel for channel in groups.get(dok, []) if id(channel) not in known)
     for distrikt, repeaters_to_add in (extra_repeaters or {}).items():
         if distrikt not in distrikt_groups:
             continue

@@ -77,13 +77,19 @@ class OvSite:
     lässt man die Zone weg", explicitly requested - see codeplug._build_dok_voronoi_zones()'s
     own `sites` dict, built only from entries with a resolved coordinate). `distrikt` (the
     file's own "Distrikt" field, e.g. "Baden") groups sites for
-    codeplug._build_dok_distrikt_zones()'s own, coarser Distrikt-level tessellation."""
+    codeplug._build_dok_distrikt_zones()'s own, coarser Distrikt-level tessellation.
+
+    `territorial` is False for an OV without an area of its own ("ueberoertlich: true" in
+    the file - online, school/university and interest-group OVs, DECISIONS #533): it takes
+    no part in the Voronoi tessellation, so it takes no area from the local OVs, and shares
+    the cell of the nearest territorial OV instead (codeplug._dok_group_data())."""
 
     dok: str
     ortsverband: str
     distrikt: str = ""
     latitude: float | None = None
     longitude: float | None = None
+    territorial: bool = True
 
 
 @dataclass
@@ -149,6 +155,16 @@ def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
     return lat, lon
 
 
+def _entry_position(entry: dict) -> tuple[float, float] | None:
+    """The entry's town point ("lat"/"lon", from GeoNames via dok_geocode.py) if it has one,
+    else the centre of its locator square. The square alone put neighbouring towns such as
+    Mannheim and Ludwigshafen onto the same point (DECISIONS #533)."""
+    lat, lon = entry.get("lat"), entry.get("lon")
+    if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and 47.0 <= lat <= 55.5 and 5.5 <= lon <= 15.5:
+        return float(lat), float(lon)
+    return maidenhead_to_latlon(str(entry.get("locator") or "").strip())
+
+
 def load(path: Path | str = DEFAULT_PATH) -> tuple[list[OvSite], list[OvChannelSpec]]:
     """Parse DARC-DOK.yaml's "ortsverbaende:" list into (one OvSite per active Ortsverband,
     one OvChannelSpec per "trefffrequenz"-typed frequency entry among them - a "relais"/
@@ -180,9 +196,12 @@ def load(path: Path | str = DEFAULT_PATH) -> tuple[list[OvSite], list[OvChannelS
         if str(entry.get("status") or "").strip().lower() != "aktiv":
             continue
         distrikt = str(entry.get("Distrikt") or "").strip()
-        coordinates = maidenhead_to_latlon(str(entry.get("locator") or "").strip())
+        coordinates = _entry_position(entry)
         latitude, longitude = coordinates if coordinates else (None, None)
-        sites.append(OvSite(dok=dok, ortsverband=ortsverband, distrikt=distrikt, latitude=latitude, longitude=longitude))
+        sites.append(OvSite(
+            dok=dok, ortsverband=ortsverband, distrikt=distrikt, latitude=latitude, longitude=longitude,
+            territorial=entry.get("ueberoertlich") is not True,
+        ))
         for freq_entry in entry.get("frequenzen") or []:
             if str(freq_entry.get("typ") or "").strip().lower() != "trefffrequenz":
                 continue

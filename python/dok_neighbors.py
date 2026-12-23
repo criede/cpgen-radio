@@ -31,9 +31,11 @@ _cache: dict[str, dict[str, tuple[str, ...]]] = {}
 
 
 def sites_digest(ov_sites: Iterable[Any]) -> str:
-    """What the graph depends on: every geocoded DOK site."""
+    """What the graph depends on: every geocoded DOK site and whether it has an area of its
+    own (codeplug.dok_cell_hosts()). OVs sharing a cell border on everything their host
+    borders, and on each other."""
     sites = sorted(
-        (site.dok, round(site.latitude, 6), round(site.longitude, 6))
+        (site.dok, round(site.latitude, 6), round(site.longitude, 6), getattr(site, "territorial", True))
         for site in ov_sites if site.latitude is not None and site.longitude is not None
     )
     return hashlib.sha256(json.dumps(sites).encode("utf-8")).hexdigest()
