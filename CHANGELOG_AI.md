@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Recommendations show "Variante n von höchstens m" with a progress bar and an estimate of
+  the remaining time.
 - Viewer: the recommendation tabs are bold; a refused codeplug opens on "Empfehlungen"
   (red) instead of the log.
 - Release workflow runs only on `main`: a manual run from a branch or a tag on a

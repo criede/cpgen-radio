@@ -20090,6 +20090,7 @@ class RecommendationsWidget(QWidget):
         self.cancel_button.setEnabled(True)
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 0)
+        self._progress_started: tuple[float, int] | None = None
         self.status_label.setText(tr("Rechne die aktuelle Konfiguration durch …"))
         worker = AdvisorWorker(copy.deepcopy(self._source_data), self.codeplug_name, self.mode, self)
         worker.progress.connect(self._on_progress)
@@ -20114,9 +20115,32 @@ class RecommendationsWidget(QWidget):
         self.progress_bar.setVisible(False)
 
     def _on_progress(self, done: int, total: int, text: str) -> None:
+        """ETA from the measured time per simulation since the first variant (the baseline
+        run before it is not a variant). `total` is an upper bound for "fix": combination
+        rounds stop early when they no longer help, then the bar ends before the end."""
         self.progress_bar.setRange(0, max(1, total))
         self.progress_bar.setValue(done)
-        self.status_label.setText(tr("Probiere: {change}").format(change=text))
+        self.progress_bar.setFormat("%v / %m")
+        self.progress_bar.setTextVisible(True)
+        now = time.monotonic()
+        started = getattr(self, "_progress_started", None)
+        if started is None:
+            started = self._progress_started = (now, done)
+        start_time, start_done = started
+        finished_here = done - start_done
+        if finished_here > 0:
+            eta = (now - start_time) / finished_here * max(0, total - done)
+            self.status_label.setText(
+                tr("Variante {done} von höchstens {total}: {change} (noch bis zu ca. {eta})").format(
+                    done=done + 1, total=total, change=text, eta=_format_eta(eta)
+                )
+            )
+        else:
+            self.status_label.setText(
+                tr("Variante {done} von höchstens {total}: {change}").format(
+                    done=done + 1, total=total, change=text
+                )
+            )
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Empfehlungen konnten nicht berechnet werden: {error}").format(error=message))
