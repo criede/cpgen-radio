@@ -790,6 +790,37 @@ Decisions (owner accepted the recommendations):
   - Cost: a radius bisection is 5-8 simulations, so `simulate` must be fast (Radio
     Horizon from cache, reuse intermediate results). The "reachable" goal needs
     precomputed Radio Horizon data.
+- [ ] Phase 1e, use-case wizard (owner request): asks for use cases and builds a codeplug
+  or extends an existing one. No AI needed; the assistant can fill it from free text.
+  - Extends the existing `NewCodeplugWizard` (identity and Heimat-DOK pages, fresh/add
+    modes) with use-case pages and a third mode "Erweitern" for an existing codeplug -
+    no second wizard.
+  - Pages:
+    1. device(s);
+    2. home (DOK/location, already there);
+    3. use cases, several allowed: "Zuhause drinnen", "Auto/mobil", "Wandern/portabel",
+       "Notfunk", "Reise/Route" (places or a route), "Klubstation";
+    4. per use case: zone size (compact/large/N), modes (FM/DMR/both), reach (reliable vs
+       everything), GPS roaming tiling yes/no (AnyTone);
+    5. priorities when space is short (drag order);
+    6. result preview.
+  - Building: each use case becomes zones with its 1d profile, using the 1d tools
+    (`suggest_expansions`, `suggest_layout`, `suggest_gps_tiling`).
+    - The device budget is shared by priority, keeping the reserve (~90%).
+    - On a shortfall `suggest_fixes` proposes what to drop; it never truncates.
+  - Preview before finishing:
+    - per use case its zones, channels, and the repeaters gained and lost;
+    - `headroom` per limit;
+    - map;
+    - the whole diff.
+  - Extend mode: reads the existing codeplug (`summarize_intent`), offers only what's
+    missing, and shows the diff against today's config with undo.
+  - Open owner decision: use-case zones are per codeplug, which today needs expert mode
+    (otherwise every codeplug gets the global zones). Options:
+    - (a) the wizard switches on per-codeplug zones for that codeplug and says so;
+    - (b) use cases go global and each device gets the subset that fits;
+    - (c) a new non-expert "use-case zones" concept.
+  - All texts through `tr()`; wheel guard on inputs.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
   - Writes run diff, then elicitation, then write.
   - stdout carries only the protocol: logs go to stderr or a file, and `cpgen.main()` output
