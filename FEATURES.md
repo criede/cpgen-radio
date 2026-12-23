@@ -106,8 +106,9 @@ types come from those providers.
 
 Click a channel marker to open "Channel <callsign> - all sources": this channel's record at
 every source, with "Correct data" for the one that is wrong - also when no conflict was
-detected, for example a wrong location. Only that window opens; a source listing the
-callsign at another frequency is in the source comparison. In the zone table beside the map
+detected, for example a wrong location. If more repeaters share the callsign (another
+frequency or site), a yellow note above the table says so, with a "Details: …" button per
+repeater that shows its page in the same window. In the zone table beside the map
 a channel with a source conflict has the conflict's color (red critical, orange medium,
 yellow harmless; legend below the table); a click on such a row opens its sources window
 with the conflict. A right-click on a channel in the zone table beside the map or

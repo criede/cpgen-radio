@@ -17417,6 +17417,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.setSizeGripEnabled(True)
         self._comparison = None
         self._merged = None
+        self._siblings_of = None
         self._sources: list = []
         self._labels: dict[str, str] = {}
         self.verdict_label = QLabel()
@@ -17429,10 +17430,26 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.notes_view = QListWidget(self)
         self.notes_view.setWordWrap(True)
         self.notes_view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        # Owner: "Hinweis, wenn es weitere Relais gibt mit dem gleichen Rufzeichen, und Knopf
+        # dazu, um dessen Detailseite zu öffnen." Filled by show_comparison() from `siblings`.
+        self.siblings_box = QFrame(self)
+        self.siblings_box.setStyleSheet(
+            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
+            "QLabel { border: none; }"
+        )
+        siblings_layout = QVBoxLayout(self.siblings_box)
+        self.siblings_label = QLabel()
+        self.siblings_label.setWordWrap(True)
+        siblings_layout.addWidget(self.siblings_label)
+        self._siblings_buttons = QWidget()
+        self._siblings_flow = _FlowLayout(self._siblings_buttons)
+        siblings_layout.addWidget(self._siblings_buttons)
+        self.siblings_box.hide()
         close_button = QPushButton(tr("Schließen"))
         close_button.clicked.connect(self.close)
         layout = QVBoxLayout(self)
         layout.addWidget(self.verdict_label)
+        layout.addWidget(self.siblings_box)
         layout.addWidget(self.fields_table)
         layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
         # Spare height goes to the list, never as empty space under the table.
@@ -17475,9 +17492,40 @@ class _ChannelComparisonDetailDialog(QDialog):
         QGuiApplication.clipboard().setMimeData(clipboard_data)
         _open_external_url(source_corrections.full_report_mail_url(report.subject, report.text))
 
+    def _show_siblings(self, comparison: repeaters.ChannelComparison, siblings: list, sources: list,
+                       source_labels: dict[str, str]) -> None:
+        """The note and one button per other channel with the same callsign."""
+        while self._siblings_flow.count():
+            item = self._siblings_flow.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        self.siblings_box.setVisible(bool(siblings))
+        if not siblings:
+            return
+        self.siblings_label.setText(tr(
+            "Es gibt {count} weitere(s) Relais mit dem Rufzeichen {callsign} (andere Frequenz oder anderer Standort):"
+        ).format(count=len(siblings), callsign=repeaters._base_callsign(comparison.callsign)))
+        for sibling in siblings:
+            record = next(iter(sibling.per_source.values()))
+            place = (record.city or "").strip()
+            text = f"{record.rx_frequency:.4f} MHz · {record.band}" + (f" · {place}" if place else "")
+            button = QPushButton(tr("Details: {channel}").format(channel=text))
+            button.setToolTip(tr("Öffnet die Detailseite dieses Relais in diesem Fenster."))
+            button.clicked.connect(
+                lambda _checked=False, target=sibling: self.show_comparison(
+                    target, sources, source_labels, self._siblings_of)
+            )
+            self._siblings_flow.addWidget(button)
+
     def show_comparison(
         self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
+        siblings_of=None,
     ) -> None:
+        """`siblings_of(comparison)`: the other compared channels with the same callsign
+        (ChannelComparisonTab._siblings_of()), for the note above the table."""
+        self._siblings_of = siblings_of
+        self._show_siblings(comparison, siblings_of(comparison) if siblings_of else [], sources, source_labels)
         merged, verdict = repeaters.resolve_comparison(comparison, sources) if sources else (None, "")
         _set_source_attribution(self.source_attribution, comparison.per_source)
         self._comparison, self._merged, self._sources = comparison, merged, sources
@@ -18099,8 +18147,20 @@ class ChannelComparisonTab(QWidget):
         if self._detail_dialog is None:
             self._detail_dialog = _ChannelComparisonDetailDialog(self)
         self._detail_dialog.show_comparison(
-            self._shown_rows[index.row()], self._repeater_sources, self.SOURCE_DISPLAY_NAMES,
+            self._shown_rows[index.row()], self._repeater_sources, self.SOURCE_DISPLAY_NAMES, self._siblings_of,
         )
+
+    def _siblings_of(self, comparison: repeaters.ChannelComparison) -> list[repeaters.ChannelComparison]:
+        """Every other compared channel sharing its base callsign, from all countries - not
+        only the shown rows, which a map click narrows to one channel."""
+        callsigns = {repeaters._base_callsign(record.callsign) for record in comparison.per_source.values()}
+        return [
+            other
+            for country in sorted(self._comparisons_by_country)
+            for other in self._comparisons_by_country[country]
+            if other is not comparison
+            and any(repeaters._base_callsign(record.callsign) in callsigns for record in other.per_source.values())
+        ]
 
     def _copy_selection(self) -> None:
         indexes = self.table.selectionModel().selectedIndexes()

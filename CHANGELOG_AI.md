@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window ("all sources"): a note when more repeaters share the callsign,
+  with a button per repeater to open its page.
+- README: a diagram of neighbouring DOKs as separate zones vs one neighbourhood zone, and
+  what each puts into the radio.
 ## v0.0.31 (2026-12-23)
 
 - Wizard, Heimat-DOK page: explanation and neighbour map side by side on wide screens,
