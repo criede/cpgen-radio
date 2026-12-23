@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- QUICKSTART links the Windows installer of the latest release directly; a new release only
+  becomes "latest" once its installer is uploaded, so the link never leads to a 404.
+
 ## v0.0.34 (2026-12-23)
 
 - Repeater caches no longer all expire on the same day: each download is refreshed at a

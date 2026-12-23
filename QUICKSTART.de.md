@@ -20,6 +20,8 @@ Das Paket für das eigene System aus dem
 [neuesten Release](https://github.com/criede/cpgen-radio/releases/latest) herunterladen.
 Python oder anderes braucht man nicht.
 
+**Windows:** [Installer direkt herunterladen](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) (`cpgen-windows-setup.exe`, neuester Release).
+
 | System | Datei | So geht's |
 |---|---|---|
 | Windows | `cpgen-windows-setup.exe` | Ausführen; cpgen steht danach im Startmenü. |

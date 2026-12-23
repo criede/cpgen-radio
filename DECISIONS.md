@@ -9472,3 +9472,12 @@ executable is never in the way.
     It is never later than the TTL. RepeaterBook still deletes a file only at its 30-day
     retention limit (`_may_keep()`), so a refresh blocked inside the window falls back to
     the cached copy. The five copies of the freshness check now share `is_cache_fresh()`.
+
+544. **A release becomes "latest" only once its Windows installer is uploaded.** Owner
+    request: QUICKSTART links the installer directly via
+    `releases/latest/download/cpgen-windows-setup.exe` (a stable asset name, no version).
+    The workflow used to publish the release first and attach files 18-40 minutes later, so
+    that link answered 404 after every tag (checked right after v0.0.34). `create-release`
+    and every upload now pass `make_latest: false`; `build-windows` runs `gh release edit
+    --latest` after its upload. If the Windows build fails, the previous release stays
+    latest and the link keeps working.

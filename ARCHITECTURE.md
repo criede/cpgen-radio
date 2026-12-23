@@ -1595,7 +1595,10 @@ section from [CHANGELOG_AI.md](CHANGELOG_AI.md)
 auto-generated commit list/compare-link appended below it - see the `create-release` job's
 "Extract release notes from CHANGELOG_AI.md" step. A tag with no matching section still
 releases, just with a placeholder body and a workflow warning - update CHANGELOG_AI.md
-before tagging so this doesn't happen.
+before tagging so this doesn't happen. A new release is created with `make_latest: false`
+and only `build-windows` marks it latest after uploading the installer, so QUICKSTART's
+direct link `releases/latest/download/cpgen-windows-setup.exe` never points at a release
+still building (DECISIONS #544).
 
 AnyTone device defaults include `import_optional_settings` (false by default), using
 the existing manufacturer-settings merge. The builder always personalizes and exports
