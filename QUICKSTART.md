@@ -104,7 +104,8 @@ Details: [FEATURES.md](FEATURES.md).
   source - in a new configuration these sources are off (what an API key is:
   [README](README.md#information-sources)).
 - **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
-  tab - no expert mode needed; every codeplug uses the global zones.
+  tab - no expert mode needed; every codeplug uses the global zones. An FM-only or DMR-only
+  radio automatically gets only the channels it can use.
 - **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
   and the finer settings; you only need it when radios need different settings or zones, or a codeplug needs its
   own callsign (e.g. a club station):

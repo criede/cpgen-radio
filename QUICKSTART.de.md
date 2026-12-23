@@ -108,7 +108,8 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen aus (was ein
   API-Schlüssel ist: [README](README.de.md#informationsquellen)).
 - **Weitere Geräte** mit gleichen Einstellungen und Zonen: „+ Neuer Codeplug“ im Tab
-  „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen.
+  „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen. Ein Gerät, das
+  nur FM oder nur DMR kann, bekommt automatisch nur die Kanäle, die es nutzen kann.
 - **Expert-Modus** (Tab „Allgemein“; in einer neuen Konfiguration aus) zeigt eigene
   Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst, wenn Geräte
   unterschiedliche Einstellungen oder Zonen brauchen oder ein Codeplug ein eigenes Rufzeichen

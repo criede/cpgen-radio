@@ -1022,8 +1022,10 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
 
 **Wann man ihn eingeschaltet braucht:**
 
-- Mehrere Geräte, die unterschiedliche Einstellungen brauchen - eines nur mit DMR, eines mit
-  eigenen Zonen, Kontakten oder Talkgroups.
+- Mehrere Geräte, die unterschiedliche Einstellungen brauchen - eines mit eigenen Zonen,
+  Kontakten oder Talkgroups, oder eines bewusst nur auf DMR oder nur auf FM gefiltert. Ein
+  Gerät, das nur DMR oder nur FM kann, bekommt ohnehin nur passende Kanäle - dafür braucht
+  man den Expert-Modus nicht.
 - Eigener Band-/Modus-/Netzfilter, Zonengröße und Aufteilung, oder lizenzfreie Zonen.
 - Ein kürzeres max. Cache-Alter (neue Relais früher), ein längeres „HTTP-Timeout“ bei langsamer
   Verbindung oder das Log-Level DEBUG, wenn etwas schiefgeht.
