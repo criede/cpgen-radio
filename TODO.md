@@ -598,6 +598,52 @@ Decisions (owner accepted the recommendations):
 - Autosave not needed any more; optional comfort setting later.
 - Chat panel after phase 4; default cloud model Claude Haiku 5.5, Sonnet 5.5 for hard tasks.
 
+Control and transparency (owner: hams prefer control and transparency over automation) -
+applies to every phase below; transparency comes before automation:
+
+- Nothing happens by itself. Recommendations, "Platz nutzen", the wizard and the AI only
+  propose. Applying needs a click, and every change can be deselected singly.
+- Diffs in ham terms first ("Zone +A07 Nachbarn: +23 repeaters (DB0XYZ 439.125 DMR, ...),
+  channels 171 -> 412"), with the YAML diff as an extra for experts.
+- A global "KI aus" switch; phases 1c-1e work fully without AI.
+
+- [ ] Transparency T1, channel provenance (phase 1, before any optimisation):
+  - "Warum ist dieses Relais drin?": the rule (e.g. DOK A07 ring 2), sources (RepeaterBook,
+    BrandMeister, ...), Radio Horizon quality from home, distance.
+  - "Warum fehlt dieses Relais?" (`explain_missing_repeater`): outside the radius,
+    filtered by band or mode, below the minimum quality, not CEPT-legal, device limit.
+  - Right-click in the viewer and on the map; no AI needed.
+- [ ] Transparency T2, diff between generations (phase 1c):
+  - Keep the last generated channel list per codeplug.
+  - After each run show "+3 repeaters, -1 (DB0ABC: removed from RepeaterBook), 2 changed
+    (frequency, CC)". This also shows changes from live data, not only the user's own.
+- [ ] Transparency T3, config change log (phase 1c): who (user, Empfehlung, wizard, AI),
+  when, what, and why (the reason comes from the proposal). Browsable and searchable, with
+  undo to an older state.
+- [ ] Transparency T4, pin instead of hand over (phase 1c):
+  - Pin repeaters "immer drin"/"nie drin", per codeplug or global. Optimiser, wizard and AI
+    must respect them.
+  - Protect zones: hand-made or marked zones are never touched by any proposal.
+  - Check whether a per-repeater include/exclude exists today; none found in
+    `cpgen-config.yaml.example`.
+  - Everything the tools build is a normal, visible config entry the user can edit by
+    hand. Profiles store their parameters visibly; no hidden logic.
+- [ ] Transparency T5, open optimisation (phase 1d):
+  - Ranking criteria and weights (reachability, distance, activity, mode) are visible and
+    editable.
+  - Alternatives side by side ("A: radius 30 km (+80, 92%)" vs "B: DOK ring 2 (+60, 85%)"),
+    each with a map, instead of one "best" proposal.
+  - Radio Horizon shows the link budget per repeater (power, antenna, loss, margin).
+  - Same config means the same codeplug: determinism is promised in the docs and tested.
+- [ ] Transparency T6, AI made transparent (phases 2-5):
+  - The chat shows every tool call with its data, expandable.
+  - The AI can only propose through the same tools as the buttons.
+  - Answers name their source (tool result or `get_guide`).
+  - There is a local option, and before any cloud use it shows which data leaves the
+    machine.
+- [ ] Transparency T7, docs: a FEATURES chapter on how proposals arise (algorithms in
+  words), what the reserve is, and why nothing is ever truncated.
+
 - [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
   Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
   `QLocalServer` `UserAccessOption` really user-only on Windows/Linux/macOS.
