@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.31 (2026-12-23)
+
 - Wizard, Heimat-DOK page: explanation and neighbour map side by side on wide screens,
   stacked on small ones, with scroll bars when needed.
 - Wizard and README explain why an OV zone helps: field day, emergency exercise,
