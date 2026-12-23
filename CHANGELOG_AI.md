@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.33 (2026-12-23)
+
 - Closing the generation window mid-run no longer reports an "Unexpected error" and no
   longer replaces the codeplug's previous files with a failure log - they stay as they were.
 - An unexpected error in one codeplug (e.g. a rejected API token) no longer stops the whole
