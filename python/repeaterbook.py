@@ -47,10 +47,11 @@ CREDENTIALS_REJECTED_MARKER_FILENAME = "credentials_rejected.json"
 _STOP_RETRY_ERROR_CODES = frozenset({"ua_mismatch"})
 
 _CREDENTIALS_REJECTED_EXPLANATION = (
-    "repeaterbook.com rejects the API token for this User-Agent and asks that no further "
-    "requests be sent. cpgen therefore stops querying repeaterbook.com until the token or the "
-    "User-Agent (user_agent_override) is changed. Fix: check in the repeaterbook.com app "
-    "registration which User-Agent the token was issued for, or request a new token."
+    "repeaterbook.com rejects the API token (or the token for this User-Agent). cpgen "
+    "therefore stops querying repeaterbook.com until the token or the User-Agent "
+    "(user_agent_override) is changed. Fix: copy the token itself (not the page address) "
+    "from the repeaterbook.com app registration, check which User-Agent it was issued for, "
+    "or request a new token."
 )
 
 # Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
@@ -294,6 +295,14 @@ class RepeaterBook:
                 f"(Response from repeaterbook.com: {rejection})"
             )
 
+        if "://" in self.config.api_token:
+            # Owner report: the token page's address was pasted instead of the token; sent as
+            # X-RB-App-Token it only earns an HTTP 401 "Invalid token header format".
+            raise RepeaterBookCredentialsRejectedError(
+                f"The RepeaterBook API token setting holds a web address, not a token - copy "
+                f"the token itself from the repeaterbook.com app registration. Request for "
+                f"{country!r} not sent."
+            )
         base_url = US_CA_EXPORT_URL if country.strip().lower() in US_CA_COUNTRIES else ROW_EXPORT_URL
         url = f"{base_url}?{urllib.parse.urlencode({'country': country})}"
         headers = {"User-Agent": self.config.user_agent()}
@@ -317,7 +326,9 @@ class RepeaterBook:
                     f"{_RATE_LIMIT_EXPLANATION} Request for {country} affected. "
                     f"(HTTP {exc.code}: {body}; sent headers: {headers_for_log(headers)})"
                 ) from exc
-            if _is_stop_retries(body):
+            # HTTP 401 (e.g. "auth_invalid"): this token can never succeed either; retrying
+            # it per country only risks the app token being revoked.
+            if exc.code == 401 or _is_stop_retries(body):
                 self._mark_credentials_rejected(f"HTTP {exc.code}: {body}")
                 raise RepeaterBookCredentialsRejectedError(
                     f"{_CREDENTIALS_REJECTED_EXPLANATION} Request for {country} affected. "

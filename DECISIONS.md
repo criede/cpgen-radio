@@ -9452,3 +9452,12 @@ executable is never in the way.
     this run's result. Now an `except Exception` records the traceback as that codeplug's
     failure (same failure log as before) and the loop continues. ZoneCheckCancelled is
     re-raised (window closed: stop the run, #540); BaseException (Ctrl+C) still ends it.
+
+542. **RepeaterBook: HTTP 401 stops requests for that token; a URL is never sent as token.**
+    Owner report: after the app approval the page address (https://...php) was pasted into
+    the token field; every country then got HTTP 401 "auth_invalid / Invalid token header
+    format", raised as a plain RepeaterBookError, which failed the codeplug. A 401 can never
+    succeed for the same token, and retrying it per country only risks the app token, so it
+    now counts like an explicit "Stop retries": the credentials marker (fingerprint of
+    token + User-Agent) is written and the run continues without RepeaterBook data; a new
+    token lifts it. A token containing "://" is refused before any request.

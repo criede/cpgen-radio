@@ -15,6 +15,9 @@ before the tag is pushed, not after.
 - An unexpected error in one codeplug (e.g. a rejected API token) no longer stops the whole
   generation: the following codeplugs are still built, instead of showing an older run's
   result.
+- RepeaterBook: a rejected token (HTTP 401) no longer fails the codeplug - generation goes on
+  without RepeaterBook data and sends no further requests with that token. A web address
+  pasted into the token field is recognised and not sent.
 
 ## v0.0.32 (2026-12-23)
 
