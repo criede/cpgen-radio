@@ -2104,21 +2104,85 @@ def _zone_result_cache_key(
     per-repeater path-loss cache (callsign/frequency/position) and sorted so candidate order
     doesn't affect the digest - if the underlying repeater data changes at all (a new
     repeater in range, a moved or retuned one), the key changes and this cache misses."""
-    payload = {
+    payload = _zone_parameter_payload(
+        polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        minimum_quality_percent,
+    )
+    payload["repeater_keys"] = sorted(_repeater_key(repeater) for repeater in repeaters)
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _zone_parameter_payload(
+    polygons: list[list[tuple[float, float]]],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    minimum_quality_percent: float,
+) -> dict[str, Any]:
+    return {
         "cache_version": ZONE_RESULT_CACHE_VERSION,
         "algorithm_version": ALGORITHM_VERSION,
         "max_candidate_distance_km": MAX_CANDIDATE_DISTANCE_KM,
         "h3_resolution": H3_RESOLUTION,
         "polygons": polygons,
-        "repeater_keys": sorted(_repeater_key(repeater) for repeater in repeaters),
         "repeater_station": _station_cache_payload(repeater_station),
         "radio_station": _station_cache_payload(radio_station),
         "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
         "radio_height_mm": radiohorizon.meters_to_mm(radio_height_m),
         "minimum_quality_percent": minimum_quality_percent,
     }
+
+
+def _zone_verdict_cache_path(
+    cache_dir: Path,
+    polygons: list[list[tuple[float, float]]],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    minimum_quality_percent: float,
+) -> Path:
+    """Per-candidate verdicts of one zone geometry + evaluation parameters, WITHOUT the
+    candidate set in the key (unlike _zone_result_cache_key()). Owner: a refreshed
+    repeater list that moved two repeaters by a few metres re-checked five whole zones
+    (minutes) although the path losses were all cached and four of five results came out
+    identical. A candidate's verdict depends only on its own key (callsign/frequency/
+    position) and these parameters, never on the other candidates - so only new or changed
+    repeaters need checking. Same directory as the zone results, so the cache dialog's
+    "Radio Horizon membership" entry counts and clears both."""
+    payload = _zone_parameter_payload(
+        polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        minimum_quality_percent,
+    )
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    digest = hashlib.sha256(encoded).hexdigest()
+    return Path(cache_dir) / "radiohorizon-zone-result" / f"verdicts-{digest}.json"
+
+
+def _load_zone_verdicts(path: Path) -> tuple[dict[str, bool], int]:
+    """(repeater key -> accepted, support cell count); empty on any read problem."""
+    data = _load_zone_result(path)
+    if data is None:
+        return {}, 0
+    try:
+        verdicts = {str(key): bool(value) for key, value in dict(data["verdicts"]).items()}
+        return verdicts, int(data.get("support_point_count", 0))
+    except (KeyError, TypeError, ValueError):
+        return {}, 0
+
+
+def _save_zone_verdicts(path: Path, verdicts: dict[str, bool], support_point_count: int) -> None:
+    """Merges with what is on disk (another process may have added verdicts meanwhile); a
+    lost race only costs a recheck, never a wrong verdict - each entry is self-contained."""
+    merged, _count = _load_zone_verdicts(path)
+    merged.update(verdicts)
+    _save_zone_result(path, {
+        "cache_version": ZONE_RESULT_CACHE_VERSION,
+        "verdicts": merged,
+        "support_point_count": support_point_count,
+    })
 
 
 def _load_zone_result(path: Path) -> dict | None:
@@ -2301,14 +2365,6 @@ def select_repeaters_for_zone(
         )
 
     _check_cancelled()
-    if getattr(_cached_only_context, "active", False):
-        raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
-    report(
-        f"Zone {zone_name}: reachability cache missed "
-        f"(hit rate {cache_hit_summary(0, 1)}); checking repeaters."
-    )
-    if phase_progress is not None:
-        phase_progress(ZoneProgress("preparation"))
     uncached_started_ns = time.perf_counter_ns()
 
     all_coordinates = [point for polygon in polygons for point in polygon]
@@ -2319,6 +2375,86 @@ def select_repeaters_for_zone(
     )
     if area.is_empty or not area.is_valid:
         raise ValueError("The zone polygons do not form a valid geographic area")
+
+    candidate_catalog_started_ns = time.perf_counter_ns()
+    inside = []
+    outside = []
+    for repeater in repeaters:
+        point = Point(
+            _project(float(repeater.latitude), float(repeater.longitude), origin_lat, origin_lon)
+        )
+        if area.covers(point):
+            inside.append(repeater)
+        else:
+            distance = area.distance(point)
+            if distance <= MAX_CANDIDATE_DISTANCE_KM * 1000.0:
+                outside.append((distance, repeater))
+    outside.sort(key=lambda item: item[0])
+    candidate_catalog_ns = time.perf_counter_ns() - candidate_catalog_started_ns
+    report(
+        f"Zone {zone_name}: {len(inside)} repeaters inside; {len(outside)} outside candidates "
+        f"up to {MAX_CANDIDATE_DISTANCE_KM:g} km are checked by distance."
+    )
+
+    # Per-candidate verdicts (see _zone_verdict_cache_path()): only candidates without one
+    # are evaluated below. With every verdict known, the H3 grid and DEM are skipped too.
+    verdict_path = _zone_verdict_cache_path(
+        Path(cache_dir), polygons, repeater_station, radio_station, repeater_height_m,
+        radio_height_m, minimum_quality_percent,
+    )
+    known_verdicts, known_support_point_count = _load_zone_verdicts(verdict_path)
+    known_accepted = [
+        repeater for _distance, repeater in outside
+        if known_verdicts.get(_repeater_key(repeater)) is True
+    ]
+    unknown_outside = [
+        (distance, repeater) for distance, repeater in outside
+        if _repeater_key(repeater) not in known_verdicts
+    ]
+    if not unknown_outside:
+        rejected_outside = [repeater for _distance, repeater in outside if repeater not in known_accepted]
+        selected = sorted(
+            inside + known_accepted,
+            key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
+        )
+        report(
+            f"Zone {zone_name}: result rebuilt from {len(outside)} cached repeater verdicts "
+            f"- {len(selected)} repeaters ({len(inside)} inside, {len(known_accepted)} added "
+            "by radio coverage); the candidate set changed, no verdict did."
+        )
+        _save_zone_result(zone_result_cache_path, {
+            "cache_version": ZONE_RESULT_CACHE_VERSION,
+            "inside_keys": [_repeater_key(repeater) for repeater in inside],
+            "accepted_outside_keys": [_repeater_key(repeater) for repeater in known_accepted],
+            "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
+            "support_point_count": known_support_point_count,
+            "cached_link_count": 0,
+            "calculated_link_count": 0,
+            "assumed_unreachable_link_count": 0,
+        })
+        if phase_progress is not None:
+            for stage in PHASE_LABELS:
+                phase_progress(ZoneProgress(stage, status="cached"))
+        return ZoneRepeaterResult(
+            repeaters=tuple(selected),
+            inside_count=len(inside),
+            outside_candidate_count=len(outside),
+            accepted_outside_count=len(known_accepted),
+            support_point_count=known_support_point_count,
+            cache_hit=True,
+            inside_repeaters=tuple(inside),
+            accepted_outside_repeaters=tuple(known_accepted),
+            rejected_outside_repeaters=tuple(rejected_outside),
+        )
+    if getattr(_cached_only_context, "active", False):
+        raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
+    report(
+        f"Zone {zone_name}: reachability cache missed "
+        f"(hit rate {cache_hit_summary(0, 1)}); checking {len(unknown_outside)} of "
+        f"{len(outside)} repeaters ({len(outside) - len(unknown_outside)} verdicts cached)."
+    )
+    if phase_progress is not None:
+        phase_progress(ZoneProgress("preparation"))
 
     report(
         f"Zone {zone_name}: building global H3 grid (resolution {H3_RESOLUTION}). "
@@ -2355,25 +2491,6 @@ def select_repeaters_for_zone(
         f"terrain heights {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
     )
 
-    candidate_catalog_started_ns = time.perf_counter_ns()
-    inside = []
-    outside = []
-    for repeater in repeaters:
-        point = Point(
-            _project(float(repeater.latitude), float(repeater.longitude), origin_lat, origin_lon)
-        )
-        if area.covers(point):
-            inside.append(repeater)
-        else:
-            distance = area.distance(point)
-            if distance <= MAX_CANDIDATE_DISTANCE_KM * 1000.0:
-                outside.append((distance, repeater))
-    outside.sort(key=lambda item: item[0])
-    candidate_catalog_ns = time.perf_counter_ns() - candidate_catalog_started_ns
-    report(
-        f"Zone {zone_name}: {len(inside)} repeaters inside; {len(outside)} outside candidates "
-        f"up to {MAX_CANDIDATE_DISTANCE_KM:g} km are checked by distance."
-    )
 
     accepted = []
     cached_link_count = 0
@@ -2424,7 +2541,7 @@ def select_repeaters_for_zone(
         )
         _check_cancelled()
 
-    prewarm([repeater for _distance, repeater in outside])
+    prewarm([repeater for _distance, repeater in unknown_outside])
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
@@ -2450,7 +2567,7 @@ def select_repeaters_for_zone(
             return repeater, False, int(verdict["cached"]), 0, len(support_cells) - 1, (), timings
         reachable = bool(verdict["reachable"])
         messages = [
-            f"Zone {zone_name}: candidate {candidate_index}/{len(outside)} "
+            f"Zone {zone_name}: candidate {candidate_index}/{len(unknown_outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
             f"({boundary_distance / 1000.0:.1f} km to the border), needs at least "
             f"one H3 cell with {minimum_quality_percent:.0f} % quality in both "
@@ -2555,7 +2672,7 @@ def select_repeaters_for_zone(
             assert plan.parent_children is not None  # guaranteed by kind == "full"
             parent_children = plan.parent_children
             messages = [
-                f"Zone {zone_name}: candidate {candidate_index}/{len(outside)} "
+                f"Zone {zone_name}: candidate {candidate_index}/{len(unknown_outside)} "
                 f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
                 f"({boundary_distance / 1000.0:.1f} km to the border), needs at least "
                 f"one H3 cell with {minimum_quality_percent:.0f} % quality in both "
@@ -2688,8 +2805,11 @@ def select_repeaters_for_zone(
 
     candidates = [
         (candidate_index, boundary_distance, repeater)
-        for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1)
+        for candidate_index, (boundary_distance, repeater) in enumerate(unknown_outside, start=1)
     ]
+    # Only real verdicts are stored for reuse - a skipped candidate (no terrain at the
+    # site, a path-loss cache miss) counts as rejected in THIS result but is checked again.
+    new_verdicts: dict[str, bool] = {}
     if phase_progress is not None:
         phase_progress(ZoneProgress("reachability", total=len(candidates)))
     candidate_phase_started = time.monotonic()
@@ -2766,6 +2886,9 @@ def select_repeaters_for_zone(
                     report(message)
             if is_accepted:
                 accepted.append(repeater)
+            if not any(message.startswith(f"Zone {zone_name}: {repeater.callsign} skipped")
+                       for message in messages):
+                new_verdicts[_repeater_key(repeater)] = bool(is_accepted)
             completed_candidate_count += 1
             remaining_candidate_count = len(candidates) - completed_candidate_count
             # Combines what used to be two separately-timed messages (an unconditional
@@ -2818,6 +2941,7 @@ def select_repeaters_for_zone(
             cached_link_count=cached_link_count,
             calculated_link_count=calculated_link_count,
         ))
+    accepted = known_accepted + accepted
     rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
     selected = sorted(
         inside + accepted,
@@ -2850,6 +2974,7 @@ def select_repeaters_for_zone(
         "calculated_link_count": calculated_link_count,
         "assumed_unreachable_link_count": assumed_unreachable_link_count,
     })
+    _save_zone_verdicts(verdict_path, new_verdicts, len(support_cells))
     report(
         f"Zone {zone_name}: done, {len(selected)} repeaters ({len(inside)} inside, "
         f"{len(accepted)} added by radio coverage); {cached_link_count} path losses "

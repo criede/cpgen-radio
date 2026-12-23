@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon: after a repeater-list refresh only new or changed repeaters are
+  re-checked per zone; before, one changed repeater re-checked the whole zone (minutes).
 - Fix: a global geo zone picked for a codeplug ("include_global_geo_zones") is generated
   even when it is switched off globally - before, it showed on the preview map but the
   radio got no zone for it.

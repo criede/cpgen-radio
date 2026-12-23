@@ -1538,6 +1538,12 @@ clipped area when its reciprocal quality lies at least 10 percentage points abov
 the configured threshold. Only the transition band is refined to the resolution-8 children.
 Both levels use the same path evaluator and cache; H3 identifiers keep their entries
 unambiguous. The whole-zone result-cache version changes when this selection rule changes.
+The whole-zone result is keyed by geometry, parameters AND the full candidate set, so any
+refreshed repeater misses it. Beside it, `verdicts-<digest>.json` (same directory, keyed
+without the candidate set) keeps each candidate's accepted/rejected verdict: on a miss only
+candidates without a verdict are evaluated, and with none left the H3 grid and DEM are
+skipped and the result is rebuilt (also under `cached_only()`, so simulations profit).
+Skipped candidates (no terrain, path-loss miss) store no verdict.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
 endpoint from a Leaflet map click (or numeric coordinates). The repeater supplies

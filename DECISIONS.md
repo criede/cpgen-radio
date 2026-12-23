@@ -9556,3 +9556,14 @@ executable is never in the way.
     with six picked zones got one. The pick itself is the user's "on": the imported copy
     gets `enabled: True`; the global entry stays untouched. To leave a zone out of a
     codeplug, remove it from the pick list.
+
+554. **Radio Horizon keeps a per-repeater verdict beside the whole-zone result.** The
+    zone-result key contains the whole candidate set (1,100-1,800 repeaters per zone), so
+    one refreshed repeater (DB0BW moved a few metres) re-checked five zones for minutes,
+    with every path loss cached and four of five results unchanged. A candidate's verdict
+    depends only on its own key and the zone geometry/parameters, never on the other
+    candidates, so `verdicts-<digest>.json` (key without the candidate set) is reused and
+    only new or changed repeaters are evaluated. The whole-zone key stays as it is (its
+    hit skips even the candidate catalog). Skipped candidates store no verdict, so they
+    are retried. Both files live in `radiohorizon-zone-result/`: the cache dialog clears
+    them together, and `ZONE_RESULT_CACHE_VERSION` invalidates both.
