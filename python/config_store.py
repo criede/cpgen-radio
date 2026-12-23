@@ -93,17 +93,19 @@ def change_log_path(config_path: Path) -> Path:
 
 
 def append_change_log(
-    config_path: Path, *, actor: str, summary: str, reason: str = "", details: list[str] | None = None,
+    config_path: Path, *, actor: str, summary: Any, reason: str = "", details: dict[str, Any] | None = None,
 ) -> None:
     """One line per applied change (transparency: who changed what, when and why).
-    `actor`: "user", "recommendation", "wizard", "assistant" or "mcp". Best effort - a
-    failing log write never undoes or blocks the change itself."""
+    `actor`: "user", "recommendation", "wizard", "assistant" or "mcp". `summary` is an
+    i18n.message (or a list of them, or plain text) - stored, shown later in the reader's
+    language with i18n.render(). `details` e.g. {"diff": ...}. Best effort - a failing log
+    write never undoes or blocks the change itself."""
     entry = {
         "time": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "actor": actor,
         "summary": summary,
         "reason": reason,
-        "details": list(details or []),
+        "details": dict(details or {}),
     }
     try:
         with change_log_path(config_path).open("a", encoding="utf-8") as handle:

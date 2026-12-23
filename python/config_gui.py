@@ -19960,6 +19960,271 @@ class CodeplugActionsWidget(QWidget):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_path)))
 
 
+class AdvisorWorker(_LowPriorityThread):
+    """Computes recommendations (codeplug_advisor) for one codeplug in the background: each
+    proposal is a full simulated assembly, seconds each, so never on the GUI thread. Takes
+    the config mapping in __init__ (GUI thread, see _load_active_config()'s docstring)."""
+
+    HALTS_BACKGROUND = True
+    progress = Signal(int, int, str)
+    finished_advice = Signal(object, object)
+    failed = Signal(str)
+
+    def __init__(self, data: dict[str, Any], codeplug_name: str, mode: str, parent=None):
+        super().__init__(parent)
+        self.data = data
+        self.codeplug_name = codeplug_name
+        self.mode = mode
+        self.cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
+
+    def run(self) -> None:
+        try:
+            import codeplug_advisor
+
+            advisor = codeplug_advisor.Advisor(self.data, cancel_event=self.cancel_event)
+            method = advisor.suggest_fixes if self.mode == "fix" else advisor.suggest_expansions
+            baseline, recommendations = method(
+                self.codeplug_name, progress=lambda done, total, text: self.progress.emit(done, total, text)
+            )
+            self.finished_advice.emit(baseline, recommendations)
+        except Exception as exc:  # noqa: BLE001 - shown in the widget, never a crash
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+def _find_main_window() -> Any:
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        return None
+    for widget in app.topLevelWidgets():
+        if isinstance(widget, MainWindow):
+            return widget
+    return None
+
+
+class RecommendationsWidget(QWidget):
+    """The "Empfehlungen" tab of a failed codeplug (mode "fix": proposals that make it fit
+    its device) and the "Platz nutzen" tab of a generated one (mode "expand": proposals that
+    use free space, keeping codeplug_advisor.EXPANSION_RESERVE_PERCENT). Phase 1c of the
+    assistant plan - no AI: every proposal is a simulated config change with its numbers and
+    the exact YAML diff, applied only when the user clicks "Übernehmen", through
+    MainWindow.apply_config_change() (undoable, unsaved until the user saves)."""
+
+    def __init__(self, codeplug_name: str, mode: str, config_path: Path | None = None, parent=None):
+        super().__init__(parent)
+        self.codeplug_name = codeplug_name
+        self.mode = mode
+        self.config_path = config_path
+        self._worker: AdvisorWorker | None = None
+        self._source_data: dict[str, Any] | None = None
+        self._recommendations: list = []
+
+        intro = QLabel(
+            tr(
+                "Die Empfehlungen probieren Änderungen an der Konfiguration aus und rechnen jede "
+                "vollständig durch (ohne Live-Abfragen bei BrandMeister). Sie sehen jede Änderung "
+                "mit ihren Folgen, bevor Sie sie übernehmen; danach speichern und neu generieren."
+            ) if mode == "fix" else tr(
+                "Vorschläge, den freien Platz zu nutzen - jeder lässt mindestens 10 % Reserve "
+                "bei Kanälen und Zonen, damit neue Relais aus den Live-Daten noch passen."
+            )
+        )
+        intro.setWordWrap(True)
+        self.compute_button = QPushButton(
+            tr("Empfehlungen berechnen") if mode == "fix" else tr("Vorschläge berechnen")
+        )
+        self.compute_button.clicked.connect(self._compute)
+        self.cancel_button = QPushButton(tr("Abbrechen"))
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self._cancel)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.compute_button)
+        buttons.addWidget(self.cancel_button)
+        buttons.addStretch(1)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setVisible(False)
+        self.status_label = QLabel()
+        self.status_label.setWordWrap(True)
+        self.list_widget = QListWidget()
+        self.list_widget.currentRowChanged.connect(self._show_details)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(self.list_widget)
+        splitter.addWidget(self.details)
+        self.apply_button = QPushButton(tr("Übernehmen"))
+        self.apply_button.setEnabled(False)
+        self.apply_button.clicked.connect(self._apply)
+        apply_row = QHBoxLayout()
+        apply_row.addStretch(1)
+        apply_row.addWidget(self.apply_button)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(intro)
+        layout.addLayout(buttons)
+        layout.addWidget(self.progress_bar)
+        layout.addWidget(self.status_label)
+        layout.addWidget(splitter, 1)
+        layout.addLayout(apply_row)
+
+    def _current_data(self) -> dict[str, Any]:
+        main_window = _find_main_window()
+        if main_window is not None and (
+            self.config_path is None or main_window.current_path is None
+            or Path(main_window.current_path) == Path(self.config_path)
+        ):
+            return main_window.collect()
+        return load_yaml(self.config_path or USER_CONFIG_PATH)
+
+    def _compute(self) -> None:
+        if self._worker is not None:
+            return
+        self._source_data = self._current_data()
+        self._recommendations = []
+        self.list_widget.clear()
+        self.details.clear()
+        self.apply_button.setEnabled(False)
+        self.compute_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.progress_bar.setVisible(True)
+        self.progress_bar.setRange(0, 0)
+        self.status_label.setText(tr("Rechne die aktuelle Konfiguration durch …"))
+        worker = AdvisorWorker(copy.deepcopy(self._source_data), self.codeplug_name, self.mode, self)
+        worker.progress.connect(self._on_progress)
+        worker.finished_advice.connect(self._on_finished)
+        worker.failed.connect(self._on_failed)
+        worker.finished.connect(self._on_worker_done)
+        self._worker = worker
+        worker.start()
+
+    def _cancel(self) -> None:
+        if self._worker is not None:
+            self._worker.cancel()
+            self.status_label.setText(tr("Wird abgebrochen …"))
+
+    def cancel_running(self) -> None:
+        self._cancel()
+
+    def _on_worker_done(self) -> None:
+        self._worker = None
+        self.compute_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.progress_bar.setVisible(False)
+
+    def _on_progress(self, done: int, total: int, text: str) -> None:
+        self.progress_bar.setRange(0, max(1, total))
+        self.progress_bar.setValue(done)
+        self.status_label.setText(tr("Probiere: {change}").format(change=text))
+
+    def _on_failed(self, message: str) -> None:
+        self.status_label.setText(tr("Empfehlungen konnten nicht berechnet werden: {error}").format(error=message))
+
+    def _on_finished(self, baseline, recommendations) -> None:
+        self._recommendations = list(recommendations)
+        if not baseline.ok:
+            self.status_label.setText(
+                tr("Die Konfiguration lässt sich nicht durchrechnen: {error}").format(error=baseline.failure)
+            )
+            return
+        violations = baseline.violations
+        state = (
+            tr("Aktuell: {channels} Kanäle, {zones} Zonen - {count} Grenzen überschritten.").format(
+                channels=baseline.channels, zones=baseline.zones, count=len(violations)
+            ) if violations else
+            tr("Aktuell: {channels} Kanäle, {zones} Zonen - passt ins Gerät.").format(
+                channels=baseline.channels, zones=baseline.zones
+            )
+        )
+        if self.mode == "fix" and not violations:
+            state += " " + tr("Nichts zu beheben - vielleicht wurde die Konfiguration seit dem Generieren schon geändert.")
+        if not self._recommendations:
+            state += " " + (
+                tr("Keine automatische Lösung gefunden - siehe Log für die Einzelheiten.")
+                if self.mode == "fix" and violations else
+                tr("Kein Vorschlag gefunden, der die Reserve einhält.") if self.mode != "fix" else ""
+            )
+        if baseline.approximate:
+            state += " " + tr("(Ohne Radio-Horizon-Abdeckung gerechnet - sie ist noch nicht berechnet.)")
+        self.status_label.setText(state)
+        for rec in self._recommendations:
+            if self.mode == "fix":
+                verdict = tr("passt") if rec.result.fits else tr("passt noch nicht")
+                numbers = tr("{channels} Kanäle (-{lost})").format(
+                    channels=rec.result.channels, lost=rec.channels_lost
+                )
+            else:
+                verdict = tr("passt")
+                numbers = tr("{channels} Kanäle (+{gained})").format(
+                    channels=rec.result.channels, gained=rec.channels_gained
+                )
+            self.list_widget.addItem(f"{rec.change.summary_text()}  -  {verdict}, {numbers}")
+        if self._recommendations:
+            self.list_widget.setCurrentRow(0)
+
+    def _show_details(self, row: int) -> None:
+        if not (0 <= row < len(self._recommendations)) or self._source_data is None:
+            self.details.clear()
+            self.apply_button.setEnabled(False)
+            return
+        import config_tools
+
+        rec = self._recommendations[row]
+        lines = [
+            rec.change.summary_text(),
+            "",
+            tr("Ergebnis: {channels} Kanäle, {zones} Zonen.").format(
+                channels=rec.result.channels, zones=rec.result.zones
+            ),
+            tr("Geschrieben in: {target}").format(
+                target=tr("globale Zonen") if rec.change.target == "global" else rec.change.target
+            ),
+        ]
+        if rec.result.approximate:
+            lines.append(tr("Näherung: ohne Radio-Horizon-Abdeckung gerechnet."))
+        for usage in rec.result.violations:
+            lines.append(tr("Noch überschritten: {key} {used}/{maximum} {scope}").format(
+                key=usage.key, used=usage.used, maximum=usage.maximum, scope=usage.scope
+            ))
+        lines += ["", tr("Änderung an der Konfiguration:"), config_tools.config_diff(self._source_data, rec.change.data)]
+        self.details.setPlainText("\n".join(lines))
+        self.apply_button.setEnabled(True)
+
+    def _apply(self) -> None:
+        row = self.list_widget.currentRow()
+        if not (0 <= row < len(self._recommendations)) or self._source_data is None:
+            return
+        rec = self._recommendations[row]
+        main_window = _find_main_window()
+        normalize = getattr(main_window, "_without_ui_state", lambda data: data)
+        if normalize(self._current_data()) != normalize(self._source_data):
+            QMessageBox.information(
+                self, tr("Konfiguration geändert"),
+                tr("Die Konfiguration wurde seit der Berechnung geändert. Bitte neu berechnen."),
+            )
+            return
+        summary = rec.change.summary_text()
+        if main_window is not None and (
+            self.config_path is None or main_window.current_path is None
+            or Path(main_window.current_path) == Path(self.config_path)
+        ):
+            main_window.apply_config_change(rec.change.data, rec.change.summary, actor="recommendation")
+            self.status_label.setText(tr(
+                "Übernommen: {change}. Rückgängig mit Strg+Z im Hauptfenster; speichern und neu "
+                "generieren, damit es wirkt."
+            ).format(change=summary))
+        else:
+            import config_store
+
+            path = self.config_path or USER_CONFIG_PATH
+            config_store.write_config(path, rec.change.data)
+            config_store.append_change_log(path, actor="recommendation", summary=rec.change.summary)
+            self.status_label.setText(tr("Übernommen und gespeichert: {change}.").format(change=summary))
+        self._source_data = None
+        self.apply_button.setEnabled(False)
+
+
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
@@ -20020,6 +20285,8 @@ class CodeplugViewerWidget(QWidget):
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
         # Same for a running VR-N76 Bluetooth job (cooperative cancel, see VgcBluetoothWidget).
         self._bluetooth_widgets: list[VgcBluetoothWidget] = []
+        # Running recommendation computations, cancelled with the window (see below).
+        self._recommendation_widgets: list[RecommendationsWidget] = []
 
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
@@ -20106,6 +20373,9 @@ class CodeplugViewerWidget(QWidget):
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
                     )
                 file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
+                expand_widget = RecommendationsWidget(codeplug_dir.name, "expand", self._config_path)
+                self._recommendation_widgets.append(expand_widget)
+                file_tabs.addTab(expand_widget, tr("Platz nutzen"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path, snapshot), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug
@@ -20122,6 +20392,12 @@ class CodeplugViewerWidget(QWidget):
                     self.codeplug_status_bar.update_stats(codeplug_dir.name, stats)
             if log_path.exists():
                 file_tabs.addTab(_load_log_into_view(log_path, failed=failed), tr("Log"))
+            if failed and snapshot is not None:
+                # A snapshot of a failed run exists only for a device-limits refusal - the
+                # case the recommendations can fix (owner: a button on the error page).
+                fix_widget = RecommendationsWidget(codeplug_dir.name, "fix", self._config_path)
+                self._recommendation_widgets.append(fix_widget)
+                file_tabs.addTab(fix_widget, tr("Empfehlungen"))
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
                 self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
@@ -20172,6 +20448,8 @@ class CodeplugViewerWidget(QWidget):
             widget.cancel_running_action()
         for widget in self._bluetooth_widgets:
             widget.cancel_running_action()
+        for widget in self._recommendation_widgets:
+            widget.cancel_running()
 
 
 class CodeplugViewerDialog(QDialog):
@@ -22607,6 +22885,11 @@ class MainWindow(QMainWindow):
         # build_default_cpgen_config() rather than an actual load/save of USER_CONFIG_PATH)
         # always counts as dirty, since nothing has been saved yet.
         self._saved_snapshot: dict[str, Any] | None = None
+        # Config states before each applied recommendation/assistant change (collect()
+        # snapshots) - Strg+Z/Strg+Y in the "Bearbeiten" menu. Only those changes are
+        # recorded: the form fields keep their own Qt undo. Cleared when a file is loaded.
+        self._undo_stack: list[dict[str, Any]] = []
+        self._redo_stack: list[dict[str, Any]] = []
         # "Zuletzt geöffnet" (recent files, up to 20, most-recent-first) - USER_SETTINGS_PATH's
         # only content; unlike _saved_snapshot this needs no separate dirty-tracking snapshot
         # at all, since it's persisted immediately on every change (_add_recent_file()/
@@ -23038,6 +23321,18 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         quit_action = menu.addAction(tr("&Beenden"))
         quit_action.triggered.connect(self.close)
+
+        edit_menu = self.menuBar().addMenu(tr("&Bearbeiten"))
+        self._undo_action = edit_menu.addAction(tr("Übernommene Änderung &rückgängig"))
+        self._undo_action.setShortcut(QKeySequence.StandardKey.Undo)
+        self._undo_action.triggered.connect(self.undo_config_change)
+        self._redo_action = edit_menu.addAction(tr("Übernommene Änderung &wiederherstellen"))
+        self._redo_action.setShortcut(QKeySequence.StandardKey.Redo)
+        self._redo_action.triggered.connect(self.redo_config_change)
+        edit_menu.addSeparator()
+        change_log_action = edit_menu.addAction(tr("Änderungsprotokoll anzeigen"))
+        change_log_action.triggered.connect(self._show_change_log)
+        self._update_undo_actions()
 
         tools_menu = self.menuBar().addMenu(tr("&Tools"))
         generate_menu_action = tools_menu.addAction(tr("▶ &Alle Codeplugs generieren"))
@@ -23651,6 +23946,83 @@ class MainWindow(QMainWindow):
         ]
         return stripped
 
+    def apply_config_change(self, data: dict[str, Any], summary: Any, *, actor: str) -> None:
+        """Load a changed config mapping (a recommendation, later the assistant) into the
+        form - unsaved, undoable, and recorded in the change log (T3 of the assistant plan).
+        Only the GUI writes while it runs; saving stays the user's own step."""
+        import config_store
+        import config_tools
+
+        before = self.collect()
+        self._undo_stack.append(before)
+        self._redo_stack.clear()
+        self._populate(data)
+        self._update_undo_actions()
+        if self.current_path is not None:
+            config_store.append_change_log(
+                self.current_path, actor=actor, summary=summary,
+                details={"diff": config_tools.config_diff(before, self.collect()), "saved": False},
+            )
+        self.statusBar().showMessage(
+            tr("Übernommen (noch nicht gespeichert): {change}").format(change=i18n.render(summary, separator="; "))
+        )
+        self._request_background_replan()
+
+    def undo_config_change(self) -> None:
+        if not self._undo_stack:
+            return
+        self._redo_stack.append(self.collect())
+        self._populate(self._undo_stack.pop())
+        self._update_undo_actions()
+        self.statusBar().showMessage(tr("Übernommene Änderung rückgängig gemacht."))
+
+    def redo_config_change(self) -> None:
+        if not self._redo_stack:
+            return
+        self._undo_stack.append(self.collect())
+        self._populate(self._redo_stack.pop())
+        self._update_undo_actions()
+        self.statusBar().showMessage(tr("Übernommene Änderung wiederhergestellt."))
+
+    def _log_saved_change(self, before: dict[str, Any] | None, after: dict[str, Any]) -> None:
+        """Change log entry for a save (T3): the diff against the last saved state, so the
+        user's own edits stand next to applied recommendations. Nothing when unchanged."""
+        import config_store
+        import config_tools
+
+        if self.current_path is None or before is None:
+            return
+        diff = config_tools.config_diff(before, after)
+        if diff:
+            config_store.append_change_log(
+                self.current_path, actor="user", summary=i18n.message("Konfiguration gespeichert"),
+                details={"diff": diff},
+            )
+
+    def _update_undo_actions(self) -> None:
+        if hasattr(self, "_undo_action"):
+            self._undo_action.setEnabled(bool(self._undo_stack))
+            self._redo_action.setEnabled(bool(self._redo_stack))
+
+    def _show_change_log(self) -> None:
+        import config_store
+
+        entries = config_store.read_change_log(self.current_path) if self.current_path else []
+        text = "\n\n".join(
+            f"{entry.get('time', '')}  [{entry.get('actor', '')}]  {i18n.render(entry.get('summary', ''), separator='; ')}"
+            + (f"\n{entry['reason']}" if entry.get("reason") else "")
+            + (f"\n{entry['details']['diff']}" if isinstance(entry.get("details"), dict) and entry['details'].get("diff") else "")
+            for entry in entries
+        ) or tr("Noch keine Einträge.")
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Änderungsprotokoll"))
+        dialog.resize(800, 600)
+        view = QPlainTextEdit(text)
+        view.setReadOnly(True)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(view)
+        dialog.exec()
+
     def is_dirty(self) -> bool:
         return self._without_ui_state(self.collect()) != self._without_ui_state(self._saved_snapshot)
 
@@ -23910,6 +24282,9 @@ class MainWindow(QMainWindow):
         self._update_window_title()
         self._populate(data)
         self._saved_snapshot = self.collect()
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        self._update_undo_actions()
         self._warn_bandplan_overrides(path)
         if path.exists():
             self._add_recent_file(path)
@@ -24095,6 +24470,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
             QMessageBox.critical(self, tr("Fehler beim Speichern"), f"{self.current_path}:\n{exc}")
             return False
+        self._log_saved_change(self._saved_snapshot, data)
         self._saved_snapshot = data
         # A freshly typed token/key was just written to disk (see values()'s own
         # _resolve_secret()) - clear its field back to empty and let the hint label take

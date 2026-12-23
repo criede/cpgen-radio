@@ -1,0 +1,243 @@
+"""Operations on the raw config mapping (cpgen-config.yaml as a dict, secrets decrypted) for
+the recommendations, the MCP server and later the chat assistant.
+
+Every operation returns a ConfigChange: a description and the new mapping, never writes
+anything itself. Writing is config_store.write_config() (file mode) or the GUI's own apply
+path (MainWindow._apply_config_change()), each after the user saw the diff - T4 of the
+assistant plan: everything a tool builds is an ordinary, visible config entry.
+
+Where a zone setting goes: with expert mode on, a codeplug's own "zones:" block overrides
+the global one (config.CpgenConfig.codeplugs(), lists replace rather than merge), so a
+change for one codeplug is written there; with expert mode off the per-codeplug blocks are
+ignored at generation time, so the change goes into the global "zones:" block, which is
+then what every codeplug reads."""
+
+from __future__ import annotations
+
+import copy
+import difflib
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import yaml
+
+import config
+import i18n
+
+MASK = "***"
+
+
+@dataclass
+class ConfigChange:
+    """One proposed change. `summary` is an i18n.message (shown with i18n.render());
+    `data` the complete new mapping; `target` where it was written ("global" or a codeplug
+    name); `key`/`value` the zone setting it changes, for a short machine-readable form."""
+
+    summary: Any  # an i18n.message, or a list of them for a combined change
+    data: dict[str, Any]
+    target: str
+    key: str = ""
+    value: Any = None
+    tags: list[str] = field(default_factory=list)
+
+    def summary_text(self, language: Callable[[str], str] | None = None) -> str:
+        return i18n.render(self.summary, language, separator="; ")
+
+    def as_dict(self, before: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "summary": i18n.render(self.summary, i18n.english, separator="; "),
+            "target": self.target,
+            "key": self.key,
+            "value": self.value,
+            "diff": config_diff(before, self.data),
+        }
+
+
+def expert_mode(data: dict[str, Any]) -> bool:
+    # Same default as config.CpgenConfig: absent means on.
+    return bool(data.get("expert_mode", True))
+
+
+def codeplug_name(entry: dict[str, Any]) -> str:
+    return f"{entry.get('callsign') or '?'}-{entry.get('device_id') or '?'}"
+
+
+def codeplug_names(data: dict[str, Any]) -> list[str]:
+    return [codeplug_name(entry) for entry in data.get("codeplugs") or [] if isinstance(entry, dict)]
+
+
+def find_codeplug(data: dict[str, Any], name: str) -> int:
+    for index, entry in enumerate(data.get("codeplugs") or []):
+        if isinstance(entry, dict) and codeplug_name(entry) == name:
+            return index
+    raise KeyError(f"no codeplug named {name!r}")
+
+
+def masked(data: dict[str, Any]) -> dict[str, Any]:
+    """`data` with every secret (config.SECRET_FIELD_PATHS) replaced by MASK - for anything
+    shown to a model or written to a log."""
+    result = copy.deepcopy(data)
+    for section, key in config.SECRET_FIELD_PATHS:
+        block = result.get(section)
+        if isinstance(block, dict) and block.get(key):
+            block[key] = MASK
+    return result
+
+
+def config_diff(before: dict[str, Any], after: dict[str, Any]) -> str:
+    """Unified YAML diff of two mappings, secrets masked - what the user confirms."""
+    def lines(data: dict[str, Any]) -> list[str]:
+        return yaml.safe_dump(masked(data), allow_unicode=True, sort_keys=False).splitlines(keepends=True)
+
+    return "".join(difflib.unified_diff(lines(before), lines(after), "before", "after", n=2))
+
+
+def _zone_block_for_write(data: dict[str, Any], codeplug: str | None) -> tuple[dict[str, Any], str]:
+    if codeplug is not None and expert_mode(data):
+        entry = data["codeplugs"][find_codeplug(data, codeplug)]
+        if not isinstance(entry.get("zones"), dict):
+            entry["zones"] = {}
+        return entry["zones"], codeplug
+    if not isinstance(data.get("zones"), dict):
+        data["zones"] = {}
+    return data["zones"], "global"
+
+
+def effective_zone_value(data: dict[str, Any], codeplug: str | None, key: str, default: Any = None) -> Any:
+    """The value generation would use for one zone setting of one codeplug (per-codeplug
+    override in expert mode, else global)."""
+    if codeplug is not None and expert_mode(data):
+        entry = (data.get("codeplugs") or [])[find_codeplug(data, codeplug)]
+        own = entry.get("zones") if isinstance(entry.get("zones"), dict) else {}
+        if key in own:
+            return own[key]
+    return (data.get("zones") or {}).get(key, default)
+
+
+def set_zone_value(
+    data: dict[str, Any], codeplug: str | None, key: str, value: Any, summary: dict[str, Any],
+    tags: list[str] | None = None,
+) -> ConfigChange:
+    """Set one zone setting (None removes it). The base for every other zone operation."""
+    new = copy.deepcopy(data)
+    block, target = _zone_block_for_write(new, codeplug)
+    if value is None:
+        block.pop(key, None)
+    else:
+        block[key] = copy.deepcopy(value)
+    return ConfigChange(summary=summary, data=new, target=target, key=key, value=value, tags=list(tags or []))
+
+
+def set_countries(data, codeplug, countries: list[str]) -> ConfigChange:
+    return set_zone_value(
+        data, codeplug, "countries", list(countries),
+        i18n.message("Länder: {countries}", countries=[i18n.country_message(c) for c in countries]), ["countries"],
+    )
+
+
+def remove_country(data, codeplug, country: str) -> ConfigChange:
+    current = [c for c in effective_zone_value(data, codeplug, "countries", []) or [] if c != country]
+    return set_zone_value(
+        data, codeplug, "countries", current,
+        i18n.message("Land {country} entfernen", country=i18n.country_message(country)), ["countries", "shrink"],
+    )
+
+
+def set_geo_zone_radius(data, codeplug, zone_name: str, radius_km: float) -> ConfigChange:
+    zones = copy.deepcopy(effective_zone_value(data, codeplug, "geo_zones", []) or [])
+    for zone in zones:
+        if isinstance(zone, dict) and zone.get("name") == zone_name:
+            old = zone.get("radius_km")
+            zone["radius_km"] = round(float(radius_km), 1)
+            return set_zone_value(
+                data, codeplug, "geo_zones", zones,
+                i18n.message(
+                    "Geo-Zone {zone}: Radius {old} km -> {new} km",
+                    zone=zone_name, old=old, new=zone["radius_km"],
+                ),
+                ["geo_radius", "shrink" if float(radius_km) < float(old or 0) else "grow"],
+            )
+    raise KeyError(f"no geo zone named {zone_name!r}")
+
+
+def remove_list_entry(data, codeplug, key: str, entry: str, summary: dict[str, Any]) -> ConfigChange:
+    current = [v for v in effective_zone_value(data, codeplug, key, []) or [] if v != entry]
+    return set_zone_value(data, codeplug, key, current, summary, [key, "shrink"])
+
+
+def remove_dok_zone(data, codeplug, dok: str) -> ConfigChange:
+    return remove_list_entry(
+        data, codeplug, "dok_zones", dok, i18n.message("OV-Zone {dok} entfernen", dok=dok)
+    )
+
+
+def remove_distrikt_zone(data, codeplug, distrikt: str) -> ConfigChange:
+    return remove_list_entry(
+        data, codeplug, "dok_distrikt_zones", distrikt,
+        i18n.message("Distrikt-Zone {distrikt} entfernen", distrikt=distrikt),
+    )
+
+
+def set_dok_neighbor_degree(data, codeplug, degree: int) -> ConfigChange:
+    import codeplug as codeplug_module
+
+    old = codeplug_module.dok_neighbor_degree({"dok_neighbor_degree": effective_zone_value(data, codeplug, "dok_neighbor_degree")})
+    return set_zone_value(
+        data, codeplug, "dok_neighbor_degree", int(degree),
+        i18n.message("OV-Zonen: Nachbar-OVs bis Grad {old} -> {new}", old=old, new=int(degree)),
+        ["dok_neighbor_degree", "shrink" if degree < old else "grow"],
+    )
+
+
+def set_flag(data, codeplug, key: str, value: bool, summary: dict[str, Any], tags: list[str]) -> ConfigChange:
+    return set_zone_value(data, codeplug, key, bool(value), summary, tags)
+
+
+def exclude_repeater(data, codeplug, callsign: str) -> ConfigChange:
+    current = list(effective_zone_value(data, codeplug, "exclude_repeaters", []) or [])
+    if callsign.upper() not in {str(c).upper() for c in current}:
+        current.append(callsign.upper())
+    return set_zone_value(
+        data, codeplug, "exclude_repeaters", sorted(current),
+        i18n.message("Relais {callsign} nie aufnehmen", callsign=callsign.upper()), ["pin"],
+    )
+
+
+def summarize_intent(data: dict[str, Any], codeplug: str | None = None) -> list[dict[str, Any]]:
+    """What the configuration is evidently meant to do, as i18n.messages - the basis for
+    recommendations that keep the user's intent ("keep the home area, drop the far
+    country zones") instead of only counting channels."""
+    names = [codeplug] if codeplug else codeplug_names(data)
+    result: list[dict[str, Any]] = []
+    for name in names:
+        index = find_codeplug(data, name)
+        entry = data["codeplugs"][index]
+        result.append(i18n.message(
+            "{name}: {manufacturer} {model}", name=name,
+            manufacturer=entry.get("manufacturer") or "Anytone", model=entry.get("model") or "?",
+        ))
+        countries = effective_zone_value(data, name, "countries", []) or []
+        if countries:
+            result.append(i18n.message(
+                "Länder (alle Relais als Länderzonen): {countries}",
+                countries=[i18n.country_message(c) for c in countries],
+            ))
+        if effective_zone_value(data, name, "generate_country_zones", True) is False:
+            result.append(i18n.message("Keine Länderzonen - nur gezielte Zonen"))
+        for zone in effective_zone_value(data, name, "geo_zones", []) or []:
+            if isinstance(zone, dict):
+                result.append(i18n.message(
+                    "Geo-Zone {zone}: {mode}, {radius} km um {points}",
+                    zone=zone.get("name"), mode=zone.get("mode") or "area", radius=zone.get("radius_km"),
+                    points=", ".join(str(p) for p in zone.get("points") or []),
+                ))
+        doks = effective_zone_value(data, name, "dok_zones", []) or []
+        if doks:
+            result.append(i18n.message("OV-Zonen: {doks}", doks=", ".join(doks)))
+        distrikte = effective_zone_value(data, name, "dok_distrikt_zones", []) or []
+        if distrikte:
+            result.append(i18n.message("Distrikt-Zonen: {distrikte}", distrikte=", ".join(distrikte)))
+        excluded = effective_zone_value(data, name, "exclude_repeaters", []) or []
+        if excluded:
+            result.append(i18n.message("Nie aufnehmen: {callsigns}", callsigns=", ".join(excluded)))
+    return result
