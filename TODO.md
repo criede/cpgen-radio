@@ -748,6 +748,32 @@ Decisions (owner accepted the recommendations):
     - Templates "Zuhause", "Unterwegs", "Notfunk" in the GUI. The assistant maps a
       description ("drinnen am Handfunkgerät" vs "Notfunk mit Mast") to a profile and asks
       when unsure.
+  - Split an area zone into overlapping GPS roaming zones (owner request; AnyTone GPS
+    roaming).
+    - Facts in code: at most `max_gps_roaming_zones` (32) circle entries, confirmed from a
+      real export; written sorted ascending by radius; each flagged zone's circle is
+      today the smallest circle enclosing its geo zone or Voronoi cell
+      (`_build_gps_roaming_zones()`); alphabetical split chunks never get GPS roaming (owner
+      rule).
+    - Goal: the radio switches by itself to a zone holding the nearby (or reachable)
+      repeaters wherever it is in the area.
+    - `suggest_gps_tiling(zone, budget)`: partition the area into k cells, with k at most
+      the free GPS roaming slots and also within the zone limit. Constraints:
+      - cell size adapts to repeater density (small in cities, large in the country), via
+        weighted Voronoi or H3 like the existing code - no second tiling algorithm where
+        the DOK Voronoi code can be reused;
+      - each cell's zone holds its repeaters plus an overlap margin (or those reachable
+        from anywhere in the cell, via Radio Horizon), so nothing is lost at a boundary
+        or while the radio switches;
+      - each zone fits `max_channels_per_zone`, or the cell is split further rather than
+        truncated;
+      - circle = smallest enclosing circle (existing code).
+    - Objective: fewest cells that fit, or the best coverage for a given slot budget; the
+      overlap width is a user setting.
+    - Show: cells on the map, channels per cell, used slots N/32, total zone cost.
+    - Open, needs a real radio test with the owner: which circle wins where circles overlap
+      (the ascending-radius order suggests smallest first), and how the radio behaves when
+      leaving every circle. The overlap design depends on it.
   - Greedy multi-constraint packing (knapsack-like): take the best value per space, check
     it with `simulate`, repeat. The model never guesses numbers.
   - Reserve: fill only up to a configurable margin (default about 90%), because live
