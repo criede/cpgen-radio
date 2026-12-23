@@ -577,13 +577,14 @@ Owner-requested plan (2026-12-23), nothing built yet. Goal: change the config by
 later a chat panel in the GUI. Changes show live when the GUI runs; the server still works
 when it doesn't. No code duplication: every route calls the same core.
 
-```
+```text
 MCP client --stdio--> cpgen-mcp --+-- GUI running --> named pipe --> GUI applies to form, diff dialog, live
                                   +-- GUI closed   --> config_store: file, lock, hash check, atomic write
                          both routes call config_tools (shared core)
 ```
 
 Decisions (owner accepted the recommendations):
+
 - stdio to the client, no login: the trust boundary is the OS user. No HTTP server in the
   GUI (port, token, DNS rebinding, GIL load, GUI-only) - the GUI is reached through a
   user-only `QLocalServer` named pipe instead.
