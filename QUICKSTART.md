@@ -106,5 +106,6 @@ Details: [FEATURES.md](FEATURES.md).
 - **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
   tab - no expert mode needed; every codeplug uses the global zones.
 - **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
-  and the finer settings; you only need it when radios need different settings or zones:
+  and the finer settings; you only need it when radios need different settings or zones, or a codeplug needs its
+  own callsign (e.g. a club station):
   [README](README.md#expert-mode).

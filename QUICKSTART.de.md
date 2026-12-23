@@ -111,5 +111,6 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen.
 - **Expert-Modus** (Tab „Allgemein“; in einer neuen Konfiguration aus) zeigt eigene
   Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst, wenn Geräte
-  unterschiedliche Einstellungen oder Zonen brauchen:
+  unterschiedliche Einstellungen oder Zonen brauchen oder ein Codeplug ein eigenes Rufzeichen
+  bekommt (z. B. eine Klubstation):
   [README](README.de.md#expert-modus).
