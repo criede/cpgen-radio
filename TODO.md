@@ -696,6 +696,9 @@ Decisions (owner accepted the recommendations):
   - Models:
     - candidates: Qwen3.5-4B/9B, Gemma 4 E4B, Bonsai-8B, Qwen4-35B-A3B (replaces
       Qwen3.5-35B-A3B, released 2026-12);
+    - Meta Muse Glimmer 1.5 30B (Apache 2.0, dense; smarter than Qwen4-35B-A3B per
+      Artificial Analysis 31 vs 24, but dense means a 24 GB GPU for speed - slow on CPU or an
+      8 GB GPU; parallel tool calls had format quirks in a BFCL run);
     - optional, only on a 96-128 GB RAM workstation: Qwen3.8-Flash-Next (125B, 6B active,
       Qwen Community License, needs a recent llama.cpp; tool calling unverified);
     - reference: Haiku 5.5 and Sonnet 5.5.
@@ -704,6 +707,7 @@ Decisions (owner accepted the recommendations):
   - Hardware recommendation in FEATURES.md. Expected, to be confirmed by the test:
     - 8 GB GPU: Qwen3.5-9B;
     - 32 GB RAM: Qwen4-35B-A3B (MoE);
+    - 24 GB GPU: Muse Glimmer 1.5 30B (best local advice quality);
     - weak CPU: 4B or Bonsai.
 - [ ] Stays GUI-only:
   - map and zone drawing;
