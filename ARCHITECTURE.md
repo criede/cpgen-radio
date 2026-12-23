@@ -677,6 +677,40 @@ only ever applied to a license-free zone's fixed analog channels
 (`_build_license_free_zones()`) - `anytone._digital_channel()` never checked it at all,
 since no DMR channel had ever needed it before this. It now does.
 
+## Recommendations, change log and MCP server
+
+The generation loop in `cpgen.main()` is split: `generation_context()` loads what every
+codeplug of a run shares (sources, BrandMeister client and talkgroup catalog, OV data, CEPT
+data) and `assemble_codeplug()` builds one codeplug up to its manufacturer files (raises
+`AssemblyFailed` for a handled failure). `main()` adds the radius write-back, CPSProgrammer/
+qdmr files, `_check_device_limits()`, the view snapshot, the generation diff
+(`generation-diff.json` from the previous `view-snapshot.json`), PDF and file writing.
+
+`codeplug_analysis.py` turns a built codeplug into data: `limit_usages()` (used/max per
+device limit, the input of `_check_device_limits()`), `diagnose()` (violations, headroom,
+load per zone kind from the name markers and DOK/Distrikt bookkeeping), `explain_repeater()`
+and `generation_diff()`.
+
+`config_tools.py` holds operations on the raw config mapping (secrets decrypted); each
+returns a `ConfigChange` (new mapping, `i18n.message` summary, target block) and never
+writes. A zone change goes into the codeplug's own `zones:` with expert mode on, else into
+the global block (where generation reads it). `codeplug_advisor.Advisor` simulates a mapping
+with `CpgenConfig.from_dict()` + `assemble_codeplug(live_extras=False)` under
+`radiohorizon_zones.cached_only()` and builds fixes/expansions from it (DECISIONS #546, #549).
+
+`config_store.py` is the single config writer (lock, hash check, `.bak`, atomic write) and
+keeps the change log `<config>.changes.jsonl`. GUI side: `RecommendationsWidget` (tabs
+"Empfehlungen"/"Platz nutzen" in `CodeplugViewerWidget`) runs an `AdvisorWorker`
+(`_LowPriorityThread`, halts the Radio Horizon background) on a `MainWindow.collect()`
+snapshot and applies through `MainWindow.apply_config_change()` (undo/redo stacks of
+`collect()` states, `_populate()`, change-log entry; unsaved until the user saves).
+
+`cpgen_mcp.py` is an stdio MCP server (mcp 2.x `MCPServer`) over the same functions, in file
+mode: proposals are kept in memory with the file hash they were computed on and written by
+`config_store.write_config(expected_sha256=...)`. Its guide topics are the `## ` sections of
+`docs/assistant.md`; `read_document` cuts README/FEATURES/QUICKSTART sections at runtime.
+Packaged as the console executable `cpgen-mcp` beside `cpgen-cli`.
+
 ## Config model
 
 `cpgen-config.yaml` has global sections (`zones:`, `contacts:`, `talkgroups:`, `generic:`,
@@ -1571,7 +1605,8 @@ resolves it from `sys._MEIPASS`. Every platform release job locates the bundled 
 and verifies its JSONL hello event. `add_cli()` then builds `cpgen.py` (`cli()`) a second
 time as a console onedir `cpgen-cli`, copies only its executable beside `cpgen` (and into
 `cpgen.app/Contents/MacOS` on macOS), adds any `_internal` file the GUI build lacks, and runs
-`cpgen-cli --help` as a check; the Linux packages link it to `/usr/bin/cpgen-cli`. Its `build_icon()`
+`cpgen-cli --help` as a check; the Linux packages link it to `/usr/bin/cpgen-cli`. The MCP
+server `cpgen-mcp` (`cpgen_mcp.py`) is built and checked the same way (`add_cli(name=, entry=)`). Its `build_icon()`
 step first converts the one committed app icon source (`assets/icon.png`) into whatever
 format the current platform's own tooling wants (`.ico` on Windows, `.icns` on macOS, via
 Pillow - not a runtime dependency of cpgen itself, only a build-time one) and passes it to

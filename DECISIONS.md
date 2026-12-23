@@ -9492,3 +9492,58 @@ executable is never in the way.
     macOS sometimes gets no runner at all - marking latest after Windows would point the
     Linux/macOS links at missing files. A failed platform build now keeps the previous
     release latest for every platform.
+
+546. **One assembly path for generation and simulation (`cpgen.assemble_codeplug()`).**
+    The assistant plan needs "what if" numbers for proposed config changes. A second,
+    lighter pipeline would drift from the real one, so `main()` was split: everything up to
+    the manufacturer's files is `assemble_codeplug()`, shared by `main()` and
+    `codeplug_advisor.simulate()`. A simulation passes `live_extras=False` (skips cluster
+    roaming, static talkgroups and heard contacts - minutes of per-repeater BrandMeister
+    look-ups that no proposal changes) and runs under `radiohorizon_zones.cached_only()`;
+    an uncached coverage zone repeats the simulation without coverage and marks the result
+    approximate. The radius write-back stays in `main()` only: a simulation never writes.
+
+547. **Limit usages are data; `_check_device_limits()` only words them.**
+    `codeplug_analysis.limit_usages()` returns every limit's used/max rows (per-item limits:
+    rows over the limit plus the largest item, so headroom is always visible).
+    `_check_device_limits()` turns the violating rows into the exact messages it printed
+    before (verified against the old function on synthetic over-limit codeplugs), and
+    `CodeplugLimitError.usages` carries the rows. Diagnosis, recommendations and the MCP
+    server read the rows, never the log text.
+
+548. **Every config write goes through `config_store`.** One writer: cross-process lock,
+    optional hash check against the state a change was computed on (`ConfigChangedError`),
+    `.bak` copy, atomic write, secrets encrypted. GUI saves, `config.save_raw_config()` and
+    the MCP server use it. Changes are logged to `<config>.changes.jsonl` (actor, i18n
+    summary, reason, diff) - transparency for a user who wants control (T3).
+
+549. **Recommendations are deterministic and need no model.** `codeplug_advisor` builds
+    candidates from where the load comes from (country zones, countries, geo radius x0.7,
+    OV neighbour degree, OV/district zones), simulates each, and combines the closest
+    non-fitting one greedily (up to 3 steps), because single changes often fit only by
+    dropping a whole country. Ranking: fits, overload, channels lost, steps. Expansions
+    keep a 10 % reserve on channels and zones (owner: "Reserve ~90 %"). The GUI tabs and
+    the MCP tools call the same functions; an LLM only explains and chooses.
+
+550. **Applied recommendations are unsaved and undoable.** `MainWindow.apply_config_change()`
+    pushes the `collect()` state on an undo stack, loads the new mapping with `_populate()`
+    and leaves saving to the user (Bearbeiten > rückgängig/wiederherstellen, Strg+Z/Y; a
+    focused text field keeps its own Ctrl+Z). The staleness check before applying compares
+    with `_without_ui_state()`; a lazily built codeplug zone editor adds default keys to
+    `collect()` and would otherwise always look changed.
+
+551. **Pin "never include" is a zone key (`exclude_repeaters`).** It filters the repeater
+    pool after `collect_all_repeaters`, so the preview map and `explain_repeater` still see
+    the repeater and can name the pin as the reason. It stays in `zone_filters` and is
+    stripped from `generate_zones()`'s keyword arguments. The GUI writes it even with
+    expert mode off, so a pin set by a tool survives a save.
+
+552. **The MCP server is stdio-only, file mode, mcp 2.x.** No port, no login: the client
+    starts `cpgen-mcp` itself. Writes need a proposal id whose base hash still matches the
+    file; the instructions require showing the diff and the user's consent first. cpgen's
+    prints are redirected to stderr during a tool (stdout is the protocol). Handled
+    refusals are raised as `ToolError` so the model sees the reason. Generation can be
+    switched off (`--no-generate`, `CPGEN_MCP_ALLOW_GENERATE=0`) - not a config key: an
+    unknown top-level key would make the GUI offer to delete it. Until the GUI bridge
+    (phase 3) exists, a write here is not seen by a GUI with unsaved edits; the
+    instructions tell the model to ask the user to close or reload the GUI.

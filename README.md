@@ -1040,6 +1040,16 @@ uv sync
 uv run python python/cpgen.py
 ```
 
+## Recommendations and AI assistants
+
+A codeplug refused for exceeding a device limit gets an "Empfehlungen" tab in the viewer:
+cpgen tries changes to the configuration, computes each one completely and shows the best
+with their numbers and the exact change; "Übernehmen" loads one into the editor (undoable).
+A generated codeplug gets "Platz nutzen" with proposals that use free space and keep a 10 %
+reserve. No AI is needed for this. For Claude Desktop and other MCP clients the packages
+also contain the MCP server `cpgen-mcp`, which offers the same functions to an assistant -
+setup and details in [FEATURES.md](FEATURES.md#mcp-server-claude-desktop-and-other-assistants).
+
 The dependencies are in `pyproject.toml`, pinned with hashes in `uv.lock`
 ([uv](https://docs.astral.sh/uv/)). Without uv: `pip install --group runtime` (pip 25.1 or
 newer), then `python python/cpgen.py`.

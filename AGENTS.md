@@ -74,6 +74,11 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   Leaflet the map pages inline.
 - `generation_progress.py` / `generation_progress_widget.py` - structured JSON progress
   events and the shared generation/preview progress bars; never parse human logs in the GUI.
+- `config_store.py` - the one config writer (lock, hash check, `.bak`, change log).
+  `config_tools.py` - config operations returning a `ConfigChange` (never writing).
+  `codeplug_analysis.py` - limit usages, diagnosis, provenance, generation diff as data.
+  `codeplug_advisor.py` - simulations and recommendations via `cpgen.assemble_codeplug()`.
+  `cpgen_mcp.py` - the stdio MCP server over those (guide text: `docs/assistant.md`).
 
 There is no `tests/` directory and no pytest suite - see "Testing" below.
 
@@ -135,6 +140,10 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   (`_WHEEL_INPUT_FIELD_TYPES`, `config_gui.py`), attached per widget at polish time by
   `_WheelGuardStyle` (`_wheel_guard_targets()`); a new input widget type that reacts to the
   wheel must be added there, and no widget may opt out. Scroll bars are not input fields.
+- **Write the config file only through `config_store`, and change it only through
+  `config_tools` operations** (GUI save, CLI write-back, recommendations, MCP). A second
+  writer would skip the lock, the hash check against concurrent edits, the `.bak` copy and
+  the change log the user relies on to see who changed what (DECISIONS #548).
 - **No app-wide Python event filter, and no `QApplication.notify()` override.** Every Python
   callback Qt makes on the GUI thread must take the GIL; while any Python worker thread is
   busy that is a 5-15 ms wait per callback on Windows. An app-wide filter is called ~500
@@ -326,5 +335,6 @@ releases").
 ## Running it
 
 - GUI: `python python/config_gui.py`
+- MCP server: `python python/cpgen_mcp.py [--config PATH] [--no-generate]` (packaged: `cpgen-mcp`, stdio).
 - CLI: `python python/cpgen.py` (packaged: `cpgen-cli`; options `--config`, `--output-dir`, `--only`; reads `cpgen-config.yaml` from the platform config dir;
   writes output to its configured `output_dir`, defaulting to `~/Documents/cpgen-Radio`)

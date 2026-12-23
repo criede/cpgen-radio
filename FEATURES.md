@@ -78,6 +78,74 @@ default) enables detailed zone/Rust messages. Progress bars, concise status and 
 errors remain available with it off. Progress uses JSON Lines, not parsing of log text;
 after updating, rebuild the Rust binary and restart the GUI.
 
+## Recommendations and free space
+
+When a codeplug exceeds a device limit, cpgen refuses it - it never cuts channels silently.
+The viewer then shows an **Empfehlungen** tab next to the log: **Empfehlungen berechnen**
+tries changes to the configuration and computes each one with the same code a real
+generation uses. How proposals arise:
+
+- The load is located first: how many channels and zones each zone kind (geo, OV, district,
+  country, ...) brings in.
+- Candidates remove load where it comes from: country zones off or only with repeaters no
+  other zone has, one country dropped, a geo-zone radius shrunk by 30 %, fewer OV
+  neighbours, one OV or district zone removed.
+- Each candidate is simulated. When none fits on its own, the closest one is combined with
+  a further change, up to three steps - a combination of gentle changes usually keeps more
+  channels than one drastic change.
+- Order: proposals that fit first, then the fewest channels lost.
+
+A generated codeplug gets a **Platz nutzen** tab doing the opposite: a bigger radius, more
+OV neighbours, country zones back. Only proposals that leave at least 10 % of channels and
+zones free are shown, because the live repeater lists grow and a full codeplug would break
+with the next new repeater.
+
+Each proposal shows its numbers and the exact change to the configuration (YAML diff).
+**Übernehmen** loads it into the editor without saving; **Bearbeiten > Übernommene Änderung
+rückgängig** (Strg+Z) takes it back. Save and generate to use it. A simulation skips the
+live BrandMeister look-ups of a real run (cluster roaming zones, static talkgroups, heard
+contacts) and uses Radio Horizon coverage only when it is already calculated; otherwise the
+proposal says it was computed without coverage.
+
+**Bearbeiten > Änderungsprotokoll** lists every save and every applied change with its diff
+(file `<config>.changes.jsonl` next to the configuration; each write also keeps a `.bak`
+copy). Every generation writes `generation-diff.json` and a log line with the channels and
+zones added, removed or changed since the previous run - including changes in the live data.
+
+The zone filter **Nie aufnehmen** (`exclude_repeaters`) lists callsigns that never go into a
+zone, whatever else is configured.
+
+## MCP server (Claude Desktop and other assistants)
+
+`cpgen-mcp` (in the installation folder next to `cpgen-cli`; from a checkout
+`python python/cpgen_mcp.py`) lets an MCP client such as Claude Desktop work with a cpgen
+configuration: list codeplugs, diagnose limits, compute the recommendations above, explain
+why a repeater is missing, and - after you agreed to a shown diff - write a change and
+generate. It talks over stdio only: the client starts it, there is no network port and no
+login. API tokens are shown as `***`.
+
+Claude Desktop: Settings > Developer > Edit Config, then add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "cpgen": {
+      "command": "C:\\Users\\me\\AppData\\Local\\Programs\\cpgen\\cpgen-mcp.exe",
+      "args": ["--config", "C:\\Users\\me\\.config\\cpgen\\cpgen-config.yaml"]
+    }
+  }
+}
+```
+
+Adjust both paths to your installation and configuration file (`--config` defaults to the
+file the GUI uses). `--no-generate` hides the generate tool. Close the cpgen GUI, or reload
+the file there (Datei > Konfiguration neu einlesen), after the assistant changed the
+configuration - the GUI does not see such a write in its open form yet.
+
+The assistant learns how cpgen works from `docs/assistant.md` (tool `get_guide`) and the
+sections of README/FEATURES (tool `read_document`). It never computes capacities itself;
+every number comes from the generator's own code.
+
 ## Contacts and talkgroups
 
 A geo-zone's `read_static_talkgroups` option pins both the talkgroups currently configured

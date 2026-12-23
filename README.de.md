@@ -1092,6 +1092,17 @@ uv sync
 uv run python python/cpgen.py
 ```
 
+## Empfehlungen und KI-Assistenten
+
+Ein Codeplug, der wegen überschrittener Gerätegrenzen abgelehnt wurde, bekommt im Viewer
+den Reiter „Empfehlungen“: cpgen probiert Änderungen an der Konfiguration aus, rechnet jede
+vollständig durch und zeigt die besten mit ihren Zahlen und der genauen Änderung;
+„Übernehmen“ lädt eine davon in den Editor (rückgängig machbar). Ein erzeugter Codeplug
+bekommt „Platz nutzen“ mit Vorschlägen, die freien Platz nutzen und 10 % Reserve lassen.
+Dafür braucht es keine KI. Für Claude Desktop und andere MCP-Clients enthalten die Pakete
+außerdem den MCP-Server `cpgen-mcp`, der einem Assistenten dieselben Funktionen anbietet -
+Einrichtung und Details in [FEATURES.md](FEATURES.md#mcp-server-claude-desktop-and-other-assistants).
+
 Die Abhängigkeiten stehen in `pyproject.toml`, mit Hashes festgeschrieben in `uv.lock`
 ([uv](https://docs.astral.sh/uv/)). Ohne uv: `pip install --group runtime` (pip 25.1 oder
 neuer), dann `python python/cpgen.py`.

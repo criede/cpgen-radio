@@ -659,6 +659,35 @@ Build order (owner-approved), with transparency before automation:
 11. Phase 6: model test.
 12. T7 docs alongside each phase.
 
+Implementation status (branch `feature/assistant`, first running version, 2026-12-23):
+
+- [x] `config_store.py` single writer (lock, hash check, `.bak`, atomic) - GUI `save_yaml()`
+  uses it; `config.save_raw_config()` is switched over in the working tree but not committed
+  (a local privacy hook blocks staging that file - commit it by hand).
+- [x] `codeplug_analysis.py`: limit usages as data (`_check_device_limits()` reads them;
+  messages unchanged), diagnosis by zone kind, `explain_repeater`, generation diff.
+- [x] `cpgen.assemble_codeplug()`/`GenerationContext`: one assembly path for runs and
+  simulations.
+- [x] T2 generation diff: `generation-diff.json` + log line per run.
+- [x] T3 change log: `<config>.changes.jsonl` (saves, recommendations, MCP), Bearbeiten >
+  Änderungsprotokoll. Not yet searchable; undo to an older state only via `.bak`.
+- [x] T4 pin "never" (`exclude_repeaters`, zone filter box). Missing: pin "always",
+  protected zones.
+- [x] Phase 1c: "Empfehlungen" tab (refused codeplug) and "Platz nutzen" tab (generated
+  codeplug), apply via `MainWindow.apply_config_change()`, undo/redo (Strg+Z/Y).
+- [x] `config_tools.py` (zone operations, masked diff, `summarize_intent`),
+  `codeplug_advisor.py` (`simulate`, `suggest_fixes` with greedy combinations,
+  `suggest_expansions` with 90 % reserve, `explain`).
+- [x] Phase 2 basics: `cpgen_mcp.py` (mcp 2.x `MCPServer`, stdio, 13 tools, 2 prompts,
+  `get_guide`/`read_document`, `docs/assistant.md`), propose/apply with hash check.
+  Missing: elicitation, progress notifications.
+- [x] Phase 4 part: `cpgen-mcp` executable, Linux symlink, `mcp>=2` in `pyproject.toml`.
+  Missing: `.mcpb` bundle in the release workflow.
+- [ ] Still open: T1 in the GUI (right-click "warum drin/fehlt"), T5, phase 1d layout goals,
+  profiles and GPS tiling, phase 1e wizard, phase 3 GUI bridge, phase 5 chat panel, phase 6
+  model test, more `config_tools` operations (codeplugs, talkgroups, APRS, routes, scan
+  lists), output-dir lock, a GUI view of `generation-diff.json`.
+
 - [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
   Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
   `QLocalServer` `UserAccessOption` really user-only on Windows/Linux/macOS.

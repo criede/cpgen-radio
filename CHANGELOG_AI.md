@@ -10,6 +10,18 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Recommendations without AI: a codeplug refused for device limits gets an "Empfehlungen"
+  tab with simulated fixes (numbers, channels lost, YAML diff); a generated one gets "Platz
+  nutzen" with proposals that keep a 10 % reserve. "Übernehmen" loads the change into the
+  editor, undoable with Bearbeiten > rückgängig (Strg+Z); save and generate to use it.
+- Bearbeiten > Änderungsprotokoll lists saves and applied changes with their diff; config
+  writes keep a `.bak` copy.
+- New zone setting "Nie aufnehmen" (`exclude_repeaters`): callsigns that never go into a zone.
+- Each generation logs and stores (`generation-diff.json`) what changed since the previous
+  run - also changes in the live repeater data.
+- New MCP server `cpgen-mcp` for Claude Desktop and other MCP clients: diagnose a codeplug,
+  get recommendations, apply a confirmed change, generate.
+
 - QUICKSTART links every package of the latest release directly (Windows, macOS, each
   Debian/Ubuntu/openSUSE version, portable archives). The Linux packages no longer carry
   the version in their file name, and a new release only becomes "latest" once all
