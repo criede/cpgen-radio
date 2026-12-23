@@ -415,10 +415,20 @@ Abdeckungsprüfung nimmt ihr gemeinsames Gebiet. Aus (0) heißt: nur der Ortsver
 In der DOK-Karte erscheint eine Zelle, die eine Zone als Nachbarn aufnimmt, in der Farbe
 dieser Zone, heller und gestrichelt umrandet; eine selbst ausgewählte Zelle bleibt normal
 gefärbt, auch wenn sie zugleich Nachbar einer anderen Zone ist. Zwei Gebiete sind
-Nachbarn, wenn sie eine gemeinsame Grenze haben oder sich an einer Ecke treffen - auf der
-Karte zwei Gebiete, deren Ecken sich bis auf 1 km nahekommen (an einer Voronoi-Ecke treffen
-sich immer drei Gebiete, eine „Eckberührung“ sind also zwei dicht beieinanderliegende Ecken);
-ein Insel-Ortsverband zählt das nächste Gebiet jenseits des Wassers. cpgen berechnet diese Nachbarschaften einmal aus der
+Nachbarn, wenn sie eine gemeinsame Grenze haben oder sich, ohne sich zu berühren, bis auf
+1 km nahekommen. Ein Insel-Ortsverband zählt das nächste Gebiet jenseits des Wassers.
+
+Die zweite Regel braucht eine Erklärung, denn sie ist nicht, wonach sie aussieht. Auf der
+Karte scheinen sich B01 Fürth und B16 Neustadt an der Aisch an einer Ecke zu berühren. Das
+tun sie nicht: Zwischen ihren beiden Ecken verläuft eine 0,65 km lange Grenze zwischen B02
+Ansbach und B40 Herzogenaurach. B01 und B16 liegen also 0,65 km auseinander und haben keine
+gemeinsame Grenze. Im Maßstab der Karte (Gebiete 10-30 km groß) ist diese Lücke unsichtbar
+und wirkt wie eine gemeinsame Ecke - darum zählen solche Paare als Nachbarn.
+
+Eine echte gemeinsame Ecke ändert nichts: In diesen Karten treffen sich an jeder Ecke drei
+Gebiete, und je zwei davon haben schon eine gemeinsame Grenze. Dazu kommen nur Beinahe-
+Berührungen wie Fürth/B16 - in Deutschland 125 Paare, im Schnitt 6,1 statt 5,9 Nachbarn je
+Ortsverband. cpgen berechnet diese Nachbarschaften einmal aus der
 DOK-Liste und liefert sie mit (`data/dok-neighbors.json`).
 
 ![Links: Ortsverband E und seine sechs Nachbarn als sieben einzelne Zonen - sieben Zonenplätze, 59 Kanaleinträge, weil Relais an den Grenzen in mehreren Zonen stehen. Rechts: eine Zone „E + Nachbarn“, Grad 1 - ein Zonenplatz, 36 Kanaleinträge, jedes Relais einmal](assets/readme/dok-neighbours.de.png)

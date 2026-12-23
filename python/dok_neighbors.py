@@ -1,10 +1,13 @@
 """Neighbourhood graph of the DARC Ortsverbände (DOKs): two DOKs are neighbours when their
-Voronoi cells (codeplug._dok_group_data(), clipped to Germany) share a border or meet at a
-corner (owner: "benachbart über eine gemeinsame Ecke auch als benachbart zählen", DECISIONS
-#537). In a Voronoi diagram three cells meet at every corner, all sharing borders; what looks
-like two cells touching at a corner on the map is two corners a few hundred metres apart with
-a short border of two other cells between them (B01 Fürth / B16: ~0.7 km). So cells closer
-than _CORNER_GAP_KM count as neighbours.
+Voronoi cells (codeplug._dok_group_data(), clipped to Germany) share a border, or come
+within _CORNER_GAP_KM of each other without touching (DECISIONS #537, #538).
+
+The second rule is not a corner rule. Owner asked for "benachbart über eine gemeinsame Ecke";
+but every Voronoi corner joins three cells that pairwise share borders, so a real shared
+corner adds nothing (computed: identical graph). What looks like a corner contact on the map
+is a near-miss: B01 Fürth and B16 Neustadt an der Aisch share no border, between their
+corners runs the 0.65 km border of B02 Ansbach and B40 Herzogenaurach. The owner chose to
+count such pairs ("lass es so").
 
 Owner: precomputed and kept ready in the program. `data/dok-neighbors.json` holds the
 graph together with a digest of the DOK sites it was computed from; it is used while the

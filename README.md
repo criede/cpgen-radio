@@ -395,12 +395,21 @@ and so on. The zone keeps its name (`-P11STUTTGART`), holds the repeaters and ro
 frequencies of all these areas, and the coverage check uses their joined area. Off (0) is
 the Ortsverband alone. On the DOK map, a cell a zone takes in as a neighbour is shown in that
 zone's colour, lighter and with a dashed border; a cell that is selected itself stays in its
-normal colour even if it is also another zone's neighbour. Two areas are neighbours when
-they share a border or meet at a corner - on the map, two areas whose corners come within
-1 km of each other (a Voronoi corner always joins three areas, so a "corner contact" is two
-corners close together); an island Ortsverband counts its nearest area across the water. cpgen
-works out these neighbourhoods once from the DOK list and ships them
-(`data/dok-neighbors.json`).
+normal colour even if it is also another zone's neighbour. cpgen works out these
+neighbourhoods once from the DOK list and ships them (`data/dok-neighbors.json`).
+
+When are two areas neighbours? When they share a border, or when they come within 1 km of
+each other without touching. An island Ortsverband counts its nearest area across the water.
+
+The second rule needs a word, because it is not what it looks like. On the map, B01 Fürth and
+B16 Neustadt an der Aisch seem to touch at a corner. They do not: between their two corners
+runs a 0.65 km border between B02 Ansbach and B40 Herzogenaurach, so B01 and B16 are 0.65 km
+apart and share no border at all. At the map's scale (areas 10-30 km across) that gap is
+invisible and reads as a shared corner - that is why such pairs count as neighbours.
+
+A real shared corner adds nothing: in these maps every corner joins three areas, and each
+two of them already share a border. Only near-misses like Fürth/B16 are added - 125 pairs in
+Germany, on average 6.1 instead of 5.9 neighbours per Ortsverband.
 
 ![Left: Ortsverband E and its six neighbours as seven separate zones - seven zone slots, 59 channel entries, because repeaters near the borders are in several zones. Right: one zone "E + neighbours", degree 1 - one zone slot, 36 channel entries, each repeater once](assets/readme/dok-neighbours.en.png)
 

@@ -10,8 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- Neighbouring DOKs: areas meeting at a corner count as neighbours too (corners within
-  1 km), e.g. B16 is now a neighbour of B01 Fürth.
+- Neighbouring DOKs: areas that come within 1 km of each other without touching count as
+  neighbours too - on the map they look like they meet at a corner. Example: B01 Fürth and
+  B16 Neustadt an der Aisch, 0.65 km apart with the B02/B40 border between them.
 - README/QUICKSTART screenshots regenerated (wizard with neighbouring DOKs, DOK map with
   neighbour degree); the screenshot tour waits for events instead of fixed timers and runs
   both languages at once - about 70 s instead of 12 min.

@@ -9415,3 +9415,13 @@ executable is never in the way.
     differ by direction), replacing the old "at least 1e-4° of shared border" rule: 125
     more pairs, 6.1 instead of 5.9 neighbours per DOK. The gap is part of
     `sites_digest()`, so a graph file from another rule is recomputed.
+
+538. **#537 is a near-miss rule, not a corner rule - kept on purpose.** #537 described the
+    1 km rule as "corner contacts". Owner: "deine Erklärung ist nicht schlüssig". Correct
+    account: a real shared corner changes nothing (every Voronoi corner joins three cells
+    that pairwise share borders; switching to "touch, even in one point" left the graph
+    identical). The rule adds cells that do NOT touch: B01 Fürth and B16 Neustadt an der
+    Aisch share no border, between their corners runs the 0.65 km border of B02 Ansbach and
+    B40 Herzogenaurach; at map scale the gap is invisible and reads as a corner. Owner:
+    "lass es so, aber die Erklärung sauber dokumentieren". README EN/DE, the module
+    docstring, the wizard text and the tooltip now say "or come within 1 km".
