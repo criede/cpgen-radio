@@ -9425,3 +9425,10 @@ executable is never in the way.
     B40 Herzogenaurach; at map scale the gap is invisible and reads as a corner. Owner:
     "lass es so, aber die Erklärung sauber dokumentieren". README EN/DE, the module
     docstring, the wizard text and the tooltip now say "or come within 1 km".
+
+539. **DOK neighbour degree defaults to 1.** Owner: "Defaultwert: direkte Nachbarn Grad 1
+    einschließen". `codeplug.DEFAULT_DOK_NEIGHBOR_DEGREE` and `dok_neighbor_degree(filters)`
+    are the one place every reader (generate_zones, cpgen coverage polygons, background plan
+    units, GUI load) takes it from; an absent key now means 1, an explicit 0 stays 0. The GUI
+    saves the key whenever it differs from the default (so "aus" survives), and the wizard
+    always writes it. Existing configs without the key change from 0 to 1 - intended.

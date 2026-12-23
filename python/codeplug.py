@@ -196,6 +196,18 @@ def normalize_device_modes(model) -> None:
         )
     object.__setattr__(model, "modes", modes)
 
+# Owner: "Defaultwert: direkte Nachbarn Grad 1 einschließen" - a DOK zone takes in its
+# neighbours unless the config says otherwise (0 = the DOK alone, saved explicitly).
+DEFAULT_DOK_NEIGHBOR_DEGREE = 1
+
+
+def dok_neighbor_degree(zone_filters) -> int:
+    """The configured "dok_neighbor_degree", DEFAULT_DOK_NEIGHBOR_DEGREE when not set - an
+    explicit 0 stays 0."""
+    value = (zone_filters or {}).get("dok_neighbor_degree")
+    return DEFAULT_DOK_NEIGHBOR_DEGREE if value is None else int(value)
+
+
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
 COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)
@@ -1037,7 +1049,7 @@ class Codeplug:
         cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
         dok_zones: list[str] | None = None,
         dok_distrikt_zones: list[str] | None = None,
-        dok_neighbor_degree: int = 0,
+        dok_neighbor_degree: int = DEFAULT_DOK_NEIGHBOR_DEGREE,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,

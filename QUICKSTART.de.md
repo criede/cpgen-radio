@@ -49,8 +49,8 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    wählen; dann bekommt die neue Konfiguration eine Demo-Zone von 20 km um die Hauptstadt des
    Landes. Sie dient nur der Vorführung - durch den eigenen Ort ersetzen (siehe „Wie es
    weitergeht“). Der Kasten „Was passiert?“ zeigt die Wirkung vor dem Abschluss. „Nachbar-DOKs
-   einbeziehen“ kann die Zone um die benachbarten Ortsverbände erweitern (Grad 1: alle
-   angrenzenden, 2: auch deren Nachbarn); die Seite listet die hinzukommenden Ortsverbände auf
+   einbeziehen“ erweitert die Zone um die benachbarten Ortsverbände (Grad 1, voreingestellt:
+   alle angrenzenden, 2: auch deren Nachbarn, aus: nur der Ortsverband selbst); die Seite listet die hinzukommenden Ortsverbände auf
    und zeigt das Gebiet der Zone auf einer Karte. Es bleibt eine Zone, das spart Zonenplätze im
    Gerät. Jede neue
    Konfiguration bekommt außerdem die alphabetischen Länder-Zonen (z. B. „#DL DB0A-DB0F“), damit alle

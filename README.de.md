@@ -411,7 +411,8 @@ DOK-Zonen-Editor und in der DOK-Karte) gilt für alle DOK-Zonen: Bei Grad 1 best
 DOK-Zone aus dem Ortsverband und allen Ortsverbänden, deren Gebiet an seines grenzt; bei
 Grad 2 auch aus deren Nachbarn, und so weiter. Die Zone behält ihren Namen
 (`-P11STUTTGART`), enthält die Relais und Trefffrequenzen all dieser Gebiete, und die
-Abdeckungsprüfung nimmt ihr gemeinsames Gebiet. Aus (0) heißt: nur der Ortsverband selbst.
+Abdeckungsprüfung nimmt ihr gemeinsames Gebiet. Voreingestellt ist Grad 1 (direkte Nachbarn);
+aus (0) heißt: nur der Ortsverband selbst.
 In der DOK-Karte erscheint eine Zelle, die eine Zone als Nachbarn aufnimmt, in der Farbe
 dieser Zone, heller und gestrichelt umrandet; eine selbst ausgewählte Zelle bleibt normal
 gefärbt, auch wenn sie zugleich Nachbar einer anderen Zone ist. Zwei Gebiete sind

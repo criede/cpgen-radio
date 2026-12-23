@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK zones include their direct neighbours (degree 1) by default; set the degree to "off"
+  for the Ortsverband alone. Configs without the setting now get degree 1.
 - Neighbouring DOKs: areas that come within 1 km of each other without touching count as
   neighbours too - on the map they look like they meet at a corner. Example: B01 Fürth and
   B16 Neustadt an der Aisch, 0.65 km apart with the B02/B40 border between them.

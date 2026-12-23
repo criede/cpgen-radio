@@ -83,6 +83,7 @@ from codeplug import (
     _filter_repeaters,
     _merge_distrikt_cells,
     dok_zone_cells,
+    dok_neighbor_degree,
     dok_zone_members,
     _dok_group_data,
     _dok_voronoi_zones_to_map_payload,
@@ -1953,7 +1954,7 @@ def build_codeplug_channels(
             _groups, cells, names, distrikte, _sites = _dok_group_data([], ov_sites, [])
             # A DOK zone with neighbours covers their merged area (codeplug.dok_zone_members()).
             members = dok_zone_members(
-                {str(dok) for dok in selected_ov_doks}, filters.get("dok_neighbor_degree") or 0, ov_sites, cells,
+                {str(dok) for dok in selected_ov_doks}, dok_neighbor_degree(filters), ov_sites, cells,
             )
             for dok in sorted(selected_ov_doks):
                 polygons = dok_zone_cells(members[dok], cells)

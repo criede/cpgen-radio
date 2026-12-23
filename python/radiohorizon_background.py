@@ -208,6 +208,7 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     same selection rules as cpgen.build_codeplug_channels()'s coverage_jobs. Two codeplugs
     with the same zone and the same Radio Horizon parameters share one unit (one cache entry)."""
     import config
+    import codeplug as codeplug_module
     import radiohorizon_zones
 
     filters = codeplug.zone_filters
@@ -230,7 +231,7 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
         if cells.get(dok):
             # The neighbour degree changes the zone's area (codeplug.dok_zone_members()).
             add("dok", dok, f"DOK: {dok} {dok_names.get(dok, '')}".strip(),
-                f"neighbors={int(filters.get('dok_neighbor_degree') or 0)}")
+                f"neighbors={codeplug_module.dok_neighbor_degree(filters)}")
     for distrikt in sorted(set(filters.get("dok_distrikt_zones") or ())):
         if any(cell and distrikte.get(dok) == distrikt for dok, cell in cells.items()):
             add("distrikt", distrikt, f"Distrikt: {distrikt}")

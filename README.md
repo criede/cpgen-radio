@@ -392,8 +392,8 @@ The area is the place where you are - your radio, not the repeater:
 and in the DOK map) applies to every DOK zone: with degree 1 a DOK zone is the Ortsverband
 together with every Ortsverband whose area borders it; with degree 2 also their neighbours,
 and so on. The zone keeps its name (`-P11STUTTGART`), holds the repeaters and round-table
-frequencies of all these areas, and the coverage check uses their joined area. Off (0) is
-the Ortsverband alone. On the DOK map, a cell a zone takes in as a neighbour is shown in that
+frequencies of all these areas, and the coverage check uses their joined area. The default
+is degree 1 (direct neighbours); off (0) is the Ortsverband alone. On the DOK map, a cell a zone takes in as a neighbour is shown in that
 zone's colour, lighter and with a dashed border; a cell that is selected itself stays in its
 normal colour even if it is also another zone's neighbour. cpgen works out these
 neighbourhoods once from the DOK list and ships them (`data/dok-neighbors.json`).

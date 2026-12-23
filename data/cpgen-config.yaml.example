@@ -218,6 +218,9 @@ opengd77: {}
 #     addition above for geo_zones entries specifically, regardless of the thresholds above.
 #   coverage_for_dok_zones: true (default) - same as coverage_for_geo_zones, but for
 #     dok_zones entries.
+#   dok_neighbor_degree: 1 (default) - every DOK zone also covers the neighbouring
+#     Ortsverbände up to this degree (1 = direct neighbours, 2 = theirs too, ...); 0 = the
+#     Ortsverband alone.
 #   coverage_for_dok_distrikt_zones: true (default) - same as coverage_for_geo_zones, but for
 #     dok_distrikt_zones entries. Independent of coverage_for_dok_zones above - either can be
 #     on while the other is off.

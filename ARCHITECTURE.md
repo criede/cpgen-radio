@@ -270,7 +270,7 @@ repeater-data fetch or channel build.
   (`_assign_nearest_site()`, great-circle distance via `_haversine_km()`, still with no "too
   far away" cutoff among that Germany-only candidate pool, computed once in
   `_dok_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
-  every neighboring site to be geometrically correct; with `dok_neighbor_degree` n > 0 a DOK
+  every neighboring site to be geometrically correct; with `dok_neighbor_degree` n > 0 (default 1, `codeplug.DEFAULT_DOK_NEIGHBOR_DEGREE`) a DOK
   zone is the union of its own and its neighbours' groups and cells up to n steps -
   `codeplug.dok_zone_members()` over the precomputed graph of `dok_neighbors.py` /
   `data/dok-neighbors.json`, shared by zone build, coverage polygons and background plan

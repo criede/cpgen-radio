@@ -6779,6 +6779,8 @@ def _dok_neighbor_degree_spin() -> QSpinBox:
     DOK and every DOK up to n borders away (dok_neighbors.py)."""
     spin = QSpinBox()
     spin.setRange(0, 5)
+    import codeplug as codeplug_module
+    spin.setValue(codeplug_module.DEFAULT_DOK_NEIGHBOR_DEGREE)
     spin.setSpecialValueText(tr("aus"))
     spin.setToolTip(tr(
         "Jede DOK-Zone umfasst zusätzlich die benachbarten DOKs bis zu diesem Grad: 1 = alle "
@@ -9928,7 +9930,9 @@ class ZonesEditor(QWidget):
             result["dok_zones"] = self.dok_zones_editor.selected_doks()
         if self.dok_zones_editor.selected_distrikte() or include_empty_lists:
             result["dok_distrikt_zones"] = self.dok_zones_editor.selected_distrikte()
-        if self.dok_zones_editor.neighbor_degree() or include_empty_lists:
+        # Saved when it differs from the default (an explicit 0 = "aus" must survive).
+        import codeplug as codeplug_module
+        if self.dok_zones_editor.neighbor_degree() != codeplug_module.DEFAULT_DOK_NEIGHBOR_DEGREE or include_empty_lists:
             result["dok_neighbor_degree"] = self.dok_zones_editor.neighbor_degree()
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
@@ -10034,7 +10038,8 @@ class ZonesEditor(QWidget):
         self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
         self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
         self.dok_zones_editor.set_selected(data.get("dok_zones") or [], data.get("dok_distrikt_zones") or [])
-        self.dok_zones_editor.set_neighbor_degree(int(data.get("dok_neighbor_degree") or 0))
+        import codeplug as codeplug_module
+        self.dok_zones_editor.set_neighbor_degree(codeplug_module.dok_neighbor_degree(data))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
         if self.roaming_zones_editor is not None:
@@ -22326,8 +22331,7 @@ class NewCodeplugWizard(QWizard):
             zones["coverage_for_dok_zones"] = True
             if dok:
                 zones["dok_zones"] = [dok]
-                if self._dok_page.neighbor_degree():
-                    zones["dok_neighbor_degree"] = self._dok_page.neighbor_degree()
+                zones["dok_neighbor_degree"] = self._dok_page.neighbor_degree()
                 # The demo zone is only for a config without a home DOK.
                 zones.pop("geo_zones", None)
             main_window._populate(data)
