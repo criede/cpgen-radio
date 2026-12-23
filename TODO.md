@@ -617,6 +617,43 @@ Decisions (owner accepted the recommendations):
     - Action: `generate(only)`.
   - Output-dir lock: one generation per codeplug, whether from GUI, CLI or MCP.
   - Secret masking on every result.
+- [ ] Phase 1b, diagnosis and advice (owner goal: in a limit-exceeded state the assistant
+  recognises the intent behind the config and proposes fixes). Arithmetic lives in
+  deterministic tools; the model only recognises intent and leads the dialog, which also
+  makes smaller models usable.
+  - `diagnose(codeplug)`: each limit violation as data (used/max) with its biggest
+    contributors: zones with channel counts, zone type, countries, bands, modes, scan lists.
+    - The data comes structured from `_check_device_limits()`/`CodeplugLimitError`, never
+      parsed from the log; check whether the exception already carries it.
+  - `simulate(codeplug, changes)`: dry run through the preview pipeline
+    (`build_codeplug_channels()`), nothing written.
+    - Returns the new numbers and the repeaters lost.
+    - Radio Horizon is skipped or cached so a round stays at seconds.
+  - `suggest_fixes(codeplug)`: deterministic candidates with their exact simulated effect,
+    ranked by least coverage lost.
+    - Examples: scan lists off for a small device, a smaller geo radius, DOK instead of
+      all A07 zones, per-codeplug zones (needs expert mode), capped roaming zones.
+    - Only real device limits from the code; never "truncate" as a fix (hard rule: refuse
+      to generate on a violation).
+  - `summarize_intent()`: a compact config overview.
+    - Covers home location, zone types, countries, modes, differences between codeplugs,
+      device limits per codeplug, and expert mode.
+  - Concept guide as an MCP resource: zone types and markers, expert mode, auto
+    split/shrink, scan lists, roaming, what each setting does.
+  - Dialog flow:
+    1. clarifying questions about intent;
+    2. `simulate` the variants;
+    3. show the numbers and let the user choose;
+    4. diff, confirm, apply.
+  - GUI: an "Assistent fragen" button in the generation dialog on a limit error. It passes
+    the structured error event from `generation_progress`, not log text.
+  - Models:
+    - advice: Claude Sonnet 5.5;
+    - tangled multi-device cases: Opus 5.5;
+    - simple edits: Haiku 5.5;
+    - local: Qwen3.5-35B-A3B or 9B, only thanks to `suggest_fixes`. Phase 6 measures it.
+    - Rough cost per advice case: 50-150k tokens, so 10-40 ct on Sonnet 5.5, less with
+      caching. No extra cost via a Claude Desktop subscription.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
   - Writes run diff, then elicitation, then write.
   - stdout carries only the protocol: logs go to stderr or a file, and `cpgen.main()` output
@@ -659,6 +696,7 @@ Decisions (owner accepted the recommendations):
     - candidates: Qwen3.5-4B/9B, Gemma 4 E4B, Bonsai-8B, Qwen3.5-35B-A3B;
     - reference: Haiku 5.5 and Sonnet 5.5.
   - Measure: correct tool calls, time to first answer, tokens/s on CPU and on an 8 GB GPU.
+  - Also the advice cases from phase 1b, e.g. a small Hytera given a big shared zone set.
   - Hardware recommendation in FEATURES.md. Expected, to be confirmed by the test:
     - 8 GB GPU: Qwen3.5-9B;
     - 32 GB RAM: 35B-A3B (MoE);
