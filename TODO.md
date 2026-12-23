@@ -651,7 +651,8 @@ Decisions (owner accepted the recommendations):
     - advice: Claude Sonnet 5.5;
     - tangled multi-device cases: Opus 5.5;
     - simple edits: Haiku 5.5;
-    - local: Qwen3.5-35B-A3B or 9B, only thanks to `suggest_fixes`. Phase 6 measures it.
+    - local: Qwen4-35B-A3B (Apache 2.0, MoE ~3B active, ~20 GB at Q4) or Qwen3.5-9B, only
+      thanks to `suggest_fixes`. Phase 6 measures it.
     - Rough cost per advice case: 50-150k tokens, so 10-40 ct on Sonnet 5.5, less with
       caching. No extra cost via a Claude Desktop subscription.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
@@ -693,13 +694,16 @@ Decisions (owner accepted the recommendations):
 - [ ] Phase 6, local model test:
   - 15-20 real tasks with expected diffs.
   - Models:
-    - candidates: Qwen3.5-4B/9B, Gemma 4 E4B, Bonsai-8B, Qwen3.5-35B-A3B;
+    - candidates: Qwen3.5-4B/9B, Gemma 4 E4B, Bonsai-8B, Qwen4-35B-A3B (replaces
+      Qwen3.5-35B-A3B, released 2026-12);
+    - optional, only on a 96-128 GB RAM workstation: Qwen3.8-Flash-Next (125B, 6B active,
+      Qwen Community License, needs a recent llama.cpp; tool calling unverified);
     - reference: Haiku 5.5 and Sonnet 5.5.
   - Measure: correct tool calls, time to first answer, tokens/s on CPU and on an 8 GB GPU.
   - Also the advice cases from phase 1b, e.g. a small Hytera given a big shared zone set.
   - Hardware recommendation in FEATURES.md. Expected, to be confirmed by the test:
     - 8 GB GPU: Qwen3.5-9B;
-    - 32 GB RAM: 35B-A3B (MoE);
+    - 32 GB RAM: Qwen4-35B-A3B (MoE);
     - weak CPU: 4B or Bonsai.
 - [ ] Stays GUI-only:
   - map and zone drawing;
