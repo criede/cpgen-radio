@@ -11080,6 +11080,10 @@ class _ChannelCalculationLogDialog(QDialog):
     (see that method's own docstring on "an outdated/superseded worker's own dialog still
     needs to disappear") - an exec()'d modal dialog would block that caller entirely."""
 
+    # Closed while the build still ran: the panel gives its button back right away
+    # instead of waiting for the thread, which notices cancel() only at its next zone.
+    cancelled = Signal()
+
     def __init__(self, title: str, worker: "CodeplugChannelsWorker", parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -11130,12 +11134,23 @@ class _ChannelCalculationLogDialog(QDialog):
         # explicitly rather than just waiting for cancel() to be noticed) - the underlying
         # CodeplugChannelsWorker Python thread itself is still never hard-killed (see
         # _start_worker()'s own docstring on the segfault that caused).
-        if not self._finished:
-            self._worker.cancel()
-            if self._worker.thread_ident is not None:
-                import radiohorizon_precompute
-                radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
+        self._cancel_if_running()
         super().closeEvent(event)
+
+    def reject(self) -> None:
+        # Escape ends in reject() without a closeEvent() - cancel there too.
+        self._cancel_if_running()
+        super().reject()
+
+    def _cancel_if_running(self) -> None:
+        if self._finished:
+            return
+        self._finished = True  # once: closeEvent() and reject() can both arrive
+        self._worker.cancel()
+        if self._worker.thread_ident is not None:
+            import radiohorizon_precompute
+            radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
+        self.cancelled.emit()
 
 
 def _zone_kind(zone: dict[str, Any]) -> str:
@@ -11686,6 +11701,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._worker.progress.connect(log_dialog.append_text)
         self._worker.finished_build.connect(lambda *_args, dlg=log_dialog: self._finish_log_dialog(dlg))
         self._worker.failed.connect(lambda _message, dlg=log_dialog: self._close_progress_dialog(dlg))
+        log_dialog.cancelled.connect(lambda gen=generation: self._on_build_cancelled(gen))
         self._worker.start()
 
     def _finish_log_dialog(self, dialog: "_ChannelCalculationLogDialog") -> None:
@@ -11715,6 +11731,16 @@ class CodeplugChannelsMapPanel(QWidget):
         if generation == self._generation:
             self._on_built(*args)
             self._shown_inputs = self._worker.cache_config if self._worker is not None else None
+
+    def _on_build_cancelled(self, generation: int) -> None:
+        """Owner: after "Abbrechen" the button stayed grey until the thread ended (minutes
+        while it still loads repeaters). The generation moves on, so that thread's late
+        result is discarded like any superseded one, and a new build can start at once."""
+        if generation != self._generation:
+            return
+        self._generation += 1
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen"))
 
     def _on_worker_ended(self, generation: int) -> None:
         """The thread ended. A cancelled build (log window closed) sends neither

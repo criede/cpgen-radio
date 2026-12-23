@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix: after cancelling "Kanäle berechnen" the button is usable again at once (before, it
+  stayed grey until the cancelled run noticed, minutes while loading repeaters); Escape
+  now cancels too.
 - A codeplug refused for device limits still shows what was generated: "Vorschau-Karte",
   "Zonen" and "Kanäle" tabs from its snapshot; it opens on "Empfehlungen".
 - Recommendations list every variant before it is simulated and check it off as it
