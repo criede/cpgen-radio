@@ -22188,7 +22188,7 @@ class _WizardDokPage(QWizardPage):
                 f"<li>{esc(tr('Relais weiter weg, die Sie von dort aus noch erreichen,'))}</li>"
                 f"<li>{esc(tr('die OV-Frequenz, falls bekannt.'))}</li></ul>"
                 f"<p><b>{esc(tr('Wozu?'))}</b> {esc(tr('Fieldday, Notfunkübung, Blackout oder ein echter Notfall: Haben alle Funkamateure Ihres Clubs diese Zone im Codeplug, können alle sofort über die programmierten Kanäle miteinander funken - niemand muss erst eine Frequenz suchen.'))}</p>"
-                f"<p>{esc(tr('Wo endet die Gegend? Jeder Ort gehört zum nächsten Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.'))}</p>"
+                f"<p>{esc(tr('Wo endet die Gegend? Jeder Ort gehört zum geographisch nächstgelegenen Ortsverband. Die Grenze liegt also in der Mitte zwischen zwei Ortsverbänden.'))}</p>"
                 f"<p>{esc(tr('Und wenn Sie woanders sind? Dann passiert nichts Besonderes: Die Zone bleibt im Gerät, alle ihre Relais lassen sich direkt anwählen. Es sind eben die Relais für die Gegend um diesen Ortsverband - von woanders erreichen Sie vielleicht nicht alle. Für eine andere Gegend können Sie später eine weitere Zone anlegen.'))}</p>"
             )
 
