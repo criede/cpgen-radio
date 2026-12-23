@@ -19967,6 +19967,7 @@ class AdvisorWorker(_LowPriorityThread):
 
     HALTS_BACKGROUND = True
     progress = Signal(int, int, str)
+    variant_event = Signal(object)  # codeplug_advisor.VariantCallback events
     finished_advice = Signal(object, object)
     failed = Signal(str)
 
@@ -19987,7 +19988,9 @@ class AdvisorWorker(_LowPriorityThread):
             advisor = codeplug_advisor.Advisor(self.data, cancel_event=self.cancel_event)
             method = advisor.suggest_fixes if self.mode == "fix" else advisor.suggest_expansions
             baseline, recommendations = method(
-                self.codeplug_name, progress=lambda done, total, text: self.progress.emit(done, total, text)
+                self.codeplug_name,
+                progress=lambda done, total, text: self.progress.emit(done, total, text),
+                variants=self.variant_event.emit,
             )
             self.finished_advice.emit(baseline, recommendations)
         except Exception as exc:  # noqa: BLE001 - shown in the widget, never a crash
@@ -20051,8 +20054,21 @@ class RecommendationsWidget(QWidget):
         self.list_widget.currentRowChanged.connect(self._show_details)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
+        # Owner: every variant is listed before it is tried and checked off as it finishes.
+        self.variants_list = QListWidget()
+        self._variant_items: dict[tuple[int, int], QListWidgetItem] = {}
+
+        def titled(title: str, widget: QWidget) -> QWidget:
+            box = QWidget()
+            box_layout = QVBoxLayout(box)
+            box_layout.setContentsMargins(0, 0, 0, 0)
+            box_layout.addWidget(QLabel(title))
+            box_layout.addWidget(widget, 1)
+            return box
+
         splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(self.list_widget)
+        splitter.addWidget(titled(tr("Varianten, die durchgerechnet werden:"), self.variants_list))
+        splitter.addWidget(titled(tr("Beste Vorschläge:"), self.list_widget))
         splitter.addWidget(self.details)
         self.apply_button = QPushButton(tr("Übernehmen"))
         self.apply_button.setEnabled(False)
@@ -20092,8 +20108,11 @@ class RecommendationsWidget(QWidget):
         self.progress_bar.setRange(0, 0)
         self._progress_started: tuple[float, int] | None = None
         self.status_label.setText(tr("Rechne die aktuelle Konfiguration durch …"))
+        self.variants_list.clear()
+        self._variant_items = {}
         worker = AdvisorWorker(copy.deepcopy(self._source_data), self.codeplug_name, self.mode, self)
         worker.progress.connect(self._on_progress)
+        worker.variant_event.connect(self._on_variant_event)
         worker.finished_advice.connect(self._on_finished)
         worker.failed.connect(self._on_failed)
         worker.finished.connect(self._on_worker_done)
@@ -20141,6 +20160,49 @@ class RecommendationsWidget(QWidget):
                     done=done + 1, total=total, change=text
                 )
             )
+
+    _VARIANT_PENDING = "☐"
+    _VARIANT_FITS = "✔"
+    _VARIANT_OVER = "✖"
+    _VARIANT_FAILED = "⚠"
+
+    def _on_variant_event(self, event: dict[str, Any]) -> None:
+        round_number = int(event.get("round", 1))
+        if event.get("event") == "planned":
+            if round_number > 1:
+                header = QListWidgetItem(
+                    tr("Runde {round}: Kombination mit dem bisher besten Schritt").format(round=round_number)
+                )
+                header.setFlags(Qt.ItemFlag.NoItemFlags)
+                font = header.font()
+                font.setBold(True)
+                header.setFont(font)
+                self.variants_list.addItem(header)
+            for index, summary in enumerate(event.get("summaries") or []):
+                item = QListWidgetItem(f"{self._VARIANT_PENDING}  {summary}")
+                item.setData(Qt.ItemDataRole.UserRole, summary)
+                self.variants_list.addItem(item)
+                self._variant_items[(round_number, index)] = item
+            return
+        item = self._variant_items.get((round_number, int(event.get("index", -1))))
+        if item is None:
+            return
+        summary = str(item.data(Qt.ItemDataRole.UserRole))
+        if not event.get("ok"):
+            mark, outcome = self._VARIANT_FAILED, tr("nicht durchrechenbar")
+        elif event.get("fits"):
+            mark, outcome = self._VARIANT_FITS, tr("passt, {channels} Kanäle").format(channels=event.get("channels"))
+        else:
+            mark, outcome = self._VARIANT_OVER, tr(
+                "{count} Grenze überschritten, {channels} Kanäle" if event.get("violations") == 1
+                else "{count} Grenzen überschritten, {channels} Kanäle"
+            ).format(
+                count=event.get("violations"), channels=event.get("channels")
+            )
+        item.setText(f"{mark}  {summary} - {outcome}")
+        if event.get("ok") and event.get("fits"):
+            item.setForeground(QColor("#1e8449"))
+        self.variants_list.scrollToItem(item)
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Empfehlungen konnten nicht berechnet werden: {error}").format(error=message))

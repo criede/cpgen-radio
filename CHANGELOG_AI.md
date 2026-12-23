@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Recommendations list every variant before it is simulated and check it off as it
+  finishes (fits / limits exceeded / could not be simulated), combination rounds included.
 - Recommendations show "Variante n von höchstens m" with a progress bar and an estimate of
   the remaining time.
 - Viewer: the recommendation tabs are bold; a refused codeplug opens on "Empfehlungen"

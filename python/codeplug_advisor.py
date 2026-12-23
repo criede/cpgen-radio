@@ -37,6 +37,10 @@ GEO_SHRINK_FACTOR = 0.7
 GEO_GROW_FACTOR = 1.3
 
 ProgressCallback = Callable[[int, int, str], None]
+# Owner: the variants to try are listed up front and checked off as they finish. Events:
+# {"event": "planned", "round": n, "summaries": [...]} before a round, and
+# {"event": "result", "round": n, "index": i, "ok", "fits", "channels", "violations"} after each one.
+VariantCallback = Callable[[dict[str, Any]], None]
 
 
 @dataclass
@@ -237,22 +241,34 @@ class Advisor:
     def _evaluate(
         self, changes: list[config_tools.ConfigChange], name: str, baseline: SimulationResult,
         progress: ProgressCallback | None, done: int, total: int,
+        variants: VariantCallback | None = None, round_number: int = 1,
     ) -> list[Recommendation]:
+        if variants is not None:
+            variants({"event": "planned", "round": round_number,
+                      "summaries": [change.summary_text() for change in changes]})
         results = []
-        for change in changes:
+        for index, change in enumerate(changes):
             if self._cancelled():
                 break
             if progress is not None:
                 progress(done, total, change.summary_text())
             done += 1
             result = self.simulate(change.data, name)
+            if variants is not None:
+                variants({"event": "result", "round": round_number, "index": index,
+                          "ok": result.ok, "fits": result.fits,
+                          "channels": result.channels,
+                          "violations": len(result.violations) if result.ok else None})
             if result.ok:
                 results.append(Recommendation(change, result, baseline.channels))
         return results
 
     # --- public -----------------------------------------------------------------------------
 
-    def suggest_fixes(self, name: str, *, limit: int = 5, progress: ProgressCallback | None = None) -> tuple[SimulationResult, list[Recommendation]]:
+    def suggest_fixes(
+        self, name: str, *, limit: int = 5, progress: ProgressCallback | None = None,
+        variants: VariantCallback | None = None,
+    ) -> tuple[SimulationResult, list[Recommendation]]:
         """Proposals that make codeplug `name` fit its device, best first: fitting before
         not fitting, then the fewest channels lost. Single changes alone often fit only by
         dropping almost everything (a whole country), so the closest non-fitting change is
@@ -263,7 +279,7 @@ class Advisor:
             return baseline, []
         candidates = self._shrink_candidates(self.data, name, baseline)
         total = len(candidates) * MAX_COMBINED_STEPS
-        evaluated = self._evaluate(candidates, name, baseline, progress, 0, total)
+        evaluated = self._evaluate(candidates, name, baseline, progress, 0, total, variants, 1)
         current = min(
             (rec for rec in evaluated if not rec.result.fits),
             key=lambda rec: rec.result.overload(), default=None,
@@ -278,7 +294,10 @@ class Advisor:
                 for change in self._shrink_candidates(current.change.data, name, current.result)
                 if change.data != current.change.data
             ]
-            next_round = self._evaluate(follow_ups, name, baseline, progress, len(candidates) * (steps - 1), total)
+            next_round = self._evaluate(
+                follow_ups, name, baseline, progress, len(candidates) * (steps - 1), total,
+                variants, steps,
+            )
             for rec in next_round:
                 rec.steps = steps
             evaluated.extend(next_round)
@@ -293,7 +312,10 @@ class Advisor:
         )
         return baseline, _unique(ranked)[:limit]
 
-    def suggest_expansions(self, name: str, *, limit: int = 5, progress: ProgressCallback | None = None) -> tuple[SimulationResult, list[Recommendation]]:
+    def suggest_expansions(
+        self, name: str, *, limit: int = 5, progress: ProgressCallback | None = None,
+        variants: VariantCallback | None = None,
+    ) -> tuple[SimulationResult, list[Recommendation]]:
         """Proposals that use free space while keeping EXPANSION_RESERVE_PERCENT: only
         changes that still fit with channels and zones at or below the reserve, most
         channels gained first."""
@@ -301,7 +323,7 @@ class Advisor:
         if not baseline.fits:
             return baseline, []
         candidates = self._grow_candidates(self.data, name)
-        evaluated = self._evaluate(candidates, name, baseline, progress, 0, len(candidates))
+        evaluated = self._evaluate(candidates, name, baseline, progress, 0, len(candidates), variants, 1)
         usable = [
             rec for rec in evaluated
             if rec.result.fits and rec.channels_gained > 0
