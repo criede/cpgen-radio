@@ -2479,6 +2479,9 @@ def cli(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, help="output directory (default: output_dir from the configuration)")
     parser.add_argument("--only", metavar="CALLSIGN-DEVICE", help="build only this codeplug, e.g. N0CALL-GD77")
     args = parser.parse_args(argv)
+    # Generated zone names (e.g. a split Distrikt's compass letters) follow the language
+    # set in the GUI.
+    i18n.load_language_preference()
     return main(output_dir=args.output_dir, config_path=args.config, only=args.only)
 
 

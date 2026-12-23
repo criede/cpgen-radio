@@ -162,6 +162,21 @@ def tr(text: str) -> str:
     return text
 
 
+# One-letter compass directions (north, east, south, west) per language, for generated
+# zone names (codeplug._split_distrikt_geographically()). English is the fallback.
+_COMPASS_LETTERS = {"en": ("N", "E", "S", "W"), "de": ("N", "O", "S", "W")}
+
+
+def compass_letters() -> dict[str, str]:
+    """{"N", "E", "S", "W"} -> the letter in the active language. Owner: in the program's
+    language at generation time, English where a language's letters are ambiguous (two
+    directions sharing a letter)."""
+    letters = _COMPASS_LETTERS.get(_active, _COMPASS_LETTERS["en"])
+    if len(set(letters)) < len(letters):
+        letters = _COMPASS_LETTERS["en"]
+    return dict(zip(_COMPASS_LETTERS["en"], letters))
+
+
 def english(text: str) -> str:
     """`text` in English regardless of the GUI language - for text sent to someone else,
     e.g. a correction mail to a source abroad (source_corrections.py)."""

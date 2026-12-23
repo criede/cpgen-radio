@@ -314,7 +314,7 @@ repeater-data fetch or channel build.
   `(name, _zone_kind(zone))`, not name alone - see "OV/Distrikt-Voronoi map rendering"
   below. An oversized Distrikt is split geographically first
   (`_split_distrikt_geographically()`, #527: halves along its main extent at the channel
-  median, else quarters by the diagonals; suffixes N/S, W/E or N/E/S/W, each piece with its
+  median, else quarters by the diagonals; compass suffixes in the active language via `i18n.compass_letters()` (#528), each piece with its
   own clipped outline, label anchor and GPS Roaming circle), then by mode/network
   (`_split_oversized_distrikt_group()`). It is also never chunked
   the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed

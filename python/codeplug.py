@@ -4982,8 +4982,8 @@ def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[t
     return result or cells
 
 
-# Compass suffixes of a geographically split Distrikt zone (English letters, like every
-# other fixed zone-name part).
+# Compass keys of a geographically split Distrikt zone; the zone name shows them in the
+# program's language (i18n.compass_letters()).
 _DISTRIKT_HALF_SUFFIXES = {"y": ("S", "N"), "x": ("W", "E")}
 _DISTRIKT_QUARTER_SUFFIXES = ("N", "E", "S", "W")
 
@@ -5027,7 +5027,8 @@ def _split_distrikt_geographically(
         parts = [part for part in parts if part[1]]
         if len(parts) < 2:
             return None
-        pieces = [_DistriktPiece(suffix, list(chans), [_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in region])
+        letters = i18n.compass_letters()
+        pieces = [_DistriktPiece(letters[suffix], list(chans), [_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in region])
                   for suffix, chans, region in parts]
         for channel in unlocated:
             min(pieces, key=lambda piece: len(piece.channels)).channels.append(channel)

@@ -461,7 +461,11 @@ etwas anderes bedeutet:
   Mecklenburg-Vorpommern) - `-DISTRIKT-P N`, `-DISTRIKT-P S`. Der Schnitt teilt die Kanäle
   gleichmäßig. Ist eine Hälfte noch zu groß, wird der Distrikt an den Diagonalen in Nord,
   Ost, Süd und West geviertelt. Erst wenn auch die Viertel zu groß sind, wird nach Mode und
-  dann nach Mode und Netz geteilt. Jedes Teil hat auf der Karte seinen eigenen Umriss.
+  dann nach Mode und Netz geteilt. Jedes Teil hat auf der Karte seinen eigenen Umriss und
+  seinen eigenen GPS-Roaming-Bereich. Die Himmelsrichtungen folgen der Sprache, die beim
+  Erzeugen des Codeplugs in cpgen eingestellt ist: N/O/S/W auf Deutsch, N/E/S/W auf
+  Englisch (eine Sprache, deren Buchstaben mehrdeutig wären, nimmt die englischen). Auch
+  die Kommandozeile nimmt die zuletzt im Programm eingestellte Sprache.
 - **Eine Route (`waypoints`)** wird entlang ihres Wegs in 2, 3, ... bis 12 gleich lange
   Stücke geteilt, bis jedes passt: `+A7 1`, `+A7 2`, ... Die Stücke folgen der Route in
   Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht

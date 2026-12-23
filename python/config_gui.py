@@ -10389,6 +10389,8 @@ def _channels_cache_path(cpgen_config, cache_config: dict[str, Any], countries: 
     payload = {
         "version": _CHANNELS_CACHE_VERSION,
         "program": _program_stamp(),
+        # Zone names depend on it (a split Distrikt's compass letters).
+        "language": i18n.current_language(),
         "config": cache_config,
         "sources": {
             country: _country_source_fingerprint(country, sources, cpgen_config.cache_dir) for country in countries

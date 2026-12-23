@@ -443,7 +443,11 @@ different:
   Mecklenburg-Vorpommern) - `-DISTRIKT-P N`, `-DISTRIKT-P S`. The cut splits the channels
   evenly. If a half is still too big, the Distrikt is quartered along its diagonals into
   north, east, south and west. Only if quarters are still too big is it split by mode, then
-  by mode and network. Each piece has its own outline on the map.
+  by mode and network. Each piece has its own outline on the map and its own GPS Roaming
+  area. The compass letters follow the language set in cpgen when the codeplug is
+  generated: N/E/S/W in English, N/O/S/W in German (a language whose letters would be
+  ambiguous uses the English ones). The command line uses the language last set in the
+  program, too.
 - **A route (`waypoints`)** is split along its path into 2, 3, ... up to 12 pieces of equal
   length until each piece fits: `+A7 1`, `+A7 2`, ... The pieces follow the route in driving
   order, so you switch to the next zone as you go. If more pieces stop helping (all

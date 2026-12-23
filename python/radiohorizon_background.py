@@ -822,6 +822,8 @@ def _child_main(
     pipe closing because the GUI process is gone - cancels cooperatively, so the plan stops
     its Rust processes itself."""
     _lower_process_priority()
+    # A spawned process starts with the default language; zone names follow the saved one.
+    i18n.load_language_preference()
     cancel = threading.Event()
     send_lock = threading.Lock()
 

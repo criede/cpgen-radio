@@ -9312,3 +9312,12 @@ executable is never in the way.
     circle. This deliberately replaces #103's "pieces share one cell": these pieces are
     different areas, unlike mode pieces of one area. Suffixes are English compass letters
     (N/S/W/E), like the other fixed zone-name parts.
+
+528. **A split Distrikt's compass letters follow the program language (supersedes #527's
+    English-only suffixes).** Owner: the letters are those of the language set when the
+    codeplug is generated (German N/O/S/W, English N/E/S/W), falling back to English for a
+    language whose four letters are not distinct (`i18n.compass_letters()`). This is the one
+    generated zone-name part that is translated. Therefore the CLI (`cpgen.cli()`) and the
+    background planner process (`_child_main()`) load the saved GUI language first - both
+    used to run with the module default - and the channel-preview cache key includes the
+    language, so switching language does not reuse a preview with the other letters.
