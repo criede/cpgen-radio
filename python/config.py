@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import platform
-import shutil
 import sys
 import urllib.request
 from dataclasses import dataclass, field
@@ -783,13 +782,11 @@ def save_raw_config(data: dict[str, Any], path: Path = USER_CONFIG_PATH) -> None
     change version is kept) - PyYAML's own load/dump round-trip doesn't preserve comments
     or formatting (see config_gui.py's own module docstring for the same, longer-standing
     tradeoff there), so this is the only safety net against losing them, not a full undo
-    history."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        backup_path = path.with_name(path.name + ".bak")
-        shutil.copyfile(path, backup_path)
-    with path.open("w", encoding="utf-8") as handle:
-        yaml.safe_dump(encrypt_secret_fields(data), handle, allow_unicode=True, sort_keys=False)
+    history. Delegates to config_store.write_config(), the one config writer (lock, backup,
+    atomic replace)."""
+    import config_store
+
+    config_store.write_config(path, data)
 
 
 def _normalize_aprs_talkgroups(value: Any) -> dict[str, Any]:
