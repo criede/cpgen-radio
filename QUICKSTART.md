@@ -89,6 +89,10 @@ Details: [FEATURES.md](FEATURES.md).
 
 ![The "Codeplugs" tab: the map shows the channels actually generated, the zones on the left, the limits of the radio below](assets/readme/gui-codeplug-map.en.png)
 
+- **More DOKs or whole Distrikte**: tab "DOK zones (Voronoi)" - besides your home
+  Ortsverband, add further DOKs or entire Distrikte, from the list or by clicking the cells on
+  the map; each becomes its own zone:
+  [README](README.md#dok-and-distrikt-zones).
 - **Your own zones**: tab "Zones (global)" → geo-zones. A circle around home, an area
   around several places, or a route for a trip. How they are built and split:
   [README](README.md#how-zones-are-built-from-the-data).

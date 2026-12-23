@@ -93,6 +93,10 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 
 ![Der Tab „Codeplugs“: Die Karte zeigt die tatsächlich erzeugten Kanäle, links die Zonen, unten die Grenzen des Geräts](assets/readme/gui-codeplug-map.de.png)
 
+- **Weitere DOKs oder ganze Distrikte**: Tab „DOK-Zonen (Voronoi)“ - neben dem
+  Heimat-Ortsverband weitere DOKs oder ganze Distrikte hinzufügen, aus der Liste oder per Klick
+  auf die Zellen der Karte; jeder wird eine eigene Zone:
+  [README](README.de.md#dok--und-distrikt-zonen).
 - **Eigene Zonen**: Tab „Zonen (global)“ → Geo-Zonen. Ein Kreis um Zuhause, ein Gebiet um
   mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden:
   [README](README.de.md#wie-aus-den-daten-zonen-werden).
