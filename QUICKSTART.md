@@ -54,7 +54,7 @@ things - no registration and no API key needed:
    country zones (e.g. "#DL DB0A-DB0F"), so every repeater of the country is on the radio.
 
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
-![Wizard, page 2: home Ortsverband and what will happen](assets/readme/gui-wizard-2.en.png)
+![Wizard, page 2: home Ortsverband, what will happen, and the neighbouring DOKs with a map of the zone's area](assets/readme/gui-wizard-2.en.png)
 
 Click Next, then **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
 codeplug. The first run can take a few minutes, because it fetches the data and calculates

@@ -57,7 +57,7 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Relais des Landes im Gerät sind.
 
 ![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
-![Assistent, Seite 2: Heimat-DOK und was passiert](assets/readme/gui-wizard-2.de.png)
+![Assistent, Seite 2: Heimat-DOK, was passiert, und die Nachbar-DOKs mit einer Karte des Zonengebiets](assets/readme/gui-wizard-2.de.png)
 
 „Weiter“ und dann **Abschließen** klicken: cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die

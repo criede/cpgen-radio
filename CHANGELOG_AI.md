@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README/QUICKSTART screenshots regenerated (wizard with neighbouring DOKs, DOK map with
+  neighbour degree); the screenshot tour waits for events instead of fixed timers and runs
+  both languages at once - about 70 s instead of 12 min.
 - Channel detail window ("all sources"): a note when more repeaters share the callsign,
   with a button per repeater to open its page.
 - README: a diagram of neighbouring DOKs as separate zones vs one neighbourhood zone, and

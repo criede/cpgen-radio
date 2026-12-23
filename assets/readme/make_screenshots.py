@@ -4,22 +4,25 @@
 
 Why a sandbox: MainWindow loads/saves the config through recent_files in the user's own
 settings file and writes window state there too - a tour run against the real home
-directory would overwrite the user's own config. So each run points HOME/USERPROFILE/
-APPDATA at WORKDIR/home, writes a sample config there (the example callsign DL9XMPL - a
-four-letter suffix the BNetzA does not issue, so no real person is shown) and copies the
-repeater caches read-only into WORKDIR (Radio Horizon/DEM caches are left out - several
-GB and not needed for these pictures). The real cache is only read, never written.
+directory would overwrite the user's own config. So each language points HOME/USERPROFILE/
+APPDATA at its own WORKDIR/home-<lang>, writes a sample config there (the example callsign
+DL9XMPL - a four-letter suffix the BNetzA does not issue, so no real person is shown) and
+the repeater caches are copied read-only into WORKDIR once (Radio Horizon/DEM caches are
+left out - several GB and not needed for these pictures). The real cache is only read,
+never written.
 
-Not offscreen: the offscreen platform has no fonts. The window shows up briefly on the
-desktop; do not use the mouse while the tour runs (about 6 minutes per language).
+Not offscreen: the offscreen platform has no fonts. The windows show up briefly on the
+desktop; do not use the mouse while the tour runs (about 2 minutes, both languages at once
+in separate processes - the i18n catalog and Qt translators are process-wide).
 
-The tour is a fixed list of timed steps (QTimer); modal dialogs are grabbed from a timer
-started just before they open. Delays are generous because the channel build and the
-generation run read the copied caches. If a GUI label changes, adjust it in STEPS below -
-labels are looked up through i18n.tr(), so use the German source text.
+Each step waits for what it needs (channel build done, wizard cells ready, generation
+finished), then a short settle time for map tiles - owner: "warum dauert das 12 min?".
+The sample config needs its country (cpgen skips a codeplug without one). If a GUI label changes, adjust it in the steps
+below - labels are looked up through i18n.tr(), so use the German source text.
 
 Check every picture before committing: no user name, path or real callsign may show.
-The status bar is cleared before each grab because it can show the sandbox path.
+The status bar is cleared before each grab because it can show the sandbox path, and a
+file path under the sandbox is shown as the default output folder instead.
 """
 from __future__ import annotations
 
@@ -28,6 +31,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -61,6 +65,7 @@ zones:
   - Bayreuth
   dok_zones:
   - B01
+  dok_neighbor_degree: 1
 codeplugs:
 - callsign: DL9XMPL
   device_id: HT
@@ -69,9 +74,8 @@ codeplugs:
 """
 
 
-def prepare(work: Path) -> None:
-    """Fresh home + config every run (the GUI edits both); the cache copy is kept between
-    runs because copying it is the slow part."""
+def copy_cache(work: Path) -> None:
+    """Kept between runs: copying it is the slow part."""
     sys.path.insert(0, str(REPO / "python"))
     import config  # noqa: E402 - real default cache dir, read before HOME is redirected
     real_cache = Path(config.DEFAULT_CACHE_DIR)
@@ -79,15 +83,21 @@ def prepare(work: Path) -> None:
     for name in CACHE_SUBDIRS:
         if (real_cache / name).is_dir() and not (cache / name).exists():
             shutil.copytree(real_cache / name, cache / name)
-    home = work / "home"
+
+
+def prepare(work: Path, lang: str) -> None:
+    """Fresh home + config + output folder per language every run (the GUI edits them)."""
+    home = work / f"home-{lang}"
     shutil.rmtree(home, ignore_errors=True)
+    shutil.rmtree(work / f"out-{lang}", ignore_errors=True)
     (home / ".config" / "cpgen").mkdir(parents=True)
     (home / ".config" / "cpgen" / "cpgen-config.yaml").write_text(
-        SAMPLE_CONFIG.format(out=(work / "out").as_posix(), cache=cache.as_posix()), encoding="utf-8")
+        SAMPLE_CONFIG.format(out=(work / f"out-{lang}").as_posix(), cache=(work / "cache").as_posix()),
+        encoding="utf-8")
 
 
-def tour(work: Path, lang: str, out: Path) -> None:
-    home = work / "home"
+def tour(work: Path, lang: str, out: Path, x: int) -> None:
+    home = work / f"home-{lang}"
     for key, value in {"USERPROFILE": home, "HOME": home, "APPDATA": home / "AppData" / "Roaming",
                        "LOCALAPPDATA": home / "AppData" / "Local"}.items():
         os.environ[key] = str(value)
@@ -95,9 +105,10 @@ def tour(work: Path, lang: str, out: Path) -> None:
         f"language: {lang}\nrecent_files:\n  - {(home / '.config' / 'cpgen' / 'cpgen-config.yaml').as_posix()}\n",
         encoding="utf-8")
     log_file = open(work / f"tour.{lang}.log", "w", encoding="utf-8", buffering=1)
+    started = time.monotonic()
 
     def log(*parts: object) -> None:
-        log_file.write(" ".join(str(p) for p in parts) + "\n")
+        log_file.write(f"{time.monotonic() - started:6.1f}s " + " ".join(str(p) for p in parts) + "\n")
 
     sys.path.insert(0, str(REPO / "python"))
     import config
@@ -108,7 +119,7 @@ def tour(work: Path, lang: str, out: Path) -> None:
         raise SystemExit(f"not sandboxed: {config.USER_CONFIG_PATH}")
     radiohorizon_background.request_replan = lambda *a, **k: None
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QAbstractButton, QApplication, QTabWidget, QWidget
+    from PySide6.QtWidgets import QAbstractButton, QApplication, QLineEdit, QTabWidget, QWidget
 
     app = QApplication(sys.argv)
     i18n.load_language_preference()
@@ -116,25 +127,65 @@ def tour(work: Path, lang: str, out: Path) -> None:
     config_gui.install_wheel_guard(app)
     tr = config_gui.tr
     w = config_gui.MainWindow()
-    w.move(20, 20)
+    w.move(x, 20)
     w.resize(1300, 900)
     w.show()
+    sandbox_out = str(work / f"out-{lang}")
 
     def grab(widget: QWidget | None, name: str) -> None:
         if widget is None:
             log("nothing to grab", name)
             return
         w.statusBar().clearMessage()
+        # The sandbox lies under the user's own profile: show the default output folder
+        # instead (the codeplug viewer's file path).
+        for edit in widget.findChildren(QLineEdit):
+            text = edit.text()
+            if text.startswith(sandbox_out):
+                edit.setText("~/Documents/cpgen-Radio" + text[len(sandbox_out):].replace("\\", "/"))
+        app.processEvents()
         widget.grab().save(str(out / f"{name}.{lang}.png"))
         log("saved", name)
 
-    def main_tab(label: str) -> None:
-        for tabs in w.findChildren(QTabWidget):
-            for i in range(tabs.count()):
-                if tabs.tabText(i) == tr(label):
-                    tabs.setCurrentIndex(i)
-                    return
-        log("tab not found", label)
+    def after(seconds: float, action) -> None:
+        QTimer.singleShot(int(seconds * 1000), action)
+
+    def when(condition, action, settle: float = 0.0, timeout: float = 300.0, what: str = "") -> None:
+        """`action` once `condition()` holds (polled), after `settle` seconds for map tiles;
+        on timeout it runs anyway, logged."""
+        deadline = time.monotonic() + timeout
+
+        def poll() -> None:
+            try:
+                ready = bool(condition())
+            except Exception:  # noqa: BLE001 - a widget not built yet
+                ready = False
+            if ready or time.monotonic() > deadline:
+                if not ready:
+                    log("timeout waiting for", what)
+                after(settle, action)
+            else:
+                after(0.25, poll)
+        poll()
+
+    def main_tab(*labels: str) -> None:
+        """The first of `labels` that exists - "Zonen (global)" is only "Zonen" without expert
+        mode (MainWindow._global_tab_labels)."""
+        def depth(widget: QWidget) -> int:
+            n = 0
+            while widget.parentWidget() is not None:
+                widget, n = widget.parentWidget(), n + 1
+            return n
+
+        # Main tabs first: a codeplug's own tab widget also has a "Zonen" tab.
+        all_tabs = sorted(w.findChildren(QTabWidget), key=depth)
+        for label in labels:
+            for tabs in all_tabs:
+                for i in range(tabs.count()):
+                    if tabs.tabText(i) == tr(label):
+                        tabs.setCurrentIndex(i)
+                        return
+        log("tab not found", labels)
 
     def button(text: str) -> QAbstractButton | None:
         for b in w.findChildren(QAbstractButton):
@@ -148,84 +199,98 @@ def tour(work: Path, lang: str, out: Path) -> None:
         if b is not None:
             b.click()
 
-    def grab_modal_later(seconds: float, name: str) -> None:
+    def grab_modal_when_open(name: str, settle: float) -> None:
         def go() -> None:
             m = QApplication.activeModalWidget()
             grab(m, name)
             if m is not None:
                 m.close()
-        QTimer.singleShot(int(seconds * 1000), go)
+        when(lambda: QApplication.activeModalWidget() is not None, go, settle, 60, name)
 
-    def grab_dialog_later(seconds: float, cls: type, name: str) -> None:
-        def go() -> None:
-            found = [d for d in QApplication.topLevelWidgets() if isinstance(d, cls) and d.isVisible()]
-            grab(found[-1] if found else None, name)
-            if found:
-                found[-1].close()
-        QTimer.singleShot(int(seconds * 1000), go)
-
-    def build_channels() -> None:
+    # Each step gets `nxt` and calls it when done; a modal step returns from exec() once
+    # its own grab closed the dialog.
+    def codeplug_map(nxt) -> None:
+        main_tab("Codeplugs")
         panels = [p for p in w.findChildren(config_gui.CodeplugChannelsMapPanel) if p.isVisible()]
-        if panels:
-            panels[0].build_btn.click()
+        if not panels:
+            log("no channel panel")
+            nxt()
+            return
+        panel = panels[0]
+        panel.build_btn.click()
+        when(lambda: panel.build_btn.isEnabled(), lambda: (grab(w, "gui-codeplug-map"), nxt()),
+             settle=4, timeout=300, what="channel build")
 
-    def geo_dialog() -> None:
-        grab_modal_later(12, "gui-geo-zone-dialog")
+    def geo_dialog(nxt) -> None:
+        main_tab("Zonen (global)", "Zonen")
+        app.processEvents()
+        grab_modal_when_open("gui-geo-zone-dialog", 5)
         editor = [e for e in w.findChildren(config_gui.GeoZonesEditor) if e.isVisible()][0]
         editor.table.setCurrentCell(0, 0)
         editor._edit()
+        nxt()
 
-    def dok_picker() -> None:
-        grab_modal_later(12, "gui-dok-map")
+    def dok_picker(nxt) -> None:
+        grab_modal_when_open("gui-dok-map", 5)
         click("🗺️ Einzelne DOKs auf der Karte auswählen")
+        nxt()
 
-    def wizard() -> None:
-        def page(n: int) -> None:
+    def wizard(nxt) -> None:
+        # fresh=True: the wizard as for a first configuration, so page 2 is the Heimat-DOK
+        # page with the neighbour degree and its map (B01 with degree 1).
+        def first() -> None:
             m = QApplication.activeModalWidget()
-            grab(m, f"gui-wizard-{n}")
-            if m is not None and n < 2:
-                m.next()  # type: ignore[attr-defined]
-                QTimer.singleShot(2500, lambda: page(n + 1))
-            elif m is not None:
-                m.close()
-        QTimer.singleShot(3000, lambda: page(1))
-        config_gui.NewCodeplugWizard(w).exec()
+            for identity in m.findChildren(config_gui._WizardIdentityPage):
+                identity.callsign_edit.setText("DL9XMPL")
+            grab(m, "gui-wizard-1")
+            m.next()  # type: ignore[attr-defined]
+            page = m.findChildren(config_gui._WizardDokPage)[0]
+            when(lambda: page._area_cells is not None, lambda: pick(m, page), 0.5, 120, "wizard cells")
 
-    def generate() -> None:
+        def pick(m, page) -> None:
+            page.dok_combo.setCurrentIndex(page.dok_combo.findData("B01"))
+            page.neighbor_degree_spin.setValue(1)
+            after(5, lambda: (grab(m, "gui-wizard-2"), m.close()))  # map tiles
+
+        when(lambda: QApplication.activeModalWidget() is not None, first, 1, 60, "wizard")
+        dialog = config_gui.NewCodeplugWizard(w, fresh=True)
+        kept.append(dialog)  # its map view must not be torn down while the generation starts
+        dialog.exec()
+        after(3, nxt)  # generating right after closing the wizard's map crashed Chromium
+
+    def generate(nxt) -> None:
         # Once done, the dialog shows the finished codeplug - the same view as
         # "📄 Codeplugs anzeigen", with its source conflicts.
-        grab_dialog_later(150, config_gui.GenerationDialog, "gui-codeplug-viewer")
-        click("▶ Alle Codeplugs generieren")
+        def finished_dialog():
+            found = [d for d in QApplication.topLevelWidgets()
+                     if isinstance(d, config_gui.GenerationDialog) and d.isVisible()]
+            return found[-1] if found and getattr(found[-1], "_viewer", None) is not None else None
 
-    # (seconds to wait before the step, step)
-    steps = [
-        (4, lambda: (main_tab("Codeplugs"), click("Alle aufklappen"))),
-        (3, build_channels),
-        (70, lambda: grab(w, "gui-codeplug-map")),
-        (1, lambda: main_tab("Zonen (global)")),
-        (4, geo_dialog),
-        (3, dok_picker),
-        (3, wizard),
-        (3, generate),
-        (160, lambda: None),
-    ]
+        def go() -> None:
+            dialog = finished_dialog()
+            grab(dialog, "gui-codeplug-viewer")
+            if dialog is not None:
+                dialog.close()
+        when(lambda: finished_dialog() is not None, go, settle=3, timeout=600, what="generation")
+        click("▶ Alle Codeplugs generieren")
+        nxt()
+
+    kept: list = []
+    steps = [codeplug_map, geo_dialog, dok_picker, wizard, generate]
 
     def run(i: int = 0) -> None:
         if i >= len(steps):
             log("done")
             app.quit()
             return
-        delay, step = steps[i]
+        log("step", steps[i].__name__)
+        try:
+            steps[i](lambda: after(0.5, lambda: run(i + 1)))
+        except Exception:
+            log(traceback.format_exc())
+            after(0.5, lambda: run(i + 1))
 
-        def go() -> None:
-            try:
-                step()
-            except Exception:
-                log(traceback.format_exc())
-            run(i + 1)
-        QTimer.singleShot(int(delay * 1000), go)
-
-    run()
+    after(3, run)
     app.exec()
     log_file.close()
     os._exit(0)  # skip Qt teardown: running map/web workers are irrelevant here
@@ -237,18 +302,26 @@ def main() -> None:
     parser.add_argument("--lang", nargs="+", default=["de", "en"])
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--tour", help=argparse.SUPPRESS)
+    parser.add_argument("--x", type=int, default=20, help=argparse.SUPPRESS)
     args = parser.parse_args()
     work = args.workdir.resolve()
     out = args.out.resolve()
     if args.tour:
-        tour(work, args.tour, out)
+        tour(work, args.tour, out, args.x)
         return
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    for lang in args.lang:
-        prepare(work)
-        # One process per language: the i18n catalog and Qt translators are process-wide.
-        subprocess.run([sys.executable, __file__, str(work), "--tour", lang, "--out", str(out)], check=True)
+    copy_cache(work)
+    runs = []
+    for index, lang in enumerate(args.lang):
+        prepare(work, lang)
+        # One process per language, side by side: the i18n catalog and Qt translators are
+        # process-wide.
+        runs.append(subprocess.Popen([sys.executable, __file__, str(work), "--tour", lang, "--out", str(out),
+                                      "--x", str(20 + 60 * index)]))
+    for run, lang in zip(runs, args.lang):
+        if run.wait() != 0:
+            raise SystemExit(f"tour {lang} failed")
         print("log:", work / f"tour.{lang}.log")
 
 

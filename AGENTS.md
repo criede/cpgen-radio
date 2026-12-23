@@ -293,7 +293,7 @@ QUICKSTART.md. Each language version names GUI elements by their labels in that 
 - `python assets/readme/make_screenshots.py WORKDIR --out DIR` - the GUI screenshots
   (`gui-*.de.png`/`gui-*.en.png`). Sandboxed home and sample config (example callsign
   DL9XMPL, an unissued suffix) in WORKDIR, repeater caches copied read-only. Needs a real
-  display (offscreen has no fonts); the window flashes up for ~6 min per language. Write to
+  display (offscreen has no fonts); both languages run side by side, windows flash up for ~1-2 min. Write to
   a scratch `--out` first, check every picture (no user name, path or real callsign), then
   copy. A renamed GUI label must be renamed in the script's step list too.
 
