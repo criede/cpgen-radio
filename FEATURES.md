@@ -110,7 +110,8 @@ proposal says it was computed without coverage.
 **Bearbeiten > Änderungsprotokoll** lists every save and every applied change with its diff
 (file `<config>.changes.jsonl` next to the configuration; each write also keeps a `.bak`
 copy). Every generation writes `generation-diff.json` and a log line with the channels and
-zones added, removed or changed since the previous run - including changes in the live data.
+zones added, removed or changed since the previous run - including changes in the live data;
+the viewer shows it in the **Änderungen** tab.
 
 The zone filter **Nie aufnehmen** (`exclude_repeaters`) lists callsigns that never go into a
 zone, whatever else is configured.

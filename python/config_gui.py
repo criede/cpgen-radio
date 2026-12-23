@@ -20225,6 +20225,35 @@ class RecommendationsWidget(QWidget):
         self.apply_button.setEnabled(False)
 
 
+def _generation_diff_view(codeplug_dir: Path) -> QWidget | None:
+    """The "Änderungen" tab (T2 of the assistant plan): what changed since the previous
+    generation of this codeplug, read from cpgen.GENERATION_DIFF_FILENAME - also changes in
+    the live repeater data the user did not make. None when the file is missing (first run,
+    or output from before this feature)."""
+    import cpgen as cpgen_module
+
+    try:
+        diff = json.loads((codeplug_dir / cpgen_module.GENERATION_DIFF_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(diff, dict):
+        return None
+    sections = (
+        ("added", tr("Neue Kanäle")), ("removed", tr("Entfernte Kanäle")),
+        ("changed", tr("Geänderte Kanäle")), ("zones_added", tr("Neue Zonen")),
+        ("zones_removed", tr("Entfernte Zonen")),
+    )
+    lines = [tr("Änderungen seit der vorigen Generierung:"), ""]
+    for key, title in sections:
+        entries = [str(entry) for entry in diff.get(key) or []]
+        lines.append(f"{title} ({len(entries)})")
+        lines += [f"  {entry}" for entry in entries]
+        lines.append("")
+    view = QPlainTextEdit("\n".join(lines))
+    view.setReadOnly(True)
+    return view
+
+
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
@@ -20376,6 +20405,9 @@ class CodeplugViewerWidget(QWidget):
                 expand_widget = RecommendationsWidget(codeplug_dir.name, "expand", self._config_path)
                 self._recommendation_widgets.append(expand_widget)
                 file_tabs.addTab(expand_widget, tr("Platz nutzen"))
+                diff_view = _generation_diff_view(codeplug_dir)
+                if diff_view is not None:
+                    file_tabs.addTab(diff_view, tr("Änderungen"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path, snapshot), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug

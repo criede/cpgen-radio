@@ -3055,4 +3055,11 @@ _CATALOG_EN: dict[str, str] = {
     "Übernommene Änderung &wiederherstellen": "&Redo applied change",
     "Übernommene Änderung rückgängig gemacht.": "Applied change undone.",
     "Übernommene Änderung wiederhergestellt.": "Applied change redone.",
+    "Neue Kanäle": "New channels",
+    "Entfernte Kanäle": "Removed channels",
+    "Geänderte Kanäle": "Changed channels",
+    "Neue Zonen": "New zones",
+    "Entfernte Zonen": "Removed zones",
+    "Änderungen seit der vorigen Generierung:": "Changes since the previous generation:",
+    "Änderungen": "Changes",
 }

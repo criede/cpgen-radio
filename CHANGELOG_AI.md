@@ -18,7 +18,7 @@ before the tag is pushed, not after.
   writes keep a `.bak` copy.
 - New zone setting "Nie aufnehmen" (`exclude_repeaters`): callsigns that never go into a zone.
 - Each generation logs and stores (`generation-diff.json`) what changed since the previous
-  run - also changes in the live repeater data.
+  run - also changes in the live repeater data; the viewer shows it in the "Änderungen" tab.
 - New MCP server `cpgen-mcp` for Claude Desktop and other MCP clients: diagnose a codeplug,
   get recommendations, apply a confirmed change, generate.
 

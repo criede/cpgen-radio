@@ -668,7 +668,7 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
   messages unchanged), diagnosis by zone kind, `explain_repeater`, generation diff.
 - [x] `cpgen.assemble_codeplug()`/`GenerationContext`: one assembly path for runs and
   simulations.
-- [x] T2 generation diff: `generation-diff.json` + log line per run.
+- [x] T2 generation diff: `generation-diff.json` + log line per run, viewer tab "Änderungen".
 - [x] T3 change log: `<config>.changes.jsonl` (saves, recommendations, MCP), Bearbeiten >
   Änderungsprotokoll. Not yet searchable; undo to an older state only via `.bak`.
 - [x] T4 pin "never" (`exclude_repeaters`, zone filter box). Missing: pin "always",
@@ -686,7 +686,7 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
 - [ ] Still open: T1 in the GUI (right-click "warum drin/fehlt"), T5, phase 1d layout goals,
   profiles and GPS tiling, phase 1e wizard, phase 3 GUI bridge, phase 5 chat panel, phase 6
   model test, more `config_tools` operations (codeplugs, talkgroups, APRS, routes, scan
-  lists), output-dir lock, a GUI view of `generation-diff.json`.
+  lists), output-dir lock.
 
 - [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
   Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
