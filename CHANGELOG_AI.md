@@ -12,6 +12,9 @@ before the tag is pushed, not after.
 
 - VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
   beacons reach APRS receivers.
+- A Distrikt zone too big for the radio is halved along its longer side (north/south or
+  west/east), then quartered along the diagonals (N/E/S/W), before the split by mode and
+  network. Each piece has its own outline on the map.
 - Background calculation starts again after Cache Management invalidates or refreshes a
   repeater source, and recomputes zones whose repeater data changed the same day.
 - Each API token/key field in the General tab has its own "💾 Save" button, active once

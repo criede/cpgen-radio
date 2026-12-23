@@ -312,7 +312,11 @@ repeater-data fetch or channel build.
   always shares its Distrikt's own exact name (no country-split ever happens for a
   Germany-only Distrikt), `config_gui.py`'s own map checkbox for the two is disambiguated by
   `(name, _zone_kind(zone))`, not name alone - see "OV/Distrikt-Voronoi map rendering"
-  below. A selected Distrikt is also never chunked
+  below. An oversized Distrikt is split geographically first
+  (`_split_distrikt_geographically()`, #527: halves along its main extent at the channel
+  median, else quarters by the diagonals; suffixes N/S, W/E or N/E/S/W, each piece with its
+  own clipped outline, label anchor and GPS Roaming circle), then by mode/network
+  (`_split_oversized_distrikt_group()`). It is also never chunked
   the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed
   only by `_build_dok_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
   (aborting generation with a clear message) instead of silently splitting into several

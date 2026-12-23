@@ -9299,3 +9299,16 @@ executable is never in the way.
     The cache dialog's invalidate/refresh requests a replan right away. A background download
     during a plan changes the hash once more, so the next plan recomputes once - accepted,
     the zone caches underneath are content-addressed.
+
+527. **An oversized Distrikt zone is split geographically first.** Owner: halve it along its
+    main extent (north/south for Baden or Hessen, west/east for Sachsen or
+    Mecklenburg-Vorpommern); if a half is still too big, quarter it along the diagonals into
+    north/east/south/west. Only then does the older mode and mode/network split (#103) run.
+    The main extent is taken from the Distrikt's merged outline, which is the real territory,
+    not the channel spread. The cut lies at the channels' median, not the outline's middle:
+    the goal is that both halves fit the device, and a geometric middle can leave one half
+    as full as the whole. Each geographic piece gets its own outline (the Distrikt cell
+    clipped to its half-plane or quadrant), label anchor and therefore its own GPS Roaming
+    circle. This deliberately replaces #103's "pieces share one cell": these pieces are
+    different areas, unlike mode pieces of one area. Suffixes are English compass letters
+    (N/S/W/E), like the other fixed zone-name parts.

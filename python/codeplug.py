@@ -4711,7 +4711,8 @@ def _zones_from_groups(
             # shows the limit in red.
             warnings.warn(
                 f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
-                f"limit of {model.max_channels_per_zone} per zone, even split by mode and network "
+                f"limit of {model.max_channels_per_zone} per zone, even split into quarters and by mode "
+                f"and network "
                 f"(see _split_oversized_distrikt_group()) - narrow this Distrikt's own membership "
                 f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
                 f"choose a device with a higher per-zone capacity."
@@ -4981,6 +4982,126 @@ def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[t
     return result or cells
 
 
+# Compass suffixes of a geographically split Distrikt zone (English letters, like every
+# other fixed zone-name part).
+_DISTRIKT_HALF_SUFFIXES = {"y": ("S", "N"), "x": ("W", "E")}
+_DISTRIKT_QUARTER_SUFFIXES = ("N", "E", "S", "W")
+
+
+@dataclass
+class _DistriktPiece:
+    """One geographic piece of an oversized Distrikt (_split_distrikt_geographically()):
+    `region` is the piece's half-plane/quadrant as a lat/lon polygon, used to clip the
+    Distrikt's outline so each piece draws (and GPS-roams) its own area."""
+    suffix: str
+    channels: list[GeneratedChannel]
+    region: list[tuple[float, float]]
+
+
+def _split_distrikt_geographically(
+    distrikt: str, member_channels: list[GeneratedChannel], cell: list[list[tuple[float, float]]],
+    cap: int,
+) -> list[_DistriktPiece] | None:
+    """Owner: an oversized Distrikt zone is first halved along its main extent - north/south
+    when it is taller than wide (Baden, Hessen), west/east otherwise (Sachsen,
+    Mecklenburg-Vorpommern) - and, if a half is still too big, quartered by the two
+    diagonals into north/east/south/west. Extent from the Distrikt's outline (`cell`), else
+    its channels. The cut lies at the channels' median, not the area's middle: equal halves
+    of the channels are what fits the device. None when neither fits (or nothing to cut) -
+    the caller then tries the mode/network split. A channel without coordinates joins the
+    smallest piece; an empty quarter is dropped."""
+    located = [c for c in member_channels if c.repeater.latitude is not None and c.repeater.longitude is not None]
+    if len(located) < 2:
+        return None
+    origin_lat = sum(c.repeater.latitude or 0.0 for c in located) / len(located)
+    origin_lon = sum(c.repeater.longitude or 0.0 for c in located) / len(located)
+    xy = {id(c): _local_xy(c.repeater.latitude or 0.0, c.repeater.longitude or 0.0, origin_lat, origin_lon) for c in located}
+    outline = [_local_xy(lat, lon, origin_lat, origin_lon) for polygon in cell for lat, lon in polygon] or list(xy.values())
+    xs = [x for x, _y in outline] + [x for x, _y in xy.values()]
+    ys = [y for _x, y in outline] + [y for _x, y in xy.values()]
+    # Big enough to cover everything: the clip regions are cut from this box.
+    reach = 2.0 * max(max(xs) - min(xs), max(ys) - min(ys), 1.0) + max(map(abs, xs + ys))
+    unlocated = [c for c in member_channels if id(c) not in xy]
+
+    def finish(parts: list[tuple[str, list[GeneratedChannel], list[tuple[float, float]]]]) -> list[_DistriktPiece] | None:
+        parts = [part for part in parts if part[1]]
+        if len(parts) < 2:
+            return None
+        pieces = [_DistriktPiece(suffix, list(chans), [_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in region])
+                  for suffix, chans, region in parts]
+        for channel in unlocated:
+            min(pieces, key=lambda piece: len(piece.channels)).channels.append(channel)
+        return pieces if all(len(piece.channels) <= cap for piece in pieces) else None
+
+    width, height = max(xs) - min(xs), max(ys) - min(ys)
+    axis = 1 if height >= width else 0
+    ordered = sorted(located, key=lambda c: xy[id(c)][axis])
+    middle = len(ordered) // 2
+    cut = (xy[id(ordered[middle - 1])][axis] + xy[id(ordered[middle])][axis]) / 2
+    low_name, high_name = _DISTRIKT_HALF_SUFFIXES["y" if axis else "x"]
+    if axis:
+        low_region = [(-reach, -reach), (reach, -reach), (reach, cut), (-reach, cut)]
+        high_region = [(-reach, cut), (reach, cut), (reach, reach), (-reach, reach)]
+    else:
+        low_region = [(-reach, -reach), (cut, -reach), (cut, reach), (-reach, reach)]
+        high_region = [(cut, -reach), (reach, -reach), (reach, reach), (cut, reach)]
+    halves = finish([(low_name, ordered[:middle], low_region), (high_name, ordered[middle:], high_region)])
+    if halves is not None:
+        warnings.warn(
+            f"Distrikt zone {distrikt!r} has {len(member_channels)} channels, more than fit one "
+            f"zone ({cap}) - split into {'north/south' if axis else 'west/east'} halves."
+        )
+        return halves
+
+    center_x = sorted(x for x, _y in xy.values())[len(xy) // 2]
+    center_y = sorted(y for _x, y in xy.values())[len(xy) // 2]
+    quarters: dict[str, list[GeneratedChannel]] = {name: [] for name in _DISTRIKT_QUARTER_SUFFIXES}
+    for channel in located:
+        dx, dy = xy[id(channel)][0] - center_x, xy[id(channel)][1] - center_y
+        if abs(dy) >= abs(dx):
+            quarters["N" if dy >= 0 else "S"].append(channel)
+        else:
+            quarters["E" if dx > 0 else "W"].append(channel)
+    corners = {
+        "NE": (center_x + reach, center_y + reach), "SE": (center_x + reach, center_y - reach),
+        "SW": (center_x - reach, center_y - reach), "NW": (center_x - reach, center_y + reach),
+    }
+    center = (center_x, center_y)
+    regions = {
+        "N": [center, corners["NE"], corners["NW"]], "E": [center, corners["SE"], corners["NE"]],
+        "S": [center, corners["SW"], corners["SE"]], "W": [center, corners["NW"], corners["SW"]],
+    }
+    result = finish([(name, quarters[name], regions[name]) for name in _DISTRIKT_QUARTER_SUFFIXES])
+    if result is not None:
+        warnings.warn(
+            f"Distrikt zone {distrikt!r} has {len(member_channels)} channels, more than fit one "
+            f"zone ({cap}) even halved - split into quarters ({', '.join(p.suffix for p in result)})."
+        )
+    return result
+
+
+def _clip_cells(cells: list[list[tuple[float, float]]], region: list[tuple[float, float]]) -> list[list[tuple[float, float]]]:
+    """`cells` (lat/lon polygons) cut to `region`; unchanged without shapely, like
+    _merge_distrikt_cells()."""
+    if not cells:
+        return []
+    try:
+        from shapely.geometry import MultiPolygon
+        from shapely.geometry import Polygon as ShapelyPolygon
+    except ImportError:
+        return cells
+    area = ShapelyPolygon(region)
+    result: list[list[tuple[float, float]]] = []
+    for cell in cells:
+        clipped = ShapelyPolygon(cell).buffer(0).intersection(area)
+        parts = clipped.geoms if isinstance(clipped, MultiPolygon) else [clipped]
+        result.extend(
+            [(float(x), float(y)) for x, y in list(part.exterior.coords)[:-1]]
+            for part in parts if isinstance(part, ShapelyPolygon) and not part.is_empty
+        )
+    return result
+
+
 def _split_oversized_distrikt_group(
     distrikt: str, member_channels: list[GeneratedChannel], model
 ) -> list[tuple[str, list[GeneratedChannel]]]:
@@ -5100,14 +5221,15 @@ def _build_dok_distrikt_zones(
     truncation rather than the flag silently dropping from some of them.
 
     An oversized Distrikt (more real member channels than `model.max_channels_per_zone`
-    allows) is first offered to `_split_oversized_distrikt_group()` - split by mode, or by
+    allows) is first split geographically (`_split_distrikt_geographically()`: halves along
+    its main extent, then quarters by the diagonals - each piece gets its own clipped
+    outline and label anchor; DECISIONS #527), and only if that is not enough offered to
+    `_split_oversized_distrikt_group()` - split by mode, or by
     mode+network if mode alone isn't enough - rather than going straight to
     `_zones_from_groups()`'s own `allow_split=False` gate (still passed here, and still what
     actually raises CodeplugError if EVEN a mode+network split leaves a group too big). Every
-    resulting piece of one Distrikt still shares that Distrikt's own single merged cell/label
-    anchor (see below) - splitting is only ever about device channel capacity, never
-    geography, same principle every other oversized-group split in this module already
-    follows.
+    piece of a mode/network split still shares that Distrikt's own single merged cell/label
+    anchor (see below).
 
     `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
     same always-added band-plan FM calling channels a geo-zone already gets. Reserved
@@ -5178,8 +5300,18 @@ def _build_dok_distrikt_zones(
         distrikt = content.origin[part_key]
         part_calls = call_channels if part_key in content.call_keys else []
         pieces = [("", member_channels)]
+        regions: dict[str, list[tuple[float, float]]] = {}
         if len(member_channels) + len(part_calls) > model.max_channels_per_zone:
-            pieces = _split_oversized_distrikt_group(distrikt, member_channels, model)
+            # Geography first (owner), the mode/network split only when quarters are not enough.
+            geographic = _split_distrikt_geographically(
+                distrikt, member_channels, distrikt_cells.get(distrikt, []),
+                max(1, model.max_channels_per_zone - len(part_calls)),
+            )
+            if geographic is not None:
+                pieces = [(piece.suffix, piece.channels) for piece in geographic]
+                regions = {piece.suffix: piece.region for piece in geographic}
+            else:
+                pieces = _split_oversized_distrikt_group(distrikt, member_channels, model)
         for suffix, chans in pieces:
             key = f"{part_key}\x00{suffix}" if suffix else part_key
             expanded_content.origin[key] = distrikt
@@ -5194,6 +5326,15 @@ def _build_dok_distrikt_zones(
             expanded_groups[key] = chans
             expanded_cells[key] = distrikt_cells.get(distrikt, [])
             anchor = distrikt_label_anchors.get(distrikt)
+            if suffix in regions:
+                # A geographic piece draws, labels and GPS-roams only its own part.
+                expanded_cells[key] = _clip_cells(expanded_cells[key], regions[suffix])
+                located = [c.repeater for c in chans if c.repeater.latitude is not None and c.repeater.longitude is not None]
+                if located:
+                    anchor = (
+                        sum(r.latitude or 0.0 for r in located) / len(located),
+                        sum(r.longitude or 0.0 for r in located) / len(located),
+                    )
             if anchor:
                 expanded_label_anchors[key] = anchor
             expanded_keys.add(key)
@@ -5201,8 +5342,8 @@ def _build_dok_distrikt_zones(
 
     # Resolve roaming_distrikte (raw Distrikt names) against expanded_keys' own synthetic
     # "<distrikt>\x00<suffix>" sub-key space - a roaming Distrikt's every own split piece
-    # inherits the flag together (splitting is only ever about device channel capacity,
-    # never geography - see this function's own docstring), never just the unsuffixed one.
+    # inherits the flag together (the user selected the whole Distrikt), never just the
+    # unsuffixed one.
     expanded_roaming_keys = {key for key in expanded_keys if key.split("\x00", 1)[0] in roaming_distrikte}
     expanded_gps_roaming_keys = {
         key for key in expanded_keys if key.split("\x00", 1)[0] in gps_roaming_distrikte

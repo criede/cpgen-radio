@@ -455,7 +455,13 @@ etwas anderes bedeutet:
     ein Netz vom anderen) und schneidet dann jeden Teil.
 
   Ergibt das mehr Zonen, als das Gerät fasst, wird die Zonengröße bis zur Gerätegrenze erhöht.
-- **DOK-/Distrikt-Zonen**, die zu groß sind, werden genauso nach Rufzeichenpräfix geteilt.
+- **DOK-Zonen**, die zu groß sind, werden genauso nach Rufzeichenpräfix geteilt.
+- **Distrikt-Zonen**, die zu groß sind, werden entlang ihrer längeren Seite halbiert:
+  Nord/Süd bei einem hohen Distrikt (Baden, Hessen), West/Ost bei einem breiten (Sachsen,
+  Mecklenburg-Vorpommern) - `-DISTRIKT-P N`, `-DISTRIKT-P S`. Der Schnitt teilt die Kanäle
+  gleichmäßig. Ist eine Hälfte noch zu groß, wird der Distrikt an den Diagonalen in Nord,
+  Ost, Süd und West geviertelt. Erst wenn auch die Viertel zu groß sind, wird nach Mode und
+  dann nach Mode und Netz geteilt. Jedes Teil hat auf der Karte seinen eigenen Umriss.
 - **Eine Route (`waypoints`)** wird entlang ihres Wegs in 2, 3, ... bis 12 gleich lange
   Stücke geteilt, bis jedes passt: `+A7 1`, `+A7 2`, ... Die Stücke folgen der Route in
   Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht
