@@ -710,6 +710,22 @@ Decisions (owner accepted the recommendations):
     - travel route or places;
     - active repeaters (check whether BrandMeister activity data suffices);
     - device type (handheld compact and near, mobile wide).
+  - Zone layout goal (owner request), separate from coverage and freely combinable:
+    - compact: small zones, so little scrolling or knob turning. The target size is set by
+      the user; knob positions per device only from a real source, never guessed.
+    - large: few zone switches, so roaming finds the right repeater within one zone or
+      roaming zone (where the device roams), bounded by `max_channels_per_zone`, scan-list
+      and roaming-zone limits.
+    - a target N channels per zone.
+    - `suggest_layout(codeplug, layout)` re-zones without changing coverage: split or
+      merge zones by distance ring, DOK, district or direction, and order channels by
+      distance. The existing auto split/shrink and `max_channels_per_zone` are the levers;
+      no second split algorithm.
+    - Metrics shown with each proposal: zone count, average and maximum channels per zone,
+      and zones needed along a route (switching effort). The trade-off is visible: compact
+      costs zones, large costs scrolling.
+    - Roaming note: large zones help only where the roaming zone covers the same
+      repeaters; the proposal shows that.
   - Greedy multi-constraint packing (knapsack-like): take the best value per space, check
     it with `simulate`, repeat. The model never guesses numbers.
   - Reserve: fill only up to a configurable margin (default about 90%), because live
