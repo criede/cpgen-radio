@@ -6210,7 +6210,7 @@ _DOK_ZONE_DMR_ROAMING_COLOR = ROAMING_MEMBER_OUTLINE_COLOR
 _DOK_ZONE_GPS_ROAMING_COLOR = "#0033cc"
 _DOK_ZONE_SCAN_COLOR = "#ffc800"
 # A neighbour DOK taken into a selected DOK's zone: that zone's fill, this much lighter
-# than a selected cell's 0.85 - still clearly above an unselected cell's 0.15.
+# than a selected cell's 0.85 (an unselected cell has no fill at all).
 _DOK_NEIGHBOR_FILL_OPACITY = 0.38
 #: Prefix of the SVG hatch patterns the map JS generates for cells with two or three of the
 #: DMR-roaming / GPS-roaming / scan-list flags set (one pattern per combination, see
@@ -6286,7 +6286,10 @@ def _dok_roaming_map_script(
 
   function cellStyle(selected, dmr, gps, scan) {{
     var fillColor = '{_DOK_ZONE_UNSELECTED_COLOR}';
-    var fillOpacity = 0.15;
+    // Owner: only two fills - dark = selected, light = taken in as a neighbour. A faint grey
+    // fill on unselected cells read as a third green over the map tiles; the cell stays
+    // clickable without fill (the SVG path still takes pointer events).
+    var fillOpacity = 0;
     if (selected) {{
       fillOpacity = 0.85;
       var count = (dmr ? 1 : 0) + (gps ? 1 : 0) + (scan ? 1 : 0);
@@ -6296,7 +6299,7 @@ def _dok_roaming_map_script(
       else if (scan) {{ fillColor = FLAG_COLORS.scan; }}
       else {{ fillColor = '{_DOK_ZONE_NORMAL_COLOR}'; }}
     }}
-    return {{color: selected ? '#000000' : '#333333', weight: selected ? 2 : 1, fillColor: fillColor, fillOpacity: fillOpacity}};
+    return {{color: selected ? '#000000' : '#333333', weight: selected ? 2 : 1, opacity: 1, fillColor: fillColor, fillOpacity: fillOpacity}};
   }}
 
   // Set by the DOK picker only (neighbour DOKs, _dok_neighbor_map_script()): key -> the
@@ -6321,11 +6324,35 @@ def _dok_roaming_map_script(
     return plain;
   }}
 
+  // Keys whose cells are the same shape (DOKs sharing one locator - 68 groups in the DOK
+  // list, e.g. A10/K06): set by the DOK picker. Stacked semi-transparent fills added up to a
+  // darker green (owner: "3 Grünfarben, sollten nur 2 sein"), so only the group's last layer
+  // (the one on top, which takes the clicks) is drawn, in the strongest state of the group.
+  var cellGroups = {{}};
+
+  function groupKeys(key) {{
+    return cellGroups[key] || [key];
+  }}
+
+  function groupStyle(keys) {{
+    var best = keys[keys.length - 1], rank = -1;
+    keys.forEach(function(k) {{
+      var r = selectedKeys.has(k) ? 2 : ((neighborCoreOf && neighborCoreOf(k)) ? 1 : 0);
+      if (r > rank) {{ rank = r; best = k; }}
+    }});
+    return styleFor(best);
+  }}
+
   function refreshCellStyle(key) {{
-    var layers = cellLayers[key];
-    if (!layers) {{ return; }}
-    var style = styleFor(key);
-    asLayerArray(layers).forEach(function(layer) {{ layer.setStyle(style); }});
+    var keys = groupKeys(key);
+    var shown = keys[keys.length - 1];
+    var style = groupStyle(keys);
+    keys.forEach(function(k) {{
+      var layers = cellLayers[k];
+      if (!layers) {{ return; }}
+      var own = k === shown ? style : {{opacity: 0, fillOpacity: 0}};
+      asLayerArray(layers).forEach(function(layer) {{ layer.setStyle(own); }});
+    }});
   }}
 
   function setCellSelected(key, selected) {{
@@ -6515,6 +6542,20 @@ def _build_dok_picker_map_html(
     }});
     cellLayers[c.dok] = layer;
     c.points.forEach(function(p) {{ bounds.push(p); }});
+  }});
+  // Same-shape cells (one locator, several DOKs): one visible cell, tooltip naming them all.
+  var byShape = {{}};
+  cells.forEach(function(c) {{
+    var shape = JSON.stringify(c.points);
+    (byShape[shape] = byShape[shape] || []).push(c);
+  }});
+  Object.keys(byShape).forEach(function(shape) {{
+    var group = byShape[shape];
+    if (group.length < 2) {{ return; }}
+    var keys = group.map(function(c) {{ return c.dok; }});
+    keys.forEach(function(k) {{ cellGroups[k] = keys; }});
+    cellLayers[keys[keys.length - 1]].bindTooltip(esc(group.map(function(c) {{ return c.label; }}).join(' / ')));
+    refreshCellStyle(keys[0]);
   }});
 
   function fitAllBounds() {{
@@ -21788,9 +21829,20 @@ def _build_dok_area_map_html(cells: "list[tuple[str, str, list[tuple[float, floa
     the core in the normal zone colour, neighbours lighter (the DOK map picker's colours),
     the view fitted just around them (owner: "Kartenausschnitt minimal größer als die
     angezeigten Gebiete")."""
+    # DOKs sharing one locator have the same cell: drawn once (stacked fills would add up to
+    # a darker shade), the core's style winning, the tooltip naming every DOK.
+    by_shape: dict[tuple, dict[str, Any]] = {}
+    for _dok, label, polygon, is_core in cells:
+        if len(polygon) < 3:
+            continue
+        entry = by_shape.setdefault(tuple(polygon), {
+            "labels": [], "points": [[lat, lon] for lat, lon in polygon], "core": False,
+        })
+        entry["labels"].append(label)
+        entry["core"] = entry["core"] or is_core
     payload = [
-        {"label": label, "points": [[lat, lon] for lat, lon in polygon], "core": is_core}
-        for _dok, label, polygon, is_core in cells if len(polygon) >= 3
+        {"label": " / ".join(entry["labels"]), "points": entry["points"], "core": entry["core"]}
+        for entry in by_shape.values()
     ]
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">

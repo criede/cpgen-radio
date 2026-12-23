@@ -9355,3 +9355,13 @@ executable is never in the way.
     Hytera. Unsupported toggles are greyed out (popup, bulk buttons), their counts drop from
     the limits line, flags kept in the config are not coloured (they do nothing there), and
     a yellow notice names the features this device lacks (owner request).
+
+532. **DOK map: two fills only, and same-shape cells drawn once.** Owner: "nur 2 Farben:
+    dunkel = ausgewählt, hell = über Nachbarschaft hinzugefügt". Two causes of a third
+    green: unselected cells had a 0.15 grey fill that read as pale green over the tiles (now
+    no fill; the SVG path stays clickable), and 68 groups of DOKs share one locator and
+    therefore one identical Voronoi cell (A10/K06, five DOKs in Berlin-Mitte), whose stacked
+    semi-transparent fills added up to darker shades. The picker groups same-shape cells:
+    only the top layer (the one taking clicks, as before) is drawn, in the group's strongest
+    state (selected > neighbour > none), tooltip naming every DOK; the wizard map dedupes the
+    same way. Clicking still toggles only the top DOK of such a group - unchanged.

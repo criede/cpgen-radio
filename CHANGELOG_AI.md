@@ -12,6 +12,9 @@ before the tag is pushed, not after.
 
 - VR-N76: "Transfer codeplug" sets the radio's packet format to APRS (not BSS), so its
   beacons reach APRS receivers.
+- DOK map: only two greens - dark for selected DOKs, light for neighbours taken in.
+  Unselected cells are no longer tinted, and DOKs sharing one locator no longer stack into a
+  darker shade.
 - DOK/Distrikt map: a device without roaming (OpenGD77, VR-N76) no longer offers DMR- or
   GPS-roaming there, and a notice names the features the device lacks.
 - DOK zones can include their neighbouring DOKs: "Include neighbouring DOKs, degree" (DOK
