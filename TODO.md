@@ -644,6 +644,21 @@ applies to every phase below; transparency comes before automation:
 - [ ] Transparency T7, docs: a FEATURES chapter on how proposals arise (algorithms in
   words), what the reserve is, and why nothing is ever truncated.
 
+Build order (owner-approved), with transparency before automation:
+
+1. Phase 0: facts.
+2. Phase 1: core + T1 provenance.
+3. Phase 1b: diagnosis and knowledge layer.
+4. Phase 1c: "Empfehlungen" without AI + undo + T2 generation diff + T3 change log + T4 pins.
+5. Phase 1d: use space optimally + T5.
+6. Phase 1e: use-case wizard.
+7. Phase 2: MCP file mode.
+8. Phase 3: GUI bridge.
+9. Phase 4: delivery.
+10. Phase 5: chat panel + T6.
+11. Phase 6: model test.
+12. T7 docs alongside each phase.
+
 - [ ] Phase 0, facts: current `mcp` SDK (2.3.0 seen), elicitation and progress support;
   Claude Desktop menus ("Plugins", local MCP servers) and the `.mcpb` format;
   `QLocalServer` `UserAccessOption` really user-only on Windows/Linux/macOS.
