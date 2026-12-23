@@ -726,6 +726,28 @@ Decisions (owner accepted the recommendations):
       costs zones, large costs scrolling.
     - Roaming note: large zones help only where the roaming zone covers the same
       repeaters; the proposal shows that.
+  - Use-case profiles per zone (owner request): the goal differs by use case, even for the
+    same area, so one codeplug can hold several zones for the same place with different
+    profiles. Examples:
+    - "Zuhause drinnen": compact zone with only what works reliably (handheld, indoor
+      margin, high minimum quality);
+    - "Notfunk draußen": large zone using every possibility (portable/mast, low minimum
+      quality, all modes incl. FM and simplex, sorted by link quality).
+    - A profile bundles: coverage goal, zone layout, station (antenna preset, power),
+      environment margin (indoor/outdoor), minimum Radio Horizon quality, and the zone's
+      bands/modes/networks filter (that filter exists per geo zone already).
+    - Today the station is per codeplug (`radiohorizon_device`) and the quality threshold
+      is global (`coverage_min_quality_percent`). Profiles need them per zone (new
+      `GeoZoneSpec` fields).
+    - Check first whether the attenuation cache allows an indoor margin without terrain
+      recomputation. The cache is keyed by antenna height, so stick to the existing
+      presets.
+    - The margin dB values are user settings, never invented defaults presented as fact.
+    - Each extra zone costs zones and possibly channels: check per device whether a
+      channel shared by several zones is stored once. `headroom` and `simulate` show it.
+    - Templates "Zuhause", "Unterwegs", "Notfunk" in the GUI. The assistant maps a
+      description ("drinnen am Handfunkgerät" vs "Notfunk mit Mast") to a profile and asks
+      when unsure.
   - Greedy multi-constraint packing (knapsack-like): take the best value per space, check
     it with `simulate`, repeat. The model never guesses numbers.
   - Reserve: fill only up to a configurable margin (default about 90%), because live
