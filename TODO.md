@@ -638,8 +638,26 @@ Decisions (owner accepted the recommendations):
   - `summarize_intent()`: a compact config overview.
     - Covers home location, zone types, countries, modes, differences between codeplugs,
       device limits per codeplug, and expert mode.
-  - Concept guide as an MCP resource: zone types and markers, expert mode, auto
-    split/shrink, scan lists, roaming, what each setting does.
+  - Knowledge layer - how the model learns cpgen. Compact, per topic, generated from code
+    where possible; never whole md files (30-60k tokens, wrong audience, slow locally):
+    - Server `instructions` (~500 tokens, English, always sent): what cpgen is for, global
+      defaults vs per-codeplug overrides (expert mode), hard limits refuse generation,
+      never truncate or invent limits, ask for intent first, prefer
+      `suggest_fixes`/`simulate`, every write confirmed. Answers follow the user's
+      language, and GUI labels are named as the user's GUI shows them.
+    - Tool descriptions and schemas (~2-3k): enums for zone types, models, modes.
+    - Tool results carry `hint`/`doc` fields (the cause and the lever), not just numbers.
+    - `get_guide(topic)` tool plus the same topics as MCP resources (many clients never
+      auto-load resources). Sources:
+      - generated from code: the device table (modes, every `max_*`, roaming/scan-list
+        capability), zone markers from `codeplug.py`, config keys from the comments in
+        `cpgen-config.yaml.example`, GUI labels DE/EN from `i18n`;
+      - README/FEATURES sections cut by heading at runtime, never copied;
+      - one new small hand-written `docs/assistant.md` (purpose, how the parts fit,
+        typical intents and levers, rules), kept current like the other docs.
+    - MCP prompts, e.g. `/grenzfehler_loesen codeplug=...` and `/platz_nutzen
+      codeplug=...`.
+    - The chat panel (phase 5) uses the same instructions, tools and `get_guide`.
   - Dialog flow:
     1. clarifying questions about intent;
     2. `simulate` the variants;
@@ -672,6 +690,42 @@ Decisions (owner accepted the recommendations):
     "Übernehmen" needs.
   - It is the baseline the assistant builds on: the LLM only adds intent questions and
     combined fixes on top of the same tools.
+- [ ] Phase 1d, use the space optimally (owner request), the inverse of 1b: suggest
+  additions until the limits are nearly reached. The same `simulate` machinery is used, and
+  it is deterministic.
+  - `headroom(codeplug)`: free space per limit (channels, zones, channels per zone, scan
+    lists, contacts, roaming). The statistics exist already.
+  - `suggest_expansions(codeplug, goal)`: candidates, each simulated ("+X repeaters, new
+    use Y%") and fitting all limits. Levers:
+    - neighbouring DOKs in rings from `dok-neighbors.json`;
+    - whole districts;
+    - the largest geo radius that fits (bisection);
+    - neighbouring countries, or countries along a route;
+    - roaming zones and scan lists where the device has them;
+    - contacts from more radioid regions up to the contact limit;
+    - missing hotspot, license-free and APRS channels.
+  - Goals:
+    - reachable (Radio Horizon from home or along a route first);
+    - area around home;
+    - travel route or places;
+    - active repeaters (check whether BrandMeister activity data suffices);
+    - device type (handheld compact and near, mobile wide).
+  - Greedy multi-constraint packing (knapsack-like): take the best value per space, check
+    it with `simulate`, repeat. The model never guesses numbers.
+  - Reserve: fill only up to a configurable margin (default about 90%), because live
+    data grows and a 99% codeplug fails next time. Shown with every proposal. No
+    truncation: only additions that fit whole.
+  - GUI without AI, like 1c:
+    - a "Platz nutzen" button in the statistics and the generation dialog when a codeplug
+      stays well below its limits (e.g. < 50%);
+    - choose the goal, then a list of proposals with numbers, then "Übernehmen" (diff and
+      undo);
+    - optional "Auffüllen bis 90 %", which combines proposals into one diff.
+  - With AI: it asks for the purpose, picks the goal and combines proposals across
+    codeplugs (e.g. the route for one, DOK neighbours for another, small radios stay lean).
+  - Cost: a radius bisection is 5-8 simulations, so `simulate` must be fast (Radio
+    Horizon from cache, reuse intermediate results). The "reachable" goal needs
+    precomputed Radio Horizon data.
 - [ ] Phase 2, `cpgen_mcp.py` file mode: FastMCP, 10-14 short tools from `config_tools`.
   - Writes run diff, then elicitation, then write.
   - stdout carries only the protocol: logs go to stderr or a file, and `cpgen.main()` output
