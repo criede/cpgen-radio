@@ -1134,6 +1134,84 @@ reserve. No AI is needed for this. For Claude Desktop and other MCP clients the 
 also contain the MCP server `cpgen-mcp`, which offers the same functions to an assistant -
 setup and details in [FEATURES.md](FEATURES.md#mcp-server-claude-desktop-and-other-assistants).
 
+### Using the MCP server with AI tools
+
+`cpgen-mcp` is a local MCP server over stdio: the AI tool starts it as a program on your
+computer and talks to it through stdin/stdout. No network port, no account at cpgen, your
+configuration never leaves the machine except for what the assistant itself sends to its
+AI provider. Every tool below needs the same two things: the program path and, optionally,
+`--config` with your configuration file.
+
+| Installed from | Program path |
+|---|---|
+| Windows installer | `C:\Program Files\cpgen\cpgen-mcp.exe` (per-user install: `%LOCALAPPDATA%\Programs\cpgen\cpgen-mcp.exe`) |
+| Windows portable ZIP | `cpgen-mcp.exe` in the unpacked folder |
+| Linux `.deb`/`.rpm` | `/usr/bin/cpgen-mcp` |
+| macOS | `/Applications/cpgen.app/Contents/MacOS/cpgen-mcp` |
+| Source checkout | `python python/cpgen_mcp.py` (command `python`, script as first argument) |
+
+Without `--config` the server uses the file the GUI uses (`~/.config/cpgen/cpgen-config.yaml`).
+`--no-generate` hides the generate tool, so the assistant can only read and propose.
+
+**Claude Desktop** - Settings > Developer > Edit Config, add to `claude_desktop_config.json`,
+restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "cpgen": {
+      "command": "C:\\Program Files\\cpgen\\cpgen-mcp.exe",
+      "args": ["--config", "C:\\Users\\me\\.config\\cpgen\\cpgen-config.yaml"]
+    }
+  }
+}
+```
+
+**Claude Code** - in a terminal (`--` separates Claude's options from the server's):
+
+```
+claude mcp add cpgen -- "C:\Program Files\cpgen\cpgen-mcp.exe" --config "C:\Users\me\.config\cpgen\cpgen-config.yaml"
+```
+
+**VS Code (GitHub Copilot, agent mode)** - `.vscode/mcp.json` in a workspace, or "MCP: Open
+User Configuration" for all workspaces; the root key is `servers`:
+
+```json
+{
+  "servers": {
+    "cpgen": {
+      "type": "stdio",
+      "command": "/usr/bin/cpgen-mcp",
+      "args": ["--config", "/home/me/.config/cpgen/cpgen-config.yaml"]
+    }
+  }
+}
+```
+
+**Cursor** - `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project), same
+`mcpServers` form as Claude Desktop.
+
+**OpenAI Codex CLI and ChatGPT Desktop** - Codex reads `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.cpgen]
+command = "/Applications/cpgen.app/Contents/MacOS/cpgen-mcp"
+args = ["--config", "/Users/me/.config/cpgen/cpgen-config.yaml"]
+```
+
+or `codex mcp add cpgen -- <program path> --config <file>`. The ChatGPT desktop app adds
+local servers under its MCP server settings (type STDIO, same command and arguments) and
+shares them with Codex; reports from 2026 say such local tools do not show up in every kind
+of chat yet - if cpgen does not appear, use Codex. ChatGPT in the browser cannot start a
+program on your computer: it only reaches MCP servers on the internet, so it does not work
+with `cpgen-mcp`.
+
+Then ask in plain words, for example "Why does my PD785 codeplug not fit?", "Which repeaters
+around Bayreuth are missing and why?" or "Use the free space of DL9XMPL-Home". The assistant
+shows each change as a diff and writes it only after you agree. Close the cpgen GUI, or
+reload the file there (Datei > Konfiguration neu einlesen), after the assistant changed the
+configuration. Tool list and details: [FEATURES.md](FEATURES.md#mcp-server-claude-desktop-and-other-assistants).
+
 The dependencies are in `pyproject.toml`, pinned with hashes in `uv.lock`
 ([uv](https://docs.astral.sh/uv/)). Without uv: `pip install --group runtime` (pip 25.1 or
 newer), then `python python/cpgen.py`.
