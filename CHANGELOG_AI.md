@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The PDF documentation is rendered again only when what it shows changed (zones,
+  channels, map type, cpgen version); an unchanged generation keeps the existing PDF and
+  is much faster.
+- Fix: an OV zone with a scan list appeared twice in the map's zone list ("$-B06BAYREUTH"
+  and an empty "-B06BAYREUTH").
 - Tools > KI-Integration: registers cpgen's MCP server in Claude Desktop, Claude Code,
   VS Code (Copilot), Cursor or OpenAI Codex / ChatGPT Desktop with one click each, keeps a
   backup of the tool's original file and restores it on "Rückgängig"; shows download links,

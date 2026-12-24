@@ -9724,3 +9724,11 @@ executable is never in the way.
      A file that is not plain JSON (VS Code's JSONC) is refused rather than rewritten without
      its comments; Codex's TOML is checked with `tomllib` before and after. User scope only
      (Claude Code `~/.claude.json`, VS Code user `mcp.json`), so it works in every project.
+
+568. **The PDF is re-rendered only when its inputs change.** Owner: "PDF-Doku nur bei
+     Änderungen neu generieren" - one map page per zone made it the slowest step of an
+     unchanged run. `cpgen._pdf_fingerprint()` hashes the view snapshot without
+     `source_config_sha256` (that hash changes with any edit anywhere in the config file),
+     the map type and the renderer (`codeplug_pdf.py` bytes, else `APP_VERSION`); it is kept
+     in `.pdf-source.sha256` beside the PDF, outside the zip. A PDF rendered while map tiles
+     could not be fetched stays until the next real change - accepted.

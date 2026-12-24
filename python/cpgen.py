@@ -2192,6 +2192,44 @@ def generation_context(cpgen_config: "config.CpgenConfig") -> GenerationContext:
     )
 
 
+# Next to the PDF, never in the zip: what the PDF was rendered from (_pdf_fingerprint()).
+PDF_FINGERPRINT_FILENAME = ".pdf-source.sha256"
+
+
+class _PdfKept(Exception):
+    """The existing PDF still matches (_pdf_unchanged()) - skips the rendering block."""
+
+
+def _pdf_fingerprint(snapshot: dict[str, Any], map_provider: str) -> str:
+    """Everything the PDF shows: the view snapshot (without the hash of the whole config
+    file, which changes with any other codeplug's edit), the map type, and the renderer
+    (its source where readable, else the app version) so an update re-renders it."""
+    stable = {key: value for key, value in snapshot.items() if key != "source_config_sha256"}
+    digest = hashlib.sha256()
+    digest.update(json.dumps(stable, sort_keys=True, default=str, ensure_ascii=False).encode("utf-8"))
+    digest.update(f"\n{map_provider}\n{config.APP_VERSION}\n".encode("utf-8"))
+    try:
+        digest.update(Path(codeplug_pdf.__file__).read_bytes())
+    except (OSError, TypeError):
+        pass
+    return digest.hexdigest()
+
+
+def _pdf_unchanged(files_dir: Path, pdf_filename: str, fingerprint: str) -> bool:
+    try:
+        recorded = (files_dir / PDF_FINGERPRINT_FILENAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    return recorded == fingerprint and (files_dir / pdf_filename).is_file()
+
+
+def _write_pdf_fingerprint(files_dir: Path, fingerprint: str) -> None:
+    try:
+        (files_dir / PDF_FINGERPRINT_FILENAME).write_text(fingerprint + "\n", encoding="utf-8")
+    except OSError:
+        pass  # only costs a re-render next time
+
+
 def assemble_codeplug(
     ctx: GenerationContext, backend_config, codeplug, label: str, *,
     live_extras: bool = True,
@@ -2542,7 +2580,14 @@ def main(
             # "files_dir and zip stay equivalent" invariant the surrounding code already
             # relies on rather than special-casing the zip.
             pdf_filename = pdf_documentation_filename(codeplug.name)
+            pdf_fingerprint = _pdf_fingerprint(snapshot, cpgen_config.map_provider)
             try:
+                if _pdf_unchanged(files_dir, pdf_filename, pdf_fingerprint):
+                    # Owner: regenerate the PDF only when what it shows changed - it is the
+                    # slowest step of an unchanged run (one map page per zone).
+                    print(f"[{label}] PDF documentation unchanged - kept.")
+                    codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
+                    raise _PdfKept
                 print(f"[{label}] Generating PDF documentation …")
                 pdf_progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
 
@@ -2567,6 +2612,9 @@ def main(
                 if zone_progress is not None:
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label, status="done"))
                 codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
+                _write_pdf_fingerprint(files_dir, pdf_fingerprint)
+            except _PdfKept:
+                pass
             except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
                 print(f"[{label}] PDF documentation could not be generated: {exc}", file=sys.stderr)
             print(f"[{label}] Writing files and ZIP …")

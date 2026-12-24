@@ -5018,8 +5018,11 @@ def _add_empty_dok_zone_map_entries(
     for dok, ortsverband in ortsverband_by_dok.items():
         if dok not in selected_doks:
             continue
-        name = sanitize_zone_name(OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband), model)
-        if name in zone_points:
+        base_name = OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband)
+        name = sanitize_zone_name(base_name, model)
+        # A real zone may carry the scan-list "$" (scan_dok_zones); without this check the OV
+        # was listed twice, "$-B06BAYREUTH" and an empty "-B06BAYREUTH" (owner report).
+        if name in zone_points or sanitize_zone_name(SCAN_LIST_NAME_MARKER + base_name, model) in zone_points:
             continue  # _build_dok_voronoi_zones() already gave it a real zone above
         zone_points[name] = []
         cells = dok_zone_cells((members or {}).get(dok, [dok]), cell_by_dok)
