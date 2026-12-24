@@ -81,9 +81,15 @@ after updating, rebuild the Rust binary and restart the GUI.
 ## Recommendations and free space
 
 When a codeplug exceeds a device limit, cpgen refuses it - it never cuts channels silently.
-The viewer then shows an **Empfehlungen** tab next to the log: **Empfehlungen berechnen**
-tries changes to the configuration and computes each one with the same code a real
-generation uses. How proposals arise:
+The viewer then shows an **Empfehlungen** tab next to the log. The recommendations start on
+their own after the generation - for the one codeplug generated, or for every refused one
+after "generate all", one after another - and run in the background: the window stays
+usable, and closing the viewer does not stop them. The result is kept in the codeplug's
+folder (`recommendations.yaml`, API keys encrypted as in the config file) and shown again
+when the codeplug is opened later, as long as the configuration and the generation are
+unchanged. **Empfehlungen berechnen** starts a new computation by hand. Each proposal is a
+change to the configuration, computed with the same code a real generation uses. How
+proposals arise:
 
 - The load is located first: how many channels and zones each zone kind (geo, OV, district,
   country, ...) brings in.

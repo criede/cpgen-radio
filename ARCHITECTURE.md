@@ -700,9 +700,14 @@ with `CpgenConfig.from_dict()` + `assemble_codeplug(live_extras=False)` under
 
 `config_store.py` is the single config writer (lock, hash check, `.bak`, atomic write) and
 keeps the change log `<config>.changes.jsonl`. GUI side: `RecommendationsWidget` (tabs
-"Empfehlungen"/"Platz nutzen" in `CodeplugViewerWidget`) runs an `AdvisorWorker`
-(`_LowPriorityThread`, halts the Radio Horizon background) on a `MainWindow.collect()`
-snapshot and applies through `MainWindow.apply_config_change()` (undo/redo stacks of
+"Empfehlungen"/"Platz nutzen" in `CodeplugViewerWidget`) shows jobs of the app-wide
+`_RecommendationRunner`, which runs one `AdvisorWorker` at a time (`_LowPriorityThread`,
+halts the Radio Horizon background) on a `MainWindow.collect()` snapshot, independent of any
+window. `GenerationDialog` queues a "fix" job for every refused codeplug of the run before
+it builds the viewer; a finished job is saved with `codeplug_advisor.save_advice()` as
+`recommendations.yaml` in the codeplug folder, keyed by `advice_key()` (config without UI
+fold state + the view snapshot's mtime/size), and a widget offers it again while the key
+matches (DECISIONS #557). The widget applies through `MainWindow.apply_config_change()` (undo/redo stacks of
 `collect()` states, `_populate()`, change-log entry; unsaved until the user saves).
 
 `cpgen_mcp.py` is an stdio MCP server (mcp 2.x `MCPServer`) over the same functions, in file

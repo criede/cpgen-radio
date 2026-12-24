@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Recommendations for a codeplug refused for device limits start by themselves after the
+  generation (one codeplug or all refused ones, one after another), run in the background
+  while the window stays usable, and are offered again when the codeplug is opened later,
+  as long as configuration and generation are unchanged.
 - OV (DOK) zones are no longer split into many small zones: one zone with the core OV and
   all neighbours up to the configured degree. Too big for the device, the codeplug is
   refused and "Empfehlungen" offers a lower degree.

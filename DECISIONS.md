@@ -9590,3 +9590,15 @@ executable is never in the way.
     (copies again). Result: 25 s for the first simulation, 13 s for each further one, zones
     identical to a fresh run. (a) and (b) speed up generation and the map preview too.
 
+557. **Recommendations run in an app-wide background queue and are remembered per
+     codeplug.** Owner: after a generation the conflict resolution starts by itself for every
+     refused codeplug, the GUI stays usable, and the results are offered again on reopening
+     while the codeplug is unchanged. So the computation moved out of `RecommendationsWidget`
+     into `_RecommendationRunner` (one job at a time - each variant is a full assembly, two
+     in parallel only compete for the CPU); closing the viewer no longer cancels it (before,
+     it did). "Unchanged" is `codeplug_advisor.advice_key()`: the config as the widget would
+     compute on (form incl. unsaved edits, without the section fold state) plus the view
+     snapshot's mtime/size, i.e. the generation run - a new generation can bring other live
+     data, so an old result is not offered for it. The file stores each proposal's whole
+     config (needed to apply it) with `config.encrypt_secret_fields()`, never API keys in
+     plain text in the output folder. A cancelled or failed run is not stored.

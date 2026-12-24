@@ -15,9 +15,14 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
+import json
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
+
+import yaml
 
 import codeplug as codeplug_module
 import codeplug_analysis
@@ -26,6 +31,7 @@ import config_tools
 import cpgen
 import i18n
 import radiohorizon_zones
+import source_cache
 
 # Free space a proposal to grow the codeplug leaves at least (owner decision in the plan:
 # "reserve ~90 %" - grow to at most 90 % of each limit, so the next live-data update with a
@@ -358,3 +364,102 @@ def _unique(recommendations: list[Recommendation]) -> list[Recommendation]:
             seen.add(key)
             result.append(rec)
     return result
+
+
+# --- remembered results ---------------------------------------------------------------------
+# Owner: recommendations run in the background after a refused generation and are offered
+# again when the codeplug is opened later, as long as it is unchanged. Stored next to the
+# codeplug's own files; `key` ties them to the exact config and generation run.
+ADVICE_FILENAME = "recommendations.yaml"
+_ADVICE_FORMAT = 1
+
+
+def advice_key(data: dict[str, Any], codeplug_dir: Path) -> str:
+    """Config content plus the identity of the generation run (its view snapshot): a new
+    generation or any config edit makes remembered recommendations stale."""
+    try:
+        stat = (codeplug_dir / cpgen.VIEW_SNAPSHOT_FILENAME).stat()
+        run = f"{stat.st_mtime_ns}:{stat.st_size}"
+    except OSError:
+        run = "-"
+    text = json.dumps(data, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(f"{run}\n{text}".encode("utf-8")).hexdigest()
+
+
+def _result_to_dict(result: SimulationResult) -> dict[str, Any]:
+    return {
+        "codeplug": result.codeplug, "ok": result.ok, "failure": result.failure,
+        "approximate": result.approximate, "channels": result.channels, "zones": result.zones,
+        "usages": [dataclasses.asdict(row) for row in result.usages],
+    }
+
+
+def _result_from_dict(raw: dict[str, Any]) -> SimulationResult:
+    return SimulationResult(
+        codeplug=str(raw["codeplug"]), ok=bool(raw["ok"]), failure=str(raw.get("failure") or ""),
+        approximate=bool(raw.get("approximate")), channels=int(raw.get("channels") or 0),
+        zones=int(raw.get("zones") or 0),
+        usages=[
+            codeplug_analysis.LimitUsage(
+                key=str(row["key"]), used=int(row["used"]), maximum=int(row["maximum"]),
+                scope=str(row.get("scope") or ""), largest=bool(row.get("largest")),
+            )
+            for row in raw.get("usages") or []
+        ],
+    )
+
+
+def save_advice(
+    path: Path, key: str, mode: str, baseline: SimulationResult,
+    recommendations: list[Recommendation], variants: list[dict[str, Any]],
+) -> None:
+    """Each proposal's full config goes in with its API keys encrypted, as in the config
+    file itself (config.encrypt_secret_fields) - never as plain text in the output folder."""
+    payload = {
+        "format": _ADVICE_FORMAT, "key": key, "mode": mode,
+        "baseline": _result_to_dict(baseline),
+        "recommendations": [
+            {
+                "summary": rec.change.summary, "target": rec.change.target,
+                "key": rec.change.key, "value": rec.change.value, "tags": list(rec.change.tags),
+                "data": config.encrypt_secret_fields(rec.change.data),
+                "result": _result_to_dict(rec.result),
+                "baseline_channels": rec.baseline_channels, "steps": rec.steps,
+            }
+            for rec in recommendations
+        ],
+        "variants": variants,
+    }
+    text = yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+    source_cache.write_atomic(path, text.encode("utf-8"))
+
+
+def load_advice(
+    path: Path, key: str, mode: str,
+) -> tuple[SimulationResult, list[Recommendation], list[dict[str, Any]]] | None:
+    """None when missing, unreadable, from another format, or stale (other `key`/`mode`)."""
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            raw = yaml.load(handle, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        if (
+            not isinstance(raw, dict) or raw.get("format") != _ADVICE_FORMAT
+            or raw.get("key") != key or raw.get("mode") != mode
+        ):
+            return None
+        baseline = _result_from_dict(raw["baseline"])
+        recommendations = [
+            Recommendation(
+                change=config_tools.ConfigChange(
+                    summary=entry["summary"], data=config.decrypt_secret_fields(entry["data"]),
+                    target=str(entry["target"]), key=str(entry.get("key") or ""),
+                    value=entry.get("value"), tags=list(entry.get("tags") or []),
+                ),
+                result=_result_from_dict(entry["result"]),
+                baseline_channels=int(entry["baseline_channels"]), steps=int(entry.get("steps") or 1),
+            )
+            for entry in raw.get("recommendations") or []
+        ]
+        variants = [event for event in raw.get("variants") or [] if isinstance(event, dict)]
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+    return baseline, recommendations, variants

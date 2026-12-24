@@ -46,6 +46,7 @@ import threading
 import datetime
 import time
 import traceback
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
@@ -20023,6 +20024,223 @@ class AdvisorWorker(_LowPriorityThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+def _recommendation_source_data(config_path: Path | None) -> dict[str, Any]:
+    """The config recommendations are computed on: the main window's form (unsaved edits
+    included) when it shows `config_path`, else the file."""
+    main_window = _find_main_window()
+    if main_window is not None and (
+        config_path is None or main_window.current_path is None
+        or Path(main_window.current_path) == Path(config_path)
+    ):
+        return main_window.collect()
+    return load_yaml(config_path or USER_CONFIG_PATH)
+
+
+def _recommendation_key(data: dict[str, Any], codeplug_dir: Path) -> str:
+    import codeplug_advisor
+
+    # Folding a section is no edit (MainWindow._without_ui_state) - it must not make
+    # remembered recommendations stale.
+    return codeplug_advisor.advice_key(MainWindow._without_ui_state(data) or {}, codeplug_dir)
+
+
+@dataclass
+class _RecommendationJob:
+    job_id: str
+    codeplug_dir: Path
+    mode: str
+    data: dict[str, Any]
+    key: str
+    events: list[dict[str, Any]] = field(default_factory=list)
+    progress: tuple[int, int, str] | None = None
+    # (time.monotonic(), done) at the first variant - the ETA base, shared by every widget
+    # that shows this job, also one opened while it already runs.
+    progress_started: tuple[float, int] | None = None
+    worker: AdvisorWorker | None = None
+    cancelled: bool = False
+
+
+class _RecommendationRunner(QObject):
+    """Runs recommendation computations one after another in the background, independent of
+    any window (owner: started automatically after a refused generation, the GUI stays
+    usable, closing the viewer does not stop them). One at a time: each simulation is a full
+    codeplug assembly, several in parallel would only compete for the same CPU. A finished
+    run is written next to the codeplug (codeplug_advisor.save_advice) so opening the
+    codeplug again offers it while config and generation are unchanged. Widgets attach by
+    job id and get the events seen so far replayed from the job."""
+
+    changed = Signal(str)  # job id: queued, started, finished, failed or cancelled
+    progress = Signal(str, int, int, str)
+    variant_event = Signal(str, object)
+    finished_job = Signal(str, object, object)  # job id, baseline, recommendations
+    failed_job = Signal(str, str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._jobs: dict[str, _RecommendationJob] = {}
+        self._queue: list[str] = []
+        self._running: str | None = None
+        self._stopped = False
+        self._by_worker: dict[int, _RecommendationJob] = {}
+
+    @staticmethod
+    def job_id(codeplug_dir: Path, mode: str) -> str:
+        return f"{mode}:{Path(codeplug_dir).resolve()}"
+
+    def job(self, job_id: str) -> _RecommendationJob | None:
+        return self._jobs.get(job_id)
+
+    def is_running(self, job_id: str) -> bool:
+        return self._running == job_id
+
+    def submit(self, codeplug_dir: Path, mode: str, data: dict[str, Any], *, force: bool = False) -> str:
+        """Queues a run. Without `force` nothing happens when the same config is already
+        queued, running, or remembered on disk (codeplug unchanged since then)."""
+        import codeplug_advisor
+
+        job_id = self.job_id(codeplug_dir, mode)
+        key = _recommendation_key(data, codeplug_dir)
+        existing = self._jobs.get(job_id)
+        if existing is not None and not existing.cancelled:
+            if existing.key == key and not force:
+                return job_id
+            self.cancel(job_id)
+        if not force and codeplug_advisor.load_advice(
+            codeplug_dir / codeplug_advisor.ADVICE_FILENAME, key, mode
+        ) is not None:
+            return job_id
+        job = _RecommendationJob(job_id, Path(codeplug_dir), mode, copy.deepcopy(data), key)
+        self._jobs[job_id] = job
+        self._queue.append(job_id)
+        self.changed.emit(job_id)
+        self._start_next()
+        return job_id
+
+    def cancel(self, job_id: str) -> None:
+        job = self._jobs.get(job_id)
+        if job is None:
+            return
+        job.cancelled = True
+        if job_id in self._queue:
+            self._queue.remove(job_id)
+            del self._jobs[job_id]
+        elif job.worker is not None:
+            job.worker.cancel()
+        self.changed.emit(job_id)
+
+    def shutdown(self) -> None:
+        """At exit: nothing queued may start while _stop_workers_before_exit() waits."""
+        self._stopped = True
+        for job_id in list(self._queue):
+            self.cancel(job_id)
+        if self._running is not None:
+            self.cancel(self._running)
+
+    def _start_next(self) -> None:
+        if self._running is not None or self._stopped or not self._queue:
+            return
+        job_id = self._queue.pop(0)
+        job = self._jobs[job_id]
+        self._running = job_id
+        worker = AdvisorWorker(copy.deepcopy(job.data), job.codeplug_dir.name, job.mode)
+        # Bound methods of this GUI-thread QObject, so the worker's signals arrive queued on
+        # the GUI thread; the job is found through sender() (a lambda would run in the
+        # worker thread).
+        worker.progress.connect(self._on_progress)
+        worker.variant_event.connect(self._on_variant)
+        worker.finished_advice.connect(self._on_finished)
+        worker.failed.connect(self._on_failed)
+        worker.finished.connect(self._on_worker_done)
+        job.worker = worker
+        self._by_worker[id(worker)] = job
+        worker.start()
+        self.changed.emit(job_id)
+
+    def _sender_job(self) -> _RecommendationJob | None:
+        return self._by_worker.get(id(self.sender()))
+
+    def _on_progress(self, done: int, total: int, text: str) -> None:
+        job = self._sender_job()
+        if job is None:
+            return
+        if job.progress_started is None:
+            job.progress_started = (time.monotonic(), done)
+        job.progress = (done, total, text)
+        self.progress.emit(job.job_id, done, total, text)
+
+    def _on_variant(self, event: dict[str, Any]) -> None:
+        job = self._sender_job()
+        if job is None:
+            return
+        job.events.append(dict(event))
+        self.variant_event.emit(job.job_id, event)
+
+    def _on_failed(self, message: str) -> None:
+        job = self._sender_job()
+        if job is not None and not job.cancelled:
+            self.failed_job.emit(job.job_id, message)
+
+    def _on_finished(self, baseline, recommendations) -> None:
+        job = self._sender_job()
+        if job is None or job.cancelled:
+            return  # partial: a cancelled run is neither shown nor remembered
+        import codeplug_advisor
+
+        try:
+            codeplug_advisor.save_advice(
+                job.codeplug_dir / codeplug_advisor.ADVICE_FILENAME, job.key, job.mode,
+                baseline, list(recommendations), job.events,
+            )
+        except OSError:
+            pass  # still shown now; only not remembered
+        self.finished_job.emit(job.job_id, baseline, recommendations)
+        main_window = _find_main_window()
+        if main_window is not None:
+            main_window.statusBar().showMessage(
+                tr("Empfehlungen für {name} berechnet - zu sehen unter Codeplugs anzeigen.").format(
+                    name=job.codeplug_dir.name
+                ), 15000,
+            )
+
+    def _on_worker_done(self) -> None:
+        job = self._by_worker.pop(id(self.sender()), None)
+        if job is None:
+            return
+        job.worker = None
+        if self._jobs.get(job.job_id) is job:
+            del self._jobs[job.job_id]
+        if self._running == job.job_id:
+            self._running = None
+        self.changed.emit(job.job_id)
+        self._start_next()
+
+
+_RECOMMENDATION_RUNNER: _RecommendationRunner | None = None
+
+
+def _recommendation_runner() -> _RecommendationRunner:
+    global _RECOMMENDATION_RUNNER
+    if _RECOMMENDATION_RUNNER is None:
+        _RECOMMENDATION_RUNNER = _RecommendationRunner()
+    return _RECOMMENDATION_RUNNER
+
+
+def _start_recommendations_for_refused(codeplug_dirs: list[Path], config_path: Path | None) -> None:
+    """Owner: after a generation, the conflict resolution starts on its own for every
+    codeplug of the run refused for device limits (only those have a view snapshot - the
+    case the recommendations can fix; the same test that gives the viewer its tab)."""
+    refused = [
+        codeplug_dir for codeplug_dir in codeplug_dirs
+        if _codeplug_generation_failed(codeplug_dir) and _load_view_snapshot(codeplug_dir) is not None
+    ]
+    if not refused:
+        return
+    data = _recommendation_source_data(config_path)
+    runner = _recommendation_runner()
+    for codeplug_dir in refused:
+        runner.submit(codeplug_dir, "fix", data)
+
+
 def _find_main_window() -> Any:
     app = QApplication.instance()
     if not isinstance(app, QApplication):
@@ -20039,16 +20257,22 @@ class RecommendationsWidget(QWidget):
     use free space, keeping codeplug_advisor.EXPANSION_RESERVE_PERCENT). Phase 1c of the
     assistant plan - no AI: every proposal is a simulated config change with its numbers and
     the exact YAML diff, applied only when the user clicks "Übernehmen", through
-    MainWindow.apply_config_change() (undoable, unsaved until the user saves)."""
+    MainWindow.apply_config_change() (undoable, unsaved until the user saves).
 
-    def __init__(self, codeplug_name: str, mode: str, config_path: Path | None = None, parent=None):
+    The computation itself runs in _RecommendationRunner, not here: it goes on when the
+    viewer closes, and this widget shows a run already started (automatically after a
+    refused generation) or remembered on disk for the unchanged codeplug."""
+
+    def __init__(self, codeplug_dir: Path, mode: str, config_path: Path | None = None, parent=None):
         super().__init__(parent)
-        self.codeplug_name = codeplug_name
+        self.codeplug_dir = Path(codeplug_dir)
+        self.codeplug_name = self.codeplug_dir.name
         self.mode = mode
         self.config_path = config_path
-        self._worker: AdvisorWorker | None = None
         self._source_data: dict[str, Any] | None = None
         self._recommendations: list = []
+        self._runner = _recommendation_runner()
+        self._job_id = _RecommendationRunner.job_id(self.codeplug_dir, mode)
 
         intro = QLabel(
             tr(
@@ -20111,53 +20335,105 @@ class RecommendationsWidget(QWidget):
         layout.addWidget(splitter, 1)
         layout.addLayout(apply_row)
 
-    def _current_data(self) -> dict[str, Any]:
-        main_window = _find_main_window()
-        if main_window is not None and (
-            self.config_path is None or main_window.current_path is None
-            or Path(main_window.current_path) == Path(self.config_path)
-        ):
-            return main_window.collect()
-        return load_yaml(self.config_path or USER_CONFIG_PATH)
+        self._runner.changed.connect(self._on_runner_changed)
+        self._runner.progress.connect(self._on_runner_progress)
+        self._runner.variant_event.connect(self._on_runner_variant)
+        self._runner.finished_job.connect(self._on_runner_finished)
+        self._runner.failed_job.connect(self._on_runner_failed)
+        self._show_job_state()
+        if self._runner.job(self._job_id) is None:
+            self._show_remembered()
 
-    def _compute(self) -> None:
-        if self._worker is not None:
-            return
-        self._source_data = self._current_data()
+    def _current_data(self) -> dict[str, Any]:
+        return _recommendation_source_data(self.config_path)
+
+    def _reset_views(self) -> None:
         self._recommendations = []
         self.list_widget.clear()
         self.details.clear()
         self.apply_button.setEnabled(False)
-        self.compute_button.setEnabled(False)
-        self.cancel_button.setEnabled(True)
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setRange(0, 0)
-        self._progress_started: tuple[float, int] | None = None
-        self.status_label.setText(tr("Rechne die aktuelle Konfiguration durch …"))
         self.variants_list.clear()
         self._variant_items = {}
-        worker = AdvisorWorker(copy.deepcopy(self._source_data), self.codeplug_name, self.mode, self)
-        worker.progress.connect(self._on_progress)
-        worker.variant_event.connect(self._on_variant_event)
-        worker.finished_advice.connect(self._on_finished)
-        worker.failed.connect(self._on_failed)
-        worker.finished.connect(self._on_worker_done)
-        self._worker = worker
-        worker.start()
+
+    def _show_remembered(self) -> None:
+        """Offers the last finished run again while config and generation are unchanged."""
+        import codeplug_advisor
+
+        advice_path = self.codeplug_dir / codeplug_advisor.ADVICE_FILENAME
+        if not advice_path.exists():
+            return
+        data = self._current_data()
+        remembered = codeplug_advisor.load_advice(
+            advice_path, _recommendation_key(data, self.codeplug_dir), self.mode
+        )
+        if remembered is None:
+            return
+        baseline, recommendations, variants = remembered
+        self._reset_views()
+        self._source_data = data
+        for event in variants:
+            self._on_variant_event(event)
+        self._on_finished(baseline, recommendations)
+        self.status_label.setText(
+            tr("Gespeichertes Ergebnis (Konfiguration seitdem unverändert):") + " " + self.status_label.text()
+        )
+
+    def _show_job_state(self) -> None:
+        """Buttons and progress from the runner's job for this codeplug; a job that is
+        already running when this widget appears gets its events so far replayed."""
+        job = self._runner.job(self._job_id)
+        active = job is not None and not job.cancelled
+        self.compute_button.setEnabled(not active)
+        self.cancel_button.setEnabled(active)
+        self.progress_bar.setVisible(active)
+        if not active or job is None:
+            return
+        if self._source_data is not job.data:
+            self._reset_views()
+            self._source_data = job.data
+            for event in job.events:
+                self._on_variant_event(event)
+        if not self._runner.is_running(self._job_id):
+            self.progress_bar.setRange(0, 0)
+            self.status_label.setText(tr("Wartet, bis die Empfehlungen eines anderen Codeplugs berechnet sind …"))
+        elif job.progress is None:
+            self.progress_bar.setRange(0, 0)
+            self.status_label.setText(tr("Rechne die aktuelle Konfiguration durch …"))
+        else:
+            self._on_progress(*job.progress)
+
+    def _compute(self) -> None:
+        self._source_data = None
+        self._runner.submit(self.codeplug_dir, self.mode, self._current_data(), force=True)
 
     def _cancel(self) -> None:
-        if self._worker is not None:
-            self._worker.cancel()
-            self.status_label.setText(tr("Wird abgebrochen …"))
+        if self._runner.job(self._job_id) is not None:
+            self._runner.cancel(self._job_id)
+            self.status_label.setText(tr("Abgebrochen."))
 
     def cancel_running(self) -> None:
-        self._cancel()
+        """Closing the viewer no longer stops the run (owner: it goes on in the background
+        and is remembered) - kept so the viewer's close path stays one call."""
 
-    def _on_worker_done(self) -> None:
-        self._worker = None
-        self.compute_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
-        self.progress_bar.setVisible(False)
+    def _on_runner_changed(self, job_id: str) -> None:
+        if job_id == self._job_id:
+            self._show_job_state()
+
+    def _on_runner_progress(self, job_id: str, done: int, total: int, text: str) -> None:
+        if job_id == self._job_id:
+            self._on_progress(done, total, text)
+
+    def _on_runner_variant(self, job_id: str, event: dict[str, Any]) -> None:
+        if job_id == self._job_id:
+            self._on_variant_event(event)
+
+    def _on_runner_finished(self, job_id: str, baseline, recommendations) -> None:
+        if job_id == self._job_id:
+            self._on_finished(baseline, recommendations)
+
+    def _on_runner_failed(self, job_id: str, message: str) -> None:
+        if job_id == self._job_id:
+            self._on_failed(message)
 
     def _on_progress(self, done: int, total: int, text: str) -> None:
         """ETA from the measured time per simulation since the first variant (the baseline
@@ -20168,9 +20444,10 @@ class RecommendationsWidget(QWidget):
         self.progress_bar.setFormat("%v / %m")
         self.progress_bar.setTextVisible(True)
         now = time.monotonic()
-        started = getattr(self, "_progress_started", None)
+        job = self._runner.job(self._job_id)
+        started = job.progress_started if job is not None else None
         if started is None:
-            started = self._progress_started = (now, done)
+            started = (now, done)
         start_time, start_done = started
         finished_here = done - start_done
         if finished_here > 0:
@@ -20426,7 +20703,7 @@ class CodeplugViewerWidget(QWidget):
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
         # Same for a running VR-N76 Bluetooth job (cooperative cancel, see VgcBluetoothWidget).
         self._bluetooth_widgets: list[VgcBluetoothWidget] = []
-        # Running recommendation computations, cancelled with the window (see below).
+        # Recommendation tabs; their runs go on in the background when the window closes.
         self._recommendation_widgets: list[RecommendationsWidget] = []
 
         self.codeplug_status_bar = CodeplugStatusBar()
@@ -20501,7 +20778,7 @@ class CodeplugViewerWidget(QWidget):
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)
                 file_tabs.addTab(actions_widget, tr("Aktionen"))
                 file_tabs.addTab(self._snapshot_map_panel(codeplug_dir, snapshot), tr("Vorschau-Karte"))
-                expand_widget = RecommendationsWidget(codeplug_dir.name, "expand", self._config_path)
+                expand_widget = RecommendationsWidget(codeplug_dir, "expand", self._config_path)
                 self._recommendation_widgets.append(expand_widget)
                 file_tabs.addTab(expand_widget, tr("Platz nutzen"))
                 diff_view = _generation_diff_view(codeplug_dir)
@@ -20534,7 +20811,7 @@ class CodeplugViewerWidget(QWidget):
             if failed and snapshot is not None:
                 # A snapshot of a failed run exists only for a device-limits refusal - the
                 # case the recommendations can fix (owner: a button on the error page).
-                fix_widget = RecommendationsWidget(codeplug_dir.name, "fix", self._config_path)
+                fix_widget = RecommendationsWidget(codeplug_dir, "fix", self._config_path)
                 self._recommendation_widgets.append(fix_widget)
                 fix_index = file_tabs.addTab(fix_widget, tr("Empfehlungen"))
                 file_tabs.tabBar().setTabTextColor(fix_index, self._FAILED_TAB_COLOR)
@@ -20852,6 +21129,8 @@ class GenerationDialog(QDialog):
                     self, self.output_dir, codeplug_dirs, _known_codeplug_names(self.config_path)
                 )
         if codeplug_dirs:
+            # Queued before the viewer exists, so its "Empfehlungen" tabs show the run.
+            _start_recommendations_for_refused(codeplug_dirs, self.config_path)
             viewer = CodeplugViewerWidget(codeplug_dirs, config_path=self.config_path, parent=self)
             self._viewer = viewer
             self.stack.addWidget(viewer)
@@ -24803,6 +25082,7 @@ def main() -> int:
     window = MainWindow()
     window.show()
     exit_code = app.exec()
+    _recommendation_runner().shutdown()
     if not _stop_workers_before_exit():
         # A worker stuck in a network call or long computation: tearing it down would make Qt
         # abort. Leave without destructors instead - exit handlers (background planner stop,
