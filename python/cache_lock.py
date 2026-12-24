@@ -26,6 +26,9 @@ def cross_process_file_lock(
     if stale_after_s <= 0 or timeout_s <= 0 or poll_interval_s <= 0:
         raise ValueError("cache lock intervals must be positive")
     lock_path = Path(f"{target_path}.lock")
+    # The lock comes before the cache file, so its directory may not exist yet: a fresh
+    # install (MSI, first generation) failed with FileNotFoundError on df6ax.json.lock.
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_s
     fd: int | None = None
     while fd is None:

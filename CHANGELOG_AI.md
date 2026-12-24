@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.35 (2026-12-24)
+
+- Fix: on a fresh install (e.g. from the MSI) the first generation failed with
+  `FileNotFoundError ... df6ax.json.lock` - a cache's lock file was created before its
+  directory existed. The lock now creates the directory (Python and Rust alike).
 - QUICKSTART links every package of the latest release directly (Windows, macOS, each
   Debian/Ubuntu/openSUSE version, portable archives). The Linux packages no longer carry
   the version in their file name, and a new release only becomes "latest" once all
