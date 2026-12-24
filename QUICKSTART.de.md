@@ -133,3 +133,28 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   Einstellungen je Codeplug und die feineren Optionen; man braucht ihn erst, wenn Geräte
   unterschiedliche Einstellungen oder Zonen brauchen:
   [README](README.de.md#expert-modus).
+
+## 5. Optional: einen KI-Assistenten fragen
+
+cpgen zeigt Vorschläge schon ohne KI („Empfehlungen“ / „Platz nutzen“ in der
+Codeplug-Ansicht). Wenn du Claude, ChatGPT, VS Code, Cursor oder Codex nutzt, können die über
+das mitgelieferte Programm `cpgen-mcp` auch mit deiner Konfiguration arbeiten: erklären,
+warum ein Codeplug nicht passt, Änderungen vorschlagen, generieren. Ohne dein OK ändert sich
+nichts.
+
+Am schnellsten mit Claude Desktop unter Windows: Settings > Developer > Edit Config (Menüs
+von Claude Desktop), dies in `claude_desktop_config.json` einfügen, Claude Desktop neu
+starten:
+
+```json
+{
+  "mcpServers": {
+    "cpgen": { "command": "C:\\Program Files\\cpgen\\cpgen-mcp.exe" }
+  }
+}
+```
+
+Dann fragen, zum Beispiel „Warum passt mein Codeplug nicht ins Funkgerät?“. Andere
+Werkzeuge, Pfade für Linux und macOS: [README](README.de.md#den-mcp-server-mit-ki-werkzeugen-nutzen).
+Hat der Assistent die Konfiguration geändert, cpgen schließen oder Datei > Konfiguration neu
+einlesen.

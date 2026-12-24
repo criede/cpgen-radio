@@ -127,3 +127,25 @@ Details: [FEATURES.md](FEATURES.md).
 - **Expert mode** (General tab; off in a new configuration) shows per-codeplug overrides
   and the finer settings; you only need it when radios need different settings or zones:
   [README](README.md#expert-mode).
+
+## 5. Optional: ask an AI assistant
+
+cpgen already shows proposals without any AI ("Empfehlungen" / "Platz nutzen" in the
+viewer). If you use Claude, ChatGPT, VS Code, Cursor or Codex, they can also work with your
+configuration through the included program `cpgen-mcp`: explain why a codeplug does not
+fit, propose changes, generate. Nothing changes without your OK.
+
+Quickest way, Claude Desktop on Windows: Settings > Developer > Edit Config, paste this into
+`claude_desktop_config.json`, restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "cpgen": { "command": "C:\\Program Files\\cpgen\\cpgen-mcp.exe" }
+  }
+}
+```
+
+Then ask, for example "Why does my codeplug not fit into the radio?". Other tools, Linux and
+macOS paths: [README](README.md#using-the-mcp-server-with-ai-tools). After the assistant
+changed the configuration, close cpgen or use File > Reload Configuration.
