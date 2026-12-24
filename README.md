@@ -705,6 +705,10 @@ more. The weaker direction counts. For a zone, the zone is split into small hexa
 | Minimum quality up-/downlink | Zones tab, "Radio coverage outside zone boundaries" | How good both directions must be for an outside repeater to count | Low (e.g. 25 %): more repeaters, some noisy; high (75 %): fewer, but reliable ones |
 | On/off per zone type (geo, DOK, Distrikt) | Zones tab | Whether outside repeaters are added at all | Off: only the repeaters inside the zone border |
 
+An OV or Distrikt zone is checked OV cell by OV cell, and each cell's result is kept: a
+zone grown by its neighbours, a neighbour's own zone or the Distrikt reuse the cells already
+computed instead of computing the larger area again (the result is the same).
+
 The calculation looks at most 350 km around a zone; that distance is fixed. The result
 is an estimate: buildings, trees, local noise, antenna patterns and the weather are not
 in the model. A repeater shown as reachable is worth trying, not a promise. For DMR,

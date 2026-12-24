@@ -9632,3 +9632,19 @@ executable is never in the way.
      is never silently overwritten every minute; the status bar says so instead. It shows no
      dialog ever: no file yet (Save As), a form that would not validate, or an error leave the
      form unsaved, and each form state is tried once.
+
+560. **OV and Distrikt zone coverage is computed per OV cell and united.** Owner: OV cells
+     are quasi-static; a zone grown by its neighbours should take their known repeaters
+     instead of computing the larger area again. Before, the coverage caches (zone result
+     and per-candidate verdicts, #554) were keyed by the merged outline, so every neighbour
+     degree, every neighbouring OV zone and every Distrikt computed the same cells under a
+     new key. Now `select_repeaters_for_zone_parts()` checks each OV cell as its own zone and
+     returns the union. Exact, not an approximation: acceptance is "at least one support
+     cell reaches the quality" (also with the coarse-parent shortcut, whose parent decides
+     the same way for each part that contains its children), the support cells of a union
+     are those of its parts, and inside any part means inside the union. Verified on T01
+     with degree 1 (real DEM, 40 candidates): identical selection merged vs. per cell; degree
+     2 then computed only the 10 new cells. Cost: a new cell may evaluate a candidate its
+     neighbour already accepted (no early stop across parts) - paid once per cell, then
+     cached. Not shipped precomputed: results depend on device parameters, minimum quality
+     and live repeater data, and the path-loss cache is gigabytes.

@@ -1562,6 +1562,13 @@ without the candidate set) keeps each candidate's accepted/rejected verdict: on 
 candidates without a verdict are evaluated, and with none left the H3 grid and DEM are
 skipped and the result is rebuilt (also under `cached_only()`, so simulations profit).
 Skipped candidates (no terrain, path-loss miss) store no verdict.
+OV and Distrikt zones are not checked as their merged outline: `cpgen` hands
+`select_repeaters_for_zone_parts()` one part per OV cell (`codeplug.dok_zone_cell_parts()`),
+each part is checked and cached on its own, and the zone is the union (DECISIONS #560) -
+exact because acceptance is "at least one support cell" and the cells of a union are the
+cells of its parts. One OV cell's cache entry serves every neighbour degree, every
+neighbouring OV zone and its Distrikt. Geo zones stay one part. The Radio Horizon tool still
+checks the merged outline it displays.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
 endpoint from a Leaflet map click (or numeric coordinates). The repeater supplies

@@ -5051,6 +5051,26 @@ def dok_zone_cells(
     return cells if len(cells) <= 1 else _merge_distrikt_cells(cells)
 
 
+def dok_zone_cell_parts(
+    members: list[str], cell_by_dok: dict[str, list[tuple[float, float]] | None],
+) -> list[list[list[tuple[float, float]]]]:
+    """The OV cells of a DOK/Distrikt zone as separate parts for the coverage check
+    (radiohorizon_zones.select_repeaters_for_zone_parts()) - one polygon list per cell, each
+    cell once (OVs sharing a host cell, DECISIONS #533, share one part)."""
+    parts: list[list[list[tuple[float, float]]]] = []
+    seen: set[tuple[tuple[float, float], ...]] = set()
+    for member in members:
+        cell = cell_by_dok.get(member)
+        if not cell:
+            continue
+        identity = tuple(cell)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        parts.append([cell])
+    return parts
+
+
 def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:
     """Merges a Distrikt's own list of individual member-OV Voronoi cell polygons (lat/lon
     vertices) into a single, real, unified outline via shapely's `unary_union()` -

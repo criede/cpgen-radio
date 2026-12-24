@@ -736,6 +736,11 @@ wird die Zone in kleine Sechsecke (H3-Zellen) zerlegt und jedes Sechseck geprüf
 | Mindestqualität Up-/Downlink | Tab „Zonen“, „Funkabdeckung außerhalb der Zonengrenzen“ | Wie gut beide Richtungen sein müssen, damit ein Relais von außerhalb zählt | Niedrig (z. B. 25 %): mehr Relais, manche verrauscht; hoch (75 %): weniger, aber verlässliche |
 | Ein/aus je Zonentyp (Geo, DOK, Distrikt) | Tab „Zonen“ | Ob Relais von außerhalb überhaupt dazukommen | Aus: nur die Relais innerhalb der Zonengrenze |
 
+Eine OV- oder Distrikt-Zone wird OV-Zelle für OV-Zelle geprüft, und jede Zelle bleibt
+gespeichert: Eine um Nachbarn vergrößerte Zone, die Zone eines Nachbarn oder der Distrikt
+nutzen die schon berechneten Zellen, statt die größere Fläche neu zu rechnen (das Ergebnis
+ist dasselbe).
+
 Gesucht wird höchstens 350 km um eine Zone; dieser Abstand ist fest. Das Ergebnis ist
 eine Schätzung: Gebäude, Bäume, örtliche Störungen, Antennendiagramme und Wetter stehen
 nicht im Modell. Ein als erreichbar gezeigtes Relais ist einen Versuch wert, kein

@@ -85,8 +85,7 @@ from codeplug import (
     sanitize_zone_name,
     _channel_name_builder,
     _filter_repeaters,
-    _merge_distrikt_cells,
-    dok_zone_cells,
+    dok_zone_cell_parts,
     dok_neighbor_degree,
     dok_zone_members,
     _dok_group_data,
@@ -1946,12 +1945,14 @@ def build_codeplug_channels(
                                       zones_total=len(coverage_jobs), zones_calculated=calculated_zones,
                                       zone_calculation_seconds=calculation_seconds))
 
-        def coverage_for(name: str, polygons, candidates: list,
+        def coverage_for(name: str, parts, candidates: list,
                          quality: float) -> radiohorizon_zones.ZoneRepeaterResult:
+            """`parts`: the zone's polygon lists - one for a geo zone, one per OV cell for
+            an OV/Distrikt zone (select_repeaters_for_zone_parts(), DECISIONS #560)."""
             nonlocal reachability_cache_hits, reachability_cache_misses
             nonlocal attenuation_cache_hits, attenuation_cache_misses
-            result = radiohorizon_zones.select_repeaters_for_zone(
-                name, polygons, candidates,
+            result = radiohorizon_zones.select_repeaters_for_zone_parts(
+                name, parts, candidates,
                 assumptions.repeater_station, assumptions.radio_station,
                 assumptions.repeater_height_m, assumptions.radio_height_m,
                 elevations, coverage_cpgen_config.cache_dir,
@@ -1985,7 +1986,7 @@ def build_codeplug_channels(
                 globally_scoped, None, spec.bands, spec.modes, spec.networks
             )
             coverage_jobs.append((geo_zone_extra_repeaters, spec.name,
-                f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped, quality))
+                f"GEO: {spec.name}", [radiohorizon_zones.geo_zone_polygons(spec)], scoped, quality))
 
         selected_ov_doks = set(codeplug.zone_filters.get("dok_zones") or ())
         selected_distrikte = set(codeplug.zone_filters.get("dok_distrikt_zones") or ())
@@ -1996,32 +1997,32 @@ def build_codeplug_channels(
                 {str(dok) for dok in selected_ov_doks}, dok_neighbor_degree(filters), ov_sites, cells,
             )
             for dok in sorted(selected_ov_doks):
-                polygons = dok_zone_cells(members[dok], cells)
+                # One part per OV cell, not the merged outline: each cell's result is shared
+                # by every neighbour degree, neighbouring OV zone and Distrikt (#560).
+                parts = dok_zone_cell_parts(members[dok], cells)
                 quality = config.zone_coverage_quality(filters, "dok", dok)
-                if polygons and quality is not None:
+                if parts and quality is not None:
                     coverage_jobs.append((dok_zone_extra_repeaters, dok,
-                        f"DOK: {dok} {names.get(dok, '')}".strip(), polygons, globally_scoped, quality))
+                        f"DOK: {dok} {names.get(dok, '')}".strip(), parts, globally_scoped, quality))
             for distrikt in sorted(selected_distrikte):
                 quality = config.zone_coverage_quality(filters, "distrikt", distrikt)
                 if quality is None:
                     continue
-                district_cells = [
-                    cell for dok, cell in cells.items()
-                    if cell and distrikte.get(dok) == distrikt
-                ]
-                polygons = _merge_distrikt_cells(district_cells)
-                if polygons:
+                parts = dok_zone_cell_parts(
+                    [dok for dok in cells if distrikte.get(dok) == distrikt], cells,
+                )
+                if parts:
                     coverage_jobs.append((dok_distrikt_zone_extra_repeaters, distrikt,
-                        f"Distrikt: {distrikt}", polygons, globally_scoped, quality))
+                        f"Distrikt: {distrikt}", parts, globally_scoped, quality))
 
         publish(ZoneProgress("zones", status="waiting"))
-        for target, key, name, polygons, candidates, quality in coverage_jobs:
+        for target, key, name, parts, candidates, quality in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
             if coverage_cpgen_config.log_level == "DEBUG":
                 print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
             zone_started = time.monotonic()
             try:
-                result = coverage_for(name, polygons, candidates, quality)
+                result = coverage_for(name, parts, candidates, quality)
                 target[key] = list(result.repeaters)
             except Exception:
                 publish(ZoneProgress("zone", zone=name, status="error"))

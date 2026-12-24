@@ -2992,3 +2992,72 @@ def select_repeaters_for_zone(
         f"{H3_RESOLUTION})."
     )
     return result
+
+
+def select_repeaters_for_zone_parts(
+    zone_name: str,
+    parts: Sequence[Sequence[Sequence[tuple[float, float]]]],
+    repeaters: Iterable[Any],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    elevations: radiohorizon.ElevationSource,
+    cache_dir: Path,
+    *,
+    minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
+    progress: ProgressCallback | None = None,
+    phase_progress: ProgressSink | None = None,
+    cancel_event: threading.Event | None = None,
+) -> ZoneRepeaterResult:
+    """A zone made of several parts (an OV with its neighbours, a Distrikt: OV cells), each
+    computed - and cached - on its own, the result their union (DECISIONS #560).
+
+    Exact, not an approximation: a repeater is accepted when AT LEAST ONE support cell of
+    the zone reaches the quality (select_repeaters_for_zone()), the support cells of a union
+    are the cells of its parts, and a repeater inside any part is inside the union. Owner:
+    OV cells are quasi-static, a zone growing by its neighbours must reuse their known
+    repeaters instead of computing the larger area again. Keyed by the merged outline, every
+    neighbour degree and every Distrikt was a separate cache entry for the same cells."""
+    parts = [part for part in parts if part]
+    repeaters = list(repeaters)
+    def one(name: str, polygons: Sequence[Sequence[tuple[float, float]]]) -> ZoneRepeaterResult:
+        return select_repeaters_for_zone(
+            name, polygons, repeaters, repeater_station, radio_station, repeater_height_m,
+            radio_height_m, elevations, cache_dir, minimum_quality_percent=minimum_quality_percent,
+            progress=progress, phase_progress=phase_progress, cancel_event=cancel_event,
+        )
+
+    if len(parts) <= 1:
+        return one(zone_name, parts[0] if parts else [])
+    results = [
+        one(f"{zone_name} [{index}/{len(parts)}]", part)
+        for index, part in enumerate(parts, start=1)
+    ]
+    inside = {_repeater_key(r): r for result in results for r in result.inside_repeaters}
+    accepted = {
+        _repeater_key(r): r for result in results for r in result.accepted_outside_repeaters
+        if _repeater_key(r) not in inside
+    }
+    rejected = {
+        _repeater_key(r): r for result in results for r in result.rejected_outside_repeaters
+        if _repeater_key(r) not in inside and _repeater_key(r) not in accepted
+    }
+    selected = sorted(
+        [*inside.values(), *accepted.values()],
+        key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
+    )
+    return ZoneRepeaterResult(
+        repeaters=tuple(selected),
+        inside_count=len(inside),
+        outside_candidate_count=len(accepted) + len(rejected),
+        accepted_outside_count=len(accepted),
+        support_point_count=sum(result.support_point_count for result in results),
+        cache_hit=all(result.cache_hit for result in results),
+        cached_link_count=sum(result.cached_link_count for result in results),
+        calculated_link_count=sum(result.calculated_link_count for result in results),
+        assumed_unreachable_link_count=sum(result.assumed_unreachable_link_count for result in results),
+        inside_repeaters=tuple(inside.values()),
+        accepted_outside_repeaters=tuple(accepted.values()),
+        rejected_outside_repeaters=tuple(rejected.values()),
+    )

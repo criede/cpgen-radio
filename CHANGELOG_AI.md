@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Faster coverage for OV and Distrikt zones: checked and cached per OV cell, the zone is the
+  union. A zone grown by neighbours, a neighbour's zone and the Distrikt reuse cells already
+  computed instead of recomputing the larger area (same result).
 - Auto-save: the GUI saves the configuration one minute after the last change, without
   asking. On by default; switchable in expert mode ("Automatisch speichern", General tab),
   always on without it. It never overwrites a file another program changed meanwhile.
