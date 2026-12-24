@@ -369,6 +369,10 @@ class ZoneRepeaterResult:
     inside_repeaters: tuple[Any, ...] = ()
     accepted_outside_repeaters: tuple[Any, ...] = ()
     rejected_outside_repeaters: tuple[Any, ...] = ()
+    # Outside candidates decided by the shipped DOK list (dok_reachability.py), not computed
+    # here, and that list's build date - shown in the log and the zone's tooltip (owner).
+    shipped_verdict_count: int = 0
+    shipped_as_of: str = ""
 
 
 @dataclass(frozen=True, init=False)
@@ -2152,13 +2156,30 @@ def _zone_verdict_cache_path(
     position) and these parameters, never on the other candidates - so only new or changed
     repeaters need checking. Same directory as the zone results, so the cache dialog's
     "Radio Horizon membership" entry counts and clears both."""
-    payload = _zone_parameter_payload(
+    digest = zone_verdict_digest(
         polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
         minimum_quality_percent,
     )
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    digest = hashlib.sha256(encoded).hexdigest()
     return Path(cache_dir) / "radiohorizon-zone-result" / f"verdicts-{digest}.json"
+
+
+def zone_verdict_digest(
+    polygons: list[list[tuple[float, float]]],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    minimum_quality_percent: float,
+) -> str:
+    """Identity of one zone geometry + every evaluation parameter. Also the key of the
+    shipped DOK list (dok_reachability.py): an entry there applies only while everything a
+    verdict depends on - cell outline, stations, heights, quality, algorithm - is the same."""
+    payload = _zone_parameter_payload(
+        _normalized_polygons(polygons), repeater_station, radio_station, repeater_height_m,
+        radio_height_m, minimum_quality_percent,
+    )
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _load_zone_verdicts(path: Path) -> tuple[dict[str, bool], int]:
@@ -2222,6 +2243,7 @@ def select_repeaters_for_zone(
     progress: ProgressCallback | None = None,
     phase_progress: ProgressSink | None = None,
     cancel_event: threading.Event | None = None,
+    use_shipped: bool = True,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
 
@@ -2238,6 +2260,13 @@ def select_repeaters_for_zone(
     a rename still hits the cache and a same-named but differently-configured zone never
     collides with it). Either cache is skipped the moment anything relevant actually
     changes - callers never need to invalidate anything themselves.
+
+    Shipped DOK list (dok_reachability.py, DECISIONS #561): for an OV cell computed with the
+    same parameters, an outside candidate without an own verdict takes the shipped one by
+    callsign and band; only a callsign/band the list does not know is computed here. Own
+    verdicts always win. A result using shipped verdicts is not saved as a whole-zone
+    result, so a later list or an own computation is never hidden behind it. `use_shipped`
+    False (the list's own build) ignores the list.
 
     `elevations` is shared, unwrapped, across every worker thread evaluating a candidate
     repeater in parallel below (see _coverage_worker_count()) - it must be safe to call
@@ -2411,6 +2440,33 @@ def select_repeaters_for_zone(
         (distance, repeater) for distance, repeater in outside
         if _repeater_key(repeater) not in known_verdicts
     ]
+    shipped_count = 0
+    shipped_as_of = ""
+    if unknown_outside and use_shipped:
+        import dok_reachability
+
+        shipped = dok_reachability.shipped_cell(zone_verdict_digest(
+            polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
+            minimum_quality_percent,
+        ))
+        if shipped is not None:
+            still_unknown = []
+            for distance, repeater in unknown_outside:
+                band_key = dok_reachability.repeater_band_key(repeater)
+                if band_key not in shipped.known:
+                    still_unknown.append((distance, repeater))
+                    continue
+                shipped_count += 1
+                if band_key in shipped.reachable:
+                    known_accepted.append(repeater)
+            unknown_outside = still_unknown
+            shipped_as_of = shipped.as_of if shipped_count else ""
+            if shipped_count:
+                report(
+                    f"Zone {zone_name}: {shipped_count} repeater verdicts from the shipped "
+                    f"DOK list (as of {shipped.as_of}); {len(unknown_outside)} left to compute.",
+                    level="DEBUG",
+                )
     if not unknown_outside:
         rejected_outside = [repeater for _distance, repeater in outside if repeater not in known_accepted]
         selected = sorted(
@@ -2422,16 +2478,17 @@ def select_repeaters_for_zone(
             f"- {len(selected)} repeaters ({len(inside)} inside, {len(known_accepted)} added "
             "by radio coverage); the candidate set changed, no verdict did."
         )
-        _save_zone_result(zone_result_cache_path, {
-            "cache_version": ZONE_RESULT_CACHE_VERSION,
-            "inside_keys": [_repeater_key(repeater) for repeater in inside],
-            "accepted_outside_keys": [_repeater_key(repeater) for repeater in known_accepted],
-            "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
-            "support_point_count": known_support_point_count,
-            "cached_link_count": 0,
-            "calculated_link_count": 0,
-            "assumed_unreachable_link_count": 0,
-        })
+        if not shipped_count:
+            _save_zone_result(zone_result_cache_path, {
+                "cache_version": ZONE_RESULT_CACHE_VERSION,
+                "inside_keys": [_repeater_key(repeater) for repeater in inside],
+                "accepted_outside_keys": [_repeater_key(repeater) for repeater in known_accepted],
+                "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
+                "support_point_count": known_support_point_count,
+                "cached_link_count": 0,
+                "calculated_link_count": 0,
+                "assumed_unreachable_link_count": 0,
+            })
         if phase_progress is not None:
             for stage in PHASE_LABELS:
                 phase_progress(ZoneProgress(stage, status="cached"))
@@ -2445,6 +2502,8 @@ def select_repeaters_for_zone(
             inside_repeaters=tuple(inside),
             accepted_outside_repeaters=tuple(known_accepted),
             rejected_outside_repeaters=tuple(rejected_outside),
+            shipped_verdict_count=shipped_count,
+            shipped_as_of=shipped_as_of,
         )
     if getattr(_cached_only_context, "active", False):
         raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
@@ -2962,18 +3021,21 @@ def select_repeaters_for_zone(
         inside_repeaters=tuple(inside),
         accepted_outside_repeaters=tuple(accepted),
         rejected_outside_repeaters=tuple(rejected_outside),
+        shipped_verdict_count=shipped_count,
+        shipped_as_of=shipped_as_of,
     )
     plan_cache.flush()  # also covers runs without the Rust prewarm (which flushes earlier)
-    _save_zone_result(zone_result_cache_path, {
-        "cache_version": ZONE_RESULT_CACHE_VERSION,
-        "inside_keys": [_repeater_key(repeater) for repeater in inside],
-        "accepted_outside_keys": [_repeater_key(repeater) for repeater in accepted],
-        "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
-        "support_point_count": len(support_cells),
-        "cached_link_count": cached_link_count,
-        "calculated_link_count": calculated_link_count,
-        "assumed_unreachable_link_count": assumed_unreachable_link_count,
-    })
+    if not shipped_count:
+        _save_zone_result(zone_result_cache_path, {
+            "cache_version": ZONE_RESULT_CACHE_VERSION,
+            "inside_keys": [_repeater_key(repeater) for repeater in inside],
+            "accepted_outside_keys": [_repeater_key(repeater) for repeater in accepted],
+            "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
+            "support_point_count": len(support_cells),
+            "cached_link_count": cached_link_count,
+            "calculated_link_count": calculated_link_count,
+            "assumed_unreachable_link_count": assumed_unreachable_link_count,
+        })
     _save_zone_verdicts(verdict_path, new_verdicts, len(support_cells))
     report(
         f"Zone {zone_name}: done, {len(selected)} repeaters ({len(inside)} inside, "
@@ -3009,6 +3071,7 @@ def select_repeaters_for_zone_parts(
     progress: ProgressCallback | None = None,
     phase_progress: ProgressSink | None = None,
     cancel_event: threading.Event | None = None,
+    use_shipped: bool = True,
 ) -> ZoneRepeaterResult:
     """A zone made of several parts (an OV with its neighbours, a Distrikt: OV cells), each
     computed - and cached - on its own, the result their union (DECISIONS #560).
@@ -3026,6 +3089,7 @@ def select_repeaters_for_zone_parts(
             name, polygons, repeaters, repeater_station, radio_station, repeater_height_m,
             radio_height_m, elevations, cache_dir, minimum_quality_percent=minimum_quality_percent,
             progress=progress, phase_progress=phase_progress, cancel_event=cancel_event,
+            use_shipped=use_shipped,
         )
 
     if len(parts) <= 1:
@@ -3060,4 +3124,6 @@ def select_repeaters_for_zone_parts(
         inside_repeaters=tuple(inside.values()),
         accepted_outside_repeaters=tuple(accepted.values()),
         rejected_outside_repeaters=tuple(rejected.values()),
+        shipped_verdict_count=sum(result.shipped_verdict_count for result in results),
+        shipped_as_of=max((result.shipped_as_of for result in results), default=""),
     )

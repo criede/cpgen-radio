@@ -1,0 +1,279 @@
+"""Shipped reachability of repeaters per DARC OV cell (`data/dok-reachable.json`).
+
+Owner: DOK information is quasi-static and should hardly ever be computed again - "pro DOK
+die erreichbaren Relais mit paketieren". For every territorial OV cell the list holds the
+callsign/band pairs a new user's default Radio Horizon settings reach (callsign plus band,
+owner's choice: a repeater moved a few metres or retuned within its band keeps its entry).
+radiohorizon_zones.select_repeaters_for_zone() takes a shipped verdict for an outside
+candidate it has no own verdict for, and computes only what the list does not know
+(DECISIONS #561).
+
+An entry is keyed by radiohorizon_zones.zone_verdict_digest() of the cell: outline,
+stations, heights, quality and algorithm version. Any other setting, a changed DARC-DOK.yaml
+or a new algorithm gives another digest, so the list silently does not apply instead of
+giving a wrong answer.
+
+Built with keyless sources only (owner: the build runs as a GitHub Action, where no user's
+API key exists), for every country within reach of a German OV cell:
+
+    python python/dok_reachability.py --out data/dok-reachable.json
+    python python/dok_reachability.py --shard 0 --shards 8 --out part-0.json
+    python python/dok_reachability.py --merge part-*.json --out data/dok-reachable.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import functools
+import json
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+# Bundled at the bundle root like dok-neighbors.json (build_portable.py).
+DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", None) or (Path(__file__).resolve().parent.parent / "data")) / "dok-reachable.json"
+FORMAT = 1
+# Countries whose territory comes this close (km) to a German OV site deliver candidates:
+# the 350 km candidate radius (radiohorizon_zones.MAX_CANDIDATE_DISTANCE_KM) counts from the
+# cell's edge, and the largest cells reach about 30 km beyond their site.
+COUNTRY_MARGIN_KM = 50.0
+
+
+@dataclass(frozen=True)
+class ShippedCell:
+    reachable: frozenset[str]
+    # Every callsign/band the build knew: one not in here was not decided by the build.
+    known: frozenset[str]
+    as_of: str
+
+
+def repeater_band_key(repeater: Any) -> str:
+    """"CALLSIGN|band" - band label from repeaters.BANDS, or the frequency outside them."""
+    import repeaters as repeaters_module
+
+    frequency = float(getattr(repeater, "rx_frequency", 0.0) or 0.0)
+    band = next(
+        (label for low, high, label in repeaters_module.BANDS if low <= frequency <= high),
+        f"{frequency:.5f}",
+    )
+    return f"{str(getattr(repeater, 'callsign', '') or '').strip().upper()}|{band}"
+
+
+@functools.lru_cache(maxsize=2)
+def _load(path: Path) -> tuple[dict[str, ShippedCell], dict[str, Any]]:
+    """({digest: cell}, meta); empty when the file is missing or unreadable - the list is an
+    accelerator, never a requirement."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if int(data.get("format", 0)) != FORMAT:
+            return {}, {}
+        known_list = [str(key) for key in data["known"]]
+        known = frozenset(known_list)
+        as_of = str(data.get("meta", {}).get("built", ""))
+        cells = {
+            str(digest): ShippedCell(
+                frozenset(known_list[int(index)] for index in entry["reachable"]), known, as_of,
+            )
+            for digest, entry in dict(data["cells"]).items()
+        }
+        return cells, dict(data.get("meta") or {})
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return {}, {}
+
+
+def shipped_cell(digest: str, path: Path = DEFAULT_PATH) -> ShippedCell | None:
+    return _load(Path(path))[0].get(digest)
+
+
+def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], known: Iterable[str]) -> None:
+    """`cells`: {digest: {"doks": [...], "reachable": [band keys]}}. Reachable keys are stored
+    as indexes into the sorted `known` list (a few hundred KB instead of several MB)."""
+    import source_cache
+
+    known_list = sorted(set(known) | {key for cell in cells.values() for key in cell["reachable"]})
+    index = {key: position for position, key in enumerate(known_list)}
+    data = {
+        "format": FORMAT,
+        "meta": meta,
+        "known": known_list,
+        "cells": {
+            digest: {
+                "doks": sorted(cell["doks"]),
+                "reachable": sorted(index[key] for key in set(cell["reachable"])),
+            }
+            for digest, cell in sorted(cells.items())
+        },
+    }
+    source_cache.write_atomic(Path(path), json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    _load.cache_clear()
+
+
+def read_expanded(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[str]]:
+    """(meta, cells with key lists, known) of a written file - for --merge and resuming."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    known = [str(key) for key in data["known"]]
+    cells = {
+        str(digest): {"doks": list(entry["doks"]), "reachable": [known[int(i)] for i in entry["reachable"]]}
+        for digest, entry in dict(data["cells"]).items()
+    }
+    return dict(data.get("meta") or {}), cells, known
+
+
+# --- build ------------------------------------------------------------------------------
+
+
+def host_cells(ov_sites: list[Any]) -> list[tuple[list[str], list[tuple[float, float]]]]:
+    """(DOKs, cell) per distinct OV cell - the same cells cpgen's DOK/Distrikt zones split
+    into (codeplug.dok_zone_cell_parts()), so a runtime part finds its entry by digest."""
+    from codeplug import _dok_group_data
+
+    _groups, cells, _names, _distrikte, _sites = _dok_group_data([], ov_sites, [])
+    by_identity: dict[tuple[tuple[float, float], ...], tuple[list[str], list[tuple[float, float]]]] = {}
+    for dok in sorted(cells):
+        cell = cells[dok]
+        if cell:
+            by_identity.setdefault(tuple(cell), ([], cell))[0].append(dok)
+    return list(by_identity.values())
+
+
+def countries_in_reach(ov_sites: list[Any], cache_dir: Path) -> list[str]:
+    """Every known country within the candidate radius of a German OV site (owner: "alle
+    Länder, die von irgendeiner deutschen OV-Zelle aus innerhalb von 350 km liegen")."""
+    import country_borders
+    import radiohorizon_zones
+    import repeaters as repeaters_module
+
+    limit = radiohorizon_zones.MAX_CANDIDATE_DISTANCE_KM + COUNTRY_MARGIN_KM
+    points = [(site.latitude, site.longitude) for site in ov_sites if site.latitude is not None and site.longitude is not None]
+    result = []
+    for country in repeaters_module.COUNTRY_INFO:
+        if country == "Germany":
+            result.append(country)
+            continue
+        distances = (country_borders.km_outside(country, lat, lon, cache_dir) for lat, lon in points)
+        if any(distance is not None and distance <= limit for distance in distances):
+            result.append(country)
+    return result
+
+
+def build(
+    out: Path, cache_dir: Path | None = None, doks: set[str] | None = None,
+    shard: int = 0, shards: int = 1, countries: list[str] | None = None,
+) -> None:
+    """Computes every (selected, this shard's) OV cell and writes `out`. Resumable: cells
+    already in `out` with the same parameters are kept, the file is rewritten after each
+    cell, so a cancelled run (or a GitHub job hitting its time limit) loses one cell."""
+    import config
+    import copernicus_dem
+    import ov_frequenzen
+    import radiohorizon_zones
+    import repeater_sources
+    import repeaters as repeaters_module
+
+    cfg = config.CpgenConfig.from_dict({"cache_dir": str(cache_dir)} if cache_dir else {})
+    # A new user's settings (owner: "erst nur die Standard-Einstellungen eines neuen Nutzers").
+    assumptions = radiohorizon_zones.coverage_assumptions(cfg, None)
+    quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
+    sources = [
+        source.unattended() for source in repeater_sources.build_sources(cfg) if not source.needs_token
+    ]
+    ov_sites, _channels = ov_frequenzen.load()
+    cells = host_cells(ov_sites)
+    if doks:
+        cells = [(members, cell) for members, cell in cells if set(members) & doks]
+    cells = [item for position, item in enumerate(cells) if position % shards == shard]
+    countries = countries or countries_in_reach(ov_sites, cfg.cache_dir)
+    print(f"DOK list: {len(cells)} cells, countries: {', '.join(countries)}", flush=True)
+    repeaters = [
+        repeater for country in countries
+        for repeater in repeaters_module.build_country_repeaters(country, sources)
+    ]
+    known = {repeater_band_key(repeater) for repeater in repeaters}
+    meta = {
+        "built": datetime.date.today().isoformat(),
+        "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
+        "minimum_quality_percent": quality,
+        "repeater_height_m": assumptions.repeater_height_m,
+        "radio_height_m": assumptions.radio_height_m,
+        "sources": sorted(source.key for source in sources),
+        "countries": countries,
+    }
+    done: dict[str, dict[str, Any]] = {}
+    if Path(out).exists():
+        try:
+            old_meta, done, _old_known = read_expanded(Path(out))
+            if {k: v for k, v in old_meta.items() if k != "built"} != {k: v for k, v in meta.items() if k != "built"}:
+                done = {}
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            done = {}
+    elevations = copernicus_dem.CopernicusDem(cfg.copernicus_dem_config())
+    due = radiohorizon_zones._time_gated()
+    started = time.monotonic()
+    for position, (members, cell) in enumerate(cells, start=1):
+        digest = radiohorizon_zones.zone_verdict_digest(
+            [cell], assumptions.repeater_station, assumptions.radio_station,
+            assumptions.repeater_height_m, assumptions.radio_height_m, quality,
+        )
+        if digest in done:
+            continue
+        result = radiohorizon_zones.select_repeaters_for_zone(
+            f"DOK {'/'.join(members)}", [cell], repeaters,
+            assumptions.repeater_station, assumptions.radio_station,
+            assumptions.repeater_height_m, assumptions.radio_height_m,
+            elevations, cfg.cache_dir, minimum_quality_percent=quality,
+            progress=lambda message: print(message, flush=True), use_shipped=False,
+        )
+        done[digest] = {
+            "doks": members,
+            "reachable": [repeater_band_key(r) for r in (*result.inside_repeaters, *result.accepted_outside_repeaters)],
+        }
+        write(Path(out), meta, done, known)
+        if due() or position == len(cells):
+            print(
+                f"DOK list: {position}/{len(cells)} cells, {time.monotonic() - started:.0f} s",
+                flush=True,
+            )
+
+
+def merge(parts: list[Path], out: Path) -> None:
+    cells: dict[str, dict[str, Any]] = {}
+    known: set[str] = set()
+    meta: dict[str, Any] = {}
+    for part in parts:
+        part_meta, part_cells, part_known = read_expanded(part)
+        meta = meta or part_meta
+        cells.update(part_cells)
+        known.update(part_known)
+    write(out, meta, cells, known)
+    print(f"DOK list: merged {len(parts)} parts, {len(cells)} cells, {len(known)} callsign/bands.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the shipped per-OV-cell reachability list.")
+    parser.add_argument("--out", type=Path, default=DEFAULT_PATH)
+    parser.add_argument("--cache-dir", type=Path)
+    parser.add_argument("--doks", help="comma-separated DOKs (test runs)")
+    parser.add_argument("--countries", help="comma-separated country keys (default: all in reach)")
+    parser.add_argument("--shard", type=int, default=0)
+    parser.add_argument("--shards", type=int, default=1)
+    parser.add_argument("--merge", nargs="+", type=Path, help="part files to merge into --out")
+    args = parser.parse_args(argv)
+    if args.merge:
+        merge(args.merge, args.out)
+        return 0
+    if not 0 <= args.shard < args.shards:
+        parser.error("--shard must be in 0..shards-1")
+    build(
+        args.out, args.cache_dir,
+        {dok.strip() for dok in args.doks.split(",") if dok.strip()} if args.doks else None,
+        args.shard, args.shards,
+        [country.strip() for country in args.countries.split(",")] if args.countries else None,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

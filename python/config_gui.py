@@ -12029,7 +12029,11 @@ class CodeplugChannelsMapPanel(QWidget):
         for index, zone in enumerate(self._zone_channels):
             item = QListWidgetItem(f"{zone['name']} ({len(zone['channels'])})")
             item.setData(self._ZONE_INDEX_ROLE, index)
-            item.setToolTip(_wrapped_tooltip(tr("Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.")))
+            tooltip = tr("Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.")
+            if zone.get("coverage_note"):
+                # Owner: the shipped DOK list's share shows here and in the log only (#561).
+                tooltip += "\n" + i18n.render(zone["coverage_note"])
+            item.setToolTip(_wrapped_tooltip(tooltip))
             self.codeplug_zone_list.addItem(item)
         self.codeplug_zone_list.blockSignals(False)
         self.codeplug_zones_box.setVisible(bool(self._zone_channels))
@@ -24272,6 +24276,13 @@ class MainWindow(QMainWindow):
         precalculation_action = about_menu.addAction(tr("⚙️ Vorberechnung und CPU-Last"))
         precalculation_action.triggered.connect(
             lambda: self._show_document("README.md", _heading_slug(tr("CPU-Last")))
+        )
+        # Owner: which zone types and scenarios come precomputed (fast), which need computing.
+        speed_action = about_menu.addAction(tr("⏱️ Was geht schnell, was dauert?"))
+        speed_action.triggered.connect(
+            lambda: self._show_document(
+                "README.md", _heading_slug(tr("Was schnell geht, was gerechnet werden muss"))
+            )
         )
         about_menu.addSeparator()
         update_action = about_menu.addAction(tr("🔄 Auf Updates prüfen"))

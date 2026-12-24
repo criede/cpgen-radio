@@ -60,6 +60,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `source_cache.py` - shared cache/HTTP helpers for the sources. `oevsv.py`/`uska.py`/`df6ax.py`/`echolink.py`/`fmfunknetz.py`/`sral.py`/
   `ukrepeater.py`/`przemienniki.py`/`hearham.py`/`ircddb.py`/`openrepeater.py` -
   parsers of the keyless single-file lists (download + `to_repeaters()`, no registry import).
+- `dok_reachability.py` - the shipped per-OV-cell reachability list (`data/dok-reachable.json`)
+  and its build tool (monthly workflow `dok-reachability.yml`).
 - `dok_neighbors.py` / `dok_geocode.py` - the precomputed DOK neighbourhood graph
   (`data/dok-neighbors.json`) and the maintenance tool refining DOK positions from GeoNames.
 - `country_names.py` - German display names of the English country keys (`i18n.country()`).

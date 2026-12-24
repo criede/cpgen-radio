@@ -192,6 +192,15 @@ in the codeplug viewer's channel files ("All sources / correct data…") opens t
 
 ## Radio Horizon
 
+**Shipped DOK list.** `data/dok-reachable.json` holds, per OV cell, the callsign/band pairs a
+new user's default settings reach (keyless sources, DE and every country within 350 km,
+rebuilt monthly). It applies only while the cell outline, station values, antenna heights,
+minimum quality and algorithm are exactly the defaults it was built with; then OV and
+Distrikt zones compute only repeaters the list does not know. Own results always win. The
+zone's tooltip in the codeplug view and the log name the list and its date when it was used.
+Rebuild by hand: `python python/dok_reachability.py --out data/dok-reachable.json`
+(`--doks`, `--shard`/`--shards`, `--merge`).
+
 Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known
 repeater selected from cpgen's merged repeater lists and a radio location selected on the
 map (coordinates can also be entered manually). The last radio location is retained as

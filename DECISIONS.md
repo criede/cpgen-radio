@@ -9648,3 +9648,24 @@ executable is never in the way.
      neighbour already accepted (no early stop across parts) - paid once per cell, then
      cached. Not shipped precomputed: results depend on device parameters, minimum quality
      and live repeater data, and the path-loss cache is gigabytes.
+
+561. **Shipped per-OV-cell reachability list, keyed by the cell's verdict digest.** Owner:
+     DOK data is quasi-static and should be shipped ("pro DOK die erreichbaren Relais mit
+     paketieren"); decisions: callsign plus band, only a new user's default settings, all
+     countries within 350 km of a German OV cell, built monthly on main by a GitHub Action
+     with keyless sources only, result as a PR. `data/dok-reachable.json` maps
+     `radiohorizon_zones.zone_verdict_digest()` of each OV host cell (outline + stations,
+     heights, quality, algorithm) to the reachable callsign/band pairs, plus one `known`
+     list. Keyed by digest, not by DOK: a changed DARC-DOK.yaml, setting or algorithm makes
+     the entry silently not apply, never wrong. A fallback layer, not a cache seed: own
+     verdicts always win, a callsign/band not in `known` is computed live, and a result that
+     used shipped verdicts is not saved as a whole-zone result - so a new package replaces
+     the old answers at once and nothing stale lands in the user's cache. The list's own
+     build passes `use_shipped=False`. Callsign plus band accepts that a repeater moved
+     within its band keeps its old answer until the next list.
+
+562. **Country borders join every feature of one ISO code.** Natural Earth has two "FR"
+     features (France and Clipperton Island); the later one replaced France, which then lay
+     ~11,000 km from Saarbrücken - the comparison's location check and the DOK list's country
+     selection lost it. `country_borders.country_features()` joins all parts into one
+     MultiPolygon.

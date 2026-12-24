@@ -741,6 +741,15 @@ gespeichert: Eine um Nachbarn vergrößerte Zone, die Zone eines Nachbarn oder d
 nutzen die schon berechneten Zellen, statt die größere Fläche neu zu rechnen (das Ergebnis
 ist dasselbe).
 
+**Mitgelieferte DOK-Liste.** Für jede OV-Zelle liefert cpgen mit, welche Relais (Rufzeichen
+und Band) die Standard-Einstellungen eines neuen Nutzers von dort erreichen - einmal im Monat
+aus den Quellen ohne Schlüssel berechnet. Mit diesen Standard-Einstellungen braucht eine OV-
+oder Distrikt-Zone für die Relais der Liste keine Geländeberechnung; berechnet werden nur
+Relais, die die Liste nicht kennt. Eigene Ergebnisse gehen immer vor. Mit anderen
+Einstellungen (Antennenhöhe, Leistung, Qualität …) gilt die Liste nicht, und alles wird wie
+bisher berechnet. Wo die Liste genutzt wurde, sagen es der Tooltip der Zone und das Log, mit
+dem Stand der Liste.
+
 Gesucht wird höchstens 350 km um eine Zone; dieser Abstand ist fest. Das Ergebnis ist
 eine Schätzung: Gebäude, Bäume, örtliche Störungen, Antennendiagramme und Wetter stehen
 nicht im Modell. Ein als erreichbar gezeigtes Relais ist einen Versuch wert, kein
@@ -892,6 +901,43 @@ braucht.
   Weile zu pausieren (z. B. im Akkubetrieb), oder „Hintergrundberechnung aktiv“ in den
   Einstellungen ausschalten. Worker-Zahl, Start/Pause und Log gibt es mit Expert-Modus;
   ohne zeigt die Werkzeugleiste nur den Fortschritt.
+
+#### Was schnell geht, was gerechnet werden muss
+
+Das meiste an einem Codeplug ist schnell gebaut; langsam ist nur die Geländeabdeckung. Diese
+Liste sagt, was wohin gehört, damit man weiß, wann Warten normal ist.
+
+**Schnell (Sekunden), nie gerechnet:**
+
+- Länder- und Präfix-Zonen (`#`), Hotspot-Zonen (`*`), lizenzfreie Zonen (`_`), Anruf- und
+  APRS-Zonen (`.`), OV-Frequenzen, eigene Kanäle.
+- Geo-, DOK- und Distrikt-Zonen mit „Funkabdeckung außerhalb der Zonengrenzen“ aus: nur die
+  Relais innerhalb der Grenze, ein einfacher geometrischer Test.
+- Alles, was die Vorberechnung schon gerechnet hat: gleiche Zone, gleiche Einstellungen,
+  gleiche Relaisdaten. Erzeugen oder Kartenvorschau lesen dann nur den Zwischenspeicher.
+- OV- und Distrikt-Zonen mit den Radio-Horizon-Standard-Einstellungen eines neuen Nutzers:
+  Die mitgelieferte DOK-Liste (siehe
+  [Wie die Erreichbarkeit berechnet wird](#wie-die-erreichbarkeit-berechnet-wird)) beantwortet
+  die Relais, die sie kennt.
+
+**Langsam (Minuten, beim ersten Mal Stunden), einmal gerechnet und dann gespeichert:**
+
+- Geo-Zonen mit Funkabdeckung an: Jede Geo-Zone ist eine eigene Fläche, nichts davon wird
+  mitgeliefert. Umriss oder Wegpunkte ändern rechnet sie neu.
+- OV- und Distrikt-Zonen mit eigenen Radio-Horizon-Einstellungen (Antennenhöhe, Leistung,
+  Kabel, Empfindlichkeit, Mindestqualität) oder Gerätewerten je Codeplug: Die mitgelieferte
+  Liste gilt dann nicht. Jede OV-Zelle wird einmal gerechnet; Nachbarn und Distrikte nutzen
+  sie danach mit.
+- Jede Änderung dieser Einstellungen: Alle betroffenen Abdeckungs-Zonen werden neu gerechnet.
+- Neue Relaisdaten (aktualisierte Listen): Geprüft werden nur noch nicht bekannte Relais -
+  meist schnell, nach einer großen Änderung einer Quelle länger.
+- Der allererste Lauf: Dazu kommt das Herunterladen der Relaislisten und der Geländekacheln
+  (Copernicus DEM).
+- Empfehlungen: Sie erzeugen den Codeplug mehrfach mit Varianten - schnell, wenn die
+  Abdeckung gespeichert ist, langsam, wenn eine Variante neue Abdeckung braucht.
+
+Die Vorberechnung erledigt den langsamen Teil im Hintergrund, sobald man etwas ändert; bis
+man erzeugt, ist er meist fertig.
 
 ## Informationsquellen
 

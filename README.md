@@ -709,6 +709,14 @@ An OV or Distrikt zone is checked OV cell by OV cell, and each cell's result is 
 zone grown by its neighbours, a neighbour's own zone or the Distrikt reuse the cells already
 computed instead of computing the larger area again (the result is the same).
 
+**Shipped DOK list.** For every OV cell, cpgen ships which repeaters (callsign and band) a
+new user's default settings reach from it - built once a month from the sources without a
+key. With those default settings an OV or Distrikt zone then needs no terrain calculation
+for the repeaters in the list; only repeaters the list does not know are computed. Your own
+results always win. With other settings (antenna height, power, quality …) the list does
+not apply and everything is computed as before. Where the list was used, the zone's tooltip
+and the log say so, with the list's date.
+
 The calculation looks at most 350 km around a zone; that distance is fixed. The result
 is an estimate: buildings, trees, local noise, antenna patterns and the weather are not
 in the model. A repeater shown as reachable is worth trying, not a promise. For DMR,
@@ -849,6 +857,41 @@ While the GUI is open, high CPU load and a running fan are normal: cpgen is comp
   a while (e.g. on battery), or "Hintergrundberechnung aktiv" off in the settings to switch
   it off. Worker count, Start/Pause and the log need expert mode; without it the toolbar
   only shows the progress.
+
+#### What is fast, what needs computing
+
+Most of a codeplug is quick to build; only the terrain coverage is slow. This list says which
+is which, so you know when a wait is normal.
+
+**Fast (seconds), never computed:**
+
+- Country and prefix zones (`#`), hotspot zones (`*`), license-free zones (`_`), calling and
+  APRS zones (`.`), OV round-table frequencies, manual channels.
+- Geo-, DOK- and Distrikt zones with "Radio coverage outside zone boundaries" off: only the
+  repeaters inside the border, a plain geometric test.
+- Everything the precalculation has already computed: same zone, same settings, same
+  repeater data. A generation or map preview then only reads the cache.
+- OV and Distrikt zones with a new user's default Radio Horizon settings: the shipped DOK
+  list (see [How reachability is calculated](#how-reachability-is-calculated)) answers for
+  the repeaters it knows.
+
+**Slow (minutes, the first run hours), computed once and then cached:**
+
+- Geo-zones with radio coverage on: every geo-zone is its own area, nothing is shipped.
+  Changing its outline or waypoints computes it again.
+- OV and Distrikt zones with your own Radio Horizon settings (antenna height, power, cable,
+  sensitivity, minimum quality) or per-codeplug device values: the shipped list does not
+  apply. Each OV cell is computed once; neighbours and Distrikts then reuse it.
+- Any change of those settings: all coverage zones they affect are computed again.
+- New repeater data (refreshed lists): only repeaters not seen before are checked - usually
+  quick, after a large source change longer.
+- The very first run: downloading the repeater lists and the terrain tiles (Copernicus DEM)
+  comes on top.
+- Recommendations: they generate the codeplug several times with variants - fast when the
+  coverage is cached, slow when a variant needs new coverage.
+
+The precalculation does the slow part in the background as soon as you change something, so
+by the time you generate it is usually done.
 
 ## Information Sources
 

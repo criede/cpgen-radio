@@ -119,37 +119,37 @@ new ones under the appropriate category, or create a new category when necessary
   only verified offline (the new pure functions, headless worker construction, and the map
   HTML containing the new JS).
 
-### Shipped DOK reachability list (plan, owner: "DOK -> Rufzeichenliste", not started)
+### Shipped DOK reachability list (owner: "DOK -> Rufzeichenliste"; built, DECISIONS #561)
 
 Goal: a new user does not wait hours for the first coverage run of OV/Distrikt zones. cpgen
 ships, per DOK, the callsigns of the repeaters reachable from that OV cell, and uses it as a
 fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #560).
 
-- [ ] **Data file** `data/dok-reachable.json`, small and diff-friendly:
+- [x] **Data file** `data/dok-reachable.json`, small and diff-friendly:
   - `meta`: build date, `ALGORITHM_VERSION`, H3 resolution, `MAX_CANDIDATE_DISTANCE_KM`, the
     evaluation profile (repeater/radio station, antenna heights, minimum quality) and the
     repeater-data stamp it was built from.
   - `known`: every callsign that was a candidate at build time (one list for the whole file).
   - `doks`: `{DOK: [callsign, ...]}` - reachable from that OV's cell (host cell, #533).
     A callsign in `known` but not in a DOK's list counts as rejected there.
-- [ ] **Build tool** `python/dok_reachability.py` (maintenance, like `dok_geocode.py`; run by
+- [x] **Build tool** `python/dok_reachability.py` (maintenance, like `dok_geocode.py`; run by
   the maintainer before a release, not in CI): for every territorial OV host cell run
   `select_repeaters_for_zone()` with the profile against all repeaters within 350 km (DE plus
   neighbour countries), resumable through the normal caches, wall-clock progress with ETA,
   `--doks` to rebuild a subset, writes the file atomically. Expect many hours per profile.
-- [ ] **Use at runtime**: `select_repeaters_for_zone_parts()` passes the part's DOK; in
+- [x] **Use at runtime**: `select_repeaters_for_zone_parts()` passes the part's DOK; in
   `select_repeaters_for_zone()` a candidate without an own verdict takes the shipped one when
   the profile and algorithm version match exactly (else the file is ignored). Own computed
   verdicts always win; unknown callsigns are computed live as today. Nothing is copied into
   the user's cache, so a new package replaces the old answers at once.
-- [ ] **Open decisions** (ask the owner before building):
+- [x] **Open decisions** (ask the owner before building):
   - Callsign only (owner's wording) loses two things: a callsign with several repeaters
     (2 m and 70 cm, several sites) gets one answer for all, although path loss depends on
     frequency and site; and a repeater that moved keeps its old answer until the next
     package. Alternative: callsign plus band, or callsign plus a short position hash.
   - Profiles: only the defaults, or also handheld / mobile / fixed station (each one more
     list and a full build run).
-- [ ] **Build on GitHub Actions instead of locally** (owner: "ja aufnehmen"): public repo, so
+- [x] **Build on GitHub Actions instead of locally** (owner: "ja aufnehmen"): public repo, so
   standard runners are free (4 vCPU, 16 GB RAM, ~14 GB disk, 6 h per job, matrix up to 256
   jobs, ~20 at once). Rough estimate from a T01 test (5 cells x 40 candidates in 9 s):
   ~60 CPU hours on a 16-core desktop, several hundred on 4-vCPU runners - so ~50 matrix
@@ -172,8 +172,15 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
     `meta`; the runtime ignores a file whose versions differ.
 - [ ] **Checks before shipping**: for a sample of DOKs, compare the shipped list with a live
   run (must be identical for unchanged repeaters); file size; startup cost of loading it.
-- [ ] **Docs when built**: README "How reachability is calculated" (EN/DE), FEATURES,
+- [x] **Docs when built**: README "How reachability is calculated" (EN/DE), FEATURES,
   ARCHITECTURE, DECISIONS (why callsign lists, why a fallback layer and not a cache seed).
+- [x] Decided (owner): callsign plus band; only a new user's default settings; all
+  countries within 350 km of a German OV cell; monthly schedule on main; the timing job
+  only once the branch goes to main; provenance only in log and zone tooltip.
+  Implemented: keyed by the cell's `zone_verdict_digest()` instead of the DOK, so any
+  changed parameter or cell outline makes an entry not apply by itself.
+- [ ] After merge to main: run `.github/workflows/dok-reachability.yml` once by hand as
+  the timing job, size the 16-shard matrix from it, review and merge its PR.
 
 ## Configuration GUI
 - [x] Lazily create embedded QtWebEngine maps when first shown so hidden codeplug tabs do

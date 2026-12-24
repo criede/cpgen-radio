@@ -65,7 +65,12 @@ def load_geojson(path: Path, scale: str) -> dict[str, Any] | None:
 
 def country_features(geojson: dict[str, Any], countries: set[str]) -> dict[str, dict[str, Any]]:
     """{country key: GeoJSON geometry} - matched by ISO code (repeaters.COUNTRY_INFO);
-    ISO_A2_EH first, since plain ISO_A2 is "-99" for France and Norway."""
+    ISO_A2_EH first, since plain ISO_A2 is "-99" for France and Norway.
+
+    Several features can share one code: Clipperton Island is "FR" too, and as the later
+    feature it replaced France - France came out ~11,000 km from Saarbrücken, the location
+    check and the DOK list's country selection lost it. All parts are joined into one
+    MultiPolygon."""
     from repeaters import COUNTRY_INFO
 
     country_by_iso = {iso: name for name, (iso, _prefix) in COUNTRY_INFO.items() if name in countries}
@@ -74,9 +79,23 @@ def country_features(geojson: dict[str, Any], countries: set[str]) -> dict[str, 
         properties = feature.get("properties") or {}
         iso = str(properties.get("ISO_A2_EH") or properties.get("ISO_A2") or "")
         country = country_by_iso.get(iso)
-        if country is not None and feature.get("geometry"):
-            result[country] = feature["geometry"]
+        geometry = feature.get("geometry")
+        if country is None or not geometry:
+            continue
+        if country not in result:
+            result[country] = geometry
+            continue
+        result[country] = {
+            "type": "MultiPolygon",
+            "coordinates": _polygons(result[country]) + _polygons(geometry),
+        }
     return result
+
+
+def _polygons(geometry: dict[str, Any]) -> list[Any]:
+    if geometry.get("type") == "Polygon":
+        return [geometry["coordinates"]]
+    return list(geometry.get("coordinates") or [])
 
 
 def _geometry(country: str, cache_dir: Path) -> Any:

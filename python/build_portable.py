@@ -51,7 +51,7 @@ APP_NAME = "cpgen"
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
     "anytone", "bandplan", "benshi_protocol", "benshi_transport", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
-    "copernicus_dem", "cpgen", "qdmr", "codeplug_advisor", "codeplug_analysis", "config_store", "config_tools",
+    "copernicus_dem", "cpgen", "dok_reachability", "qdmr", "codeplug_advisor", "codeplug_analysis", "config_store", "config_tools",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
     "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",
@@ -252,6 +252,12 @@ def _pyinstaller_args(
     # Their pictures, at the same relative path the Markdown uses.
     for picture in sorted((ROOT / "assets" / "readme").glob("*.png")):
         args += ["--add-data", f"{picture}{';' if sys.platform == 'win32' else ':'}docs/assets/readme"]
+    # The shipped per-OV-cell reachability list (dok_reachability.py) - built monthly on
+    # main by a workflow, so a checkout before its first run has none; the program then
+    # computes everything itself.
+    shipped_doks = ROOT / "data" / "dok-reachable.json"
+    if shipped_doks.is_file():
+        args += ["--add-data", f"{shipped_doks}{';' if sys.platform == 'win32' else ':'}."]
     preload_dir = ROOT / "radiohorizon_preload"
     if preload_dir.is_dir():
         # Optional precomputed terrain path-loss data, bundled like DARC-DOK.yaml/

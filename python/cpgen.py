@@ -433,7 +433,11 @@ def map_zone_details(codeplug) -> dict[str, Any]:
             ]
             for channel in zone.channels
         ]
-        zone_channels.append({"name": zone.name, "channels": rows})
+        entry: dict[str, Any] = {"name": zone.name, "channels": rows}
+        note = (getattr(codeplug, "coverage_notes", None) or {}).get(zone.content_key or "")
+        if note and not getattr(zone, "calls_part", False):
+            entry["coverage_note"] = note
+        zone_channels.append(entry)
         if zone.name.lstrip(SCAN_LIST_NAME_MARKER).startswith(
             (LICENSE_FREE_ZONE_NAME_MARKER, CALL_APRS_ZONE_NAME_MARKER)
         ):
@@ -2016,6 +2020,7 @@ def build_codeplug_channels(
                         f"Distrikt: {distrikt}", parts, globally_scoped, quality))
 
         publish(ZoneProgress("zones", status="waiting"))
+        codeplug.coverage_notes = {}
         for target, key, name, parts, candidates, quality in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
             if coverage_cpgen_config.log_level == "DEBUG":
@@ -2027,6 +2032,19 @@ def build_codeplug_channels(
             except Exception:
                 publish(ZoneProgress("zone", zone=name, status="error"))
                 raise
+            if result.shipped_verdict_count:
+                # Owner: where the result comes from is shown in the log and the zone's
+                # tooltip only (DECISIONS #561).
+                log_levels.log(
+                    f"[{label}] Zone {name}: {result.shipped_verdict_count} repeater verdicts "
+                    f"from the shipped DOK list (as of {result.shipped_as_of}).",
+                    level="INFO",
+                )
+                codeplug.coverage_notes[key] = i18n.message(
+                    "Erreichbarkeit von {count} Relais aus der mitgelieferten DOK-Liste "
+                    "(Stand {date}).",
+                    count=result.shipped_verdict_count, date=result.shipped_as_of,
+                )
             if (not result.cache_hit and result.support_point_count > 0
                     and result.outside_candidate_count > 0):
                 calculated_zones += 1

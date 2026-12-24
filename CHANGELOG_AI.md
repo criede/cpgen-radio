@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Shipped DOK reachability list: with a new user's default Radio Horizon settings, OV and
+  Distrikt zones take the reachable repeaters from a list built monthly (keyless sources)
+  instead of computing the terrain; only repeaters it does not know are computed. The zone
+  tooltip and the log name the list and its date.
+- README and Help menu ("⏱️ Was geht schnell, was dauert?"): which zone types and
+  scenarios are fast and which need the slow coverage computation.
+- Fix: France was missing from the border data (Clipperton Island replaced it), so the
+  comparison's location check could not judge French repeaters.
 - Fix: on a fresh install (e.g. from the MSI) the first generation failed with
   `FileNotFoundError ... df6ax.json.lock` - a cache's lock file was created before its
   directory existed. The lock now creates the directory (Python and Rust alike).

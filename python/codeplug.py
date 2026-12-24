@@ -902,6 +902,10 @@ class Codeplug:
     zone_filters: dict[str, Any] = field(default_factory=dict)
     channels: list[GeneratedChannel] = field(default_factory=list)  # populated by generate_zones()
     zones: list[GeneratedZone] = field(default_factory=list)  # populated by generate_zones()
+    # {OV/Distrikt zone key (GeneratedZone.content_key) -> i18n.message()}: where that zone's
+    # coverage came from when the shipped DOK list decided part of it (cpgen, DECISIONS #561).
+    # Owner: shown only in the log and the zone's tooltip.
+    coverage_notes: dict[str, Any] = field(default_factory=dict)
     # Scan-list-only entries with no zone of their own in `zones`/DMRZone.CSV - currently
     # just a summary of the selected PMR446/Freenet/LPD433 individual scan lists, if enabled
     # (see _build_license_free_zones()). anytone.build_scan_list_rows() reads channels +

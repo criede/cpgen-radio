@@ -1567,7 +1567,14 @@ OV and Distrikt zones are not checked as their merged outline: `cpgen` hands
 each part is checked and cached on its own, and the zone is the union (DECISIONS #560) -
 exact because acceptance is "at least one support cell" and the cells of a union are the
 cells of its parts. One OV cell's cache entry serves every neighbour degree, every
-neighbouring OV zone and its Distrikt. Geo zones stay one part. The Radio Horizon tool still
+neighbouring OV zone and its Distrikt. Geo zones stay one part.
+Before computing, an OV cell part looks up the shipped list (`dok_reachability.py`,
+`data/dok-reachable.json`, DECISIONS #561) by `zone_verdict_digest()`: outside candidates
+without an own verdict whose callsign/band the list knows take its verdict, the rest is
+computed; such a result is not saved as a zone result. `ZoneRepeaterResult.shipped_*`
+carries the count and date to `cpgen`, which logs it and stores `Codeplug.coverage_notes`;
+`map_zone_details()` hands it to the zone list's tooltip. The list is built by
+`.github/workflows/dok-reachability.yml` (monthly on main, 16 shards, merged into a PR). The Radio Horizon tool still
 checks the merged outline it displays.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
