@@ -23823,6 +23823,197 @@ def localized_doc_name(base: str) -> str:
     return base
 
 
+class AiIntegrationDialog(QDialog):
+    """Tools > KI-Integration (owner): registers cpgen-mcp in one AI tool's own config file
+    per click, with a backup of the original to revert to, and says what to do in the tool
+    afterwards plus example prompts. The file work is ai_integration's; this only shows it."""
+
+    def __init__(self, config_path: Path | None, parent=None) -> None:
+        super().__init__(parent)
+        import ai_integration
+
+        self._ai = ai_integration
+        self._config_path = config_path
+        self.setWindowTitle(tr("KI-Integration"))
+        self.resize(980, 660)
+        self.setSizeGripEnabled(True)
+        intro = _wrapped_label(tr(
+            "Trägt den MCP-Server von cpgen (cpgen-mcp) in die Konfiguration eines KI-Werkzeugs "
+            "ein. Danach kann der Assistent Ihre Codeplugs prüfen, Änderungen vorschlagen und - "
+            "nach Ihrer Zustimmung - übernehmen und generieren. Vor der ersten Änderung wird die "
+            "Originaldatei gesichert; \"Rückgängig\" stellt sie wieder her."
+        ))
+        self.allow_generate = QCheckBox(tr("Assistent darf Codeplugs generieren"))
+        self.allow_generate.setChecked(True)
+        self.allow_generate.toggled.connect(lambda _checked: self._show_tool())
+        self.tool_list = QListWidget()
+        self.tool_list.setMaximumWidth(280)
+        self.tool_list.currentRowChanged.connect(lambda _row: self._show_tool())
+        self.path_label = _wrapped_label("")
+        self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.state_label = _wrapped_label("")
+        self.download_label = _wrapped_label("")
+        self.download_label.setTextFormat(Qt.TextFormat.RichText)
+        self.download_label.linkActivated.connect(_open_external_url)
+        self.install_button = QPushButton(tr("Einrichten"))
+        self.install_button.clicked.connect(self._install)
+        self.revert_button = QPushButton(tr("Rückgängig (Original wiederherstellen)"))
+        self.revert_button.clicked.connect(self._revert)
+        self.folder_button = QPushButton(tr("📂 Ordner öffnen"))
+        self.folder_button.clicked.connect(self._open_folder)
+        buttons = QHBoxLayout()
+        for button in (self.install_button, self.revert_button, self.folder_button):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        self.planned_view = QPlainTextEdit()
+        self.planned_view.setReadOnly(True)
+        self.planned_view.setFont(QFont("Consolas", self.planned_view.font().pointSize()))
+        self.planned_view.setMaximumHeight(150)
+        self.steps_label = _wrapped_label("")
+        self.steps_label.setTextFormat(Qt.TextFormat.RichText)
+        self.prompt_list = QListWidget()
+        self.prompt_list.setWordWrap(True)
+        for prompt in ai_integration.EXAMPLE_PROMPTS:
+            self.prompt_list.addItem(tr(prompt))
+        copy_prompt = QPushButton(tr("Beispiel kopieren"))
+        copy_prompt.clicked.connect(self._copy_prompt)
+        self.prompt_list.itemDoubleClicked.connect(lambda _item: self._copy_prompt())
+
+        detail = QVBoxLayout()
+        detail.addWidget(self.path_label)
+        detail.addWidget(self.state_label)
+        detail.addWidget(self.download_label)
+        detail.addLayout(buttons)
+        detail.addWidget(QLabel(tr("Wird für cpgen eingetragen (alles andere in der Datei bleibt):")))
+        detail.addWidget(self.planned_view)
+        detail.addWidget(QLabel(tr("Danach im Werkzeug:")))
+        detail.addWidget(self.steps_label)
+        detail.addWidget(QLabel(tr("Beispiel-Fragen an den Assistenten:")))
+        detail.addWidget(self.prompt_list, 1)
+        prompt_row = QHBoxLayout()
+        prompt_row.addStretch(1)
+        prompt_row.addWidget(copy_prompt)
+        detail.addLayout(prompt_row)
+        body = QHBoxLayout()
+        body.addWidget(self.tool_list)
+        body.addLayout(detail, 1)
+        close_button = QPushButton(tr("Schließen"))
+        close_button.clicked.connect(self.accept)
+        bottom = QHBoxLayout()
+        bottom.addWidget(QLabel(tr("Anleitung zum Eintragen von Hand: README, Abschnitt KI-Werkzeuge.")))
+        bottom.addStretch(1)
+        bottom.addWidget(close_button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(intro)
+        layout.addWidget(self.allow_generate)
+        layout.addLayout(body, 1)
+        layout.addLayout(bottom)
+        self._fill_list()
+        self.tool_list.setCurrentRow(0)
+
+    def _tool(self):
+        row = self.tool_list.currentRow()
+        return self._ai.TOOLS[row] if 0 <= row < len(self._ai.TOOLS) else None
+
+    def _command(self) -> tuple[str, list[str]]:
+        return self._ai.mcp_command(self._config_path, self.allow_generate.isChecked())
+
+    def _fill_list(self) -> None:
+        row = self.tool_list.currentRow()
+        self.tool_list.blockSignals(True)
+        self.tool_list.clear()
+        for entry in self._ai.TOOLS:
+            if self._ai.installed(entry):
+                state = tr("eingerichtet")
+            elif self._ai.is_present(entry):
+                state = tr("gefunden")
+            else:
+                state = tr("nicht gefunden")
+            self.tool_list.addItem(f"{entry.title}\n   {state}")
+        self.tool_list.blockSignals(False)
+        self.tool_list.setCurrentRow(max(0, row))
+
+    def _show_tool(self) -> None:
+        entry = self._tool()
+        if entry is None:
+            return
+        path = entry.path()
+        self.path_label.setText(tr("Datei: {path}").format(path=path))
+        notes = []
+        if self._ai.installed(entry):
+            notes.append(tr("cpgen ist dort eingetragen."))
+        if not self._ai.is_present(entry):
+            notes.append(tr("{tool} scheint nicht installiert zu sein (Ordner fehlt) - Einrichten legt die Datei trotzdem an.").format(tool=entry.title))
+        if self._ai.has_backup(entry):
+            notes.append(tr("Original gesichert: {path}").format(path=self._ai.backup_path(path)))
+        self.state_label.setText(" ".join(notes))
+        self.revert_button.setEnabled(self._ai.has_backup(entry))
+        self.download_label.setText(tr("Herunterladen: {links}").format(links=" · ".join(
+            f'<a href="{html.escape(url)}">{html.escape(label)}</a>' for label, url in entry.downloads
+        )))
+        self.planned_view.setPlainText(self._ai.planned_text(entry, *self._command()))
+        self.steps_label.setText("<ol>" + "".join(f"<li>{html.escape(tr(step))}</li>" for step in entry.steps) + "</ol>")
+
+    def _install(self) -> None:
+        entry = self._tool()
+        if entry is None:
+            return
+        path = entry.path()
+        answer = QMessageBox.question(
+            self, tr("KI-Integration"),
+            tr("cpgen in {tool} eintragen?\n\nDatei: {path}\nDas Original wird vorher gesichert, falls noch nicht geschehen. {tool} sollte dabei geschlossen sein.").format(tool=entry.title, path=path),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._ai.install(entry, *self._command())
+        except self._ai.IntegrationError as exc:
+            QMessageBox.warning(self, tr("KI-Integration"), tr(exc.template).format(**exc.params))
+            return
+        except OSError as exc:
+            QMessageBox.warning(self, tr("KI-Integration"), tr("Schreiben fehlgeschlagen: {error}").format(error=exc))
+            return
+        self._fill_list()
+        self._show_tool()
+        QMessageBox.information(
+            self, tr("KI-Integration"),
+            tr("cpgen ist in {tool} eingetragen. Jetzt die Schritte unter \"Danach im Werkzeug\" ausführen.").format(tool=entry.title),
+        )
+
+    def _revert(self) -> None:
+        entry = self._tool()
+        if entry is None:
+            return
+        answer = QMessageBox.question(
+            self, tr("KI-Integration"),
+            tr("{path} auf den Stand vor cpgen zurücksetzen?\n\nAlles, was {tool} oder Sie seitdem in dieser Datei geändert haben, geht verloren.").format(path=entry.path(), tool=entry.title),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            restored = self._ai.revert(entry)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("KI-Integration"), tr("Wiederherstellen fehlgeschlagen: {error}").format(error=exc))
+            return
+        self._fill_list()
+        self._show_tool()
+        if restored:
+            QMessageBox.information(self, tr("KI-Integration"), tr("Original wiederhergestellt. {tool} neu starten.").format(tool=entry.title))
+
+    def _open_folder(self) -> None:
+        entry = self._tool()
+        if entry is None:
+            return
+        folder = entry.path().parent
+        if folder.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    def _copy_prompt(self) -> None:
+        item = self.prompt_list.currentItem() or self.prompt_list.item(0)
+        if item is not None:
+            QGuiApplication.clipboard().setText(item.text())
+
+
 class DocumentViewerDialog(QDialog):
     """Shows one of the Markdown user documents (README, QUICKSTART, FEATURES) inside the
     app (owner: "aus dem Hilfe-Menü anzeigbar"). Links to another bundled document open in
@@ -24457,6 +24648,9 @@ class MainWindow(QMainWindow):
 
         new_codeplug_wizard_action = tools_menu.addAction(tr("🧭 Neuer-Codeplug-Assistent"))
         new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
+
+        ai_action = tools_menu.addAction(tr("🤖 KI-Integration …"))
+        ai_action.triggered.connect(lambda: AiIntegrationDialog(self.current_path, self).exec())
 
         self._build_language_menu(tools_menu)
 

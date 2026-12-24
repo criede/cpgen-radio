@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Tools > KI-Integration: registers cpgen's MCP server in Claude Desktop, Claude Code,
+  VS Code (Copilot), Cursor or OpenAI Codex / ChatGPT Desktop with one click each, keeps a
+  backup of the tool's original file and restores it on "Rückgängig"; shows download links,
+  what to do in the tool afterwards and example questions. README/QUICKSTART describe it
+  and the manual setup.
 ## v0.0.37 (2026-12-24)
 
 - Fix: v0.0.36 built no packages (the packaging stopped at the MCP SDK's optional

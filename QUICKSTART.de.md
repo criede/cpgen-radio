@@ -142,7 +142,15 @@ das mitgelieferte Programm `cpgen-mcp` auch mit deiner Konfiguration arbeiten: e
 warum ein Codeplug nicht passt, Änderungen vorschlagen, generieren. Ohne dein OK ändert sich
 nichts.
 
-Am schnellsten mit Claude Desktop unter Windows: Settings > Developer > Edit Config (Menüs
+Am einfachsten: **Tools > KI-Integration** in cpgen. Werkzeug wählen, „Einrichten“
+klicken (die Originaldatei wird gesichert; „Rückgängig“ stellt sie wieder her), dann die dort
+gezeigten Schritte ausführen - zum Beispiel Claude Desktop beenden und neu starten.
+Herunterladen: [Claude Desktop](https://claude.com/download) ·
+[Claude Code](https://code.claude.com/docs/en/setup) ·
+[VS Code](https://code.visualstudio.com/download) · [Cursor](https://cursor.com/downloads) ·
+[ChatGPT Desktop](https://chatgpt.com/download) · [Codex CLI](https://github.com/openai/codex).
+
+Von Hand stattdessen, Claude Desktop unter Windows: Settings > Developer > Edit Config (Menüs
 von Claude Desktop), dies in `claude_desktop_config.json` einfügen, Claude Desktop neu
 starten:
 

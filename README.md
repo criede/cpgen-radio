@@ -1142,6 +1142,33 @@ configuration never leaves the machine except for what the assistant itself send
 AI provider. Every tool below needs the same two things: the program path and, optionally,
 `--config` with your configuration file.
 
+Downloads: [Claude Desktop](https://claude.com/download) ·
+[Claude Code](https://code.claude.com/docs/en/setup) ·
+[VS Code](https://code.visualstudio.com/download) · [Cursor](https://cursor.com/downloads) ·
+[ChatGPT Desktop](https://chatgpt.com/download) · [Codex CLI](https://github.com/openai/codex).
+
+**The easy way: Tools > AI integration.** The dialog lists Claude Desktop, Claude Code,
+VS Code (GitHub Copilot), Cursor and OpenAI Codex / ChatGPT Desktop, each with its download
+link and whether it was found. "Set up" writes the entry shown below into that tool's own
+configuration file - only the `cpgen` server, every other setting stays - after keeping the
+original next to it (`<file>.before-cpgen.bak`; a marker when there was no file yet).
+"Undo (restore original)" puts exactly that original back. A file that is not plain JSON
+(VS Code allows comments) is left alone; add the entry by hand as below. The dialog then
+lists what to do in the tool (quit it completely, restart, switch the server on) and
+example questions to copy. "Assistant may generate codeplugs" off adds `--no-generate`.
+
+Files the dialog writes (user scope, valid for every project):
+
+| Tool | File | Entry |
+|---|---|---|
+| Claude Desktop | Windows `%APPDATA%\Claude\claude_desktop_config.json` (Store version: under `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`), macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/` | `mcpServers.cpgen` |
+| Claude Code | `~/.claude.json` | `mcpServers.cpgen` |
+| VS Code | Windows `%APPDATA%\Code\User\mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, Linux `~/.config/Code/User/mcp.json` | `servers.cpgen` with `"type": "stdio"` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.cpgen` |
+| Codex / ChatGPT Desktop | `~/.codex/config.toml` (or `$CODEX_HOME`) | `[mcp_servers.cpgen]` |
+
+**By hand** - the same entries, for a tool not in the list or a file the dialog leaves alone:
+
 | Installed from | Program path |
 |---|---|
 | Windows installer | `C:\Program Files\cpgen\cpgen-mcp.exe` (per-user install: `%LOCALAPPDATA%\Programs\cpgen\cpgen-mcp.exe`) |

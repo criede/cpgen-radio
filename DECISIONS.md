@@ -9714,3 +9714,13 @@ executable is never in the way.
      advisor a variant whose coverage is not cached runs without coverage; comparing it
      with the baseline including coverage made a bigger OV degree look like a loss, so it
      is compared with the baseline computed without coverage (computed once) and marked.
+
+567. **AI integration edits other tools' files only with a backup and only when they parse.**
+     Owner: a menu that writes the MCP entry into each tool's own config, with a backup to
+     revert to. `ai_integration` adds or replaces only the `cpgen` server, keeps every other
+     key, writes atomically, and keeps the first original as `<file>.before-cpgen.bak` (or an
+     `.absent` marker) - later installs never overwrite that backup, so "Rückgängig" always
+     returns to the state before cpgen, at the price of losing the tool's own edits since.
+     A file that is not plain JSON (VS Code's JSONC) is refused rather than rewritten without
+     its comments; Codex's TOML is checked with `tomllib` before and after. User scope only
+     (Claude Code `~/.claude.json`, VS Code user `mcp.json`), so it works in every project.

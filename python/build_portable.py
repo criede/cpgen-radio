@@ -51,7 +51,7 @@ APP_NAME = "cpgen"
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
     "anytone", "bandplan", "benshi_protocol", "benshi_transport", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
-    "copernicus_dem", "cpgen", "dok_reachability", "qdmr", "codeplug_advisor", "codeplug_analysis", "config_store", "config_tools",
+    "ai_integration", "copernicus_dem", "cpgen", "dok_reachability", "qdmr", "codeplug_advisor", "codeplug_analysis", "config_store", "config_tools",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
     "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",

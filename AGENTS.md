@@ -81,6 +81,7 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `codeplug_analysis.py` - limit usages, diagnosis, provenance, generation diff as data.
   `codeplug_advisor.py` - simulations and recommendations via `cpgen.assemble_codeplug()`.
   `cpgen_mcp.py` - the stdio MCP server over those (guide text: `docs/assistant.md`).
+  `ai_integration.py` - registers it in AI tools' own config files (GUI: Tools > KI-Integration).
 
 There is no `tests/` directory and no pytest suite - see "Testing" below.
 

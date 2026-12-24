@@ -135,8 +135,15 @@ viewer). If you use Claude, ChatGPT, VS Code, Cursor or Codex, they can also wor
 configuration through the included program `cpgen-mcp`: explain why a codeplug does not
 fit, propose changes, generate. Nothing changes without your OK.
 
-Quickest way, Claude Desktop on Windows: Settings > Developer > Edit Config, paste this into
-`claude_desktop_config.json`, restart Claude Desktop:
+Easiest way: **Tools > AI integration** in cpgen. Pick your tool, click "Set up" (the
+original file is backed up; "Undo" restores it), then follow the steps shown there - for
+example quit and restart Claude Desktop. Downloads: [Claude Desktop](https://claude.com/download) ·
+[Claude Code](https://code.claude.com/docs/en/setup) ·
+[VS Code](https://code.visualstudio.com/download) · [Cursor](https://cursor.com/downloads) ·
+[ChatGPT Desktop](https://chatgpt.com/download) · [Codex CLI](https://github.com/openai/codex).
+
+By hand instead, Claude Desktop on Windows: Settings > Developer > Edit Config, paste this
+into `claude_desktop_config.json`, restart Claude Desktop:
 
 ```json
 {

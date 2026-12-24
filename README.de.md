@@ -1203,6 +1203,36 @@ cpgen; die Konfiguration verlässt den Rechner nur mit dem, was der Assistent se
 seinen KI-Anbieter schickt. Jedes Werkzeug unten braucht dieselben zwei Angaben: den
 Programmpfad und, wahlweise, `--config` mit Ihrer Konfigurationsdatei.
 
+Herunterladen: [Claude Desktop](https://claude.com/download) ·
+[Claude Code](https://code.claude.com/docs/en/setup) ·
+[VS Code](https://code.visualstudio.com/download) · [Cursor](https://cursor.com/downloads) ·
+[ChatGPT Desktop](https://chatgpt.com/download) · [Codex CLI](https://github.com/openai/codex).
+
+**Der einfache Weg: Tools > KI-Integration.** Der Dialog listet Claude Desktop, Claude Code,
+VS Code (GitHub Copilot), Cursor und OpenAI Codex / ChatGPT Desktop, jeweils mit
+Download-Link und ob das Werkzeug gefunden wurde. „Einrichten“ schreibt den unten gezeigten
+Eintrag in die Konfigurationsdatei des Werkzeugs - nur den Server `cpgen`, alle anderen
+Einstellungen bleiben - und legt vorher das Original daneben ab (`<Datei>.before-cpgen.bak`;
+eine Markierung, wenn es die Datei noch nicht gab). „Rückgängig (Original wiederherstellen)“
+legt genau dieses Original zurück. Eine Datei, die kein reines JSON ist (VS Code erlaubt
+Kommentare), bleibt unangetastet; dann den Eintrag wie unten von Hand einfügen. Danach zeigt
+der Dialog, was im Werkzeug zu tun ist (ganz beenden, neu starten, Server einschalten), und
+Beispiel-Fragen zum Kopieren. Ohne Haken bei „Assistent darf Codeplugs generieren“ kommt
+`--no-generate` dazu.
+
+Dateien, die der Dialog schreibt (für den Benutzer, gültig in jedem Projekt):
+
+| Werkzeug | Datei | Eintrag |
+|---|---|---|
+| Claude Desktop | Windows `%APPDATA%\Claude\claude_desktop_config.json` (Store-Version: unter `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`), macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/` | `mcpServers.cpgen` |
+| Claude Code | `~/.claude.json` | `mcpServers.cpgen` |
+| VS Code | Windows `%APPDATA%\Code\User\mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, Linux `~/.config/Code/User/mcp.json` | `servers.cpgen` mit `"type": "stdio"` |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers.cpgen` |
+| Codex / ChatGPT Desktop | `~/.codex/config.toml` (oder `$CODEX_HOME`) | `[mcp_servers.cpgen]` |
+
+**Von Hand** - dieselben Einträge, für ein Werkzeug, das nicht in der Liste steht, oder eine
+Datei, die der Dialog nicht anfasst:
+
 | Installiert aus | Programmpfad |
 |---|---|
 | Windows-Installer | `C:\Program Files\cpgen\cpgen-mcp.exe` (Installation nur für den Benutzer: `%LOCALAPPDATA%\Programs\cpgen\cpgen-mcp.exe`) |
