@@ -1731,18 +1731,14 @@ def country_repeater_memo(memo: dict):
 def _country_repeaters(country: str, repeater_sources: list, manual_channels_config: Any) -> list:
     memo = _COUNTRY_REPEATER_MEMO.get()
     if memo is None:
-        return repeaters.build_country_repeaters(
-            country, repeater_sources, manual_channels_config=manual_channels_config,
-        )
+        return repeaters.cached_country_repeaters(country, repeater_sources, manual_channels_config)
     key = (
         country,
         tuple((type(source).__name__, repr(getattr(source, "config", None))) for source in repeater_sources),
         repr(manual_channels_config),
     )
     if key not in memo:
-        memo[key] = repeaters.build_country_repeaters(
-            country, repeater_sources, manual_channels_config=manual_channels_config,
-        )
+        memo[key] = repeaters.cached_country_repeaters(country, repeater_sources, manual_channels_config)
     # A copy each time: estimate_missing_locations() and the zone build change repeaters.
     return copy.deepcopy(memo[key])
 
@@ -2375,6 +2371,20 @@ def assemble_codeplug(
 
 
 def main(
+    output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
+    config_path: Path | None = None, only: str | None = None,
+    zone_progress: ProgressSink | None = None,
+    cancel_event: threading.Event | None = None,
+) -> int:
+    """_generate_all() with one merged repeater list per country for the whole run: several
+    codeplugs over the same countries merged each country again (DECISIONS #570)."""
+    if _COUNTRY_REPEATER_MEMO.get() is not None:
+        return _generate_all(output_dir, ignore_codeplug_overrides, config_path, only, zone_progress, cancel_event)
+    with country_repeater_memo({}):
+        return _generate_all(output_dir, ignore_codeplug_overrides, config_path, only, zone_progress, cancel_event)
+
+
+def _generate_all(
     output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
     config_path: Path | None = None, only: str | None = None,
     zone_progress: ProgressSink | None = None,

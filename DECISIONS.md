@@ -9738,3 +9738,15 @@ executable is never in the way.
      measured in CI). 16 shards meant about 60 cells each, 9-12 h, far beyond the
      350-minute job limit, which would lose the shard. 48 shards give about 20 cells
      (3-4 h); free accounts run 20 jobs at a time, so the run comes in three waves.
+
+570. **The merged country repeater list is stored and reused.** Owner: every generation
+     merged every country again from the source caches (about 60 s for 11 countries) and
+     repeated all its warnings, though nothing had changed. `repeaters.cached_country_repeaters()`
+     pickles the result under `<cache_dir>/merged_repeaters/` with a key over the source
+     caches' mtimes (`repeater_sources.cache_fingerprint()`), the source settings, the manual
+     channels and the code (all `python/*.py` plus `data/*.yaml`; packaged: `APP_VERSION`).
+     It is used only while every covering source would answer without a download
+     (`RepeaterSource.cache_fresh()`); otherwise the normal fetch refreshes the expired source
+     first - reusing it there would freeze a source's data forever. `cpgen.main()` also runs
+     inside `country_repeater_memo()`, so several codeplugs over one country merge it once.
+     A reused list prints no merge warnings; they reappear when a source changes.

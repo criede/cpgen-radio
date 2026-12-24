@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A generation reuses each country's merged repeater list while no source cache changed:
+  no more re-merging (about a minute for many countries) and no repeated source warnings.
+  Several codeplugs over the same country merge it only once per run.
 - The PDF documentation is rendered again only when what it shows changed (zones,
   channels, map type, cpgen version); an unchanged generation keeps the existing PDF and
   is much faster.

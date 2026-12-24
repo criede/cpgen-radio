@@ -541,6 +541,111 @@ def build_country_repeaters(
     return repeaters
 
 
+MERGED_CACHE_DIRNAME = "merged_repeaters"
+# A stored merged list another codeplug's key has not used for this long is deleted.
+_MERGED_CACHE_KEEP_S = 14 * 86400
+
+
+def cached_country_repeaters(
+    country: str,
+    sources: Sequence[Any],
+    manual_channels_config: ManualChannelsConfig | None = None,
+) -> list[Repeater]:
+    """build_country_repeaters(), stored on disk and reused while nothing it reads changed.
+    Owner: every run merged every country again from the source caches (about 60 s for 11
+    countries) and repeated all its warnings, although the result was the same. Reused only
+    while every covering source answers from its cache without a download
+    (RepeaterSource.cache_fresh()), so an expired source is still refreshed on schedule. The
+    key holds the source caches' mtimes, the source settings, the manual channels and the
+    program code - a changed merge rule must never reuse an old list (DECISIONS #570).
+    Pickle: the file is this program's own output in the user's cache folder; a file that
+    does not load is simply built again."""
+    import pickle
+
+    country = normalize_country(country)
+    cache_dir = _merged_cache_dir(sources)
+    if cache_dir is None or not all(source.cache_fresh(country) for source in sources if source.covers(country)):
+        return build_country_repeaters(country, sources, manual_channels_config)
+    path = cache_dir / f"{re.sub(r'[^A-Za-z0-9]+', '_', country)}-{_merged_cache_key(country, sources, manual_channels_config)[:20]}.pickle"
+    try:
+        stored = pickle.loads(path.read_bytes())
+        if isinstance(stored, list):
+            print(f"{country}: repeater sources unchanged - merged list reused.")
+            return stored
+    except FileNotFoundError:
+        pass
+    except Exception as exc:  # noqa: BLE001 - any unreadable file is just rebuilt
+        print(f"{country}: stored merged list unreadable ({type(exc).__name__}) - merging again.")
+    merged = build_country_repeaters(country, sources, manual_channels_config)
+    _store_merged(path, merged)
+    return merged
+
+
+def _merged_cache_dir(sources: Sequence[Any]) -> Path | None:
+    """Below the common root of the sources' cache folders (the configured cache_dir)."""
+    import os
+
+    folders = [str(folder) for folder in (getattr(getattr(source, "config", None), "cache_dir", None) for source in sources) if folder]
+    if not folders:
+        return None
+    try:
+        return Path(os.path.commonpath(folders)) / MERGED_CACHE_DIRNAME
+    except ValueError:  # different drives
+        return None
+
+
+def _merged_cache_key(country: str, sources: Sequence[Any], manual_channels_config: Any) -> str:
+    import hashlib
+    import json
+
+    from repeater_sources import cache_fingerprint
+
+    key = {
+        "country": country,
+        "sources": [(type(source).__name__, repr(getattr(source, "config", None))) for source in sources],
+        "manual": repr(manual_channels_config),
+        "caches": cache_fingerprint(list(sources), country),
+        "code": _code_stamp(),
+    }
+    return hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+@functools.lru_cache(maxsize=1)
+def _code_stamp() -> str:
+    """The program's own code and shipped data (band plans): source parsers, merge rules
+    and band plan checks all shape the merged list. A packaged build uses its version."""
+    import hashlib
+    import sys
+
+    if getattr(sys, "frozen", False):
+        import config
+
+        return config.APP_VERSION
+    digest = hashlib.sha256()
+    here = Path(__file__).resolve().parent
+    for path in sorted([*here.glob("*.py"), *(here.parent / "data").glob("*.yaml")]):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _store_merged(path: Path, merged: list[Repeater]) -> None:
+    import pickle
+    import time
+
+    from source_cache import write_atomic
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, pickle.dumps(merged, protocol=pickle.HIGHEST_PROTOCOL))
+        country_prefix = path.name.rsplit("-", 1)[0]
+        for old in path.parent.glob(f"{country_prefix}-*.pickle"):
+            if old != path and time.time() - old.stat().st_mtime > _MERGED_CACHE_KEEP_S:
+                old.unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"Could not store the merged repeater list {path.name}: {exc}")
+
+
 # Grouping tolerance for compare_country_channels() only - deliberately much wider than
 # FREQUENCY_MATCH_TOLERANCE_MHZ's own 0.01: the whole point of the comparison view is
 # catching "same real repeater, one source has a wrong/rounded/stale frequency", which

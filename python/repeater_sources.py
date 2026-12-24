@@ -158,6 +158,18 @@ class RepeaterSource:
     def is_cached(self) -> bool:
         return bool(self.cached_countries()) if self.per_country_cache else bool(self.cache_status()["exists"])
 
+    def cache_fresh(self, country: str) -> bool:
+        """Whether fetch(country) would answer from the cache without trying a download. The
+        stored merged country list (repeaters.cached_country_repeaters()) is reused only
+        then - otherwise an expired source would never be refreshed on its schedule. A
+        source without its key fetches nothing, so it counts as fresh."""
+        if not self.has_token():
+            return True
+        try:
+            return self.cache_status(country).get("expired") is False
+        except (NotImplementedError, ValueError, OSError):
+            return False
+
     def invalidate(self, countries: list[str] | None = None) -> int:
         raise NotImplementedError
 
@@ -297,6 +309,10 @@ class BrandmeisterSource(RepeaterSource):
 
     def cache_mtime(self, country: str) -> float | None:
         return _mtime(self.client()._devices_cache_path())
+
+    def cache_fresh(self, country: str) -> bool:
+        client = self.client()
+        return client._is_cache_fresh(client._devices_cache_path())
 
     def check_connectivity(self) -> tuple[str, Any]:
         import brandmeister
