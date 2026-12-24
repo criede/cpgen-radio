@@ -9492,3 +9492,14 @@ executable is never in the way.
     macOS sometimes gets no runner at all - marking latest after Windows would point the
     Linux/macOS links at missing files. A failed platform build now keeps the previous
     release latest for every platform.
+
+564. **macOS builds fall back to Intel; "latest" no longer waits for macOS.** Since November
+     2026 GitHub's hosted macOS arm64 pool often has no capacity: the job waits ~15 minutes
+     and is cancelled ("The job was not acquired by Runner of type hosted even after multiple
+     attempts", notice "capacity constraints"), no step runs. v0.0.32-0.0.35 got no macOS
+     packages, and with #545 v0.0.35 (a first-run crash fix) never became latest, so the
+     download links kept the broken v0.0.32. Now `build-macos-intel` (`macos-26-intel`, not
+     affected) runs the same composite action when the arm64 job did not succeed - Intel
+     builds run on Apple Silicon through Rosetta - and, owner's choice, a release becomes
+     latest once Windows and Linux are uploaded. Supersedes #545's "waits for all builds".
+     The Intel images end with macOS 26's x64 support (2027); revisit then.

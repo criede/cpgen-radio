@@ -1596,9 +1596,11 @@ auto-generated commit list/compare-link appended below it - see the `create-rele
 "Extract release notes from CHANGELOG_AI.md" step. A tag with no matching section still
 releases, just with a placeholder body and a workflow warning - update CHANGELOG_AI.md
 before tagging so this doesn't happen. A new release is created with `make_latest: false`
-and the `mark-latest` job marks it latest only after all three builds uploaded, so
+and the `mark-latest` job marks it latest once the Windows and Linux builds uploaded, so
 QUICKSTART's direct links `releases/latest/download/<file>` never point at a release still
-building or missing a platform. Every asset name is therefore free of the version
+building. macOS does not hold it back (DECISIONS #564): its arm64 job (`macos-latest`)
+falls back to `build-macos-intel` (`macos-26-intel`) when it did not succeed, both running
+the composite action `.github/actions/build-macos`. Every asset name is therefore free of the version
 (`cpgen_debian-12_amd64.deb`, `cpgen-opensuse-tumbleweed.x86_64.rpm`; DECISIONS #544,
 #545).
 

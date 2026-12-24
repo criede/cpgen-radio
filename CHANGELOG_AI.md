@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Releases: the macOS packages are built on an Intel runner when GitHub has no arm64
+  runner free (the reason recent releases had no macOS packages), and a release becomes
+  "latest" as soon as Windows and Linux are built.
 ## v0.0.35 (2026-12-24)
 
 - Fix: on a fresh install (e.g. from the MSI) the first generation failed with

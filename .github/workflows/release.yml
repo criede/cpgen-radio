@@ -160,6 +160,11 @@ jobs:
             dist/cpgen-*.x86_64.rpm
             dist/*.sha256
 
+  # GitHub's hosted macOS arm64 pool has had too little capacity since November 2026: jobs
+  # wait ~15 min and are cancelled with "The job was not acquired by Runner of type hosted"
+  # (no step ran; v0.0.32-0.0.35 got no macOS packages). The Intel pool is not affected,
+  # so the same build runs there when the arm64 job did not succeed. Intel builds run on
+  # Apple Silicon through Rosetta. Steps live in .github/actions/build-macos.
   build-macos:
     needs: create-release
     if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
@@ -168,49 +173,24 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.12.18"
-      - name: Install Python dependencies (uv.lock, hashes checked)
-        run: |
-          uv sync --locked --group build --python "$(command -v python)"
-          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: Build portable distribution
-        env:
-          CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
-        run: python python/build_portable.py --zip
-      - name: Rename portable archive
-        run: mv dist/cpgen.zip dist/cpgen-macos-portable.zip
-      # PyInstaller's own --onedir --windowed combination (build_portable.py) produces
-      # dist/cpgen.app automatically on macOS, alongside the plain dist/cpgen/ folder the
-      # portable .zip above is made from - build_dmg.sh just wraps that .app into a disk
-      # image with a drag-to-Applications shortcut.
-      - name: Build .dmg
-        run: bash packaging/macos/build_dmg.sh
-      - name: Write checksums
-        run: python packaging/write_checksums.py dist/cpgen-macos-portable.zip dist/cpgen.dmg
-      - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
-        with:
-          make_latest: false
-          fail_on_unmatched_files: true
-          files: |
-            dist/cpgen-macos-portable.zip
-            dist/cpgen.dmg
-            dist/*.sha256
+      - uses: ./.github/actions/build-macos
 
-  # Only when every build uploaded its files: a failed or skipped build (e.g. no macOS
-  # runner) leaves the previous release latest, so no QUICKSTART download link breaks.
+  build-macos-intel:
+    needs: [create-release, build-macos]
+    if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled' && needs.build-macos.result != 'success'
+    runs-on: macos-26-intel
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/build-macos
+
+  # Owner: a release becomes latest once Windows and Linux are built, even without macOS
+  # (then the macOS links lead nowhere, as before) - waiting for macOS left the buggy
+  # v0.0.32 as the download for days.
   mark-latest:
-    needs: [build-windows, build-linux, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux, build-macos, build-macos-intel]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
