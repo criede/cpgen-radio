@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.36 (2026-12-24)
+
 - Recommendations / "Platz nutzen": the planned variants are listed at once (the current
   configuration first) and checked off when done, each with its reserve and all fill
   levels of the statistics bar. "Variante übernehmen" applies any computed variant.
@@ -25,7 +27,8 @@ before the tag is pushed, not after.
 - Shipped DOK reachability list: with a new user's default Radio Horizon settings, OV and
   Distrikt zones take the reachable repeaters from a list built monthly (keyless sources)
   instead of computing the terrain; only repeaters it does not know are computed. The zone
-  tooltip and the log name the list and its date.
+  tooltip and the log name the list and its date. The first list ships once the monthly
+  build has run; until then the zones are computed as before.
 - README and Help menu ("⏱️ Was geht schnell, was dauert?"): which zone types and
   scenarios are fast and which need the slow coverage computation.
 - Fix: France was missing from the border data (Clipperton Island replaced it), so the
@@ -86,9 +89,8 @@ before the tag is pushed, not after.
   run - also changes in the live repeater data; the viewer shows it in the "Änderungen" tab.
 - New MCP server `cpgen-mcp` for Claude Desktop and other MCP clients: diagnose a codeplug,
   get recommendations, apply a confirmed change, generate.
-- Releases: the macOS packages are built on an Intel runner when GitHub has no arm64
-  runner free (the reason recent releases had no macOS packages), and a release becomes
-  "latest" as soon as Windows and Linux are built.
+- Releases become "latest" as soon as Windows and Linux are built, without waiting for
+  macOS.
 
 ## v0.0.35 (2026-12-24)
 
