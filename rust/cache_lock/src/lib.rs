@@ -27,6 +27,11 @@ impl CrossProcessFileLock {
             bail!("cache lock intervals must be positive");
         }
         let lock_path = PathBuf::from(format!("{}.lock", target_path.to_string_lossy()));
+        // Same as the Python side: the directory may not exist before the first cache write.
+        if let Some(parent) = lock_path.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("cannot create lock directory {parent:?}"))?;
+        }
         let deadline = Instant::now() + timeout;
         loop {
             match fs::OpenOptions::new().write(true).create_new(true).open(&lock_path) {

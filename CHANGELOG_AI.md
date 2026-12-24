@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix: on a fresh install (e.g. from the MSI) the first generation failed with
+  `FileNotFoundError ... df6ax.json.lock` - a cache's lock file was created before its
+  directory existed. The lock now creates the directory (Python and Rust alike).
 - Faster coverage for OV and Distrikt zones: checked and cached per OV cell, the zone is the
   union. A zone grown by neighbours, a neighbour's zone and the Distrikt reuse cells already
   computed instead of recomputing the larger area (same result).
