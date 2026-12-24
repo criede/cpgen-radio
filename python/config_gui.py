@@ -11634,14 +11634,57 @@ class CodeplugChannelsMapPanel(QWidget):
         cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(full_config, match)
         return cpgen_config, model, codeplug, label, _channels_cache_config(full_config, match)
 
+    def _generated_map_data(self, cpgen_config, codeplug) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """(map data, stats) of this codeplug's generated files when they were generated from
+        exactly the current config state (_codeplug_fingerprints(), today's date included).
+        Owner: then the channels are known - the preview shows the generation's own result
+        instead of computing it again. A refused generation is left to the live build."""
+        assert self._config_provider is not None
+        codeplug_dir = Path(cpgen_config.output_dir) / codeplug.name
+        fingerprint = _codeplug_fingerprints(self._config_provider()).get(codeplug.name)
+        if not fingerprint or _generated_from(codeplug_dir) != fingerprint:
+            return None
+        if _codeplug_generation_failed(codeplug_dir):
+            return None
+        snapshot = _load_view_snapshot(codeplug_dir)
+        map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
+        if not isinstance(map_data, dict) or not isinstance(snapshot, dict):
+            return None
+        stats = snapshot.get("stats")
+        return map_data, stats if isinstance(stats, dict) else {}
+
+    def _show_generated(self, cpgen_config, codeplug, cache_config: dict[str, Any]) -> bool:
+        """Shows the generation's result (see _generated_map_data()); False when there is none."""
+        generated = self._generated_map_data(cpgen_config, codeplug)
+        if generated is None:
+            return False
+        map_data, stats = generated
+        self._generation += 1  # a build still running is superseded
+        self.seed_snapshot(map_data)
+        self._shown_inputs = cache_config
+        if stats and self._stats_callback is not None:
+            self._stats_callback(stats)
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} aus der Generierung)").format(
+            count=len(map_data.get("channels") or [])
+        ))
+        self.build_btn.setToolTip(tr(
+            "Die Kanäle stammen aus der letzten Generierung dieses Codeplugs mit genau dieser "
+            "Konfiguration (heute) - keine Neuberechnung nötig."
+        ))
+        return True
+
     def _restore_cached_build(self) -> None:
-        """Shows the last result for unchanged inputs without computing (see
-        _channels_cache_path()). Runs once after configure(), never on a tab switch."""
+        """Shows the last result for unchanged inputs without computing: the generation's
+        own result first, else the last preview build (see _channels_cache_path()). Runs once
+        after configure(), never on a tab switch."""
         if self._channels_ever_built or self._config_provider is None or self._match_provider is None:
             return
         try:
             cpgen_config, _model, codeplug, _label, cache_config = self._resolve()
         except ValueError:
+            return
+        if self._show_generated(cpgen_config, codeplug, cache_config):
             return
         countries = list(codeplug.zone_filters.get("countries") or [])
         cached = _load_cached_channels(
@@ -11664,6 +11707,8 @@ class CodeplugChannelsMapPanel(QWidget):
             cpgen_config, model, codeplug, label, cache_config = self._resolve()
         except ValueError as exc:
             self._show_error(tr("Kanäle können nicht berechnet werden: {error}").format(error=exc), "")
+            return
+        if self._show_generated(cpgen_config, codeplug, cache_config):
             return
         self._start_worker(cpgen_config, model, codeplug, label, cache_config)
 
@@ -12299,6 +12344,19 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
         self._set_build_btn_bold(False)
         self._render_map()
+
+    def seed_snapshot(self, map_data: dict[str, Any]) -> None:
+        """Shows the map part of a generation's view-snapshot.json (cpgen.map_zone_details()
+        shape) - the viewer's map and a preview whose codeplug was generated from the
+        current config (_generated_map_data())."""
+        saved_zones = list(map_data.get("zones") or [])
+        self.seed(
+            [tuple(channel) for channel in map_data.get("channels") or []],
+            set(map_data.get("geo_zone_channel_names") or []),
+            saved_zones, self.default_channel_filter(saved_zones), map_data,
+            alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
+            geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
+        )
 
     def enterEvent(self, event) -> None:  # noqa: N802 - Qt override
         # An edit in the same codeplug tab sends no showEvent; the mouse reaching the map is
@@ -20889,6 +20947,10 @@ class RecommendationsWidget(QWidget):
             ).format(
                 count=event.get("violations"), channels=event.get("channels")
             )
+        if event.get("ok") and event.get("approximate"):
+            outcome += " " + tr(
+                "(Näherung ohne Radio-Horizon-Abdeckung, noch nicht berechnet; Ausgangspunkt ebenso gerechnet: {channels} Kanäle)"
+            ).format(channels=event.get("compared_with"))
         levels = self._fill_levels(event)
         item.setText(f"{mark}  {summary} - {outcome}" + (f"\n      {levels}" if levels else ""))
         item.setData(self._VARIANT_OK_ROLE, bool(event.get("ok")))
@@ -21309,15 +21371,7 @@ class CodeplugViewerWidget(QWidget):
         )
         map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
         if isinstance(map_data, dict):
-            saved_zones = list(map_data.get("zones") or [])
-            default_selection = map_panel.default_channel_filter(saved_zones)
-            map_panel.seed(
-                [tuple(channel) for channel in map_data.get("channels") or []],
-                set(map_data.get("geo_zone_channel_names") or []),
-                saved_zones, default_selection, map_data,
-                alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
-                geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
-            )
+            map_panel.seed_snapshot(map_data)
         return map_panel
 
     def _remember_vertical_tab(self, tabs: QTabWidget, index: int) -> None:

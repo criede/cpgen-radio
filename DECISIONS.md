@@ -9702,3 +9702,15 @@ executable is never in the way.
      to cryptography<49 and h3<4.4 there, numba left out (radiohorizon falls back to Python).
      These pins hold those platforms back from fixes: a security alert on one of them needs
      a decision (drop Intel, build from source, accept) - Windows/Linux stay unpinned.
+
+566. **The preview reuses the generation, not the other way round; approximate variants
+     compare with an approximate baseline.** A generation leaves `view-snapshot.json` and
+     `generated-from.json` (fingerprint of global settings + the codeplug entry + today's
+     date). When the preview's config gives the same fingerprint, "Kanäle berechnen" seeds
+     the map from that snapshot instead of computing (owner). The reverse - generation
+     taking the preview's result - is not done: the preview keeps map rows only, a
+     generation needs the full codeplug objects plus live BrandMeister data; what both
+     share already is the per-cell coverage cache (100 % hits after a preview). In the
+     advisor a variant whose coverage is not cached runs without coverage; comparing it
+     with the baseline including coverage made a bigger OV degree look like a loss, so it
+     is compared with the baseline computed without coverage (computed once) and marked.

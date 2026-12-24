@@ -111,7 +111,9 @@ Every run that is computed - the current configuration first, then each variant 
 before it starts and checked off when done, with its reserve and every fill level of the
 statistics bar (channels, zones, largest zone, contacts, roaming, scan lists).
 **Variante übernehmen** applies a selected variant of **Platz nutzen** even when it is not
-among the best proposals (for example one without a channel gain).
+among the best proposals (for example one without a channel gain). A variant whose new
+zones have no Radio Horizon coverage computed yet is an approximation without coverage; it
+is compared with the current configuration computed the same way and says so.
 
 Each proposal shows its numbers and the exact change to the configuration (YAML diff).
 **Übernehmen** loads it into the editor without saving; **Bearbeiten > Übernommene Änderung

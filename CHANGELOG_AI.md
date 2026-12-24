@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Kanäle berechnen" shows the channels of the last generation directly when the codeplug
+  was generated today from exactly the current configuration - no recomputation.
+- Fix (recommendations): a variant whose new zones have no coverage computed yet was
+  compared with the baseline including coverage and looked like a loss (OV degree 2 -> 3:
+  79 instead of 148 channels). It is now compared with the baseline computed the same way
+  and marked as an approximation.
+- Fix (recommendations): "Länderzonen wieder erzeugen" is no longer proposed for radios
+  without country zones (Hytera, VR-N76), where it could not change anything.
+
 ## v0.0.36 (2026-12-24)
 
 - Recommendations / "Platz nutzen": the planned variants are listed at once (the current

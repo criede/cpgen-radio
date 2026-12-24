@@ -133,6 +133,8 @@ class Advisor:
         self._context: cpgen.GenerationContext | None = None
         # Merged repeaters per country, shared by every simulation of this session.
         self._repeater_memo: dict = {}
+        # The baseline without coverage, computed once when a variant needs it.
+        self._approximate_baseline: SimulationResult | None = None
 
     def _context_for(self, cpgen_config: config.CpgenConfig) -> cpgen.GenerationContext:
         if self._context is None:
@@ -147,20 +149,40 @@ class Advisor:
     def _cancelled(self) -> bool:
         return self.cancel_event is not None and self.cancel_event.is_set()
 
-    def simulate(self, data: dict[str, Any], name: str) -> SimulationResult:
-        cpgen_config = config.CpgenConfig.from_dict(copy.deepcopy(data))
-        pairs = cpgen_config.codeplugs(ignore_overrides=not cpgen_config.expert_mode)
-        for backend_config, codeplug in pairs:
+    @staticmethod
+    def _codeplug_pair(cpgen_config: config.CpgenConfig, name: str):
+        """(backend_config, codeplug) of codeplug `name`, or None."""
+        for backend_config, codeplug in cpgen_config.codeplugs(ignore_overrides=not cpgen_config.expert_mode):
             if f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}" == name:
-                break
-        else:
+                return backend_config, codeplug
+        return None
+
+    def _model(self, data: dict[str, Any], name: str):
+        """The device model of codeplug `name`, None when it cannot be resolved."""
+        pair = self._codeplug_pair(config.CpgenConfig.from_dict(copy.deepcopy(data)), name)
+        if pair is None:
+            return None
+        try:
+            return pair[0].resolved_model()
+        except Exception:  # noqa: BLE001 - the simulation reports a broken model itself
+            return None
+
+    def simulate(self, data: dict[str, Any], name: str, *, coverage: bool = True) -> SimulationResult:
+        """`coverage=False` computes without Radio Horizon, like a variant whose coverage
+        is not cached yet (approximate) - the comparison base for such a variant."""
+        cpgen_config = config.CpgenConfig.from_dict(copy.deepcopy(data))
+        pair = self._codeplug_pair(cpgen_config, name)
+        if pair is None:
             return SimulationResult(name, ok=False, failure=f"no codeplug named {name!r}")
+        backend_config, codeplug = pair
         ctx = self._context_for(cpgen_config)
         approximate = False
         candidates: list = []
         try:
             with radiohorizon_zones.cached_only(), cpgen.country_repeater_memo(self._repeater_memo):
                 try:
+                    if not coverage:
+                        raise radiohorizon_zones.ZoneNotCached("coverage not wanted")
                     built, model, _total = cpgen.assemble_codeplug(
                         ctx, backend_config, copy.deepcopy(codeplug), name, live_extras=False,
                         collect_all_repeaters=candidates, cancel_event=self.cancel_event,
@@ -230,6 +252,9 @@ class Advisor:
     def _grow_candidates(self, data: dict[str, Any], name: str) -> list[config_tools.ConfigChange]:
         changes: list[config_tools.ConfigChange] = []
         value = config_tools.effective_zone_value
+        # A model without country zones (Hytera, VGC) ignores the flag (cpgen forces it
+        # off), so proposing it only repeated the baseline.
+        country_zones = getattr(self._model(data, name), "country_zones", True)
         for zone in value(data, name, "geo_zones", []) or []:
             if isinstance(zone, dict) and zone.get("radius_km"):
                 changes.append(config_tools.set_geo_zone_radius(
@@ -239,12 +264,12 @@ class Advisor:
             degree = codeplug_module.dok_neighbor_degree({"dok_neighbor_degree": value(data, name, "dok_neighbor_degree")})
             if degree < 3:
                 changes.append(config_tools.set_dok_neighbor_degree(data, name, degree + 1))
-        if value(data, name, "restrict_country_zones_to_other_zones", False):
+        if country_zones and value(data, name, "restrict_country_zones_to_other_zones", False):
             changes.append(config_tools.set_flag(
                 data, name, "restrict_country_zones_to_other_zones", False,
                 i18n.message("Länderzonen wieder mit allen Relais"), ["grow"],
             ))
-        if value(data, name, "generate_country_zones", True) is False:
+        if country_zones and value(data, name, "generate_country_zones", True) is False:
             changes.append(config_tools.set_flag(
                 data, name, "generate_country_zones", True,
                 i18n.message("Länderzonen wieder erzeugen"), ["grow"],
@@ -257,12 +282,27 @@ class Advisor:
             variants({"event": "planned", "round": round_number,
                       "summaries": [change.summary_text() for change in changes]})
 
+    def _comparison_base(self, name: str, baseline: SimulationResult, result: SimulationResult) -> int:
+        """Channels to compare `result` with. A variant computed without coverage (its new
+        zones are not cached) against a baseline with coverage looked like a loss (owner:
+        OV degree 2 -> 3 showed 79 instead of 148 channels); it is compared with the
+        baseline computed without coverage as well."""
+        if not result.approximate or baseline.approximate:
+            return baseline.channels
+        if self._approximate_baseline is None:
+            self._approximate_baseline = self.simulate(self.data, name, coverage=False)
+        return self._approximate_baseline.channels
+
     @staticmethod
-    def _report(variants: VariantCallback | None, round_number: int, index: int, result: SimulationResult) -> None:
+    def _report(
+        variants: VariantCallback | None, round_number: int, index: int, result: SimulationResult,
+        compared_with: int | None = None,
+    ) -> None:
         if variants is not None:
             variants({"event": "result", "round": round_number, "index": index,
                       "ok": result.ok, "fits": result.fits,
                       "channels": result.channels,
+                      "approximate": result.approximate, "compared_with": compared_with,
                       "violations": len(result.violations) if result.ok else None,
                       # Owner: every fill level of the viewer's statistics bar, plus the
                       # reserve the expansion ranking keeps (EXPANSION_RESERVE_PERCENT).
@@ -300,9 +340,10 @@ class Advisor:
                 progress(done, total, change.summary_text())
             done += 1
             result = self.simulate(change.data, name)
-            self._report(variants, round_number, index, result)
+            base_channels = self._comparison_base(name, baseline, result) if result.ok else baseline.channels
+            self._report(variants, round_number, index, result, base_channels)
             if result.ok:
-                results.append(Recommendation(change, result, baseline.channels))
+                results.append(Recommendation(change, result, base_channels))
         return results
 
     # --- public -----------------------------------------------------------------------------
