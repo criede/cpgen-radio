@@ -303,8 +303,15 @@ def _pyinstaller_args(
         # backend at runtime, invisible to import analysis; on Windows that backend sits on
         # the compiled WinRT projection packages.
         "--collect-submodules", "bleak",
-        # cpgen_mcp.py: the MCP SDK loads transports and extensions lazily.
-        "--collect-submodules", "mcp",
+        # cpgen_mcp.py: the MCP SDK loads transports and extensions lazily. Every subpackage
+        # except mcp.cli: importing it exits ("typer is required", the mcp[cli] extra), which
+        # failed every v0.0.36 build in collect_submodules("mcp").
+        *[
+            argument
+            for package in ("mcp.client", "mcp.extensions", "mcp.os", "mcp.server", "mcp.shared", "mcp.types")
+            for argument in ("--collect-submodules", package)
+        ],
+        "--hidden-import", "mcp._method",
     ]
     if sys.platform == "win32":
         args += ["--collect-all", "winrt"]

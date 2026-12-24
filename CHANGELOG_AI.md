@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.37 (2026-12-24)
+
+- Fix: v0.0.36 built no packages (the packaging stopped at the MCP SDK's optional
+  command-line part); v0.0.37 contains everything of v0.0.36 plus the changes below.
 - "Kanäle berechnen" shows the channels of the last generation directly when the codeplug
   was generated today from exactly the current configuration - no recomputation.
 - Fix (recommendations): a variant whose new zones have no coverage computed yet was
