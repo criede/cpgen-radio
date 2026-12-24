@@ -18,6 +18,8 @@ wins); see repeaters._resolve_group().
 
 from __future__ import annotations
 
+import copy
+import threading
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 from urllib.parse import quote
@@ -413,6 +415,11 @@ class RepeaterMapSource(RepeaterSource):
         return repeatermapde.check_connectivity(self.config)
 
 
+# _SingleFileSource._by_country(): (class, converter, path) -> (file mtime, country -> repeaters).
+_SINGLE_FILE_BY_COUNTRY: dict[tuple[str, str, str], tuple[float, dict[str, list[Any]]]] = {}
+_SINGLE_FILE_LOCK = threading.Lock()
+
+
 class _SingleFileSource(RepeaterSource):
     """A keyless source downloaded as one whole file (all its countries at once) and cached
     as JSON (source_cache.JsonFileCache). Subclasses give `module`: a module with
@@ -443,10 +450,31 @@ class _SingleFileSource(RepeaterSource):
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
         country = repeaters_module.normalize_country(country)
-        return SourceFetch([
-            repeater for repeater in self.all_repeaters(force_refresh)
-            if repeater.country and repeaters_module.normalize_country(repeater.country) == country
-        ])
+        # Copies: the merge in repeaters.py changes Repeater objects in place.
+        return SourceFetch(copy.deepcopy(self._by_country(force_refresh).get(country, [])))
+
+    def _by_country(self, force_refresh: bool) -> dict[str, list[Any]]:
+        """The whole file parsed once per file version and grouped by country. fetch() is
+        called once per configured country, and each call parsed the WHOLE file again
+        (HearHam: ~2.8 s each, 62 s of one 11-country PD755 build); every recommendation
+        variant repeated that. Keyed by path and mtime, so a refreshed file is parsed anew."""
+        cache = self.cache()
+        key = (type(self).__name__, self.converter, str(cache.path))
+        mtime = cache.mtime()
+        if not force_refresh and mtime is not None and cache.is_fresh():
+            with _SINGLE_FILE_LOCK:
+                hit = _SINGLE_FILE_BY_COUNTRY.get(key)
+            if hit is not None and hit[0] == mtime:
+                return hit[1]
+        by_country: dict[str, list[Any]] = {}
+        for repeater in self.all_repeaters(force_refresh):
+            if repeater.country:
+                by_country.setdefault(repeaters_module.normalize_country(repeater.country), []).append(repeater)
+        mtime = cache.mtime()
+        if mtime is not None:
+            with _SINGLE_FILE_LOCK:
+                _SINGLE_FILE_BY_COUNTRY[key] = (mtime, by_country)
+        return by_country
 
     def cache_status(self, country: str | None = None) -> dict[str, Any]:
         return self.cache().status()

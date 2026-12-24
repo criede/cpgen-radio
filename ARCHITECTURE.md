@@ -321,11 +321,11 @@ repeater-data fetch or channel build.
   (`_split_distrikt_geographically()`, #527: halves along its main extent at the channel
   median, else quarters by the diagonals; compass suffixes in the active language via `i18n.compass_letters()` (#528), each piece with its
   own clipped outline, label anchor and GPS Roaming circle), then by mode/network
-  (`_split_oversized_distrikt_group()`). It is also never chunked
-  the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed
-  only by `_build_dok_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
-  (aborting generation with a clear message) instead of silently splitting into several
-  "-DISTRIKT-X A-C"/"-DISTRIKT-X D-F" zones.
+  (`_split_oversized_distrikt_group()`). Neither a Distrikt nor an OV zone (core OV plus
+  its neighbours up to `dok_neighbor_degree`) is ever chunked by callsign prefix:
+  `_zones_from_groups()`'s `allow_split=False` (passed by both `_build_dok_distrikt_zones()`
+  and, since #555, `_build_dok_voronoi_zones()`) keeps an oversized one whole with a
+  warning, and `cpgen._check_device_limits()` refuses the codeplug.
 
 `ov_frequenzen.py` loads `DARC-DOK.yaml`'s nested schema (`ortsverbaende: [{DOK, Distrikt,
 status, Ortsverband, locator, frequenzen: [{band, typ, frequenz_mhz}, ...]}, ...]`,

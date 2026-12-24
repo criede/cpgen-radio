@@ -9567,3 +9567,26 @@ executable is never in the way.
     hit skips even the candidate catalog). Skipped candidates store no verdict, so they
     are retried. Both files live in `radiohorizon-zone-result/`: the cache dialog clears
     them together, and `ZONE_RESULT_CACHE_VERSION` invalidates both.
+
+555. **OV (DOK) zones are never split either (overturns the per-OV chunking kept in the
+    Distrikt entry and #243).** Owner: "es soll eine Zone werden mit dem Kern-OV und allen
+    Nachbarn n-ten Grades". An oversized OV zone (A07 Karlsruhe on a PD755 UHF: 253
+    repeaters, 215 of them from radio coverage, degree 3) was chunked by callsign prefix
+    into 23 zones of ~18 channels - unreadable on the radio and 23 scan lists against a
+    limit of 32. `_build_dok_voronoi_zones()` now passes `allow_split=False` like the
+    Distrikt builder: one zone, a warning, and `cpgen._check_device_limits()` refuses the
+    codeplug ("Max. Kanäle in einer Zone"); the recommendations then offer a lower
+    `dok_neighbor_degree` or removing the zone. #243's split-zone GPS-roaming handling no
+    longer applies to OV zones.
+
+556. **Recommendation simulations reuse what does not change between variants.** Profile of
+    one PD755 UHF simulation (11 countries, 57 OVs): 137 s, so 37 variants took over an
+    hour. (a) `_SingleFileSource.fetch()` parsed the whole file once per country (HearHam
+    ~2.8 s each) - now parsed once per file version (path + mtime) and grouped by country,
+    every caller gets a deep copy because the merge changes repeaters in place. (b)
+    `codeplug._assign_nearest_site()` made 16.8 million `_haversine_km()` calls - now
+    numpy-vectorized over the sites, same formula, argmin keeps min()'s tie-break. (c)
+    `cpgen.country_repeater_memo()` keeps each country's merged list for one advisor session
+    (copies again). Result: 25 s for the first simulation, 13 s for each further one, zones
+    identical to a fresh run. (a) and (b) speed up generation and the map preview too.
+

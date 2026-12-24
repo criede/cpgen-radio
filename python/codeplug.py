@@ -4490,12 +4490,24 @@ def _assign_nearest_site(
     coordinates is left unassigned. Returns one (possibly empty) list per site key, same
     keys as `sites`."""
     groups: dict[str, list[GeneratedChannel]] = {key: [] for key in sites}
+    if not sites:
+        return groups
+    # Vectorized over the sites (numpy): the per-pair Python loop was 16.8 million
+    # _haversine_km() calls, about 67 s, in one PD755 build with 57 OVs. Same formula, and
+    # argmin keeps min()'s first-key tie-break in the sites' own order.
+    import numpy as np
+
+    keys = list(sites)
+    site_lat = np.radians(np.array([sites[key][0] for key in keys], dtype=float))
+    site_lon = np.radians(np.array([sites[key][1] for key in keys], dtype=float))
+    cos_site_lat = np.cos(site_lat)
     for channel in channels:
         lat, lon = channel.repeater.latitude, channel.repeater.longitude
         if lat is None or lon is None:
             continue
-        nearest_key = min(sites, key=lambda key, lat=lat, lon=lon: _haversine_km(lat, lon, sites[key][0], sites[key][1]))
-        groups[nearest_key].append(channel)
+        lat_r, lon_r = math.radians(lat), math.radians(lon)
+        a = np.sin((site_lat - lat_r) / 2) ** 2 + math.cos(lat_r) * cos_site_lat * np.sin((site_lon - lon_r) / 2) ** 2
+        groups[keys[int(np.argmin(a))]].append(channel)
     return groups
 
 
@@ -4634,8 +4646,8 @@ def _zones_from_groups(
     Geräts überschreitet und Codeplug nicht generieren" - a Distrikt is a real administrative
     region a user expects to see as ONE zone on the radio, never silently fragmented into
     "-DISTRIKT-BADEN A-C"/"-DISTRIKT-BADEN D-F" the way an oversized callsign-prefix group
-    already tolerates. `_build_dok_voronoi_zones()` leaves the default True - unchanged,
-    per-OV chunking behavior.
+    already tolerates. `_build_dok_voronoi_zones()` passes False as well since DECISIONS #555
+    (owner: one zone with the core OV and all neighbours up to the configured degree).
 
     `call_channels` (default None/empty): the same band-plan FM calling channels
     `_build_geo_zones()` already appends to every geo-zone regardless of what matched
@@ -4727,10 +4739,9 @@ def _zones_from_groups(
             # shows the limit in red.
             warnings.warn(
                 f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
-                f"limit of {model.max_channels_per_zone} per zone, even split into quarters and by mode "
-                f"and network "
-                f"(see _split_oversized_distrikt_group()) - narrow this Distrikt's own membership "
-                f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
+                f"limit of {model.max_channels_per_zone} per zone; OV and Distrikt zones are kept "
+                f"as one zone - narrow its membership (a lower dok_neighbor_degree, fewer "
+                f"countries, a smaller channel filter, no radio coverage for DOK zones) or "
                 f"choose a device with a higher per-zone capacity."
             )
         if not oversized or not allow_split:
@@ -4964,6 +4975,10 @@ def _build_dok_voronoi_zones(
         roaming_keys=roaming_doks, gps_roaming_keys=gps_roaming_doks,
         scan_keys=scan_doks,
         content=content,
+        # Owner: "eine Zone mit dem Kern-OV und allen Nachbarn n-ten Grades" - never chunked
+        # (DECISIONS #555, like Distrikt zones); an oversized one is refused by
+        # cpgen._check_device_limits() and the recommendations offer a smaller degree.
+        allow_split=False,
     )
 
 

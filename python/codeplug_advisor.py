@@ -125,6 +125,8 @@ class Advisor:
         self.data = data
         self.cancel_event = cancel_event
         self._context: cpgen.GenerationContext | None = None
+        # Merged repeaters per country, shared by every simulation of this session.
+        self._repeater_memo: dict = {}
 
     def _context_for(self, cpgen_config: config.CpgenConfig) -> cpgen.GenerationContext:
         if self._context is None:
@@ -151,7 +153,7 @@ class Advisor:
         approximate = False
         candidates: list = []
         try:
-            with radiohorizon_zones.cached_only():
+            with radiohorizon_zones.cached_only(), cpgen.country_repeater_memo(self._repeater_memo):
                 try:
                     built, model, _total = cpgen.assemble_codeplug(
                         ctx, backend_config, copy.deepcopy(codeplug), name, live_extras=False,

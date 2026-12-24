@@ -20,6 +20,9 @@ to generate a channel of its own.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import copy
 import hashlib
 import io
 import json
@@ -1702,6 +1705,45 @@ def _load_cept_frequencies() -> cept_frequencies.CeptFrequencyData:
     return cept_frequencies.load()
 
 
+# Set by country_repeater_memo(): (country, sources, manual channels) -> merged repeaters.
+_COUNTRY_REPEATER_MEMO: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "cpgen_country_repeater_memo", default=None
+)
+
+
+@contextlib.contextmanager
+def country_repeater_memo(memo: dict):
+    """Reuses each country's merged repeater list across builds inside this block - for the
+    recommendations, which assemble the same config dozens of times with small changes.
+    Merging 11 countries' sources took about 60 s per simulated variant (PD755 profile).
+    Only for a session over one unchanged set of cache files: the memo never looks at file
+    times, so a long-lived caller must start a new dict after a refresh."""
+    token = _COUNTRY_REPEATER_MEMO.set(memo)
+    try:
+        yield
+    finally:
+        _COUNTRY_REPEATER_MEMO.reset(token)
+
+
+def _country_repeaters(country: str, repeater_sources: list, manual_channels_config: Any) -> list:
+    memo = _COUNTRY_REPEATER_MEMO.get()
+    if memo is None:
+        return repeaters.build_country_repeaters(
+            country, repeater_sources, manual_channels_config=manual_channels_config,
+        )
+    key = (
+        country,
+        tuple((type(source).__name__, repr(getattr(source, "config", None))) for source in repeater_sources),
+        repr(manual_channels_config),
+    )
+    if key not in memo:
+        memo[key] = repeaters.build_country_repeaters(
+            country, repeater_sources, manual_channels_config=manual_channels_config,
+        )
+    # A copy each time: estimate_missing_locations() and the zone build change repeaters.
+    return copy.deepcopy(memo[key])
+
+
 def build_codeplug_channels(
     codeplug,
     model,
@@ -1796,12 +1838,7 @@ def build_codeplug_channels(
     # rather than one flat list so a whole country can be dropped by name below if the
     # device's channel limit is exceeded.
     country_repeaters = [
-        (
-            country,
-            repeaters.build_country_repeaters(
-                country, repeater_sources, manual_channels_config=manual_channels_config,
-            ),
-        )
+        (country, _country_repeaters(country, repeater_sources, manual_channels_config))
         for country in countries
     ]
 

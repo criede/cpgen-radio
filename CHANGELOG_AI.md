@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- OV (DOK) zones are no longer split into many small zones: one zone with the core OV and
+  all neighbours up to the configured degree. Too big for the device, the codeplug is
+  refused and "Empfehlungen" offers a lower degree.
+- Faster recommendations (a simulated variant 13 s instead of ~110 s on an 11-country
+  PD755 codeplug); generation and map preview profit from faster source parsing and OV
+  assignment.
 - Fix: after cancelling "Kanäle berechnen" the button is usable again at once (before, it
   stayed grey until the cancelled run noticed, minutes while loading repeaters); Escape
   now cancels too.
