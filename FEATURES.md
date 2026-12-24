@@ -199,7 +199,8 @@ minimum quality and algorithm are exactly the defaults it was built with; then O
 Distrikt zones compute only repeaters the list does not know. Own results always win. The
 zone's tooltip in the codeplug view and the log name the list and its date when it was used.
 Rebuild by hand: `python python/dok_reachability.py --out data/dok-reachable.json`
-(`--doks`, `--shard`/`--shards`, `--merge`).
+(`--doks`, `--shard`/`--shards`, `--merge`). With many parallel shards set
+`CPGEN_DEM_MAX_TILES` (terrain tiles per Rust worker, default 32, ~50 MB each), e.g. 12.
 
 Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known
 repeater selected from cpgen's merged repeater lists and a radio location selected on the

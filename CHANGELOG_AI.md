@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The background coverage worker keeps at most 32 terrain tiles in memory (about
+  1.6 GB) instead of every tile it ever loaded; long sessions no longer fill the RAM.
 - Shipped DOK reachability list: with a new user's default Radio Horizon settings, OV and
   Distrikt zones take the reachable repeaters from a list built monthly (keyless sources)
   instead of computing the terrain; only repeaters it does not know are computed. The zone

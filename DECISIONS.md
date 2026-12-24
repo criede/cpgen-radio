@@ -9669,3 +9669,10 @@ executable is never in the way.
      ~11,000 km from Saarbrücken - the comparison's location check and the DOK list's country
      selection lost it. `country_borders.country_features()` joins all parts into one
      MultiPolygon.
+
+563. **The Rust worker's terrain tiles are a bounded LRU.** The tile map was unbounded on the
+     premise of a short-lived batch CLI; the worker is now persistent (`--protocol jsonl`).
+     Twelve local DOK-list shards grew to ~1-1.3 GB each and filled a 32 GB machine. Now at
+     most 32 decoded tiles (~1.6 GB) by default, `CPGEN_DEM_MAX_TILES` lower for many
+     parallel workers; measured 0.7 GB per worker with 12. An evicted tile still in use stays
+     alive through its `Arc`; fewer tiles cost re-decoding, never a different result.

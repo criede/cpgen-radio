@@ -3,10 +3,11 @@
 //! caching policy (downloaded tiles never go stale, so cached forever), and vertical
 //! datum (EGM2008) - all unchanged here, only the implementation language differs.
 //!
-//! Deliberately simpler than the Python original in one respect: no bounded LRU eviction
-//! of decoded tile arrays. That existed there to cap memory in a long-lived GUI process;
-//! this is a short-lived batch CLI (see `radiohorizon_precompute`), so decoded tiles just
-//! accumulate in memory for the process's lifetime and get freed on exit.
+//! Decoded tiles (~50 MB each) are kept in a bounded LRU (`max_cached_tiles()`). The worker
+//! once was a short-lived batch CLI and kept every tile until exit; it is now a persistent
+//! process (`--protocol jsonl`), and twelve parallel DOK-list shards grew to ~1-1.3 GB each
+//! and filled a 32 GB machine. A tile still in use by a profile stays alive through its
+//! `Arc` after eviction.
 
 use std::collections::HashMap;
 use std::fs;
@@ -65,10 +66,26 @@ struct GeoTransform {
 /// (which used to multiply CPU and memory use by the thread count on the first touch).
 type TileSlot = Arc<OnceLock<std::result::Result<Option<Arc<Tile>>, String>>>;
 
+struct TileCache {
+    slots: HashMap<String, (TileSlot, u64)>,
+    tick: u64,
+}
+
+/// Decoded tiles kept in memory. Default 32 (~1.6 GB at most); `CPGEN_DEM_MAX_TILES` lowers
+/// it for many parallel workers (DOK-list shards) - fewer tiles cost re-decoding, not results.
+fn max_cached_tiles() -> usize {
+    std::env::var("CPGEN_DEM_MAX_TILES")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|&count| count > 0)
+        .unwrap_or(32)
+}
+
 pub struct CopernicusDem {
     config: CopernicusDemConfig,
     client: reqwest::blocking::Client,
-    tiles: Mutex<HashMap<String, TileSlot>>,
+    tiles: Mutex<TileCache>,
+    max_tiles: usize,
 }
 
 /// Entspricht Python's `_tile_name()`.
@@ -122,7 +139,8 @@ impl CopernicusDem {
         Ok(Self {
             config,
             client: reqwest::blocking::Client::new(),
-            tiles: Mutex::new(HashMap::new()),
+            tiles: Mutex::new(TileCache { slots: HashMap::new(), tick: 0 }),
+            max_tiles: max_cached_tiles(),
         })
     }
 
@@ -189,8 +207,25 @@ impl CopernicusDem {
 
     fn load_tile(&self, name: &str) -> Result<Option<Arc<Tile>>> {
         let slot: TileSlot = {
-            let mut tiles = self.tiles.lock().unwrap();
-            tiles.entry(name.to_string()).or_default().clone()
+            let mut cache = self.tiles.lock().unwrap();
+            cache.tick += 1;
+            let tick = cache.tick;
+            let slot = {
+                let entry = cache.slots.entry(name.to_string()).or_default();
+                entry.1 = tick;
+                entry.0.clone()
+            };
+            if cache.slots.len() > self.max_tiles {
+                // Least recently used first; a profile still holding a tile keeps its Arc.
+                let mut by_age: Vec<(u64, String)> =
+                    cache.slots.iter().map(|(key, (_, used))| (*used, key.clone())).collect();
+                by_age.sort_unstable();
+                let excess = cache.slots.len() - self.max_tiles;
+                for (_, key) in by_age.into_iter().take(excess) {
+                    cache.slots.remove(&key);
+                }
+            }
+            slot
         };
         // Single flight: concurrent callers for the same tile block here until the one that
         // got to initialise the slot is done, then all share its result.
@@ -199,7 +234,7 @@ impl CopernicusDem {
             Ok(tile) => Ok(tile.clone()),
             Err(message) => {
                 // A failed load (network hiccup, ...) must stay retryable later: drop the slot.
-                self.tiles.lock().unwrap().remove(name);
+                self.tiles.lock().unwrap().slots.remove(name);
                 bail!("{message}")
             }
         }
