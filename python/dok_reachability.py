@@ -184,7 +184,9 @@ def build(
     cells = host_cells(ov_sites)
     if doks:
         cells = [(members, cell) for members, cell in cells if set(members) & doks]
-    cells = [item for position, item in enumerate(cells) if position % shards == shard]
+    # Contiguous blocks, not every n-th cell: cells sorted by DOK lie in one region, so a
+    # shard's terrain tiles (kept in memory by the Rust worker) stay few.
+    cells = cells[shard * len(cells) // shards:(shard + 1) * len(cells) // shards]
     countries = countries or countries_in_reach(ov_sites, cfg.cache_dir)
     print(f"DOK list: {len(cells)} cells, countries: {', '.join(countries)}", flush=True)
     repeaters = [
