@@ -222,6 +222,11 @@ class Advisor:
             changes.append(config_tools.remove_distrikt_zone(data, name, distrikt))
         return changes
 
+    def expansion_candidates(self, name: str) -> list[config_tools.ConfigChange]:
+        """Round 1 of suggest_expansions(), without simulating: the GUI applies a listed
+        variant the ranking left out (owner: every variant can be applied)."""
+        return self._grow_candidates(self.data, name)
+
     def _grow_candidates(self, data: dict[str, Any], name: str) -> list[config_tools.ConfigChange]:
         changes: list[config_tools.ConfigChange] = []
         value = config_tools.effective_zone_value
@@ -246,14 +251,47 @@ class Advisor:
             ))
         return changes
 
-    def _evaluate(
-        self, changes: list[config_tools.ConfigChange], name: str, baseline: SimulationResult,
-        progress: ProgressCallback | None, done: int, total: int,
-        variants: VariantCallback | None = None, round_number: int = 1,
-    ) -> list[Recommendation]:
+    @staticmethod
+    def _plan(variants: VariantCallback | None, round_number: int, changes: list[config_tools.ConfigChange]) -> None:
         if variants is not None:
             variants({"event": "planned", "round": round_number,
                       "summaries": [change.summary_text() for change in changes]})
+
+    @staticmethod
+    def _report(variants: VariantCallback | None, round_number: int, index: int, result: SimulationResult) -> None:
+        if variants is not None:
+            variants({"event": "result", "round": round_number, "index": index,
+                      "ok": result.ok, "fits": result.fits,
+                      "channels": result.channels,
+                      "violations": len(result.violations) if result.ok else None,
+                      # Owner: every fill level of the viewer's statistics bar, plus the
+                      # reserve the expansion ranking keeps (EXPANSION_RESERVE_PERCENT).
+                      "usages": [dataclasses.asdict(row) for row in codeplug_analysis.headroom(result.usages)],
+                      "reserve": 100.0 - result.max_percent() if result.ok else None})
+
+    def _baseline(
+        self, name: str, variants: VariantCallback | None,
+        first_round: list[config_tools.ConfigChange] | None = None,
+    ) -> SimulationResult:
+        """The unchanged config, listed as round 0 (owner: every planned run is shown and
+        checked off - the baseline alone takes as long as one variant). `first_round`, when
+        already known, is listed before the baseline runs."""
+        if variants is not None:
+            variants({"event": "planned", "round": 0,
+                      "summaries": [i18n.tr("Aktuelle Konfiguration (Ausgangspunkt)")]})
+        if first_round is not None:
+            self._plan(variants, 1, first_round)
+        baseline = self.simulate(self.data, name)
+        self._report(variants, 0, 0, baseline)
+        return baseline
+
+    def _evaluate(
+        self, changes: list[config_tools.ConfigChange], name: str, baseline: SimulationResult,
+        progress: ProgressCallback | None, done: int, total: int,
+        variants: VariantCallback | None = None, round_number: int = 1, planned: bool = False,
+    ) -> list[Recommendation]:
+        if not planned:
+            self._plan(variants, round_number, changes)
         results = []
         for index, change in enumerate(changes):
             if self._cancelled():
@@ -262,11 +300,7 @@ class Advisor:
                 progress(done, total, change.summary_text())
             done += 1
             result = self.simulate(change.data, name)
-            if variants is not None:
-                variants({"event": "result", "round": round_number, "index": index,
-                          "ok": result.ok, "fits": result.fits,
-                          "channels": result.channels,
-                          "violations": len(result.violations) if result.ok else None})
+            self._report(variants, round_number, index, result)
             if result.ok:
                 results.append(Recommendation(change, result, baseline.channels))
         return results
@@ -282,7 +316,7 @@ class Advisor:
         dropping almost everything (a whole country), so the closest non-fitting change is
         also combined greedily with further changes (up to MAX_COMBINED_STEPS) - a gentler
         combination usually keeps far more channels."""
-        baseline = self.simulate(self.data, name)
+        baseline = self._baseline(name, variants)
         if not baseline.ok or baseline.fits:
             return baseline, []
         candidates = self._shrink_candidates(self.data, name, baseline)
@@ -326,12 +360,13 @@ class Advisor:
     ) -> tuple[SimulationResult, list[Recommendation]]:
         """Proposals that use free space while keeping EXPANSION_RESERVE_PERCENT: only
         changes that still fit with channels and zones at or below the reserve, most
-        channels gained first."""
-        baseline = self.simulate(self.data, name)
+        channels gained first. The candidates do not depend on the baseline, so they are
+        listed before it runs."""
+        candidates = self._grow_candidates(self.data, name)
+        baseline = self._baseline(name, variants, candidates)
         if not baseline.fits:
             return baseline, []
-        candidates = self._grow_candidates(self.data, name)
-        evaluated = self._evaluate(candidates, name, baseline, progress, 0, len(candidates), variants, 1)
+        evaluated = self._evaluate(candidates, name, baseline, progress, 0, len(candidates), variants, 1, planned=True)
         usable = [
             rec for rec in evaluated
             if rec.result.fits and rec.channels_gained > 0

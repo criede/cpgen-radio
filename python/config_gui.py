@@ -41,6 +41,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import datetime
@@ -3427,6 +3428,23 @@ UPDATE_ASSET_NAMES: dict[str, tuple[str, ...]] = {
     "linux": ("cpgen-linux-portable.zip",),
     "darwin": ("cpgen-macos-portable.zip", "cpgen.dmg"),
 }
+# Intel Macs get their own build (DECISIONS #565); an Intel build running under Rosetta
+# on Apple Silicon reports x86_64 too, but should be offered the native arm64 package.
+UPDATE_ASSET_NAMES_MAC_INTEL = ("cpgen-macos-intel-portable.zip", "cpgen-macos-intel.dmg")
+
+
+def _update_asset_names() -> tuple[str, ...]:
+    if sys.platform == "darwin" and platform.machine() == "x86_64":
+        try:
+            translated = subprocess.run(
+                ["sysctl", "-n", "sysctl.proc_translated"],
+                capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            translated = ""
+        if translated != "1":
+            return UPDATE_ASSET_NAMES_MAC_INTEL
+    return UPDATE_ASSET_NAMES.get(sys.platform, ())
 
 
 def _parse_semver(text: str) -> tuple[int, ...] | None:
@@ -3678,7 +3696,7 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
 class UpdateDialog(QDialog):
     """The "🔄 Auf Updates prüfen" dialog shown when a NEW release exists: the release
     (version, release link), and a list of the release's own download assets - the one
-    matching this platform's own architecture (UPDATE_ASSET_NAMES) is suggested first and
+    matching this platform's own architecture (_update_asset_names()) is suggested first and
     selected. "Download starten" saves the asset next to the running executable (the one
     place a frozen build always knows); once downloaded, the dialog additionally offers
     "Beim Beenden ... starten" (register the file in MainWindow._startup_update_pending()
@@ -3720,7 +3738,7 @@ class UpdateDialog(QDialog):
 
         layout.addWidget(QLabel(tr("Downloads")))
         self._asset_list = QListWidget()
-        preferred = UPDATE_ASSET_NAMES.get(sys.platform, ())
+        preferred = _update_asset_names()
         # Platform-preferred assets first (the ones this app itself was built from), the
         # rest in the order GitHub lists them - the user is almost always after "the"
         # installer/zip for their own platform, not every other one.
@@ -17519,10 +17537,14 @@ class _ChannelComparisonDetailDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.verdict_label)
         layout.addWidget(self.siblings_box)
-        layout.addWidget(self.fields_table)
+        # Owner: no scroll bar while the window has room. Table and list both grow up to
+        # their content height (_limit_heights(), also on every resize); only what neither
+        # needs goes to the near-zero stretch below them. A fixed table height left the
+        # table scrolling once the user made the window taller.
+        layout.addWidget(self.fields_table, 100)
         layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
-        # Spare height goes to the list, never as empty space under the table.
-        layout.addWidget(self.notes_view, 1)
+        layout.addWidget(self.notes_view, 100)
+        layout.addStretch(1)
         self.source_attribution = _source_attribution_label()
         layout.addWidget(self.source_attribution)
         # The whole window as one mail draft (owner: "z.B. an den Repeaterbetreiber mit der
@@ -17696,41 +17718,74 @@ class _ChannelComparisonDetailDialog(QDialog):
         # Wrapped rows and the style's real metrics are only final once shown.
         QTimer.singleShot(0, self._fit_to_contents)
 
-    def _fit_to_contents(self) -> None:
-        """Size the window so the whole table and every conflict line show without
-        scrolling, as far as the screen allows; a maximized window stays maximized. The
-        table gets exactly its content height; the list's wrapped lines are measured at the
-        width the window will really have (a row's own size hint assumes one line)."""
-        if self.isMaximized():
-            return
+    def _table_width(self) -> int:
         table = self.fields_table
-        table_width = (table.verticalHeader().sizeHint().width() + table.horizontalHeader().length()
-                       + 2 * table.frameWidth() + 2)
-        table_height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
-                        + 2 * table.frameWidth() + 2)
-        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
-        frame = self.frameGeometry().size() - self.geometry().size()
-        layout = self.layout()
-        margins = layout.contentsMargins()
-        width = min(max(table_width, 600) + margins.left() + margins.right(), screen.width() - frame.width())
-        inner_width = width - margins.left() - margins.right()
-        if table_width > inner_width:  # too wide for the screen: room for its scroll bar
-            table_height += table.horizontalScrollBar().sizeHint().height()
+        return (table.verticalHeader().sizeHint().width() + table.horizontalHeader().length()
+                + 2 * table.frameWidth() + 2)
+
+    def _table_height(self, inner_width: int) -> int:
+        """The table's full content height at `inner_width`, its scroll bar included when
+        it is too wide for that."""
+        table = self.fields_table
+        height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
+                  + 2 * table.frameWidth() + 2)
+        if self._table_width() > inner_width:
+            height += table.horizontalScrollBar().sizeHint().height()
+        return height
+
+    def _notes_height(self, inner_width: int) -> int:
+        """The list's content height with its wrapped lines measured at `inner_width` (a
+        row's own size hint assumes one line)."""
         notes = self.notes_view
         metrics = QFontMetrics(notes.font())
         text_width = max(100, inner_width - 2 * notes.frameWidth() - notes.verticalScrollBar().sizeHint().width() - 12)
-        notes_height = 2 * notes.frameWidth() + 4 + sum(
+        return 2 * notes.frameWidth() + 4 + sum(
             metrics.boundingRect(QRect(0, 0, text_width, 100000), Qt.TextFlag.TextWordWrap,
                                  notes.item(row).text()).height() + 8
             for row in range(notes.count())
         )
-        fixed = (self.verdict_label.heightForWidth(inner_width) + layout.itemAt(2).sizeHint().height()
-                 + layout.itemAt(4).sizeHint().height() + margins.top() + margins.bottom() + 4 * layout.spacing())
+
+    def _limit_heights(self) -> None:
+        inner_width = self.fields_table.width()
+        self.fields_table.setMaximumHeight(self._table_height(inner_width))
+        self.notes_view.setMaximumHeight(max(40, self._notes_height(inner_width)))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._limit_heights()
+
+    def _fit_to_contents(self) -> None:
+        """Size the window so the whole table and every conflict line show without
+        scrolling, as far as the screen allows; a maximized window stays maximized."""
+        table = self.fields_table
+        notes = self.notes_view
+        if self.isMaximized():
+            self._limit_heights()
+            return
+        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        frame = self.frameGeometry().size() - self.geometry().size()
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        width = min(max(self._table_width(), 600) + margins.left() + margins.right(), screen.width() - frame.width())
+        inner_width = width - margins.left() - margins.right()
+        table_height = self._table_height(inner_width)
+        notes_height = self._notes_height(inner_width)
+        table.setMaximumHeight(table_height)
+        notes.setMaximumHeight(max(40, notes_height))
+        others = [
+            layout.itemAt(index) for index in range(layout.count())
+            if layout.itemAt(index).widget() not in (table, notes, self.verdict_label)
+            and layout.itemAt(index).spacerItem() is None
+            and (layout.itemAt(index).widget() is None or not layout.itemAt(index).widget().isHidden())
+        ]
+        fixed = (self.verdict_label.heightForWidth(inner_width) + sum(item.sizeHint().height() for item in others)
+                 + margins.top() + margins.bottom() + (len(others) + 2) * layout.spacing())
         available = screen.height() - frame.height() - fixed
         # The table first; the list keeps at least a few lines and scrolls beyond that.
-        table.setFixedHeight(max(80, min(table_height, available - min(notes_height, 3 * metrics.height() + 30))))
+        metrics = QFontMetrics(notes.font())
+        table.setMinimumHeight(max(80, min(table_height, available - min(notes_height, 3 * metrics.height() + 30))))
         notes.setMinimumHeight(0)
-        height = fixed + table.height() + min(notes_height, max(40, available - table.height()))
+        height = fixed + table.minimumHeight() + min(notes_height, max(40, available - table.minimumHeight()))
         self.resize(width, min(height, screen.height() - frame.height()))
         position = self.frameGeometry()
         position.moveLeft(min(max(position.left(), screen.left()), screen.right() - width - frame.width()))
@@ -20630,8 +20685,24 @@ class RecommendationsWidget(QWidget):
             box_layout.addWidget(widget, 1)
             return box
 
+        # Owner: any computed variant can be applied, also one the ranking left out (a
+        # variant without a channel gain, or above the reserve). Only "expand" round 1: its
+        # changes are rebuilt from the config without simulating (expansion_candidates()).
+        self.apply_variant_button = QPushButton(tr("Variante übernehmen"))
+        self.apply_variant_button.setEnabled(False)
+        self.apply_variant_button.setToolTip(tr(
+            "Übernimmt die ausgewählte Variante, auch wenn sie nicht unter den besten Vorschlägen ist."
+        ))
+        self.apply_variant_button.clicked.connect(self._apply_variant)
+        self.variants_list.currentItemChanged.connect(lambda *_: self._update_variant_button())
+        variants_box = titled(tr("Varianten, die durchgerechnet werden:"), self.variants_list)
+        variant_row = QHBoxLayout()
+        variant_row.addStretch(1)
+        variant_row.addWidget(self.apply_variant_button)
+        cast(QVBoxLayout, variants_box.layout()).addLayout(variant_row)
+
         splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(titled(tr("Varianten, die durchgerechnet werden:"), self.variants_list))
+        splitter.addWidget(variants_box)
         splitter.addWidget(titled(tr("Beste Vorschläge:"), self.list_widget))
         splitter.addWidget(self.details)
         self.apply_button = QPushButton(tr("Übernehmen"))
@@ -20668,6 +20739,7 @@ class RecommendationsWidget(QWidget):
         self.apply_button.setEnabled(False)
         self.variants_list.clear()
         self._variant_items = {}
+        self._update_variant_button()
 
     def _show_remembered(self) -> None:
         """Offers the last finished run again while config and generation are unchanged."""
@@ -20798,6 +20870,7 @@ class RecommendationsWidget(QWidget):
             for index, summary in enumerate(event.get("summaries") or []):
                 item = QListWidgetItem(f"{self._VARIANT_PENDING}  {summary}")
                 item.setData(Qt.ItemDataRole.UserRole, summary)
+                item.setData(self._VARIANT_KEY_ROLE, (round_number, index))
                 self.variants_list.addItem(item)
                 self._variant_items[(round_number, index)] = item
             return
@@ -20816,10 +20889,72 @@ class RecommendationsWidget(QWidget):
             ).format(
                 count=event.get("violations"), channels=event.get("channels")
             )
-        item.setText(f"{mark}  {summary} - {outcome}")
+        levels = self._fill_levels(event)
+        item.setText(f"{mark}  {summary} - {outcome}" + (f"\n      {levels}" if levels else ""))
+        item.setData(self._VARIANT_OK_ROLE, bool(event.get("ok")))
         if event.get("ok") and event.get("fits"):
             item.setForeground(QColor("#1e8449"))
         self.variants_list.scrollToItem(item)
+        self._update_variant_button()
+
+    # The statistics bar's column names (CodeplugStatusBar._COLUMNS) for the same limits.
+    _USAGE_LABELS = {
+        "channels": "Kanäle", "zones": "Zonen", "channels_per_zone": "Max. Kanäle in einer Zone",
+        "contacts": "Kontakte/TGs", "radio_alias": "Funkgeräte-Alias",
+        "roaming_channels": "Roaming-Kanäle", "roaming_channels_per_zone": "Max. Roaming-Kanäle je Zone",
+        "roaming_zones": "Roaming-Zonen", "gps_roaming_zones": "GPS-Roaming-Zonen",
+        "channels_per_roaming_zone": "Max. Kanäle je Roaming-Zone",
+        "scan_lists": "Scanlisten", "scan_list_channels": "Max. Kanäle je Scanliste",
+    }
+
+    @classmethod
+    def _fill_levels(cls, event: dict[str, Any]) -> str:
+        """Reserve and every fill level of one computed variant, one line; empty for a
+        result remembered before these were recorded."""
+        parts = []
+        if event.get("reserve") is not None:
+            parts.append(tr("Reserve {percent:.0f} %").format(percent=float(event["reserve"])))
+        for usage in event.get("usages") or []:
+            maximum = int(usage.get("maximum") or 0)
+            used = int(usage.get("used") or 0)
+            label = tr(cls._USAGE_LABELS.get(str(usage.get("key")), str(usage.get("key"))))
+            percent = f" ({used * 100 / maximum:.0f} %)" if maximum else ""
+            parts.append(f"{label} {used}/{maximum}{percent}")
+        return " · ".join(parts)
+
+    _VARIANT_KEY_ROLE = Qt.ItemDataRole.UserRole + 1
+    _VARIANT_OK_ROLE = Qt.ItemDataRole.UserRole + 2
+
+    def _selected_variant_index(self) -> int | None:
+        """Index into expansion_candidates() of the selected, computed variant."""
+        item = self.variants_list.currentItem()
+        if item is None or self.mode != "expand" or self._source_data is None:
+            return None
+        key = item.data(self._VARIANT_KEY_ROLE)
+        if not key or int(key[0]) != 1 or not item.data(self._VARIANT_OK_ROLE):
+            return None
+        return int(key[1])
+
+    def _update_variant_button(self) -> None:
+        self.apply_variant_button.setEnabled(self._selected_variant_index() is not None)
+
+    def _apply_variant(self) -> None:
+        index = self._selected_variant_index()
+        if index is None or self._source_data is None:
+            return
+        import codeplug_advisor
+
+        changes = codeplug_advisor.Advisor(self._source_data).expansion_candidates(self.codeplug_name)
+        item = self.variants_list.currentItem()
+        if not (0 <= index < len(changes)) or item is None or (
+            changes[index].summary_text() != item.data(Qt.ItemDataRole.UserRole)
+        ):
+            QMessageBox.information(
+                self, tr("Konfiguration geändert"),
+                tr("Die Konfiguration wurde seit der Berechnung geändert. Bitte neu berechnen."),
+            )
+            return
+        self._apply_change(changes[index])
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Empfehlungen konnten nicht berechnet werden: {error}").format(error=message))
@@ -20898,7 +21033,13 @@ class RecommendationsWidget(QWidget):
         row = self.list_widget.currentRow()
         if not (0 <= row < len(self._recommendations)) or self._source_data is None:
             return
-        rec = self._recommendations[row]
+        self._apply_change(self._recommendations[row].change)
+
+    def _apply_change(self, change) -> None:
+        """One config change from a recommendation or a listed variant, only onto the config
+        it was computed from."""
+        if self._source_data is None:
+            return
         main_window = _find_main_window()
         normalize = getattr(main_window, "_without_ui_state", lambda data: data)
         if normalize(self._current_data()) != normalize(self._source_data):
@@ -20907,12 +21048,12 @@ class RecommendationsWidget(QWidget):
                 tr("Die Konfiguration wurde seit der Berechnung geändert. Bitte neu berechnen."),
             )
             return
-        summary = rec.change.summary_text()
+        summary = change.summary_text()
         if main_window is not None and (
             self.config_path is None or main_window.current_path is None
             or Path(main_window.current_path) == Path(self.config_path)
         ):
-            main_window.apply_config_change(rec.change.data, rec.change.summary, actor="recommendation")
+            main_window.apply_config_change(change.data, change.summary, actor="recommendation")
             self.status_label.setText(tr(
                 "Übernommen: {change}. Rückgängig mit Strg+Z im Hauptfenster; speichern und neu "
                 "generieren, damit es wirkt."
@@ -20921,11 +21062,12 @@ class RecommendationsWidget(QWidget):
             import config_store
 
             path = self.config_path or USER_CONFIG_PATH
-            config_store.write_config(path, rec.change.data)
-            config_store.append_change_log(path, actor="recommendation", summary=rec.change.summary)
+            config_store.write_config(path, change.data)
+            config_store.append_change_log(path, actor="recommendation", summary=change.summary)
             self.status_label.setText(tr("Übernommen und gespeichert: {change}.").format(change=summary))
         self._source_data = None
         self.apply_button.setEnabled(False)
+        self._update_variant_button()
 
 
 def _generation_diff_view(codeplug_dir: Path) -> QWidget | None:

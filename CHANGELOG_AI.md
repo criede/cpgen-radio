@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Recommendations / "Platz nutzen": the planned variants are listed at once (the current
+  configuration first) and checked off when done, each with its reserve and all fill
+  levels of the statistics bar. "Variante übernehmen" applies any computed variant.
+- Channel detail window ("alle Quellen"): the table grows with the window instead of
+  scrolling while space stays empty below it.
+- Update check on an Intel Mac offers the Intel package first.
 - macOS: three builds in parallel (macOS 26 and 27 for Apple Silicon, macOS 26 for Intel),
   so one busy GitHub runner no longer leaves a release without Mac packages. Intel Macs
   get their own `cpgen-macos-intel` packages; macOS 15 Sequoia or newer is required.

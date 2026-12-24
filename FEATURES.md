@@ -107,6 +107,12 @@ OV neighbours, country zones back. Only proposals that leave at least 10 % of ch
 zones free are shown, because the live repeater lists grow and a full codeplug would break
 with the next new repeater.
 
+Every run that is computed - the current configuration first, then each variant - is listed
+before it starts and checked off when done, with its reserve and every fill level of the
+statistics bar (channels, zones, largest zone, contacts, roaming, scan lists).
+**Variante übernehmen** applies a selected variant of **Platz nutzen** even when it is not
+among the best proposals (for example one without a channel gain).
+
 Each proposal shows its numbers and the exact change to the configuration (YAML diff).
 **Übernehmen** loads it into the editor without saving; **Bearbeiten > Übernommene Änderung
 rückgängig** (Strg+Z) takes it back. Save and generate to use it. A simulation skips the
