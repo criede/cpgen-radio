@@ -24201,6 +24201,11 @@ class MainWindow(QMainWindow):
         readme_action.triggered.connect(lambda: self._show_document("README.md"))
         features_action = about_menu.addAction(tr("🔧 Funktionen im Detail (FEATURES, englisch)"))
         features_action.triggered.connect(lambda: self._show_document("FEATURES.md"))
+        # Owner: the precalculation and its CPU load explained from the help menu.
+        precalculation_action = about_menu.addAction(tr("⚙️ Vorberechnung und CPU-Last"))
+        precalculation_action.triggered.connect(
+            lambda: self._show_document("README.md", _heading_slug(tr("CPU-Last")))
+        )
         about_menu.addSeparator()
         update_action = about_menu.addAction(tr("🔄 Auf Updates prüfen"))
         update_action.triggered.connect(self._update_menu_action)
@@ -24254,11 +24259,14 @@ class MainWindow(QMainWindow):
             tr("Die Sprachänderung wird erst nach einem Neustart von cpgen wirksam."),
         )
 
-    def _show_document(self, base_name: str) -> None:
-        """Non-modal, so the document stays open next to the window it explains."""
+    def _show_document(self, base_name: str, anchor: str = "") -> None:
+        """Non-modal, so the document stays open next to the window it explains. `anchor`
+        (a heading slug) is scrolled to once the window is laid out."""
         dialog = DocumentViewerDialog(localized_doc_name(base_name), self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
+        if anchor:
+            QTimer.singleShot(0, lambda: dialog._scroll_to_heading(anchor))
 
     def _show_about_dialog(self) -> None:
         """"&Über" -> "ℹ️ Über cpgen Radio" - a small, static popup (name, GitHub link,

@@ -234,7 +234,7 @@ So korrigiert man sie:
 
 1. Die Karte des Codeplugs öffnen (sein Tab unter „Codeplugs“, „🛰️ Kanäle berechnen“; oder
    Tools → Codeplugs anzeigen → „Vorschau-Karte“) und zum Punkt zoomen.
-2. Den Punkt anklicken. Das Fenster „Kanal <Rufzeichen> - alle Quellen“ zeigt diesen Kanal bei
+2. Den Punkt anklicken. Das Fenster „Kanal `<Rufzeichen>` - alle Quellen“ zeigt diesen Kanal bei
    jeder Quelle; die Quelle mit der falschen Position ist markiert (Konflikt „Standort ... liegt
    ... km außerhalb von Deutschland“). Dasselbe Fenster öffnet ein Rechtsklick auf
    einen Kanal in der Zonen-Kanaltabelle neben der Karte oder in der Kanaldatei eines Codeplugs
@@ -865,6 +865,28 @@ der Werkzeugleiste, „Start/Pause“):
   übernimmt man diesen Lauf, statt neu anzufangen. Speichert man eine Änderung an dem
   Codeplug, der gerade erzeugt wird, beginnt er neu. Die Worker-Zahl legt fest, wie viele
   CPU-Kerne es nutzen darf; der Log-Knopf zeigt, was es tut.
+
+#### CPU-Last
+
+Solange die GUI offen ist, sind hohe CPU-Last und ein laufender Lüfter normal: cpgen rechnet
+vor (siehe oben), damit Erzeugen, Karten und Empfehlungen schnell gehen, wenn man sie
+braucht.
+
+- **Wie viel:** Die Abdeckung nutzt so viele Prozessorkerne, wie die Worker-Zahl erlaubt
+  (Standard: die Hälfte der logischen Kerne), die Hintergrund-Erzeugung einen weiteren.
+  Alles läuft mit niedriger Priorität: Andere Programme und cpgens eigene
+  Vordergrundarbeit bekommen den Prozessor zuerst, der Rechner bleibt bedienbar.
+- **Wie lange:** Der erste Lauf mit einer neuen Konfiguration kann Stunden dauern
+  (Geländedaten, viele Zonen). Danach wird nur berechnet, was sich geändert hat - ein
+  geänderter Codeplug, neue Relaisdaten, ein neuer Tag. Ist alles fertig, sinkt die Last
+  fast auf null.
+- **Anhalten verliert nichts:** Jedes Ergebnis wird gespeichert, sobald es fertig ist.
+  Pausieren, Abschalten oder cpgen Schließen heißt nur, dass das Fehlende später berechnet
+  wird - wieder im Hintergrund oder beim Erzeugen.
+- **Weniger Last:** weniger Worker, oder „Start/Pause“ rechts in der Werkzeugleiste, um eine
+  Weile zu pausieren (z. B. im Akkubetrieb), oder „Hintergrundberechnung aktiv“ in den
+  Einstellungen ausschalten. Worker-Zahl, Start/Pause und Log gibt es mit Expert-Modus;
+  ohne zeigt die Werkzeugleiste nur den Fortschritt.
 
 ## Informationsquellen
 

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Help menu: "⚙️ Vorberechnung und CPU-Last" opens the README at its new "CPU load" section
+  (why the load is high, how long, nothing is lost when paused, how to reduce it).
+- Fix: the README shown in the app stopped after the source-correction steps - a literal
+  `<callsign>` placeholder was read as an HTML tag and swallowed the rest.
 - Background generation: once the background coverage computation is done, the GUI generates
   every codeplug whose files are not from its current settings (saved config, one at a
   time), then computes recommendations for refused ones. Any manual computation interrupts

@@ -180,7 +180,7 @@ street map (OpenStreetMap), topographic (OpenTopoMap), light and plain (CARTO Po
 satellite (Esri). OpenStreetMap's own tile server offers only the street map; the other
 types come from those providers.
 
-Click a channel marker to open "Channel <callsign> - all sources": this channel's record at
+Click a channel marker to open "Channel `<callsign>` - all sources": this channel's record at
 every source, with "Correct data" for the one that is wrong - also when no conflict was
 detected, for example a wrong location. If more repeaters share the callsign (another
 frequency or site), a yellow note above the table says so, with a "Details: …" button per

@@ -221,7 +221,7 @@ How to correct them:
 
 1. Open the map of the codeplug (its tab in "Codeplugs", "🛰️ Calculate Channels"; or Tools →
    View Codeplugs → "Preview map") and zoom to the point.
-2. Click the point. The window "Channel <callsign> - all sources" opens with this channel's
+2. Click the point. The window "Channel `<callsign>` - all sources" opens with this channel's
    record at every source; the source with the wrong position is marked (conflict "location
    ... lies ... km outside Germany"). The same window opens with a right-click on a channel
    in the zone table beside the map, or in a codeplug's channel file → "All sources /
@@ -825,6 +825,26 @@ right of the toolbar, "Start/Pause"):
   exactly the codeplug the background is working on takes that run over instead of starting
   again. Saving a change to the codeplug being generated restarts it. The worker count sets
   how many CPU cores it may use; the log button shows what it does.
+
+#### CPU load
+
+While the GUI is open, high CPU load and a running fan are normal: cpgen is computing ahead
+(see above), so that generating, maps and recommendations are fast when you need them.
+
+- **How much:** the coverage uses as many processor cores as the worker count allows
+  (default: half of the logical cores), the background generation one more. Everything
+  runs at low priority: your other programs and cpgen's own foreground work get the
+  processor first, so the computer stays usable.
+- **How long:** the first run on a new configuration can take hours (terrain data, many
+  zones). After that only what changed is computed - a changed codeplug, new repeater data,
+  a new day. When everything is done, the load drops to nearly zero.
+- **Nothing is lost when stopped:** every result is cached as soon as it is finished.
+  Pausing, switching off or closing cpgen only means that what is missing is computed
+  later - in the background again, or when you generate.
+- **Reducing it:** fewer workers, or "Start/Pause" at the right of the toolbar to pause it for
+  a while (e.g. on battery), or "Hintergrundberechnung aktiv" off in the settings to switch
+  it off. Worker count, Start/Pause and the log need expert mode; without it the toolbar
+  only shows the progress.
 
 ## Information Sources
 

@@ -3048,6 +3048,8 @@ _CATALOG_EN: dict[str, str] = {
     "Vorschläge berechnen": "Compute proposals",
     "Vorschläge, den freien Platz zu nutzen - jeder lässt mindestens 10 % Reserve bei Kanälen und Zonen, damit neue Relais aus den Live-Daten noch passen.": "Proposals to use the free space - each leaves at least 10 % reserve for channels and zones, so new repeaters from the live data still fit.",
     "Abgebrochen.": "Cancelled.",
+    "⚙️ Vorberechnung und CPU-Last": "⚙️ Precalculation and CPU load",
+    "CPU-Last": "CPU load",
     "Hintergrund-Generierung von {name} pausiert (andere Berechnung läuft).": "Background generation of {name} paused (another computation is running).",
     "{name} geändert - Hintergrund-Generierung beginnt neu.": "{name} changed - background generation starts again.",
     "Hintergrund: generiere {name} …": "Background: generating {name} …",

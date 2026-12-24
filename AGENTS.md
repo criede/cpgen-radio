@@ -276,7 +276,9 @@ part of the same piece of work - not as a follow-up you mention but don't do:
   both in sync, and current whenever the release packages, the wizard or a GUI label they
   name changes. README, QUICKSTART and FEATURES are also shown inside the app (Hilfe menu,
   `DocumentViewerDialog`, bundled by `build_portable.py`): keep their links relative, so
-  they work there as well as on GitHub.
+  they work there as well as on GitHub. A placeholder in angle brackets goes in backticks
+  (`` `<callsign>` ``): bare, Qt's Markdown reader takes it for an HTML tag and drops the
+  whole rest of the document.
 - **[FEATURES.md](FEATURES.md)** - user documentation of individual features in detail
   (qdmr export, VR-N76 Bluetooth, progress, contacts, map, Radio Horizon model, AnyTone
   options). Technical feature detail goes here, not into README.md; code internals go to
