@@ -20,9 +20,6 @@ before the tag is pushed, not after.
   scenarios are fast and which need the slow coverage computation.
 - Fix: France was missing from the border data (Clipperton Island replaced it), so the
   comparison's location check could not judge French repeaters.
-- Fix: on a fresh install (e.g. from the MSI) the first generation failed with
-  `FileNotFoundError ... df6ax.json.lock` - a cache's lock file was created before its
-  directory existed. The lock now creates the directory (Python and Rust alike).
 - Faster coverage for OV and Distrikt zones: checked and cached per OV cell, the zone is the
   union. A zone grown by neighbours, a neighbour's zone and the Distrikt reuse cells already
   computed instead of recomputing the larger area (same result).
@@ -79,7 +76,15 @@ before the tag is pushed, not after.
   run - also changes in the live repeater data; the viewer shows it in the "Änderungen" tab.
 - New MCP server `cpgen-mcp` for Claude Desktop and other MCP clients: diagnose a codeplug,
   get recommendations, apply a confirmed change, generate.
+- Releases: the macOS packages are built on an Intel runner when GitHub has no arm64
+  runner free (the reason recent releases had no macOS packages), and a release becomes
+  "latest" as soon as Windows and Linux are built.
 
+## v0.0.35 (2026-12-24)
+
+- Fix: on a fresh install (e.g. from the MSI) the first generation failed with
+  `FileNotFoundError ... df6ax.json.lock` - a cache's lock file was created before its
+  directory existed. The lock now creates the directory (Python and Rust alike).
 - QUICKSTART links every package of the latest release directly (Windows, macOS, each
   Debian/Ubuntu/openSUSE version, portable archives). The Linux packages no longer carry
   the version in their file name, and a new release only becomes "latest" once all
