@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- macOS: three builds in parallel (macOS 26 and 27 for Apple Silicon, macOS 26 for Intel),
+  so one busy GitHub runner no longer leaves a release without Mac packages. Intel Macs
+  get their own `cpgen-macos-intel` packages; macOS 15 Sequoia or newer is required.
+  QUICKSTART explains what to do when a download link shows 404, and Rosetta.
 - The background coverage worker keeps at most 32 terrain tiles in memory (about
   1.6 GB) instead of every tile it ever loaded; long sessions no longer fill the RAM.
 - Shipped DOK reachability list: with a new user's default Radio Horizon settings, OV and

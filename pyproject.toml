@@ -12,17 +12,27 @@ dependencies = []
 runtime = [
     "PyYAML",
     "python-socketio[client]",
-    "PySide6",
+    # macOS: PySide6 6.12's binaries require macOS 26 (LC_BUILD_VERSION minos 26.0 in
+    # shiboken6, although its wheels are tagged macosx_14_0); 6.11 requires 15.0. Pinned
+    # there so the app runs on macOS 15 Sequoia and newer (DECISIONS #565).
+    "PySide6; sys_platform != 'darwin'",
+    "PySide6<6.12; sys_platform == 'darwin'",
     "reportlab",
-    "cryptography",
+    # Intel Macs (macOS x86_64): the newest cryptography, h3, numba and llvmlite ship no
+    # x86_64 macOS wheels any more; building them from source on the runner would link
+    # against the runner's macOS. Pinned to the last versions with wheels there, numba
+    # left out (radiohorizon.py runs without it, only slower). DECISIONS #565.
+    "cryptography; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "numpy",
-    "numba",
+    "numba; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "tifffile",
     "imagecodecs",
     "scipy",
     "shapely",
     # h3shape_to_cells_experimental(..., contain="overlap") includes clipped boundary cells.
-    "h3>=4.1",
+    "h3>=4.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "h3>=4.1,<4.4; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     # VR-N76 Bluetooth programming (benshi_transport.py); pulls in the WinRT Bluetooth packages on Windows.
     "bleak>=1.0",
     # Classic-Bluetooth (SPP) fallback for the VR-N76 (benshi_transport.BenshiSppLink), Windows only.

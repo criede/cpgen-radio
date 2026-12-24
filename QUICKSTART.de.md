@@ -24,8 +24,10 @@ Python oder anderes braucht man nicht.
 |---|---|---|
 | Windows | [`cpgen-windows-setup.exe`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) | Ausführen; cpgen steht danach im Startmenü. |
 | Windows, ohne Installation | [`cpgen-windows-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-portable.zip) | Irgendwohin entpacken und `cpgen.exe` starten. |
-| macOS | [`cpgen.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen.dmg) | Öffnen und cpgen in „Programme“ ziehen. |
-| macOS, ohne Installation | [`cpgen-macos-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-macos-portable.zip) | Entpacken und `cpgen` starten. |
+| macOS, Apple Silicon (M1 und neuer) | [`cpgen.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen.dmg) | Öffnen und cpgen in „Programme“ ziehen. |
+| macOS, Apple Silicon, ohne Installation | [`cpgen-macos-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-macos-portable.zip) | Entpacken und `cpgen` starten. |
+| macOS, Intel | [`cpgen-macos-intel.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-macos-intel.dmg) | Öffnen und cpgen in „Programme“ ziehen. |
+| macOS, Intel, ohne Installation | [`cpgen-macos-intel-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-macos-intel-portable.zip) | Entpacken und `cpgen` starten. |
 | Debian, Ubuntu | [Debian 12](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_debian-12_amd64.deb) · [Debian 13](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_debian-13_amd64.deb) · [Ubuntu 22.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-22.04_amd64.deb) · [Ubuntu 24.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-24.04_amd64.deb) · [Ubuntu 26.04](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen_ubuntu-26.04_amd64.deb) | `sudo apt install ./cpgen_*.deb` |
 | openSUSE | [Leap 16.0](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-opensuse-leap-16.0.x86_64.rpm) · [Tumbleweed](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-opensuse-tumbleweed.x86_64.rpm) | `sudo zypper install ./cpgen-*.rpm` |
 | Linux, ohne Installation | [`cpgen-linux-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-linux-portable.zip) | Entpacken und `cpgen` starten. |
@@ -35,6 +37,21 @@ openSUSE Leap 16.0 und Tumbleweed `.rpm`; nur die zur Distribution passende Date
 portable Zip braucht dieselben Systembibliotheken wie das native Paket. Gebaut wird auf
 Ubuntu 22.04; andere Distributionen werden nicht einzeln getestet. Umfang und Bauanleitung:
 [Linux-Paketierung](packaging/linux/README.md) (englisch).
+
+macOS: cpgen braucht **macOS 15 Sequoia oder neuer** - die Versionen, die Apple noch pflegt.
+Welcher Mac: Apfel-Menü → Über diesen Mac; „Chip Apple M…“ ist Apple Silicon, „Prozessor …
+Intel“ ist Intel.
+
+**Ein Download-Link zeigt „404“ / „Not Found“:** Dieses Paket wurde für den neuesten Release
+nicht gebaut - GitHub hat manchmal keine freie macOS-Baumaschine. Was tun:
+
+- Die [Liste der Releases](https://github.com/criede/cpgen-radio/releases) öffnen und die Datei
+  aus dem neuesten Release nehmen, der sie hat (die Update-Meldung in cpgen bietet die neuere
+  Version später an).
+- Auf Apple Silicon geht auch das Intel-Paket. Es läuft über Apples Übersetzer Rosetta 2,
+  etwas langsamer. Fehlt Rosetta, bietet macOS beim ersten Start die Installation an -
+  zustimmen. Oder im Terminal: `softwareupdate --install-rosetta --agree-to-license`. Apple
+  hält Rosetta für solche Apps nur bis macOS 27 bereit, das ist also eine Notlösung.
 
 ## 2. Erster Start: der Assistent
 

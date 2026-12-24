@@ -9687,3 +9687,18 @@ executable is never in the way.
      builds run on Apple Silicon through Rosetta - and, owner's choice, a release becomes
      latest once Windows and Linux are uploaded. Supersedes #545's "waits for all builds".
      The Intel images end with macOS 26's x64 support (2027); revisit then.
+
+565. **macOS: three parallel builds, macOS 15 as the floor, pinned mac wheels.** Owner:
+     build macOS 26 arm64 (`macos-latest`), macOS 27 arm64 (`xcode-27`) and macOS 26 Intel
+     (`macos-26-intel`) in parallel (a matrix with `fail-fast: false`; GitHub has no
+     macOS 27 Intel image). Both arm64 jobs make the same `cpgen.dmg`: the first to upload
+     wins, the other skips - a second capacity-starved runner no longer means no package.
+     Intel gets its own names (`cpgen-macos-intel*.{dmg,zip}`), which the update dialog
+     prefers on an Intel Mac (not under Rosetta). Owner: only macOS versions Apple still
+     maintains (15, 26, 27), so `MACOSX_DEPLOYMENT_TARGET=15.0`. The wheels' real minimum
+     (LC_BUILD_VERSION, not the wheel tag): PySide6/shiboken6 6.12 need macOS 26 despite
+     their `macosx_14_0` tag, 6.11 needs 15.0 - so macOS stays on `PySide6<6.12`. Intel Macs
+     get no x86_64 wheels from cryptography >= 49, h3 >= 4.4, numba 0.68/llvmlite 0.50: pinned
+     to cryptography<49 and h3<4.4 there, numba left out (radiohorizon falls back to Python).
+     These pins hold those platforms back from fixes: a security alert on one of them needs
+     a decision (drop Intel, build from source, accept) - Windows/Linux stay unpinned.

@@ -187,34 +187,41 @@ jobs:
 
   # GitHub's hosted macOS arm64 pool has had too little capacity since November 2026: jobs
   # wait ~15 min and are cancelled with "The job was not acquired by Runner of type hosted"
-  # (no step ran; v0.0.32-0.0.35 got no macOS packages). The Intel pool is not affected,
-  # so the same build runs there when the arm64 job did not succeed. Intel builds run on
-  # Apple Silicon through Rosetta. Steps live in .github/actions/build-macos.
+  # (no step ran; v0.0.32-0.0.35 got no macOS packages). Owner: build on macOS 26 arm64,
+  # macOS 27 arm64 (`xcode-27`, a separate pool) and macOS 26 Intel at once; any of them may
+  # fail. The two arm64 runners upload the same file names - the first one wins (see
+  # .github/actions/build-macos). There is no macOS 27 Intel image (arm64 only).
   build-macos:
     needs: [main-only, create-release]
     if: always() && needs.main-only.result == 'success' && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            dmg: cpgen.dmg
+            zip: cpgen-macos-portable.zip
+          - runner: xcode-27
+            dmg: cpgen.dmg
+            zip: cpgen-macos-portable.zip
+          - runner: macos-26-intel
+            dmg: cpgen-macos-intel.dmg
+            zip: cpgen-macos-intel-portable.zip
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/build-macos
-
-  build-macos-intel:
-    needs: [create-release, build-macos]
-    if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled' && needs.build-macos.result != 'success'
-    runs-on: macos-26-intel
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/build-macos
+        with:
+          dmg-name: ${{ matrix.dmg }}
+          zip-name: ${{ matrix.zip }}
 
   # Owner: a release becomes latest once Windows and Linux are built, even without macOS
   # (then the macOS links lead nowhere, as before) - waiting for macOS left the buggy
   # v0.0.32 as the download for days.
   mark-latest:
-    needs: [build-windows, build-linux, build-macos, build-macos-intel]
+    needs: [build-windows, build-linux, build-macos]
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
     runs-on: ubuntu-latest
     permissions:

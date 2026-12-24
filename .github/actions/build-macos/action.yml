@@ -1,7 +1,14 @@
 name: Build macOS packages
 description: >-
   Portable .zip and .dmg of cpgen for the runner's architecture, uploaded to the tag's
-  release. Shared by release.yml's arm64 job and its Intel fallback (no copied steps).
+  release. Shared by every macOS runner of release.yml's build-macos matrix.
+inputs:
+  dmg-name:
+    description: File name of the disk image on the release.
+    required: true
+  zip-name:
+    description: File name of the portable archive on the release.
+    required: true
 runs:
   using: composite
   steps:
@@ -14,34 +21,55 @@ runs:
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         version: "0.12.18"
+    # 15.0: the oldest macOS Apple still maintains (owner: support only those), and what the
+    # bundled PySide6 6.11 binaries need anyway (minos 15.0; pyproject.toml pins it on macOS).
+    # Without it the Rust worker and anything compiled here would require the runner's own
+    # macOS (26/27). DECISIONS #565.
     - name: Install Python dependencies (uv.lock, hashes checked)
       shell: bash
+      env:
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
       run: |
         uv sync --locked --group build --python "$(command -v python)"
         echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
     - name: Build portable distribution
       shell: bash
       env:
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
       run: python python/build_portable.py --zip
-    - name: Rename portable archive
-      shell: bash
-      run: mv dist/cpgen.zip dist/cpgen-macos-portable.zip
     # PyInstaller's --onedir --windowed (build_portable.py) also produces dist/cpgen.app on
     # macOS; build_dmg.sh wraps that .app into a disk image with a drag-to-Applications link.
     - name: Build .dmg
       shell: bash
       run: bash packaging/macos/build_dmg.sh
-    - name: Write checksums
+    - name: Name the files for this architecture
       shell: bash
-      run: python packaging/write_checksums.py dist/cpgen-macos-portable.zip dist/cpgen.dmg
+      env:
+        DMG: ${{ inputs.dmg-name }}
+        ZIP: ${{ inputs.zip-name }}
+      run: |
+        mv dist/cpgen.zip "dist/$ZIP"
+        if [ "$DMG" != "cpgen.dmg" ]; then mv dist/cpgen.dmg "dist/$DMG"; fi
+        python packaging/write_checksums.py "dist/$ZIP" "dist/$DMG"
+    # Two runners build arm64 (macOS 26 and 27) so a full arm64 pool does not cost the
+    # release its macOS packages. The first to upload the .dmg owns the set; the other
+    # finds it there and stops, so .dmg, .zip and checksums always come from one build.
     - name: Upload to release
       if: startsWith(github.ref, 'refs/tags/v')
-      uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
-      with:
-        make_latest: false
-        fail_on_unmatched_files: true
-        files: |
-          dist/cpgen-macos-portable.zip
-          dist/cpgen.dmg
-          dist/*.sha256
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+        DMG: ${{ inputs.dmg-name }}
+        ZIP: ${{ inputs.zip-name }}
+      run: |
+        if gh release upload "$TAG" "dist/$DMG" --repo "$GITHUB_REPOSITORY"; then
+          gh release upload "$TAG" "dist/$ZIP" "dist/$DMG.sha256" "dist/$ZIP.sha256" \
+            --clobber --repo "$GITHUB_REPOSITORY"
+        elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' | grep -qx "$DMG"; then
+          echo "$DMG was uploaded by another runner - keeping that set."
+        else
+          exit 1
+        fi
