@@ -83,7 +83,8 @@ after updating, rebuild the Rust binary and restart the GUI.
 When a codeplug exceeds a device limit, cpgen refuses it - it never cuts channels silently.
 The viewer then shows an **Empfehlungen** tab next to the log. The recommendations start on
 their own after the generation - for the one codeplug generated, or for every refused one
-after "generate all", one after another - and run in the background: the window stays
+after "generate all" or the background generation (README, "What the precalculation
+does"), one after another - and run in the background: the window stays
 usable, and closing the viewer does not stop them. The result is kept in the codeplug's
 folder (`recommendations.yaml`, API keys encrypted as in the config file) and shown again
 when the codeplug is opened later, as long as the configuration and the generation are

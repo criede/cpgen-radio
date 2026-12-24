@@ -731,6 +731,11 @@ for digital modes keep a margin. Details: [Radio Horizon](FEATURES.md#radio-hori
   your codeplug or as a manual channel - that helps nobody else, and the wrong value stays in
   the source for everyone else. Report it to the source instead ("Correct
   data"): once fixed there, everyone using that source gets it right.
+- **Compute ahead in the background.** Generating a codeplug interactively is slow (coverage,
+  live data, assembly). So cpgen computes as much as it can in advance while the GUI is open -
+  coverage, then the codeplugs themselves, then recommendations for refused ones - and what
+  you start by hand finds it ready. Your own action always comes first: it interrupts the
+  background, which continues afterwards.
 
 ### What you add by hand
 
@@ -810,9 +815,16 @@ right of the toolbar, "Start/Pause"):
   skipped on the next run.
 - In parallel it fetches the BrandMeister Last Heard history and resolves DMR IDs at
   radioid.net, slowly enough to respect the services' limits.
-- Foreground work (generating, a map calculation, the Radio Horizon tool) pauses it so it gets
-  the whole machine; afterwards it continues by itself. The worker count sets how many CPU
-  cores it may use; the log button shows what it does.
+- When the coverage is done, it generates the codeplugs themselves, one after another, from
+  the saved configuration (unsaved edits wait for Save). A codeplug is generated again only
+  when its own settings, a global setting or the day (live data) changed; one refused for
+  device limits then gets its recommendations computed too.
+- Foreground work (generating, a map calculation, recommendations, the Radio Horizon tool)
+  pauses it so it gets the whole machine; afterwards it continues by itself - the codeplugs
+  already generated stay, only the interrupted one is generated again. Generating by hand
+  exactly the codeplug the background is working on takes that run over instead of starting
+  again. Saving a change to the codeplug being generated restarts it. The worker count sets
+  how many CPU cores it may use; the log button shows what it does.
 
 ## Information Sources
 

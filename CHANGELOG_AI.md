@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background generation: once the background coverage computation is done, the GUI generates
+  every codeplug whose files are not from its current settings (saved config, one at a
+  time), then computes recommendations for refused ones. Any manual computation interrupts
+  it (finished codeplugs stay); generating by hand the codeplug it is working on takes that
+  run over; saving a change to it restarts it. README: "Compute ahead in the background".
 - Comparison: an input frequency guessed from the band plan is marked short and names the
   source, e.g. "430.4750 (geraten, HearHam ohne Eingabe)".
 - Recommendations for a codeplug refused for device limits start by themselves after the

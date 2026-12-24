@@ -9602,3 +9602,22 @@ executable is never in the way.
      data, so an old result is not offered for it. The file stores each proposal's whole
      config (needed to apply it) with `config.encrypt_secret_fields()`, never API keys in
      plain text in the output folder. A cancelled or failed run is not stored.
+
+558. **The GUI generates codeplugs in the background after the planner, per codeplug.**
+     Owner: interactive generation is slow, so compute as much as possible ahead (README
+     ground rule). `_BackgroundGenerator` starts when `radiohorizon_background` reports
+     "done", from the saved file only (generation reads the file; unsaved edits wait), one
+     codeplug at a time via `cpgen.main(only=...)` (owner variant B over one run for all:
+     an interruption loses at most one codeplug). Up to date means `generated-from.json` in
+     the codeplug folder matches `_codeplug_fingerprints()`: global settings + the
+     codeplug's own entry + today's date - editing one codeplug requeues only it, a global
+     edit all, a new day all (live data). Manual and background runs both write the marker.
+     Any `HALTS_BACKGROUND` worker start cancels the running codeplug (cooperative, Rust
+     killed), and the planner leaving "done" does too; a manual generation of another
+     codeplug waits until the cancelled one stopped writing. Owner variant C: a manual
+     generation of exactly the running codeplug with the same fingerprint adopts the
+     background worker (its dialog connects to it; "Abbrechen" cancels it) instead of
+     computing twice. The worker is `HALTS_BACKGROUND = False` (it must not stop the planner
+     it follows, else foreground_finished() would replan and loop) and does not redirect the
+     process-wide stdout. Refused codeplugs get recommendations only when the queue is empty:
+     the advisor is foreground work and would interrupt the next codeplug.

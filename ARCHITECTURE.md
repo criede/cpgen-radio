@@ -1463,6 +1463,19 @@ window narrows, while the background controls remain grouped at the right edge.
 A plan exception is retained as structured status and shown once as an actionable dialog.
 Planning stays sequential outside Rust and is cooperatively superseded on configuration changes.
 
+After the planner, the GUI generates the codeplugs themselves (`_BackgroundGenerator` in
+`config_gui.py`, driven by MainWindow's one-second toolbar timer, DECISIONS #558): while the
+planner reports "done" and the form matches the saved file, it runs one
+`BackgroundGenerationWorker` (`cpgen.main(only=name)`, not `HALTS_BACKGROUND`, no stdout
+capture) for the first codeplug whose `generated-from.json` differs from
+`_codeplug_fingerprints()` (global settings + own entry + date). Starting any
+`HALTS_BACKGROUND` worker calls `_interrupt_background_generation()` from
+`_LowPriorityThread.start()`; a save that changes the running codeplug's fingerprint cancels
+it too. `GenerationDialog` adopts the running worker when it generates exactly that codeplug
+with the same fingerprint, otherwise interrupts and polls `busy()` before starting its own
+worker; both kinds of run write the markers (`_record_generated()`). Refused codeplugs are
+handed to `_RecommendationRunner` when nothing is pending.
+
 Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCache.flush()`
 and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
 path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing

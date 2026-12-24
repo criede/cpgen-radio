@@ -767,6 +767,11 @@ Empfindlichkeit ist das Signal weg, also bei Digitalbetrieb Reserve einplanen. D
   etwas, und überall anders bleibt der falsche Wert stehen. Stattdessen der Quelle melden
   („Daten korrigieren“): Ist es dort behoben, haben alle, die diese Quelle nutzen, etwas
   davon.
+- **Im Hintergrund vorrechnen.** Einen Codeplug interaktiv zu erzeugen ist langsam
+  (Abdeckung, Live-Daten, Zusammenbau). Deshalb rechnet cpgen, solange die GUI offen ist, so
+  viel wie möglich vorab - die Abdeckung, dann die Codeplugs selbst, dann Empfehlungen für
+  abgelehnte - und was man von Hand startet, findet es fertig vor. Die eigene Aktion geht
+  immer vor: Sie unterbricht den Hintergrund, der danach weitermacht.
 
 ### Was man von Hand anlegt
 
@@ -848,9 +853,18 @@ der Werkzeugleiste, „Start/Pause“):
   schon fertige Codeplugs werden beim nächsten Durchlauf übersprungen.
 - Parallel holt es den BrandMeister-Last-Heard-Verlauf und löst DMR-IDs bei radioid.net auf,
   langsam genug, um die Grenzen der Dienste einzuhalten.
-- Vordergrundarbeit (Erzeugen, eine Kartenberechnung, das Radiohorizont-Werkzeug) hält es an,
-  damit sie den ganzen Rechner bekommt; danach geht es von selbst weiter. Die Worker-Zahl
-  legt fest, wie viele CPU-Kerne es nutzen darf; der Log-Knopf zeigt, was es tut.
+- Ist die Abdeckung fertig, erzeugt es die Codeplugs selbst, einen nach dem anderen, aus der
+  gespeicherten Konfiguration (ungespeicherte Änderungen warten aufs Speichern). Ein
+  Codeplug wird nur neu erzeugt, wenn sich seine eigenen Einstellungen, eine globale
+  Einstellung oder der Tag (Live-Daten) geändert haben; wird er wegen Gerätegrenzen
+  abgelehnt, rechnet es danach auch seine Empfehlungen.
+- Vordergrundarbeit (Erzeugen, eine Kartenberechnung, Empfehlungen, das
+  Radiohorizont-Werkzeug) hält es an, damit sie den ganzen Rechner bekommt; danach geht es
+  von selbst weiter - schon erzeugte Codeplugs bleiben, nur der unterbrochene wird neu
+  erzeugt. Erzeugt man genau den Codeplug von Hand, an dem der Hintergrund gerade arbeitet,
+  übernimmt man diesen Lauf, statt neu anzufangen. Speichert man eine Änderung an dem
+  Codeplug, der gerade erzeugt wird, beginnt er neu. Die Worker-Zahl legt fest, wie viele
+  CPU-Kerne es nutzen darf; der Log-Knopf zeigt, was es tut.
 
 ## Informationsquellen
 
