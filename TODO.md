@@ -149,6 +149,27 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
     package. Alternative: callsign plus band, or callsign plus a short position hash.
   - Profiles: only the defaults, or also handheld / mobile / fixed station (each one more
     list and a full build run).
+- [ ] **Build on GitHub Actions instead of locally** (owner: "ja aufnehmen"): public repo, so
+  standard runners are free (4 vCPU, 16 GB RAM, ~14 GB disk, 6 h per job, matrix up to 256
+  jobs, ~20 at once). Rough estimate from a T01 test (5 cells x 40 candidates in 9 s):
+  ~60 CPU hours on a 16-core desktop, several hundred on 4-vCPU runners - so ~50 matrix
+  jobs of ~20 DOKs, ~12-15 h wall time. Very uncertain:
+  - [ ] First a single **timing job** (a handful of DOKs, all candidates) to measure time per
+    DOK and DEM download size before sizing the matrix.
+  - Workflow: `workflow_dispatch` on `main` only (owner rule, `main-only` guard as in
+    release.yml); per job build the Rust worker, download the Copernicus tiles (DE + 350 km)
+    from AWS open data, compute its DOK slice, upload the partial list as an artifact (also
+    on timeout, so a rerun resumes); a final job merges the parts into
+    `data/dok-reachable.json` and opens a PR - never a direct commit. Caches are not kept.
+  - **Keyless sources only** (owner question "wie viel verlieren wir"): no API key as a
+    GitHub secret, and nothing derived from RepeaterBook is redistributed (its terms).
+    Measured in the comparison cache: 833 of 5182 channels (16 %) in DE and its neighbours
+    are known only to RepeaterBook/repeatermap.de - DE 18.6 %, BE 50 %, FR 23 %, DK 22 %,
+    NL 15 %, CH 9 %, AT/PL < 2 %. Those callsigns are not in `known`, so users with keys
+    compute them live as today - fewer answers ahead, none wrong. Part of them is likely
+    stale (RepeaterBook keeps QRT entries) - not checked.
+  - Runner results must match local ones: same Rust source, `ALGORITHM_VERSION` and DEM in
+    `meta`; the runtime ignores a file whose versions differ.
 - [ ] **Checks before shipping**: for a sample of DOKs, compare the shipped list with a live
   run (must be identical for unchanged repeaters); file size; startup cost of loading it.
 - [ ] **Docs when built**: README "How reachability is calculated" (EN/DE), FEATURES,
