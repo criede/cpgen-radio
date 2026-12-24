@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Auto-save: the GUI saves the configuration one minute after the last change, without
+  asking. On by default; switchable in expert mode ("Automatisch speichern", General tab),
+  always on without it. It never overwrites a file another program changed meanwhile.
 - Help menu: "⚙️ Vorberechnung und CPU-Last" opens the README at its new "CPU load" section
   (why the load is high, how long, nothing is lost when paused, how to reduce it).
 - Fix: the README shown in the app stopped after the source-correction steps - a literal

@@ -43,6 +43,9 @@ request_timeout: 30
 # below existed - a plain CLI run of this same file honors it too, not just the GUI's own
 # "Codeplugs generieren" button.
 expert_mode: false
+# GUI only: save the configuration by itself one minute after the last change. Can be
+# switched off only in expert mode; without it, it is always on.
+auto_save: true
 # Detailed zone/Rust diagnostics; progress bars, warnings and errors remain available.
 verbose_generation_log: false
 

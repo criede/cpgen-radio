@@ -1023,6 +1023,11 @@ Also when off:
   and "Collapse all" are hidden.
 - Changes are saved without asking - when opening another file, quitting or generating.
   Only "Reload configuration" still asks, since it throws changes away.
+- Auto-save is always on: one minute after the last change the configuration is saved by
+  itself. With expert mode it can be switched off ("Save automatically" at the bottom of
+  "General"; on by default). Auto-save never overwrites a file another program (command line,
+  MCP server, an editor) changed in the meantime - then the status bar asks you to save or
+  reload yourself.
 - The background computation always runs, on half the processor cores at low priority. The
   toolbar shows only its progress and the note "High CPU load is normal - cpgen is
   precomputing radio coverage in the background."; CPU load, worker count, Start/Pause and Log appear with expert mode on.

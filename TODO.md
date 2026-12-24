@@ -729,8 +729,9 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
     affect other codeplugs - the diff shows it).
   - An MCP write is not seen by an open GUI (no bridge yet); the hash check refuses a
     stale proposal, but the GUI saves without a hash check, so a GUI save afterwards
-    silently overwrites the MCP change. To do: GUI passes `expected_sha256` from its
-    load/save and asks on `ConfigChangedError`.
+    silently overwrites the MCP change. Auto-save already checks the hash (DECISIONS #559)
+    and leaves such a file alone; to do: the explicit "Speichern" passes `expected_sha256`
+    too and asks on `ConfigChangedError`.
   - The MCP server runs stdio only, single user, no auth beyond the OS account; `generate`
     can be disabled (`--no-generate`, `CPGEN_MCP_ALLOW_GENERATE=0`).
   - The undo/redo stack lives only in the session and is cleared when another file loads.

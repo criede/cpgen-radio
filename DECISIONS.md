@@ -9621,3 +9621,14 @@ executable is never in the way.
      it follows, else foreground_finished() would replan and loop) and does not redirect the
      process-wide stdout. Refused codeplugs get recommendations only when the queue is empty:
      the advisor is foreground work and would interrupt the next codeplug.
+
+559. **Auto-save one minute after the last change, with a hash check.** Owner: save without
+     asking once the form stayed unchanged for a minute; default on, switchable only in
+     expert mode (`auto_save`), always on without it. It rides on the existing two-second
+     form-watch timer (one `collect()` digest for planner and auto-save, not a second
+     timer). Unlike the explicit "Speichern", auto-save passes `expected_sha256` - the hash
+     of the file as the GUI last read or wrote it (`_GUI_KNOWN_FILE_SHA`, kept by
+     `save_yaml()` and `load_file()`) - so a file changed by the CLI, `cpgen-mcp` or an editor
+     is never silently overwritten every minute; the status bar says so instead. It shows no
+     dialog ever: no file yet (Save As), a form that would not validate, or an error leave the
+     form unsaved, and each form state is tried once.

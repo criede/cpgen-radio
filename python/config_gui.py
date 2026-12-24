@@ -2064,7 +2064,17 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
     the one config writer shared with the CLI and cpgen-mcp (lock, backup, atomic replace)."""
     import config_store
 
-    config_store.write_config(path, data)
+    _GUI_KNOWN_FILE_SHA[_path_key(path)] = config_store.write_config(path, data)
+
+
+# Hash of each config file as this GUI last read or wrote it: auto-save writes only while
+# the file is still that version, so it never silently overwrites a change made by the CLI,
+# cpgen-mcp or an editor in the meantime (the explicit "Speichern" still does - DECISIONS #559).
+_GUI_KNOWN_FILE_SHA: dict[str, str] = {}
+
+
+def _path_key(path: Path) -> str:
+    return os.path.normcase(str(Path(path).resolve()))
 
 
 def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) -> str:
@@ -2110,6 +2120,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
     "radiohorizon_background_enabled", "radiohorizon_background_workers", "repeater_sources",
+    "auto_save",
     # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
     # _populate()/collect() and _warn_bandplan_overrides().
     "bandplans",
@@ -16891,6 +16902,11 @@ class GeneralTab(QWidget):
         # nach unten, ans untere Ende des Allgemein-Tabs").
         self._form.addRow(self.expert_mode_check)
         self._form.addRow(log_level_row)
+        # Owner: auto-save one minute after the last change; switchable only in expert mode,
+        # always on without it (MainWindow.auto_save_enabled()).
+        self.auto_save_check = QCheckBox(tr("Automatisch speichern (1 Minute nach der letzten Änderung)"))
+        self.auto_save_check.setChecked(True)
+        self._form.addRow(self.auto_save_check)
 
         # cache_dir_row/max_cache_age_spin/request_timeout_spin/user_agent_override_edit/
         # _radioid_token_row/_geoapi_key_row/_radiohorizon_header/_geoapi_header hiding is
@@ -16970,6 +16986,7 @@ class GeneralTab(QWidget):
         # off, which this keeps in sync with what's actually shown.
         self._log_level_label.setVisible(enabled)
         self.log_level_combo.setVisible(enabled)
+        self.auto_save_check.setVisible(enabled)
         if not enabled:
             self.log_level_combo.setCurrentText(log_levels.DEFAULT_LOG_LEVEL)
 
@@ -17066,6 +17083,7 @@ class GeneralTab(QWidget):
             "expert_mode": self.expert_mode_check.isChecked(),
             "radiohorizon_background_enabled": self.background_enabled_check.isChecked(),
             "radiohorizon_background_workers": self.background_workers_spin.value(),
+            "auto_save": self.auto_save_check.isChecked(),
             "log_level": self.log_level_combo.currentText(),
             "radiohorizon": self._radiohorizon_values(),
             "repeater_sources": {key: check.isChecked() for key, check in self.repeater_source_checks.items()},
@@ -17118,6 +17136,7 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
+        self.auto_save_check.setChecked(bool(data.get("auto_save", True)))
         enabled_sources = data.get("repeater_sources") or {}
         for key, check in self.repeater_source_checks.items():
             check.setChecked(bool(enabled_sources.get(key, True)))
@@ -23972,6 +23991,54 @@ class MainWindow(QMainWindow):
             return self.save_file()
         return clicked is discard_btn
 
+    #: Owner: the form is saved by itself once it stayed unchanged this long.
+    AUTO_SAVE_AFTER_S = 60.0
+
+    def auto_save_enabled(self) -> bool:
+        """Switchable only in expert mode; without it always on (owner)."""
+        return (
+            not self.general_tab.expert_mode_check.isChecked()
+            or self.general_tab.auto_save_check.isChecked()
+        )
+
+    def _auto_save_tick(self, digest: str) -> None:
+        """Form-watch timer: save silently once the form changed and then stayed unchanged
+        for AUTO_SAVE_AFTER_S. Never a dialog: no file yet (Save As would ask), a form that
+        would not save (no countries) or a save error leave it unsaved; each state is tried
+        once, not every tick."""
+        if not self.auto_save_enabled() or self.current_path is None:
+            self._auto_save_pending = None
+            return
+        now = time.monotonic()
+        pending = getattr(self, "_auto_save_pending", None)
+        if pending is None or pending[0] != digest:
+            self._auto_save_pending = (digest, now)
+            return
+        if now - pending[1] < self.AUTO_SAVE_AFTER_S or digest == getattr(self, "_auto_save_tried", None):
+            return
+        self._auto_save_tried = digest
+        if not self.is_dirty() or self._countries_validation_errors():
+            return
+        import config_store
+
+        data = self.collect()
+        key = _path_key(self.current_path)
+        try:
+            _GUI_KNOWN_FILE_SHA[key] = config_store.write_config(
+                self.current_path, data, expected_sha256=_GUI_KNOWN_FILE_SHA.get(key),
+            )
+        except config_store.ConfigChangedError:
+            self.statusBar().showMessage(tr(
+                "Nicht automatisch gespeichert: Die Datei wurde von einem anderen Programm "
+                "geändert. Bitte selbst speichern oder neu einlesen."
+            ))
+            return
+        except Exception as exc:  # noqa: BLE001 - shown in the status bar, retried after the next edit
+            self.statusBar().showMessage(tr("Automatisches Speichern fehlgeschlagen: {error}").format(error=exc))
+            return
+        self._after_saved(data)
+        self.statusBar().showMessage(tr("Automatisch gespeichert: {path}").format(path=self.current_path), 10000)
+
     def _asks_before_saving(self) -> bool:
         """Owner: "wenn expert aus, nie fragen, ob gespeichert werden soll, sondern es
         stillschweigend einfach tun" - without expert mode, opening another file, quitting
@@ -24609,14 +24676,19 @@ class MainWindow(QMainWindow):
             radiohorizon_background.request_replan(source)
 
     def _watch_form_for_planner(self) -> None:
-        """Timer slot: replan when the form changed and then stayed unchanged for a moment."""
+        """Timer slot: replan when the form changed and then stayed unchanged for a moment,
+        and auto-save after a longer quiet time - one collect() for both."""
         import radiohorizon_background
 
-        if not radiohorizon_background.status()["enabled"]:
+        planner = radiohorizon_background.status()["enabled"]
+        if not planner and not self.auto_save_enabled():
             return
         try:
             digest = self._form_digest()
         except Exception:  # noqa: BLE001 - a half-edited form may not collect yet
+            return
+        self._auto_save_tick(digest)
+        if not planner:
             return
         if digest == getattr(self, "_planned_form_digest", None):
             self._form_pending = None
@@ -25119,6 +25191,9 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, tr("Fehler beim Laden"), f"{path}:\n{exc}")
             return
         data = self._check_structure(path, data)
+        import config_store
+
+        _GUI_KNOWN_FILE_SHA[_path_key(path)] = config_store.file_sha256(path)
         self.current_path = path
         self._update_window_title()
         self._populate(data)
@@ -25311,6 +25386,15 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
             QMessageBox.critical(self, tr("Fehler beim Speichern"), f"{self.current_path}:\n{exc}")
             return False
+        self._after_saved(data)
+        self.statusBar().showMessage(
+            tr("Gespeichert: {path} (vorherige Version als .bak gesichert)").format(path=self.current_path)
+        )
+        return True
+
+    def _after_saved(self, data: dict[str, Any]) -> None:
+        """Everything a successful save does besides writing (manual and auto-save)."""
+        assert self.current_path is not None
         self._log_saved_change(self._saved_snapshot, data)
         self._saved_snapshot = data
         # A freshly typed token/key was just written to disk (see values()'s own
@@ -25324,11 +25408,7 @@ class MainWindow(QMainWindow):
         # übernommen".
         _reset_geoapi_world_client()
         self._add_recent_file(self.current_path)
-        self.statusBar().showMessage(
-            tr("Gespeichert: {path} (vorherige Version als .bak gesichert)").format(path=self.current_path)
-        )
         self._request_background_replan(only_if_changed=True)
-        return True
 
 
 class _GuiLogSink(io.TextIOBase):

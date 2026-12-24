@@ -1077,6 +1077,11 @@ Außerdem, wenn ausgeschaltet:
 - Änderungen werden ohne Nachfrage gespeichert - beim Öffnen einer anderen Datei, beim
   Beenden und beim Erzeugen. Nur „Konfiguration neu einlesen“ fragt noch, denn es verwirft
   Änderungen.
+- Automatisches Speichern ist immer an: Eine Minute nach der letzten Änderung wird die
+  Konfiguration von selbst gespeichert. Mit Expert-Modus lässt es sich abschalten
+  („Automatisch speichern“ unten in „Allgemein“; Standard an). Es überschreibt nie eine
+  Datei, die ein anderes Programm (Kommandozeile, MCP-Server, ein Editor) inzwischen geändert
+  hat - dann bittet die Statuszeile, selbst zu speichern oder neu einzulesen.
 - Die Hintergrundberechnung läuft immer, mit der Hälfte der Prozessorkerne und niedriger
   Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Hohe CPU-Last
   ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
