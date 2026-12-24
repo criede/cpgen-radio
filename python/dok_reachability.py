@@ -19,6 +19,12 @@ API key exists), for every country within reach of a German OV cell:
     python python/dok_reachability.py --out data/dok-reachable.json
     python python/dok_reachability.py --shard 0 --shards 8 --out part-0.json
     python python/dok_reachability.py --merge part-*.json --out data/dok-reachable.json
+
+Locally, several processes share one queue instead of fixed shards (fixed blocks left the
+slowest region running alone for hours):
+
+    python python/dok_reachability.py --queue DIR --out DIR/part-1.json   (one per process)
+    python python/dok_reachability.py --merge DIR/part-*.json --out data/dok-reachable.json
 """
 
 from __future__ import annotations
@@ -40,6 +46,8 @@ FORMAT = 1
 # the 350 km candidate radius (radiohorizon_zones.MAX_CANDIDATE_DISTANCE_KM) counts from the
 # cell's edge, and the largest cells reach about 30 km beyond their site.
 COUNTRY_MARGIN_KM = 50.0
+# A queue claim older than this belongs to a process that died (a cell takes minutes).
+CLAIM_STALE_AFTER_S = 6 * 3600
 
 
 @dataclass(frozen=True)
@@ -162,10 +170,16 @@ def countries_in_reach(ov_sites: list[Any], cache_dir: Path) -> list[str]:
 def build(
     out: Path, cache_dir: Path | None = None, doks: set[str] | None = None,
     shard: int = 0, shards: int = 1, countries: list[str] | None = None,
+    queue: Path | None = None,
 ) -> None:
     """Computes every (selected, this shard's) OV cell and writes `out`. Resumable: cells
     already in `out` with the same parameters are kept, the file is rewritten after each
-    cell, so a cancelled run (or a GitHub job hitting its time limit) loses one cell."""
+    cell, so a cancelled run (or a GitHub job hitting its time limit) loses one cell.
+
+    `queue`: a directory shared by several local processes, each with its own `out` in it.
+    Every process walks all cells and takes the next one nobody finished (any part file
+    there) or claimed (`claims/<digest>`, created exclusively) - no shard is left alone
+    with a slow region at the end."""
     import config
     import copernicus_dem
     import ov_frequenzen
@@ -186,7 +200,8 @@ def build(
         cells = [(members, cell) for members, cell in cells if set(members) & doks]
     # Contiguous blocks, not every n-th cell: cells sorted by DOK lie in one region, so a
     # shard's terrain tiles (kept in memory by the Rust worker) stay few.
-    cells = cells[shard * len(cells) // shards:(shard + 1) * len(cells) // shards]
+    if queue is None:
+        cells = cells[shard * len(cells) // shards:(shard + 1) * len(cells) // shards]
     countries = countries or countries_in_reach(ov_sites, cfg.cache_dir)
     print(f"DOK list: {len(cells)} cells, countries: {', '.join(countries)}", flush=True)
     repeaters = [
@@ -211,6 +226,14 @@ def build(
                 done = {}
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             done = {}
+    finished_elsewhere: set[str] = set()
+    if queue is not None:
+        for part in Path(queue).glob("*.json"):
+            if part.resolve() != Path(out).resolve():
+                try:
+                    finished_elsewhere.update(read_expanded(part)[1])
+                except (OSError, ValueError, KeyError, TypeError, IndexError):
+                    pass
     elevations = copernicus_dem.CopernicusDem(cfg.copernicus_dem_config())
     due = radiohorizon_zones._time_gated()
     started = time.monotonic()
@@ -219,7 +242,9 @@ def build(
             [cell], assumptions.repeater_station, assumptions.radio_station,
             assumptions.repeater_height_m, assumptions.radio_height_m, quality,
         )
-        if digest in done:
+        if digest in done or digest in finished_elsewhere:
+            continue
+        if queue is not None and not _claim(Path(queue) / "claims" / digest):
             continue
         result = radiohorizon_zones.select_repeaters_for_zone(
             f"DOK {'/'.join(members)}", [cell], repeaters,
@@ -238,6 +263,25 @@ def build(
                 f"DOK list: {position}/{len(cells)} cells, {time.monotonic() - started:.0f} s",
                 flush=True,
             )
+
+
+def _claim(path: Path) -> bool:
+    """True when this process may compute the cell: it created the claim file first."""
+    import os
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _attempt in range(2):
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - path.stat().st_mtime < CLAIM_STALE_AFTER_S:
+                    return False
+                path.unlink(missing_ok=True)
+            except OSError:
+                return False
+    return False
 
 
 def merge(parts: list[Path], out: Path) -> None:
@@ -262,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--merge", nargs="+", type=Path, help="part files to merge into --out")
+    parser.add_argument("--queue", type=Path, help="directory shared by several local processes")
     args = parser.parse_args(argv)
     if args.merge:
         merge(args.merge, args.out)
@@ -273,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         {dok.strip() for dok in args.doks.split(",") if dok.strip()} if args.doks else None,
         args.shard, args.shards,
         [country.strip() for country in args.countries.split(",")] if args.countries else None,
+        args.queue,
     )
     return 0
 

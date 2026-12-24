@@ -201,6 +201,8 @@ zone's tooltip in the codeplug view and the log name the list and its date when 
 Rebuild by hand: `python python/dok_reachability.py --out data/dok-reachable.json`
 (`--doks`, `--shard`/`--shards`, `--merge`). With many parallel shards set
 `CPGEN_DEM_MAX_TILES` (terrain tiles per Rust worker, default 32, ~50 MB each), e.g. 12.
+Several local processes share the work with `--queue DIR --out DIR/part-N.json` (one
+`--out` each; a process takes the next cell nobody has finished or claimed), then `--merge`.
 
 Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known
 repeater selected from cpgen's merged repeater lists and a radio location selected on the
