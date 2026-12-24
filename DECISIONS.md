@@ -9732,3 +9732,9 @@ executable is never in the way.
      the map type and the renderer (`codeplug_pdf.py` bytes, else `APP_VERSION`); it is kept
      in `.pdf-source.sha256` beside the PDF, outside the zip. A PDF rendered while map tiles
      could not be fetched stays until the next real change - accepted.
+
+569. **The DOK list workflow runs 48 shards, not 16.** Locally 8 workers on 16 threads did
+     about 28 cells/h, so a 4-core runner manages roughly 5-7 cells/h (estimate, not yet
+     measured in CI). 16 shards meant about 60 cells each, 9-12 h, far beyond the
+     350-minute job limit, which would lose the shard. 48 shards give about 20 cells
+     (3-4 h); free accounts run 20 jobs at a time, so the run comes in three waves.
