@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Comparison: an input frequency guessed from the band plan is marked short and names the
+  source, e.g. "430.4750 (geraten, HearHam ohne Eingabe)".
 - Recommendations for a codeplug refused for device limits start by themselves after the
   generation (one codeplug or all refused ones, one after another), run in the background
   while the window stays usable, and are offered again when the codeplug is opened later,

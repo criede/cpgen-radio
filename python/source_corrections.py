@@ -22,13 +22,15 @@ import repeaters
 from i18n import tr
 
 
-def repeater_input_text(repeater: Any) -> str:
+def repeater_input_text(repeater: Any, source_name: str = "") -> str:
     """A repeater's input for display: "–" when the source gave none (tx == rx) and the band
-    plan could not fill it unambiguously, a "not in the source, guessed from
-    the band plan" note when it was filled from the band plan
-    (repeaters.complete_missing_inputs())."""
+    plan could not fill it unambiguously, a short "guessed" note naming the source (owner:
+    short, never anonymous) when it was filled from the band plan
+    (repeaters.complete_missing_inputs()) - without a name where the column already is the
+    source."""
     if getattr(repeater, "tx_from_bandplan", False):
-        return f"{repeater.tx_frequency:.4f} " + tr("(fehlt in Quelle, nach Bandplan geraten)")
+        note = tr("(geraten, {source} ohne Eingabe)").format(source=source_name) if source_name else tr("(geraten)")
+        return f"{repeater.tx_frequency:.4f} {note}"
     if abs(repeater.tx_frequency - repeater.rx_frequency) < 1e-6:
         return "–"
     return f"{repeater.tx_frequency:.4f}"

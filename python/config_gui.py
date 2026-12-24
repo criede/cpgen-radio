@@ -18400,8 +18400,10 @@ class ChannelComparisonTab(QWidget):
             comparison.callsign,
             i18n.country(comparison.country),
             "\n".join(sorted({
-                f"{repeater.rx_frequency:.4f} / {source_corrections.repeater_input_text(repeater)}"
-                for repeater in comparison.per_source.values() if repeater is not None
+                f"{repeater.rx_frequency:.4f} / " + source_corrections.repeater_input_text(
+                    repeater, tr(self.SOURCE_DISPLAY_NAMES.get(source, source))
+                )
+                for source, repeater in comparison.per_source.items() if repeater is not None
             })),
             ", ".join(sorted({
                 mode for repeater in comparison.per_source.values() if repeater is not None
