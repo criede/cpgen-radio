@@ -7,7 +7,7 @@
             "request": "launch",
             "program": "${workspaceFolder}/python/config_gui.py",
             "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
+            "console": "internalConsole",
             "justMyCode": true,
             "suppressMultipleSessionWarning": true,
             "preLaunchTask": "cpgen GUI: stop running instance, build"
