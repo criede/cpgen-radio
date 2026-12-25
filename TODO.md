@@ -672,9 +672,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   Qt, generated THIRD_PARTY_LICENSES.txt (Python packages, Python, Rust crates),
   THIRD_PARTY_NOTICES.md (data, assets, formats); About dialog "Lizenzen Dritter…" and
   "Über Qt…", Copernicus DEM credit line.
-- [ ] Owner decision: SRAL's list says "nur nichtkommerzielle Nutzung" (non-commercial use
-  only), and its callsign/band facts are in the shipped `data/dok-reachable.json`. Keep it
-  (facts only), or drop `sral` from the reachability build sources.
+- [x] SRAL ("nur nichtkommerzielle Nutzung", non-commercial use only) in the shipped
+  `data/dok-reachable.json`: checked 2026-12-25, no conflict. The build lists every keyless
+  source in its meta, but SRAL serves Finland only, Finland is not among the build's
+  countries, and the file holds no OH callsign.
 - [ ] AnyTone satellites: AT-D890UV and AT-D168UV hold 25 records (one per transmitter);
   their CPS imports a CSV under Tool > GPS Satellite Data Update. cpgen could write that CSV
   with the codeplug once its columns are known (codeplug-studio `satellite-keps.md`).
