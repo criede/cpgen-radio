@@ -124,7 +124,9 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   digipeater only on a radio with analog APRS), at most as many as the radio holds
   (RadioFoundry 10, OpenGD77 25; README device table). Each line shows the AMSAT status
   reports of the latest day (active, beacon only, not heard), the tooltip every day of the
-  last week. "Load list" downloads the list again.
+  last week. A dot colours it by that day's best report: green heard, yellow telemetry only,
+  red not heard, blue crew active, grey no report. "All on" ticks the list from the top
+  until the radio is full, "All off" clears it. "Load list" downloads the list again.
 - Install with "🛰 Into the radio now…" there, "🛰 Install satellites" in the codeplug
   viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu. The
   orbital data is downloaded at that moment (AMSAT daily list, at most 12 hours old); renew it

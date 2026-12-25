@@ -3475,4 +3475,6 @@ _CATALOG_EN: dict[str, str] = {
     "Rechtslage": "Legal frame",
     "Du erlaubst das Senden auf {band}. In Deutschland ist das mit einem Amateurfunkgerät verboten: Die Allgemeinzuteilung gilt nur für Geräte, die für diesen Funkdienst zugelassen sind. cpgen stellt die Kanäle auf die kleinste Sendeleistung des Geräts; die erlaubte Leistung kann trotzdem überschritten sein. Du allein bist verantwortlich.": "You are allowing transmitting on {band}. In Germany this is forbidden with an amateur radio: the general assignment covers only radios approved for this service. cpgen sets the channels to the radio's lowest power; the allowed power can still be exceeded. You alone are responsible.",
     "Rechtslage bei der Bundesnetzagentur": "Legal frame at the Bundesnetzagentur",
+    "Wählt alle Satelliten der Liste, so viele das Funkgerät fasst.": "Selects every satellite in the list, as many as the radio holds.",
+    "Punkt: Status des letzten Tages - grün aktiv, gelb nur Bake, rot nicht gehört, blau Crew aktiv, grau keine Meldung.": "Dot: status of the latest day - green heard, yellow telemetry only, red not heard, blue crew active, grey no report.",
 }

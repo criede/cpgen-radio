@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Satellites tab: a status dot per satellite (AMSAT, latest day) and "Alle an"/"Alle aus".
 - License-free zones: "ⓘ" with the key points of the general assignment (Freenet
   Vfg. 45/2025, PMR446/LPD433 Vfg. 91/2025) and an opt-in "Senden erlauben (in DL verboten)"
   per band with a warning; such channels get the lowest power, no APRS and no roaming.

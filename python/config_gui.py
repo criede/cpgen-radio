@@ -21321,8 +21321,15 @@ class SatelliteSelectionEditor(QGroupBox):
         self.install_btn.setToolTip(tr(
             "Schreibt die gewählten Satelliten mit frischen Bahndaten ins Funkgerät, ohne den Codeplug."))
         self.install_btn.clicked.connect(self._open_install_dialog)
+        all_on_btn = QPushButton(tr("Alle an"))
+        all_on_btn.setToolTip(tr("Wählt alle Satelliten der Liste, so viele das Funkgerät fasst."))
+        all_on_btn.clicked.connect(lambda: self._set_all(True))
+        all_off_btn = QPushButton(tr("Alle aus"))
+        all_off_btn.clicked.connect(lambda: self._set_all(False))
         row = QHBoxLayout()
         row.addWidget(self.count_label, 1)
+        row.addWidget(all_on_btn)
+        row.addWidget(all_off_btn)
         row.addWidget(self.load_btn)
         row.addWidget(self.install_btn)
         layout = QVBoxLayout(self)
@@ -21332,6 +21339,9 @@ class SatelliteSelectionEditor(QGroupBox):
             "letzten Tages (Tooltip: je Tag). Bahndaten: AMSAT; Frequenzen: SatNOGS DB (db.satnogs.org), "
             "CC BY-SA 4.0; Status: AMSAT Satellite Status (status.amsat.org), CC BY 4.0.")))
         layout.addWidget(self.list_widget)
+        layout.addWidget(_wrapped_label(tr(
+            "Punkt: Status des letzten Tages - grün aktiv, gelb nur Bake, rot nicht gehört, "
+            "blau Crew aktiv, grau keine Meldung.")))
         layout.addLayout(row)
 
     def set_model(self, model, manufacturer: str) -> bool:
@@ -21396,6 +21406,45 @@ class SatelliteSelectionEditor(QGroupBox):
     _STATUS_LABELS = (("Heard", "aktiv"), ("Telemetry Only", "nur Bake"), ("Not Heard", "nicht gehört"),
                       ("Crew Active", "Crew aktiv"))
 
+    #: Owner: "Satelliten färben gem. Status" - the newest day's best report wins (one
+    #: "heard" means it works, even beside "not heard"); colors as on status.amsat.org.
+    _STATUS_COLORS = (("Crew Active", "#3f7fd9"), ("Heard", "#2e9d3a"), ("Telemetry Only", "#e0b000"),
+                      ("Not Heard", "#d03030"))
+
+    def _status_icon(self, catalog_id: int) -> QIcon:
+        """A colored dot for the newest day's status; grey without reports. A dot, not a
+        colored text or row, so it reads in light and dark themes alike."""
+        days = self._status.get(catalog_id) or {}
+        counts = days[max(days)] if days else {}
+        color = next((color for value, color in self._STATUS_COLORS if counts.get(value)), "#9a9a9a")
+        pixmap = QPixmap(12, 12)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(QColor(color))
+        painter.setPen(QPen(QColor("#333333"), 1))
+        painter.drawEllipse(1, 1, 10, 10)
+        painter.end()
+        return QIcon(pixmap)
+
+    def _set_all(self, checked: bool) -> None:
+        """Owner: "knopf alle an/alle aus bei sat". "Alle an" stops at the radio's
+        capacity, in list order, like ticking them one by one."""
+        self._filling = True
+        try:
+            if not checked:
+                self._ids = []
+            for index in range(self.list_widget.count()):
+                item = self.list_widget.item(index)
+                catalog_id = int(item.data(Qt.ItemDataRole.UserRole))
+                if checked and catalog_id not in self._ids and len(self._ids) < self._capacity():
+                    self._ids.append(catalog_id)
+                item.setCheckState(Qt.CheckState.Checked if catalog_id in self._ids else Qt.CheckState.Unchecked)
+        finally:
+            self._filling = False
+        self._update_count()
+        self.changed.emit()
+
     def _status_text(self, counts: dict[str, int]) -> str:
         return ", ".join(f"{counts[value]} {tr(label)}" for value, label in self._STATUS_LABELS if counts.get(value))
 
@@ -21436,6 +21485,7 @@ class SatelliteSelectionEditor(QGroupBox):
                                                                         down=pair.downlink_hz / 1e6)
                         + tone + aprs + (f" - {status_line}" if status_line else ""))
                 self._add_item(text, choice.catalog_id, "\n\n".join(filter(None, (pair.description, status_tooltip))))
+                self.list_widget.item(self.list_widget.count() - 1).setIcon(self._status_icon(choice.catalog_id))
                 shown.add(choice.catalog_id)
             for catalog_id in self._ids:
                 if catalog_id not in shown:
