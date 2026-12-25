@@ -901,6 +901,49 @@ def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> li
     return radioid_client.get_dmr_ids(callsign)
 
 
+def default_brandmeister_aprs_talkgroup(callsign: str, repeaters) -> int | None:
+    """BrandMeister's APRS gateway of the callsign's country: the private call MCC + "999"
+    (262999 Germany, 234999 UK - <https://wiki.brandmeister.network/index.php/APRS>). The
+    MCC is read from the country's own repeaters' 6-digit DMR ids (MCC + 3,
+    brandmeister.is_repeater_device_id()), not from the operator's id: German personal ids
+    start 262, 263 or 264, only 262 is the MCC. None when the country is unknown or no
+    repeater of it is in the codeplug."""
+    import bandplan
+    from collections import Counter
+
+    country = bandplan.country_for_callsign(callsign)
+    if country is None:
+        return None
+    prefixes: Counter[str] = Counter()
+    for repeater in repeaters:
+        if repeater.country != country:
+            continue
+        for key in ("brandmeister", "radioid"):
+            device_id = str(repeater.sources.get(key) or "")
+            if device_id.isdigit() and len(device_id) == 6:
+                prefixes[device_id[:3]] += 1
+                break
+    if not prefixes:
+        return None
+    return int(prefixes.most_common(1)[0][0]) * 1000 + 999
+
+
+def _apply_default_aprs_talkgroup(codeplug, label: str) -> None:
+    """Owner: "Die APRS-Talkgroup möglichst automatisch bestimmen anhand des Landes des
+    Callsigns" - without a configured BrandMeister APRS talkgroup the radio kept its
+    firmware default (RadioFoundry 310999, USA) or got no DMR APRS at all. A configured one
+    always wins."""
+    if "BrandMeister" in codeplug.aprs_network_talkgroups or is_swl_callsign(codeplug.callsign):
+        return
+    talkgroup = default_brandmeister_aprs_talkgroup(
+        codeplug.callsign, {id(c.repeater): c.repeater for c in codeplug.channels}.values()
+    )
+    if talkgroup is None:
+        return
+    codeplug.aprs_network_talkgroups = {**codeplug.aprs_network_talkgroups, "BrandMeister": talkgroup}
+    print(f"[{label}] BrandMeister APRS talkgroup {talkgroup} (from the callsign's country).")
+
+
 def _apply_dmr_id_policy(codeplug, label: str) -> None:
     """Resolve the operator's own DMR-ID situation into codeplug.dmr_id, and, for the two
     special cases below, mark some or all of codeplug.channels listen-only in place (safe
@@ -2397,6 +2440,7 @@ def assemble_codeplug(
         # why an earlier attempt's own failure doesn't count once a later one runs.
         raise AssemblyFailed(zone_failure_messages[-1] if zone_failure_messages else None, printed=True)
     _apply_dmr_id_policy(codeplug, label)
+    _apply_default_aprs_talkgroup(codeplug, label)
     print(f"[{label}] Zones done; building contacts and talkgroups …")
 
     for adjustment in codeplug.geo_zone_adjustments:

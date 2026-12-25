@@ -1810,7 +1810,7 @@ APRS_SSID_OPTIONS = [
     ("15", "15 – weitere alternative Station"),
 ]
 
-# radiofoundry.APRS_VIAS with their labels (the radio's own: AFSK, DMR, Both).
+# codeplug.APRS_VIAS with their labels (RadioFoundry's own: AFSK, DMR, Both).
 APRS_VIA_OPTIONS = [
     ("rf", "Analog (FM)"),
     ("dmr", "DMR (BrandMeister)"),
@@ -13063,16 +13063,17 @@ class CodeplugWidget(QScrollArea):
         self._aprs_symbol_row_widget = QWidget()
         self._aprs_symbol_row_widget.setLayout(symbol_row)
         identity_form.addRow(self._aprs_symbol_row_widget)
-        # Only for a model with a send-via setting (model.aprs_send_via: RadioFoundry), set
-        # by cpgen's own transfer - see _refresh_model_capabilities().
+        # Only for a model with a send-via setting (model.aprs_send_via: RadioFoundry, set
+        # by cpgen's own transfer; AnyTone, per channel) - see _refresh_model_capabilities().
         self.aprs_via_combo = NoWheelComboBox()
         for value, label in APRS_VIA_OPTIONS:
             self.aprs_via_combo.addItem(tr(label), value)
         self.aprs_via_combo.setToolTip(tr(
-            "Wie das Funkgerät seine Position sendet: analog auf der APRS-Frequenz, über DMR an das "
-            "APRS-Gateway von BrandMeister (Ziel: APRS-Talkgroup von BrandMeister, Tab APRS-Talkgroups) "
-            "oder beides. Eine Einstellung des Funkgeräts, nicht des Codeplugs: cpgen setzt sie beim "
-            "Übertragen per Kabel (Aktionen)."
+            "Wie das Funkgerät seine Position sendet. Analog: alle Kanäle (FM und DMR) senden auf der "
+            "APRS-Frequenz. DMR: alle Kanäle senden über DMR an das APRS-Gateway von BrandMeister (Ziel: "
+            "APRS-Talkgroup, ohne Eintrag im Tab APRS-Talkgroups aus dem Land des Rufzeichens). Beides: "
+            "FM-Kanäle analog, DMR-Kanäle über DMR. AnyTone: steht im Codeplug je Kanal. RadioFoundry: "
+            "eine Einstellung des Funkgeräts, cpgen setzt sie beim Übertragen per Kabel (Aktionen)."
         ))
         identity_form.addRow(tr("APRS senden über:"), self.aprs_via_combo)
         self._aprs_via_label = identity_form.labelForField(self.aprs_via_combo)

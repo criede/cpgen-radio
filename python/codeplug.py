@@ -395,6 +395,20 @@ def band_digits(band: str) -> str:
     return _BAND_UNIT_RE.sub("", band)
 
 
+# APRS "send via" (owner, 2026-12-25), the same three choices on every radio that has it:
+# "rf" every channel beacons analog APRS (AFSK on the APRS frequency) - the default; "dmr"
+# every channel beacons to the DMR APRS gateway; "both" FM channels analog, DMR channels DMR.
+APRS_VIAS = ("rf", "dmr", "both")
+
+
+def resolve_aprs_via(value: Any) -> str:
+    """`value` (a config's aprs_via) checked against APRS_VIAS; unset means "rf"."""
+    via = str(value or "rf").lower()
+    if via not in APRS_VIAS:
+        raise ValueError(f"aprs_via {value!r} is none of {', '.join(APRS_VIAS)}")
+    return via
+
+
 def is_swl_callsign(callsign: str) -> bool:
     """True for a blank/whitespace-only callsign or the literal "SWL" (case-insensitive) -
     a Short Wave Listener profile, not a real licensed callsign radioid.net could ever have

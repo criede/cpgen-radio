@@ -181,6 +181,11 @@ generic:
 anytone:
   # Enables the startup banner but CPS resets all programmable keys to Off on import.
   import_optional_settings: false
+  # Each channel's "APRS Report Type" (also per codeplug, GUI "APRS senden über"):
+  # rf (default) every channel FM and DMR sends analog APRS; dmr every channel sends DMR
+  # APRS (to the APRS talkgroup; analog when none resolves); both FM channels analog, DMR
+  # channels DMR. The band plan's "APRS 2M"/"APRS 70CM" channels always stay analog.
+  # aprs_via: rf
 
 # OpenGD77-firmware-specific generation settings (see opengd77.py and cpgen.py). Shared
 # defaults for every "manufacturer: OpenGD77" codeplug below, same override rules as
@@ -473,8 +478,10 @@ default_talkgroup: 8
 # "aprs_talkgroups:" - same override pattern as "zones:" - so a codeplug can add/override
 # just one network or repeater without repeating this whole block.
 #   networks: {<network name>: <talkgroup id>} - the default every repeater on that
-#     network uses for its network-wide APRS channel. Unset for a network with active DMR
-#     channels: those channels fall back to analog APRS (2m, 144.800 MHz) instead.
+#     network uses for its network-wide APRS channel. BrandMeister unset: cpgen takes
+#     BrandMeister's APRS gateway of the callsign's country (MCC + 999, e.g. 262999 for a
+#     DL callsign, MCC read from that country's repeater ids). Another network unset: its
+#     DMR channels fall back to analog APRS (2m, 144.800 MHz).
 #   repeaters: {<repeater callsign>: <talkgroup id or null>} - overrides "networks:" for
 #     one specific repeater, if it's the one cpgen.py ends up using as a given network's
 #     APRS channel host. null explicitly disables digital APRS for that repeater (falls

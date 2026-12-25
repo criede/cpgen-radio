@@ -64,6 +64,7 @@ import json
 import warnings
 from dataclasses import dataclass
 
+import codeplug as codeplug_module
 import opengd77
 import qdmr
 from codeplug import Codeplug, is_roaming_channel, is_swl_callsign, is_synthetic_aprs_channel
@@ -82,7 +83,7 @@ APRS_NAME_MAX_LENGTH = 8
 APRS_COMMENT_MAX_LENGTH = 23
 # aprs.md 4 "Send via": FM (AFSK on the APRS frequency), DMR (position to the BrandMeister
 # APRS gateway through the current DMR channel) or both. A radio setting, not in the codeplug.
-APRS_VIAS = ("rf", "dmr", "both")
+APRS_VIAS = codeplug_module.APRS_VIAS
 # The network whose APRS talkgroup is the DMR destination (aprs.md 570: BrandMeister).
 APRS_DMR_NETWORK = "BrandMeister"
 
@@ -171,10 +172,10 @@ class RadioFoundryConfig(opengd77.OpenGD77Config):
         return (self.aprs_comment or "cpgen " + self.callsign)[:APRS_COMMENT_MAX_LENGTH]
 
     def resolved_aprs_via(self) -> str:
-        via = str(self.aprs_via or "rf").lower()
-        if via not in APRS_VIAS:
-            raise RadioFoundryError(f"aprs_via {self.aprs_via!r} is none of {', '.join(APRS_VIAS)}")
-        return via
+        try:
+            return codeplug_module.resolve_aprs_via(self.aprs_via)
+        except ValueError as exc:
+            raise RadioFoundryError(str(exc)) from exc
 
 
 channel_name = opengd77.channel_name

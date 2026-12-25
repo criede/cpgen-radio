@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- AnyTone: "Send APRS via" (analog / DMR / both) sets every channel's APRS report type;
+  default analog on every channel.
+- Without a configured BrandMeister APRS talkgroup, cpgen takes the gateway of the
+  callsign's country (262999 for a DL callsign).
 - A source position far (over 30 km) outside the repeater's own country is ignored when
   merging: HearHam had put the Sardinian IR0EO near Mannheim, into the DOK zone -A07KARLSRUHE.
 - FM-Funknetz is abbreviated "FN" in channel names (was "FFN").

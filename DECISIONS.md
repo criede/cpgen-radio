@@ -10033,3 +10033,16 @@ entry that says so instead (see #11).
      `OUTSIDE_COUNTRY_KM` (30 km) outside the repeater's country, per source and before
      clustering, so another source's position still wins; with none the repeater keeps
      its country zone only. Dropped, not moved: there is no right position to move it to.
+
+599. **APRS send-via is one setting for AnyTone and RadioFoundry; the BrandMeister APRS
+     talkgroup defaults from the callsign's country.** Owner: "Funk: alle Kanäle FM und DMR
+     senden normales APRS; DMR: alle senden DMR; Beides: FM-Kanäle Funk, DMR-Kanäle DMR;
+     Voreinstellung immer nur FM". So the old AnyTone default, a DMR channel reporting
+     digital whenever a talkgroup resolved, is now "both", and the default "rf" makes every
+     channel analog. `codeplug.APRS_VIAS`/`resolve_aprs_via()` are shared;
+     RadioFoundry sets its radio setting, AnyTone writes "APRS Report Type" per channel
+     (the band plan's APRS channels always analog, "Digital" only when a digital APRS
+     channel exists). The automatic talkgroup (`cpgen._apply_default_aprs_talkgroup()`)
+     is MCC + 999 per BrandMeister's wiki; the MCC comes from the country's own 6-digit
+     repeater ids (MCC + 3), not the operator's id (German ids start 262, 263 or 264) and
+     not a hand-written MCC table. A configured value always wins.

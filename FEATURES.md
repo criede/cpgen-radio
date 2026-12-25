@@ -46,8 +46,8 @@ codeplug first, then "Open File" with the YAML, check and write.
   file (the MD-380 gets none, "No APRS RX"); how the radio sends its position is a radio
   setting: "Send APRS via" in the codeplug's settings (Analog (FM), DMR (BrandMeister) or
   both, default analog), set by cpgen's transfer. Over DMR the destination is BrandMeister's
-  APRS talkgroup from the APRS talkgroups tab (262999 in Germany; the firmware's own default
-  is the US 310999).
+  APRS talkgroup from the APRS talkgroups tab, or without an entry the gateway of the
+  callsign's country (262999 in Germany; the firmware's own default is the US 310999).
 - C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM when the
   codeplug's mode filter names it (Zones > modes: FM, DMR and C4FM); without a filter there
   is none, so an existing codeplug keeps its size. The open-firmware record knows FM and DMR
@@ -438,3 +438,12 @@ Under **Device defaults -> AnyTone**, **Import Optional Settings** defaults to o
 but omitted from `Anytone.LST` unless enabled. Importing it can set the startup banner
 with callsign/device ID, but resets all programmable key assignments to Off in CPS.
 The GUI and enabled generation runs show this warning.
+
+**APRS senden über** ("Send APRS via", codeplug settings, `aprs_via`) sets every channel's
+"APRS Report Type": Analog (FM), the default, makes every channel, FM and DMR, beacon analog
+APRS; DMR (BrandMeister) makes every channel beacon DMR APRS over the digital APRS channel;
+both keeps FM channels analog and DMR channels digital. Without any APRS talkgroup a channel
+stays analog. The band plan's own APRS channels stay analog. Without a configured
+BrandMeister APRS talkgroup cpgen uses the gateway of the callsign's country: MCC + 999
+(262999 for DL), the MCC read from that country's 6-digit repeater ids, since German personal
+ids start 262, 263 or 264.

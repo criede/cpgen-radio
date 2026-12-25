@@ -3323,14 +3323,17 @@ _CATALOG_EN: dict[str, str] = {
     "DMR (BrandMeister)": "DMR (BrandMeister)",
     "Analog und DMR": "Analog and DMR",
     "APRS senden über:": "Send APRS via:",
-    "Wie das Funkgerät seine Position sendet: analog auf der APRS-Frequenz, über DMR an das "
-    "APRS-Gateway von BrandMeister (Ziel: APRS-Talkgroup von BrandMeister, Tab APRS-Talkgroups) "
-    "oder beides. Eine Einstellung des Funkgeräts, nicht des Codeplugs: cpgen setzt sie beim "
-    "Übertragen per Kabel (Aktionen).":
-        "How the radio sends its position: analog on the APRS frequency, over DMR to BrandMeister's "
-        "APRS gateway (destination: BrandMeister's APRS talkgroup, APRS talkgroups tab) or both. A "
-        "setting of the radio, not of the codeplug: cpgen sets it when transferring over the cable "
-        "(Actions).",
+    "Wie das Funkgerät seine Position sendet. Analog: alle Kanäle (FM und DMR) senden auf der "
+    "APRS-Frequenz. DMR: alle Kanäle senden über DMR an das APRS-Gateway von BrandMeister (Ziel: "
+    "APRS-Talkgroup, ohne Eintrag im Tab APRS-Talkgroups aus dem Land des Rufzeichens). Beides: "
+    "FM-Kanäle analog, DMR-Kanäle über DMR. AnyTone: steht im Codeplug je Kanal. RadioFoundry: "
+    "eine Einstellung des Funkgeräts, cpgen setzt sie beim Übertragen per Kabel (Aktionen).":
+        "How the radio sends its position. Analog: every channel (FM and DMR) sends on the APRS "
+        "frequency. DMR: every channel sends over DMR to BrandMeister's APRS gateway (destination: "
+        "the APRS talkgroup; without an entry in the APRS talkgroups tab, from the callsign's "
+        "country). Both: FM channels analog, DMR channels over DMR. AnyTone: written per channel "
+        "into the codeplug. RadioFoundry: a setting of the radio, cpgen sets it when transferring "
+        "over the cable (Actions).",
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht gesichert: {message}":
         "Radio settings (roaming per zone, APRS) not saved: {message}",
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
