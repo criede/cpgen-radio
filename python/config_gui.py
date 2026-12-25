@@ -19072,12 +19072,18 @@ def _codeplug_generation_failed(codeplug_dir: Path) -> bool:
     _write_failure_log()): its own generate.log, and no CSVs left standing next to it -
     the log-only case main() deliberately leaves behind instead of the CSVs/zip a
     successful run would produce. Used by CodeplugViewerDialog to show that codeplug as a
-    red, log-only tab instead of the normal per-file tab set."""
+    red, log-only tab instead of the normal per-file tab set. Device files are any of
+    _DEVICE_FILE_SUFFIXES, not just CSVs: RadioFoundry writes only its codeplug YAML, and
+    its successful GD-88 run showed as failed, without the "Aktionen" tab (owner)."""
     import cpgen as cpgen_module
 
     return (codeplug_dir / cpgen_module.LOG_FILENAME).exists() and not any(
-        f.suffix.lower() == ".csv" for f in codeplug_dir.iterdir() if f.is_file()
+        f.suffix.lower() in _DEVICE_FILE_SUFFIXES for f in codeplug_dir.iterdir() if f.is_file()
     )
+
+
+# What a successful run leaves for the radio (cpgen._write_failure_log() deletes all of them).
+_DEVICE_FILE_SUFFIXES = (".csv", ".lst", ".yaml")
 
 
 def _load_view_snapshot(codeplug_dir: Path) -> dict[str, Any] | None:
