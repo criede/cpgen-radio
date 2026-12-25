@@ -9995,3 +9995,21 @@ entry that says so instead (see #11).
      the firmware keeps its own sector against a blank one on purpose
      (`codeplug-settings.md` 6, so tools without the area never erase keys), and the
      read-back verify then fails.
+
+596. **Full zones are cut by coverage share, and OV/Distrikt zones are cut at all.** Owner:
+     "Worst-reachable instead of farthest when cutting zones ... Die, die von am wenigsten
+     Sechsecken erreicht werden in der zone?", then "Beides": coverage share by default,
+     distance as a zone setting (`cut_full_zones_by`). Ranked by share of the zone's
+     hexagons reaching the repeater at the zone's minimum quality, then mean quality over
+     those, then distance: "best" keeps a repeater excellent in one corner, "worst" is 0 for
+     nearly every repeater of a large zone, and the mean alone puts a repeater heard weakly
+     everywhere above one heard well in half the zone. The share is computed per full zone
+     (`radiohorizon_zones.coverage_shares()`, own cache), not read from the precomputation:
+     that never evaluates inside repeaters and stops at a candidate's first reaching cell.
+     Only a full zone pays, at the adaptive hex resolution. It overturns #555's "an
+     oversized OV/Distrikt zone is refused": the owner wants it cut, and every cut is
+     reported (log, map note), so it is no silent truncation; calling and OV round-table
+     channels are never cut. A single-point geo zone with `"distance"` keeps its old rule
+     (cut only with `sort_by_distance`, else refuse), so that setting is the previous
+     behaviour; with `"coverage"` and no ranking (no Radio Horizon, cached-only preview) it
+     cuts the farthest rather than refuse.

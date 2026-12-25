@@ -679,8 +679,11 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so
   every programmed channel (from several countries) is usable - RadioFoundry first, others
   where possible.
-- [ ] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
-  zone type (geo, DOK, Distrikt). A zone is an area with varying quality: proposals needed
+- [x] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
+  zone type (geo, DOK, Distrikt). Done (owner chose "Beides": coverage share default,
+  distance as zone setting; DECISIONS #596). The share is not free after all: the
+  precomputation never evaluates inside repeaters and stops at the first reaching cell, so
+  `coverage_shares()` computes the full grid for a full zone once and caches it. A zone is an area with varying quality: proposals needed
   (best / worst / mean quality over the zone's hexagons, the count of hexagons reaching the
   repeater, or a user choice); cache it with the precomputation.
   Proposal (2026-12-25, owner to choose): rank each repeater of a zone by its **coverage

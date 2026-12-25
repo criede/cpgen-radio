@@ -2187,6 +2187,141 @@ def prewarm_repeater_cells_via_rust(
     )
 
 
+# Bump when coverage_shares()' result changes meaning for the same inputs.
+COVERAGE_SHARE_CACHE_VERSION = 1
+
+
+def coverage_shares(
+    parts: Sequence[Sequence[Sequence[tuple[float, float]]]],
+    repeaters: Sequence[Any],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    elevations: radiohorizon.ElevationSource,
+    cache_dir: Path,
+    *,
+    minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
+    progress: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, tuple[float, float]] | None:
+    """Per repeater (_repeater_key()): (coverage share, mean quality) over the zone - the
+    share of the zone's hexagons that reach it at `minimum_quality_percent` both ways, and
+    the mean quality over those that do. For cutting a full zone (codeplug's
+    cut_full_zones_by "coverage", DECISIONS #596): owner, "Die, die von am wenigsten
+    Sechsecken erreicht werden in der zone?".
+
+    Not a by-product of select_repeaters_for_zone(): that stops at the first reaching cell
+    and never evaluates inside repeaters at all. So this runs every repeater against every
+    cell, once per zone, and caches the result (geometry, repeaters, stations, heights,
+    quality). The grid is adaptive_hex_grid_resolution() of the whole zone's area, as the
+    hex-grid display uses, so a large zone costs about as many cells as a small one. Missing
+    links go to Rust in one run; a repeater whose links stay missing (no Rust binary, no
+    elevation) has no entry. None: nothing to rank by (cached_only() and no cached result,
+    or no cell at all) - the caller falls back to distance."""
+    resolution = adaptive_hex_grid_resolution(sum(zone_area_km2(list(p)) for p in parts))
+    cells: dict[str, _SupportCell] = {}
+    for polygons in parts:
+        for cell in support_cells_for_polygons(list(polygons), resolution=resolution):
+            cells.setdefault(cell.cell_id, cell)
+    usable = [
+        repeater for repeater in repeaters
+        if getattr(repeater, "latitude", None) is not None and getattr(repeater, "longitude", None) is not None
+        and float(getattr(repeater, "rx_frequency", 0.0) or 0.0) > 0
+    ]
+    if not cells or not usable:
+        return None
+    cell_list = [cells[key] for key in sorted(cells)]
+    payload = {
+        "cache_version": COVERAGE_SHARE_CACHE_VERSION, "algorithm_version": ALGORITHM_VERSION,
+        "cells": [cell.cell_id for cell in cell_list],
+        "repeater_keys": sorted({_repeater_key(repeater) for repeater in usable}),
+        "repeater_station": _station_cache_payload(repeater_station),
+        "radio_station": _station_cache_payload(radio_station),
+        "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
+        "radio_height_mm": radiohorizon.meters_to_mm(radio_height_m),
+        "minimum_quality_percent": minimum_quality_percent,
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    path = Path(cache_dir) / "radiohorizon-zone-shares" / f"{digest}.json"
+    try:
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        if int(cached["cache_version"]) == COVERAGE_SHARE_CACHE_VERSION:
+            return {key: (float(value[0]), float(value[1])) for key, value in cached["shares"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if getattr(_cached_only_context, "active", False):
+        return None
+    report = progress or (lambda _message: None)
+    evaluators: list[RepeaterPathLossEvaluator] = []
+    for repeater in usable:
+        try:
+            evaluators.append(RepeaterPathLossEvaluator(
+                repeater, repeater_height_m, radio_height_m, elevations, Path(cache_dir)))
+        except ValueError:
+            continue  # no terrain at the repeater: unranked
+    jobs = []
+    for evaluator in evaluators:
+        missing = [cell for cell in cell_list if not _is_cell_path_loss_cached(evaluator.cache, cell.cell_id)]
+        if missing:
+            jobs.append(_rust_prewarm_job(
+                evaluator.repeater, evaluator.repeater_cell_id, evaluator.repeater_lat, evaluator.repeater_lon,
+                repeater_height_m, radio_height_m, missing, evaluator.repeater_ground_elevation_m,
+            ))
+    dem_config = getattr(elevations, "config", None)
+    if jobs and dem_config is not None:
+        import radiohorizon_precompute
+
+        if radiohorizon_precompute.rust_binary_available():
+            report(f"Coverage share: {sum(len(job['cells']) for job in jobs)} links for "
+                   f"{len(jobs)} repeaters over {len(cell_list)} cells.")
+            radiohorizon_precompute.run_rust_jobs_managed(
+                jobs, None, Path(cache_dir), dem_config.cache_dir, dem_config.user_agent(),
+                progress=lambda line: report(f"Coverage share: {line}"), cancel_event=cancel_event,
+            )  # it imports or refreshes the retained caches itself
+    if cancel_event is not None and cancel_event.is_set():
+        raise ZoneCheckCancelled("cancelled")
+    repeater_tx_eirp_dbm = repeater_station.eirp_dbm()
+    radio_rx_gain_db = radio_station.receive_system_gain_db()
+    radio_tx_eirp_dbm = radio_station.eirp_dbm()
+    repeater_rx_gain_db = repeater_station.receive_system_gain_db()
+    shares: dict[str, tuple[float, float]] = {}
+    complete = True
+    for evaluator in evaluators:
+        losses = []
+        for cell in cell_list:
+            try:
+                losses.append(evaluator.path_loss_db(cell)[0])
+            except MissingPathLossCacheError:
+                losses.append(None)
+        known = np.array([loss for loss in losses if loss is not None], dtype=float)
+        if len(known) < len(cell_list):
+            complete = False
+        if len(known) * 2 < len(cell_list):
+            continue  # most links unknown: unranked rather than ranked on a corner
+        quality = np.minimum(
+            _direction_quality_percent_batch(known, repeater_tx_eirp_dbm, radio_rx_gain_db,
+                                             radio_station.receiver_sensitivity_dbm),
+            _direction_quality_percent_batch(known, radio_tx_eirp_dbm, repeater_rx_gain_db,
+                                             repeater_station.receiver_sensitivity_dbm),
+        )
+        reaching = quality[quality >= minimum_quality_percent]
+        shares[_repeater_key(evaluator.repeater)] = (
+            float(len(reaching)) / len(cell_list), float(reaching.mean()) if len(reaching) else 0.0)
+    if complete and len(shares) == len(usable):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(f".{threading.get_ident()}.tmp")
+        temporary.write_text(json.dumps({"cache_version": COVERAGE_SHARE_CACHE_VERSION,
+                                         "shares": {k: list(v) for k, v in shares.items()}}), encoding="utf-8")
+        os.replace(temporary, path)
+    return shares
+
+
+def coverage_share_key(repeater: Any) -> str:
+    """coverage_shares()' key of `repeater`."""
+    return _repeater_key(repeater)
+
+
 def geo_zone_polygons(spec: Any) -> list[list[tuple[float, float]]]:
     """Return the exact lat/lon polygons used by codeplug geo-zone membership."""
     from codeplug import _geo_zone_hulls, _xy_to_latlon

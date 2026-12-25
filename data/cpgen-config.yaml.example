@@ -242,6 +242,9 @@ opengd77: {}
 #     reasoning as generate_country_zones's own orphan-drop above.
 #   split_zones_by: null (default), "mode" or "network" - split each country's zones
 #     further before packing them to the device's max_channels_per_zone
+#   cut_full_zones_by: "coverage" (default) or "distance" - which repeaters a geo/OV/
+#     Distrikt zone over the device's max_channels_per_zone loses: the ones the fewest of
+#     the zone's hexagons reach (Radio Horizon; without it by distance), or the farthest
 #   max_channels_per_zone: caps how big an auto-generated country/prefix zone gets. Can
 #     only make the device's own max_channels_per_zone smaller, never larger. Within that
 #     cap, zone count and typical zone size are balanced to end up close to each other

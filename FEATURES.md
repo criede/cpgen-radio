@@ -190,8 +190,14 @@ proposals arise:
   other zone has, one country dropped, a geo-zone radius shrunk by 30 %, fewer OV
   neighbours, one OV or district zone removed.
 - An OV zone with more channels than the device allows per zone can become a geo-zone: a
-  circle around the OV's cells, sorted by distance. A geo-zone over the limit keeps its
-  nearest channels, an OV zone cannot be cut.
+  circle around the OV's cells, sorted by distance.
+- A geo, OV or Distrikt zone with more channels than the device allows per zone is cut
+  (zone setting "Volle Zonen kürzen nach", in the zone split box): by **coverage share**
+  (default) it drops the repeaters the fewest of the zone's hexagons reach, then those with
+  the lower mean quality, then the farthest; by **distance** it drops the farthest, as
+  before. Coverage share needs Radio Horizon: it computes every repeater of that zone
+  against every hexagon once (cached), otherwise the cut goes by distance. Calling and OV
+  channels always stay; the log and the map note say how many repeaters went.
 - When the channel memory already cut the countries (only the repeaters of geo/OV/district
   zones kept), "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind" is
   greyed in the codeplug's zone settings, with a note naming the countries.

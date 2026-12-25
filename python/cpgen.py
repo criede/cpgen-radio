@@ -1921,6 +1921,9 @@ def build_codeplug_channels(
     geo_zone_extra_repeaters: dict[str, list] = {}
     dok_zone_extra_repeaters: dict[str, list] = {}
     dok_distrikt_zone_extra_repeaters: dict[str, list] = {}
+    # Ranks a full zone's repeaters by coverage share (codeplug.ZoneRanking, DECISIONS #596);
+    # None without Radio Horizon: generate_zones() then cuts by distance.
+    zone_ranking = None
     if coverage_cpgen_config is not None and (
         geo_zone_specs or codeplug.zone_filters.get("dok_zones")
         or codeplug.zone_filters.get("dok_distrikt_zones")
@@ -1999,6 +2002,30 @@ def build_codeplug_channels(
             return result
 
         filters = codeplug.zone_filters
+
+        def rank_zone(request) -> dict[int, tuple[float, float]] | None:
+            parts = ([radiohorizon_zones.geo_zone_polygons(request.spec)] if request.spec is not None
+                     else [list(part) for part in request.parts if part])
+            try:
+                shares = radiohorizon_zones.coverage_shares(
+                    parts, request.repeaters, assumptions.repeater_station, assumptions.radio_station,
+                    assumptions.repeater_height_m, assumptions.radio_height_m, elevations,
+                    coverage_cpgen_config.cache_dir,
+                    minimum_quality_percent=float(filters.get("coverage_min_quality_percent", 50.0)),
+                    progress=lambda message: print(f"[{label}] Zone {request.name}: {message}"),
+                    cancel_event=cancel_event,
+                )
+            except radiohorizon_zones.ZoneCheckCancelled:
+                raise
+            except Exception as exc:  # ranking is best effort: the cut falls back to distance
+                print(f"[{label}] Zone {request.name}: coverage share not computed ({exc}); cut by distance.")
+                return None
+            if shares is None:
+                return None
+            return {id(repeater): shares[key] for repeater in request.repeaters
+                    if (key := radiohorizon_zones.coverage_share_key(repeater)) in shares}
+
+        zone_ranking = rank_zone
         # Owner: a geo zone reuses the OV cells lying inside it (their own and the shipped
         # verdicts) - radiohorizon_zones.select_repeaters_for_zone(), DECISIONS #576.
         ov_cell_parts: list = []
@@ -2110,6 +2137,7 @@ def build_codeplug_channels(
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
                 dok_zone_extra_repeaters=dok_zone_extra_repeaters,
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
+                zone_ranking=zone_ranking,
                 no_country_zone_countries=[country for country, _ in geo_only_repeaters],
                 **{key: value for key, value in codeplug.zone_filters.items() if key != "exclude_repeaters"}
             )

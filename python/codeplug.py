@@ -113,7 +113,7 @@ import math
 import re
 import warnings
 import zipfile
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -751,6 +751,139 @@ class GeoZoneAdjustment:
         return i18n.render(self.message, i18n.english, separator=" ")
 
 
+# generate_zones()' cut_full_zones_by: which repeaters a full zone loses (DECISIONS #596).
+CUT_BY_COVERAGE = "coverage"
+CUT_BY_DISTANCE = "distance"
+CUT_FULL_ZONES_BY_OPTIONS = (CUT_BY_COVERAGE, CUT_BY_DISTANCE)
+
+
+@dataclass(frozen=True)
+class ZoneCutRequest:
+    """A full zone a ZoneRanking ranks: its area as polygon lists (`parts`, a DOK/Distrikt
+    zone's cells) or its geo-zone `spec`, and the repeaters to rank."""
+
+    kind: str  # "geo", "dok" or "distrikt"
+    name: str
+    repeaters: tuple[Repeater, ...]
+    parts: tuple = ()
+    spec: GeoZoneSpec | None = None
+
+
+# Ranks a full zone's repeaters: {id(repeater): (coverage share 0-1, mean quality %)}, None
+# when nothing can be computed (the cut falls back to distance). cpgen passes one built on
+# radiohorizon_zones.coverage_shares(); generate_zones() calls it only for a zone that is full.
+ZoneRanking = Callable[[ZoneCutRequest], "dict[int, tuple[float, float]] | None"]
+
+
+def _cut_to_fit(
+    channels: list[GeneratedChannel], room: int, protected_ids: Collection[int],
+    request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
+    anchors: Sequence[tuple[float, float]],
+) -> tuple[list[GeneratedChannel], set[int], str]:
+    """Keeps the best repeaters' channels within `room` channels; `protected_ids` (calling and
+    OV round-table channels) and channels without a position always stay and count. Returns
+    (kept channels in their order, dropped repeater ids, the method used). Best: the highest
+    coverage share, then mean quality, then nearest an anchor (an unranked repeater comes
+    after every ranked one) - or, by distance or without a ranking, simply the nearest. A
+    repeater's channels (FM and DMR of one site) stay or go together; a repeater that does
+    not fit any more is skipped and a smaller one after it may still fit."""
+    cuttable = [
+        channel for channel in channels
+        if id(channel) not in protected_ids and channel.repeater.latitude is not None
+        and channel.repeater.longitude is not None
+    ]
+    cuttable_ids = {id(channel) for channel in cuttable}
+    room -= len(channels) - len(cuttable)
+    by_repeater: dict[int, list[GeneratedChannel]] = {}
+    repeaters: dict[int, Repeater] = {}
+    for channel in cuttable:
+        by_repeater.setdefault(id(channel.repeater), []).append(channel)
+        repeaters[id(channel.repeater)] = channel.repeater
+
+    def distance(repeater_id: int) -> float:
+        repeater = repeaters[repeater_id]
+        assert repeater.latitude is not None and repeater.longitude is not None
+        return min(
+            (math.hypot(*_local_xy(repeater.latitude, repeater.longitude, lat, lon)) for lat, lon in anchors),
+            default=0.0,
+        )
+
+    scores = (ranking(request(tuple(repeaters.values())))
+              if cut_by == CUT_BY_COVERAGE and ranking is not None else None)
+    method = CUT_BY_COVERAGE if scores is not None else CUT_BY_DISTANCE
+
+    def rank(repeater_id: int) -> tuple[float, ...]:
+        if scores is None:
+            return (distance(repeater_id),)
+        share, mean = scores.get(repeater_id, (-1.0, 0.0))
+        return (-share, -mean, distance(repeater_id))
+
+    kept_repeaters: set[int] = set()
+    used = 0
+    for repeater_id in sorted(by_repeater, key=rank):
+        count = len(by_repeater[repeater_id])
+        if used + count <= room:
+            kept_repeaters.add(repeater_id)
+            used += count
+    kept = [c for c in channels if id(c) not in cuttable_ids or id(c.repeater) in kept_repeaters]
+    return kept, set(by_repeater) - kept_repeaters, method
+
+
+def _cut_message(name: str, total: int, limit: int, dropped: int, now: int, method: str) -> Any:
+    if method == CUT_BY_COVERAGE:
+        return i18n.message(
+            "Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - {count} Relais mit dem "
+            "geringsten Flächenanteil gestrichen (jetzt {now} Kanäle).",
+            name=name, total=total, limit=limit, count=dropped, now=now,
+        )
+    return i18n.message(
+        "Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - {count} am weitesten "
+        "entfernte Relais gestrichen (jetzt {now} Kanäle).",
+        name=name, total=total, limit=limit, count=dropped, now=now,
+    )
+
+
+def _cut_full_area_zones(
+    zones: list[GeneratedZone], cells_by_id: dict[int, Any], anchors_by_id: dict[int, tuple[float, float]],
+    kind: str, model, protected_ids: Collection[int], cut_by: str, ranking: ZoneRanking | None,
+    dropped_repeater_ids: set[int],
+) -> list[GeoZoneAdjustment]:
+    """Cuts every full DOK/Distrikt zone to the device's per-zone limit (owner: "OV-/
+    Distrikt-Zonen kürzen statt abbrechen"), by coverage share over the zone's cells or by
+    distance from its Ortsverband site; adds the dropped repeaters to `dropped_repeater_ids`
+    (they lose their channel only if no other zone keeps it). The roaming and scan subsets
+    keep only what stayed."""
+    limit = model.max_channels_per_zone
+    adjustments: list[GeoZoneAdjustment] = []
+    if not limit:
+        return adjustments
+    for zone in zones:
+        total = len(zone.channels)
+        if total <= limit:
+            continue
+        cells = cells_by_id.get(id(zone)) or []
+        anchor = anchors_by_id.get(id(zone))
+        kept, dropped, method = _cut_to_fit(
+            zone.channels, limit, protected_ids,
+            lambda repeaters, zone=zone, cells=cells: ZoneCutRequest(kind, zone.name, repeaters, parts=(cells,)),
+            cut_by, ranking, [anchor] if anchor else [],
+        )
+        if not dropped:
+            continue
+        kept_ids = {id(channel) for channel in kept}
+        zone.channels = kept
+        if zone.roaming_channels is not None:
+            zone.roaming_channels = [c for c in zone.roaming_channels if id(c) in kept_ids]
+        if zone.scan_channels is not None:
+            zone.scan_channels = [c for c in zone.scan_channels if id(c) in kept_ids]
+        dropped_repeater_ids.update(dropped)
+        adjustments.append(GeoZoneAdjustment(
+            name=zone.name, new_radius_km=None,
+            message=_cut_message(zone.name, total, limit, len(dropped), len(kept), method),
+        ))
+    return adjustments
+
+
 class GeoZoneCapacityError(RuntimeError):
     """Raised by _build_geo_zones() when a single-point ("area", or a 1-point "waypoints")
     geo-zone - or its own roaming-eligible subset, if roaming_zone=True - has more channels
@@ -1124,6 +1257,8 @@ class Codeplug:
         global_geo_zone_contents: dict[str, str] | None = None,
         global_dok_zone_contents: dict[str, str] | None = None,
         global_dok_distrikt_zone_contents: dict[str, str] | None = None,
+        cut_full_zones_by: str = CUT_BY_COVERAGE,
+        zone_ranking: ZoneRanking | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -1353,7 +1488,18 @@ class Codeplug:
         coverage additions from radiohorizon_zones.py, keyed by raw GEO name or OV DOK.
         They add zone membership without changing either polygon. Every object must also
         occur in `repeaters`; this method never creates an out-of-scope device channel.
+
+        `cut_full_zones_by` (a zone setting): which repeaters a geo, DOK or Distrikt zone over
+        the device's per-zone limit loses - "coverage" (default) the ones the fewest of the
+        zone's hexagons reach, ranked by `zone_ranking` (cpgen computes it, Radio Horizon;
+        without one, by distance), "distance" the farthest, as before (a single-point geo zone
+        then still refuses without sort_by_distance, a DOK/Distrikt zone is cut from its OV
+        site). Every cut is reported as a GeoZoneAdjustment (DECISIONS #596).
         """
+        if cut_full_zones_by not in CUT_FULL_ZONES_BY_OPTIONS:
+            raise CodeplugError(
+                f"Unknown cut_full_zones_by {cut_full_zones_by!r}. Use {' or '.join(CUT_FULL_ZONES_BY_OPTIONS)}."
+            )
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
             raise CodeplugError(
@@ -1427,6 +1573,7 @@ class Codeplug:
                 roaming_zone_names=roaming_zone_names,
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
                 scan_zone_names=effective_scan_zone_names, cept_frequencies_data=cept_frequencies_data,
+                cut_full_zones_by=cut_full_zones_by, zone_ranking=zone_ranking,
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
@@ -1514,6 +1661,16 @@ class Codeplug:
             gps_roaming_distrikte=frozenset(gps_roaming_distrikt_zones or ()),
             scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
+        protected_ids = frozenset(ov_channel_ids) | {id(channel) for channel in call_channels}
+        for area_zones, cells_by_id, anchors_by_id, kind in (
+            (dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id, "dok"),
+            (dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id,
+             "distrikt"),
+        ):
+            geo_zone_adjustments.extend(_cut_full_area_zones(
+                area_zones, cells_by_id, anchors_by_id, kind, model, protected_ids, cut_full_zones_by,
+                zone_ranking, geo_zone_dropped_repeater_ids,
+            ))
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
         dok_distrikt_zone_list = _place_calls_zones(dok_distrikt_zone_list)
         if not getattr(model, "call_aprs_zone", True) and (
@@ -3634,6 +3791,8 @@ def _build_geo_zones(
     extra_repeaters: dict[str, list[Repeater]] | None = None,
     scan_zone_names: list[str] | None = None,
     cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
+    cut_full_zones_by: str = CUT_BY_DISTANCE,
+    zone_ranking: ZoneRanking | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
     if not geo_zone_entries:
         return [], [], {}, {}, set()
@@ -3766,6 +3925,24 @@ def _build_geo_zones(
             # _build_roaming()'s own route-based chunking exists), so it's simply left
             # oversized and later caught by cpgen._check_device_limits().
             scan_channels_override: list[GeneratedChannel] | None = None
+            # Owner: a full zone loses the repeaters the fewest of its hexagons reach
+            # (cut_full_zones_by "coverage", DECISIONS #596) - a single-point zone instead of
+            # the farthest/refusal below, a route piece the split left full instead of the
+            # refusal in cpgen._check_device_limits(). Without a ranking: the farthest.
+            limit = model.max_channels_per_zone
+            total = len(zone_channels) + len(call_channels)
+            if cut_full_zones_by == CUT_BY_COVERAGE and limit and total > limit:
+                zone_channels, dropped, method = _cut_to_fit(
+                    zone_channels, max(0, limit - len(call_channels)), (),
+                    lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
+                    cut_full_zones_by, zone_ranking, sub_spec.points,
+                )
+                geo_zone_dropped_repeater_ids.update(dropped)
+                adjustments.append(GeoZoneAdjustment(
+                    name=sub_spec.name, new_radius_km=None,
+                    message=_cut_message(sub_spec.name, total, limit, len(dropped),
+                                         len(zone_channels) + len(call_channels), method),
+                ))
             if len(sub_spec.points) == 1:
                 if model.max_channels_per_zone:
                     total = len(zone_channels) + len(call_channels)
@@ -4815,19 +4992,10 @@ def _zones_from_groups(
         # gets split into below - see this function's own "gps_roaming_keys" docstring.
         gps_roaming_circle = _cell_circle(cell) if key_gps_roams and cell else None
         oversized = len(member_channels) + len(call_channels) > model.max_channels_per_zone
-        if oversized and not allow_split:
-            # No hard failure any more (this also ran the GUI's live channel calculation into an
-            # error dialog): keep the one oversized zone and warn. The overshoot is still caught
-            # where it matters - cpgen._check_device_limits() refuses to write an AnyTone/Hytera
-            # codeplug with an oversized zone, OpenGD77 truncates at CSV-write time, and the GUI
-            # shows the limit in red.
-            warnings.warn(
-                f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
-                f"limit of {model.max_channels_per_zone} per zone; OV and Distrikt zones are kept "
-                f"as one zone - narrow its membership (a lower dok_neighbor_degree, fewer "
-                f"countries, a smaller channel filter, no radio coverage for DOK zones) or "
-                f"choose a device with a higher per-zone capacity."
-            )
+        # An oversized zone with allow_split False (OV/Distrikt) stays one zone here, without a
+        # warning: generate_zones() cuts it next (_cut_full_area_zones(), DECISIONS #596) and
+        # reports that; what is still over the limit then is refused by
+        # cpgen._check_device_limits().
         if not oversized or not allow_split:
             name = sanitize_zone_name(base_name, model)
             roaming_list_name = (

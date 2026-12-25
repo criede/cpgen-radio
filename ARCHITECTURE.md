@@ -336,8 +336,10 @@ repeater-data fetch or channel build.
   (`_split_oversized_distrikt_group()`). Neither a Distrikt nor an OV zone (core OV plus
   its neighbours up to `dok_neighbor_degree`) is ever chunked by callsign prefix:
   `_zones_from_groups()`'s `allow_split=False` (passed by both `_build_dok_distrikt_zones()`
-  and, since #555, `_build_dok_voronoi_zones()`) keeps an oversized one whole with a
-  warning, and `cpgen._check_device_limits()` refuses the codeplug.
+  and, since #555, `_build_dok_voronoi_zones()`) keeps an oversized one whole. Since #596
+  `_cut_full_area_zones()` then cuts it to `max_channels_per_zone` (see "Cutting full
+  zones" below); only what is still over the limit after that (calling and OV channels
+  alone) makes `cpgen._check_device_limits()` refuse the codeplug.
 
 `ov_frequenzen.py` loads `DARC-DOK.yaml`'s nested schema (`ortsverbaende: [{DOK, Distrikt,
 status, Ortsverband, locator, frequenzen: [{band, typ, frequenz_mhz}, ...]}, ...]`,
@@ -382,7 +384,27 @@ geocoding needed just to list names - cached process-wide via `_cached_ov_sites(
 several `ZonesEditor` instances (global tab + one per per-codeplug override) would
 otherwise re-parse the same ~7500-line file each.
 
+## Cutting full zones
+
+A geo, OV or Distrikt zone over the device's `max_channels_per_zone` loses repeaters as the
+zone setting `cut_full_zones_by` says (#596). `"coverage"` (default): `cpgen` passes
+`generate_zones()` a `zone_ranking` callback, which calls
+`radiohorizon_zones.coverage_shares()` for that one zone - every repeater of the zone
+against every hexagon of its area (adaptive resolution, missing links in one Rust run),
+giving each repeater its coverage share (hexagons reaching it at the zone's minimum quality)
+and the mean quality over those, cached under `radiohorizon-zone-shares/`.
+`codeplug._cut_to_fit()` keeps the best repeaters (share, then mean, then distance) while
+they fit; a repeater's channels go together, calling and OV round-table channels always
+stay. Without Radio Horizon, or under `cached_only()` with nothing cached, the ranking is
+None and the cut goes by distance (OV site, or the geo zone's points). `"distance"`: the
+behaviour below, unchanged for geo zones; a DOK/Distrikt zone is cut from its OV site. Each
+cut is a `GeoZoneAdjustment` (log, map note); a dropped repeater loses its channel only if
+no other zone keeps it (`geo_zone_dropped_repeater_ids`).
+
 ## Geo-zone capacity handling
+
+With `cut_full_zones_by: distance` (with `"coverage"`, the coverage cut above replaces the
+single-point truncation and catches a route piece still too big after the split):
 
 Only a real, >=2-point `"waypoints"` ROUTE gets auto-shrunk to fit `max_channels_per_zone`
 (`codeplug._resolve_oversized_geo_zone()`): split into 2, 3, 4, ... contiguous pieces

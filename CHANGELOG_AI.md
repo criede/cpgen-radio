@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Full geo, OV and Distrikt zones are cut instead of refused: by default the repeaters the
+  fewest of the zone's hexagons reach go first (Radio Horizon), or the farthest (zone
+  setting "Cut full zones by").
 - RadioFoundry: new codeplug setting "Send APRS via" (analog, DMR to BrandMeister, or both),
   set on the radio by cpgen's transfer.
 - RadioFoundry backups also save the radio's own settings (roaming per zone, APRS region,

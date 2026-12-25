@@ -3336,6 +3336,26 @@ _CATALOG_EN: dict[str, str] = {
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
         "Radio settings (roaming per zone, APRS): {path}",
     "APRS senden über: im Funkgerät gesetzt.": "Send APRS via: set on the radio.",
+    "Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - {count} Relais mit dem "
+    "geringsten Flächenanteil gestrichen (jetzt {now} Kanäle).":
+        "Zone '{name}' had {total} channels (limit {limit} per zone) - dropped {count} repeaters "
+        "with the smallest coverage share (now {now} channels).",
+    "Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - {count} am weitesten "
+    "entfernte Relais gestrichen (jetzt {now} Kanäle).":
+        "Zone '{name}' had {total} channels (limit {limit} per zone) - dropped the {count} "
+        "farthest repeaters (now {now} channels).",
+    "Flächenanteil (Radio Horizon)": "Coverage share (Radio Horizon)",
+    "Entfernung": "Distance",
+    "Volle Zonen kürzen nach:": "Cut full zones by:",
+    "Hat eine Geo-, OV- oder Distrikt-Zone mehr Kanäle als das Gerät je Zone erlaubt, "
+    "fallen Relais heraus. Flächenanteil: die Relais, die von den wenigsten Sechsecken der "
+    "Zone erreicht werden (dann geringere mittlere Qualität, dann Entfernung); ohne Radio "
+    "Horizon nach Entfernung. Entfernung: die am weitesten entfernten, wie bisher (eine "
+    "Geo-Zone mit einem Punkt nur mit \"Kanäle nach Abstand zu diesem Punkt sortieren\").":
+        "When a geo, OV or Distrikt zone has more channels than the device allows per zone, "
+        "repeaters are dropped. Coverage share: those the fewest of the zone's hexagons reach "
+        "(then lower mean quality, then distance); without Radio Horizon by distance. Distance: "
+        "the farthest, as before (a one-point geo zone only with \"Sort channels by distance to this point\").",
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS) zurückgespielt.":
         "Radio settings (roaming per zone, APRS) restored.",
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht zurückgespielt: {message}":

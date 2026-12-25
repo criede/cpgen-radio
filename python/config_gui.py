@@ -9438,6 +9438,17 @@ class ZonesEditor(QWidget):
         self.split_zones_by_combo.addItem(tr("(keine)"), "")
         self.split_zones_by_combo.addItem("mode", "mode")
         self.split_zones_by_combo.addItem("network", "network")
+        # codeplug.CUT_FULL_ZONES_BY_OPTIONS (DECISIONS #596).
+        self.cut_full_zones_by_combo = NoWheelComboBox()
+        self.cut_full_zones_by_combo.addItem(tr("Flächenanteil (Radio Horizon)"), "coverage")
+        self.cut_full_zones_by_combo.addItem(tr("Entfernung"), "distance")
+        self.cut_full_zones_by_combo.setToolTip(tr(
+            "Hat eine Geo-, OV- oder Distrikt-Zone mehr Kanäle als das Gerät je Zone erlaubt, "
+            "fallen Relais heraus. Flächenanteil: die Relais, die von den wenigsten Sechsecken der "
+            "Zone erreicht werden (dann geringere mittlere Qualität, dann Entfernung); ohne Radio "
+            "Horizon nach Entfernung. Entfernung: die am weitesten entfernten, wie bisher (eine "
+            "Geo-Zone mit einem Punkt nur mit \"Kanäle nach Abstand zu diesem Punkt sortieren\")."
+        ))
 
         self.max_channels_per_zone = OptionalInt(1, 100000)
         self.min_channels_to_split = OptionalInt(0, 100000)
@@ -9738,6 +9749,7 @@ class ZonesEditor(QWidget):
         split_form.addRow(self.capacity_countries_label)
         split_form.addRow(self.manual_channels_zone_check)
         split_form.addRow(tr("Zonen zusätzlich aufteilen nach:"), self.split_zones_by_combo)
+        split_form.addRow(tr("Volle Zonen kürzen nach:"), self.cut_full_zones_by_combo)
         split_form.addRow(tr("Max. Kanäle je Zone:"), self.max_channels_per_zone)
         split_form.addRow(tr("Min. Kanäle, ab denen aufgeteilt wird:"), self.min_channels_to_split)
         self._split_box = split_box
@@ -9990,6 +10002,8 @@ class ZonesEditor(QWidget):
                 result["networks"] = self.networks_editor.values()
             if self.split_zones_by_combo.currentData():
                 result["split_zones_by"] = self.split_zones_by_combo.currentData()
+        if self.cut_full_zones_by_combo.currentData() != "coverage":
+            result["cut_full_zones_by"] = self.cut_full_zones_by_combo.currentData()
         # Not gated on expert mode: a pin set by the recommendations/assistant must survive a
         # save even while the filter box is hidden.
         if self.exclude_repeaters_editor.values():
@@ -10146,6 +10160,8 @@ class ZonesEditor(QWidget):
         self.exclude_repeaters_editor.set_values([str(v) for v in data.get("exclude_repeaters") or []])
         split_by = data.get("split_zones_by")
         self.split_zones_by_combo.setCurrentIndex(max(0, self.split_zones_by_combo.findData(split_by if split_by in ("mode", "network") else "")))
+        self.cut_full_zones_by_combo.setCurrentIndex(
+            max(0, self.cut_full_zones_by_combo.findData(data.get("cut_full_zones_by", "coverage"))))
         self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
         self.coverage_for_geo_zones_check.setChecked(bool(data.get("coverage_for_geo_zones", True)))
         self.coverage_for_dok_zones_check.setChecked(bool(data.get("coverage_for_dok_zones", True)))

@@ -286,7 +286,7 @@ def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
 _COMPUTED_ZONE_ARGUMENTS = frozenset({
     "self", "model", "repeaters", "ov_channels", "ov_sites", "cept_frequencies_data",
     "geo_zone_extra_repeaters", "dok_zone_extra_repeaters", "dok_distrikt_zone_extra_repeaters",
-    "included_global_coverage", "no_country_zone_countries",
+    "included_global_coverage", "no_country_zone_countries", "zone_ranking",
     "global_geo_zone_contents", "global_dok_zone_contents", "global_dok_distrikt_zone_contents",
 })
 # "zones:" keys cpgen reads before generate_zones() (pins, imported global zones).
