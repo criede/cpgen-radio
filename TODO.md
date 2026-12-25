@@ -662,7 +662,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
   Done for RadioFoundry (DECISIONS #592), offers to set it; test on the GD-88 still open.
   OpenGD77 has no debug link to read it.
-- [ ] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM.
+- [x] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM. Done, opt-in via
+  the mode filter (DECISIONS #593); test on the GD-88 open. DOK zones are not cut to the
+  radio's 80 channels yet (with C4FM three of the owner's went to 84-86): see the zone
+  overflow item below.
 - [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA
   0x2B, where built) and OpenGD77.
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so

@@ -20321,7 +20321,7 @@ class OpenFirmwareCableWidget(QWidget):
         document_file = radiofoundry_cps.DOCUMENT_FILES[manufacturer]
         self._yaml_path = codeplug_dir / document_file
         # RadioFoundry only: the zones' roaming flags, set after the write (radiofoundry_cps).
-        self._roaming_path = codeplug_dir / radiofoundry.ROAMING_FILENAME if manufacturer == "RadioFoundry" else None
+        self._plan_path = codeplug_dir / radiofoundry.TRANSFER_FILENAME if manufacturer == "RadioFoundry" else None
         self._backup_dir = codeplug_dir.parent / VgcBluetoothWidget.BACKUP_DIRNAME
         self._worker: _BluetoothWorker | None = None
         self._after_worker: Callable[[], None] | None = None
@@ -20463,8 +20463,9 @@ class OpenFirmwareCableWidget(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "BIN (*.bin)")
         if not path:
             return
-        offset = self._model.cps_offset
-        self._run(lambda progress, cancelled: radiofoundry_cps.backup_radio(port, offset, Path(path), progress, cancelled),
+        offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
+        self._run(lambda progress, cancelled: radiofoundry_cps.backup_radio(port, offset, Path(path), progress,
+                                                                            cancelled, rf),
                   lambda saved: self._append_log(tr("Gesichert: {path}").format(path=saved)), tr("Sichere…"))
 
     def _transfer(self) -> None:
@@ -20480,10 +20481,10 @@ class OpenFirmwareCableWidget(QWidget):
         except (OSError, ValueError, yaml.YAMLError) as exc:
             self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
             return
-        roaming = None
-        if self._roaming_path is not None and self._roaming_path.is_file():
+        plan = None
+        if self._plan_path is not None and self._plan_path.is_file():
             try:
-                roaming = json.loads(self._roaming_path.read_text(encoding="utf-8"))
+                plan = json.loads(self._plan_path.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
                 return
@@ -20513,7 +20514,7 @@ class OpenFirmwareCableWidget(QWidget):
                                 "je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen "
                                 "(Tools > APRS > Frequenz).").format(message=result.link_error))
             elif result.roaming_switched is not None:
-                count = sum(1 for zone in (roaming or {}).get("zones") or [] if zone.get("roaming"))
+                count = sum(1 for zone in (plan or {}).get("zones") or [] if zone.get("roaming"))
                 lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
                     count=count, switched=result.roaming_switched))
             self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
@@ -20523,8 +20524,8 @@ class OpenFirmwareCableWidget(QWidget):
                 self._after_worker = lambda: self._offer_aprs_frequency(port, radio_hz, aprs_hz)
 
         self._run(lambda progress, cancelled: radiofoundry_cps.transfer(
-            port, offset, document, backup_dir, aprs_hz, progress, cancelled, roaming,
-            debug_link=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
+            port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan,
+            radiofoundry=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
 
     def _offer_aprs_frequency(self, port: str, radio_hz: int, codeplug_hz: int) -> None:
         """Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät, wenn nicht
@@ -20564,8 +20565,9 @@ class OpenFirmwareCableWidget(QWidget):
             "Den Codeplug des Funkgeräts mit der Sicherung {name} überschreiben?").format(name=Path(path).name))
         if answer != QMessageBox.StandardButton.Yes:
             return
-        offset = self._model.cps_offset
-        self._run(lambda progress, cancelled: radiofoundry_cps.restore(port, offset, Path(path), progress, cancelled),
+        offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
+        self._run(lambda progress, cancelled: radiofoundry_cps.restore(port, offset, Path(path), progress, cancelled,
+                                                                       rf),
                   lambda written: self._report_done(
                       tr("FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu."),
                       [tr("{count} geänderte Sektoren geschrieben.").format(count=written)]), tr("Spiele zurück…"))

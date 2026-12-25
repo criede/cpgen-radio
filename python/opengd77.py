@@ -371,6 +371,12 @@ def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str,
             channels.append(_analog_channel(generated, config, aprs_channel_name))
         elif generated.mode == "DMR":
             channels.append(_digital_channel(generated, codeplug, aprs_channel_name, tg_list_name))
+        elif generated.mode == "C4FM":
+            # Only a model with C4FM in `modes` generates one (RadioFoundry): the open-firmware
+            # record has no C4FM, so the row is the firmware's own safe stand-in (receive-only
+            # DMR, RadioFoundry channel-modes.md 2.3); radiofoundry.py's transfer adds the tag
+            # that makes it a C4FM channel.
+            channels.append(_c4fm_stand_in(generated))
     for index, channel in enumerate(channels, start=1):
         channel["Channel Number"] = str(index)
     return channels
@@ -472,6 +478,30 @@ def _digital_channel(
         **_gps_fields(aprs_channel_name),
     }
     return row
+
+
+def _c4fm_stand_in(generated: GeneratedChannel) -> dict[str, str]:
+    repeater = generated.repeater
+    return {
+        "Channel Name": generated.name,
+        "Channel Type": "Digital",
+        "Rx Frequency": f"{repeater.rx_frequency:.5f}",
+        "Tx Frequency": f"{repeater.tx_frequency:.5f}",
+        "Bandwidth (kHz)": "",
+        "Colour Code": "1",
+        "Timeslot": "1",
+        "Contact": "None",
+        "TG List": "None",
+        "DMR ID": "None",
+        "TS1_TA_Tx": "Off",
+        "TS2_TA_Tx ID": "Off",
+        "RX Tone": "",
+        "TX Tone": "",
+        "Squelch": "",
+        **_common_fields(generated),
+        "Rx Only": "Yes",
+        **_gps_fields("None"),  # no FM APRS beacon from a C4FM channel
+    }
 
 
 def _common_fields(generated: GeneratedChannel) -> dict[str, str]:

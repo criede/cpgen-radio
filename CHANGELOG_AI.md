@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry C4FM: with C4FM in the codeplug's mode filter, every C4FM repeater gets a
+  C4FM channel; cpgen's transfer writes it as one (and the YSF callsign).
 - RadioFoundry transfer checks the APRS frequency the radio uses afterwards; if it is not
   the codeplug's (the firmware keeps North America the first time), cpgen explains why and
   offers to set it.

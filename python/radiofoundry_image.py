@@ -4,8 +4,11 @@ open-firmware codeplug image (RadioFoundry docs/spec/open-firmware-cps.md, secti
 The radio's CPS shim (core/cps/cps_openfw.c) speaks the open-firmware CPS protocol and keeps
 its codeplug in that image, so a transfer is: read the radio's image, write cpgen's records
 into it here, write the changed sectors back (radiofoundry_cps.py). Everything cpgen does not
-own - calibration, the radio's own settings block, VFOs, boot melody, key assignment, the
-codeplug settings area at 0xE000 - stays exactly as read.
+own - calibration, the radio's own settings block, VFOs, boot melody, key assignment - stays
+exactly as read. The codeplug settings area at 0xE000 (RadioFoundry codeplug-settings.md, a
+key-value sector) is read and written only for RadioFoundry (SETTINGS_AREA): there cpgen
+replaces the channel tags (they belong to the channels, which cpgen replaces) and kind 103's
+YSF callsign record, and keeps every other key byte for byte.
 
 What cpgen owns is replaced as a whole: every channel, zone, contact, RX group list and APRS
 configuration. A generator has no notion of "the user's other channels", and the in-use
@@ -22,7 +25,8 @@ elsewhere in its data flash adds its offset on the wire only (radiofoundry_cps.p
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+import zlib
+from collections.abc import Collection, Mapping
 from typing import Any
 
 IMAGE_SIZE = 0x120000
@@ -33,6 +37,23 @@ FLASH = 0x20000  # the flash image's start in the image file (the STM32 "128 KB 
 # (open-firmware-cps.md 7.1, the ones qdmr transfers). Not the custom data (boot melody,
 # satellites) and not the codeplug settings area (keyed settings, the radio keeps its own).
 REGIONS = ((0x00080, 0x06060), (0x07500, 0x0B000), (0x9B000, 0xAEE60))
+# RadioFoundry's codeplug settings area (codeplug-settings.md 1-2): one sector, "RFKV".
+SETTINGS_AREA = (0x0E000, 0x0F000)
+KV_MAGIC = b"RFKV"
+KV_VERSION = 1
+KV_HEADER = 16
+# channel-modes.md 2-3, ysf-codeplug.md: channel n's tag key, kind 103 (YSF) and its
+# radio-wide record's key; tag flag bit 0 = transmit allowed.
+KV_CHANNEL_TAGS = (0x0400, 0x07FF)
+KIND_YSF = 103
+KV_YSF_RECORD = 0x0A00 + KIND_YSF
+TAG_NO_SYSTEM = 0xFF
+TAG_TX = 0x01
+
+
+def regions(settings_area: bool) -> tuple[tuple[int, int], ...]:
+    """The regions a transfer reads and writes; with RadioFoundry's settings area."""
+    return REGIONS + (SETTINGS_AREA,) if settings_area else REGIONS
 
 GENERAL = 0x00E0
 APRS_BASE = 0x1588
@@ -127,6 +148,82 @@ def _blank_channel() -> bytearray:
     return record
 
 
+def name_check(stored: bytes) -> int:
+    """channel-modes.md 2.2: FNV-1a 32 over the 16 stored name octets, everything from the
+    first 0x00 or 0xFF on taken as 0, the halves XORed."""
+    octets = bytearray(stored[:16].ljust(16, b"\0"))
+    for index, octet in enumerate(octets):
+        if octet in (0x00, 0xFF):
+            octets[index:] = bytes(16 - index)
+            break
+    value = 2166136261
+    for octet in octets:
+        value = ((value ^ octet) * 16777619) & 0xFFFFFFFF
+    return (value ^ (value >> 16)) & 0xFFFF
+
+
+def read_settings_area(image: bytes | bytearray) -> list[tuple[int, bytes]] | None:
+    """The area's entries in order; [] for an empty or bad area (codeplug-settings.md 2.3);
+    None for a newer version, which nobody may write."""
+    start, end = SETTINGS_AREA
+    area = bytes(image[start:end])
+    if area[:4] != KV_MAGIC:
+        return []
+    version, header, length = area[4], area[5], int.from_bytes(area[6:8], "little")
+    if version > KV_VERSION:
+        return None
+    if version != KV_VERSION or header < KV_HEADER or header + length > len(area):
+        return []
+    data = area[header:header + length]
+    if zlib.crc32(data) != int.from_bytes(area[8:12], "little"):
+        return []
+    entries, at = [], 0
+    while at < len(data):
+        if at + 4 > len(data):
+            return []
+        key, size = int.from_bytes(data[at:at + 2], "little"), int.from_bytes(data[at + 2:at + 4], "little")
+        if at + 4 + size > len(data):
+            return []
+        entries.append((key, data[at + 4:at + 4 + size]))
+        at += 4 + size
+    return entries
+
+
+def write_settings_area(image: bytearray, entries: list[tuple[int, bytes]]) -> None:
+    """A version 1 area with `entries`; the reserved continuation bytes kept as found."""
+    start, end = SETTINGS_AREA
+    data = b"".join(key.to_bytes(2, "little") + len(value).to_bytes(2, "little") + value for key, value in entries)
+    if KV_HEADER + len(data) > end - start:
+        raise RadioFoundryImageError(f"codeplug settings area full ({KV_HEADER + len(data)} of {end - start} bytes)")
+    reserved = bytes(image[start + 12:start + 16]) if image[start:start + 4] == KV_MAGIC else bytes(4)
+    header = (KV_MAGIC + bytes([KV_VERSION, KV_HEADER]) + len(data).to_bytes(2, "little")
+              + zlib.crc32(data).to_bytes(4, "little") + reserved)
+    image[start:end] = (header + data).ljust(end - start, b"\xff")
+
+
+def _ysf_record(old: bytes | None, callsign: str) -> bytes | None:
+    """Kind 103's radio-wide record (ysf-codeplug.md 1) with `callsign` over its front, the
+    bytes past it kept; None (removed) when empty and nothing else is in it."""
+    rest = old[10:] if old else b""
+    if not callsign and not rest:
+        return None
+    return callsign.encode("ascii")[:10].ljust(10, b"\0") + rest
+
+
+def _set_settings_area(image: bytearray, tags: dict[int, bytes], ysf_callsign: str) -> None:
+    entries = read_settings_area(image)
+    if entries is None:
+        raise RadioFoundryImageError("the radio's codeplug settings area is of a newer version - cpgen does not "
+                                     "write it (update cpgen)")
+    low, high = KV_CHANNEL_TAGS
+    old_ysf = next((value for key, value in entries if key == KV_YSF_RECORD), None)
+    kept = [(key, value) for key, value in entries if not low <= key <= high and key != KV_YSF_RECORD]
+    record = _ysf_record(old_ysf, ysf_callsign)
+    new = kept + sorted(tags.items()) + ([(KV_YSF_RECORD, record)] if record is not None else [])
+    if new != entries:
+        write_settings_area(image, new)
+
+
 def channel_address(number: int) -> tuple[int, int]:
     """(bank bitmap address, record address) of channel `number` (1..1024)."""
     index = number - 1
@@ -161,11 +258,14 @@ def _aprs_symbol(icon: str) -> tuple[int, int] | None:
 
 
 def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0,
-           roaming_sites: Collection[str] = ()) -> bytearray:
+           roaming_sites: Collection[str] = (), ysf: Mapping[str, bool] | None = None,
+           ysf_callsign: str = "") -> bytearray:
     """`base` (the radio's image as read) with cpgen's records from the qdmr `document`.
     `aprs_frequency_hz`: the band plan's APRS frequency for the APRS record (0 = none, the
-    radio keeps its own region). `roaming_sites`: channel names that get RadioFoundry's
-    Roaming flag (0x26 bit 0, radiofoundry.roaming_plan())."""
+    radio keeps its own region). RadioFoundry only (radiofoundry.transfer_plan()):
+    `roaming_sites` are the channel names that get the Roaming flag (0x26 bit 0); `ysf`, the
+    C4FM channels by name (value: may transmit), also means the settings area is written:
+    their tags, no other channel tag, and the YSF callsign."""
     image = bytearray(base)
     if len(image) < IMAGE_SIZE:
         image.extend(b"\xff" * (IMAGE_SIZE - len(image)))
@@ -190,6 +290,7 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
             raise RadioFoundryImageError(f"unknown {what} {key!r}")
         return table[str(key)]
 
+    tags: dict[int, bytes] = {}
     # Channels: every bank bitmap cleared, then each channel from a blank record.
     for bank in range(MAX_CHANNELS // CHANNELS_PER_BANK):
         bitmap = BANK0 if bank == 0 else BANK1 + (bank - 1) * BANK_STRIDE
@@ -214,6 +315,12 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
             record[0x22:0x24] = _tone_word(body.get("txTone")).to_bytes(2, "little")
         record[0x33] = flag4
         record[0x26] |= 0x01 if body.get("name") in roaming_sites else 0
+        if ysf is not None and body.get("name") in ysf:
+            # The safe stand-in (channel-modes.md 2.3): receive-only DMR, then the live tag.
+            record[0x18], record[0x33] = 1, record[0x33] | 0x04
+            tags[KV_CHANNEL_TAGS[0] + number - 1] = (
+                bytes([KIND_YSF, TAG_NO_SYSTEM]) + name_check(bytes(record[0:16])).to_bytes(2, "little")
+                + bytes([TAG_TX if ysf[body["name"]] else 0]) + bytes(3))  # DG-ID 0 both ways, DN
         record[0x2D] = aprs_ids.get(str(body.get("aprs", "")), 0)
         bitmap, address = channel_address(number)
         image[address:address + CHANNEL_SIZE] = record
@@ -300,13 +407,16 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
     # LUCZ (7.3.10): the last used channel of each zone and of All Channels back to the first.
     if bytes(image[LUCZ:LUCZ + 4]) == b"LUCZ":
         image[LUCZ + 4:LUCZ + 4 + MAX_ZONES + 2] = bytes(MAX_ZONES + 2)
+    if ysf is not None:
+        _set_settings_area(image, tags, ysf_callsign)
     return image
 
 
-def changed_sectors(image: bytes | bytearray, base: bytes | bytearray) -> list[tuple[int, int, int]]:
-    """(sector, start, end) for every sector part of REGIONS whose bytes differ from `base`."""
+def changed_sectors(image: bytes | bytearray, base: bytes | bytearray,
+                    areas: tuple[tuple[int, int], ...] = REGIONS) -> list[tuple[int, int, int]]:
+    """(sector, start, end) for every sector part of `areas` whose bytes differ from `base`."""
     jobs = []
-    for start, end in REGIONS:
+    for start, end in areas:
         for sector in range(start // SECTOR, (end + SECTOR - 1) // SECTOR):
             low, high = max(start, sector * SECTOR), min(end, (sector + 1) * SECTOR)
             if bytes(image[low:high]) != bytes(base[low:high]):

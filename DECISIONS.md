@@ -9948,3 +9948,17 @@ entry that says so instead (see #11).
      requester names the cause and the menu path, and offers APRS SET (region by frequency,
      else Custom plus the frequency). Not set without asking: the radio's APRS region is its
      owner's setting, and a revert channel may sit on the codeplug's frequency by design.
+
+593. **RadioFoundry C4FM channels: stand-in record plus channel tag, opt-in.** Owner:
+     "radiofoundry unterstützt c4fm. bau entsprechende Kanäle, wenn ein Relais das
+     unterstützt." The open-firmware record has no C4FM, so a YSF channel is the firmware's
+     own safe stand-in (receive-only DMR) plus a kind-103 tag in the codeplug settings area
+     (0xE000 "RFKV", `channel-modes.md` 2): the YAML and every other tool see a harmless
+     channel, cpgen's transfer writes the tag. The area is read, backed up and rewritten for
+     RadioFoundry only; cpgen drops every old channel tag there (they belong to channels it
+     replaces, and an old live tag on a same-named channel would turn it into another mode)
+     and keeps all other keys byte for byte. A restore writes the area only from a backup
+     that holds one, so an older backup can't wipe the radio's keys. C4FM is opt-in
+     (`model.opt_in_modes`, the mode filter must name it): on by default it added a channel
+     per C4FM repeater and made the owner's GD-88 refuse (three OV zones at 84-86 of 80),
+     and an update must not break a codeplug that generated before.

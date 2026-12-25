@@ -44,6 +44,14 @@ codeplug first, then "Open File" with the YAML, check and write.
   radio keeps the roaming flag of each zone in its settings, not in the codeplug, so the YAML
   import drops it and only cpgen's own transfer sets it (below). APRS over DMR is set with RadioFoundry's
   own tool, so only FM APRS goes into the file; the MD-380 gets none ("No APRS RX").
+- C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM when the
+  codeplug's mode filter names it (Zones > modes: FM, DMR and C4FM); without a filter there
+  is none, so an existing codeplug keeps its size. The open-firmware record knows FM and DMR
+  only: the YAML carries the firmware's stand-in, a receive-only DMR channel, and cpgen's own
+  transfer adds the channel tag that makes it C4FM (in the codeplug's settings area), plus
+  the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
+  repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: on the
+  owner's GD-88 three OV zones went past 80 channels.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
 - No CSV files: RadioFoundry's own CSV columns are not documented and its import removes
@@ -67,7 +75,9 @@ away and came back.
   backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
   opens such a file too.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
-  name (callsign) and the DMR ID. Calibration, the radio's settings, VFOs, key assignment and
+  name (callsign) and the DMR ID; on RadioFoundry also the channel tags and the YSF callsign
+  in the codeplug settings area (other keys there stay; the area is in the backup too, and a
+  backup restores it only if it holds one). Calibration, the radio's settings, VFOs, key assignment and
   RadioFoundry's own settings area stay as read.
 - APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
@@ -82,7 +92,7 @@ away and came back.
   flags follow the zone index and a new codeplug moves zones. Then the radio is put back on
   the zone, channel and VFO it was on. The sites are the zone's BrandMeister DMR channels
   (they get the channel's Roaming flag; the radio takes at most 16, with the talkgroup of the
-  channel you are on). `radiofoundry-roaming.json` next to the YAML holds the plan. After an
+  channel you are on). `radiofoundry-transfer.json` next to the YAML holds the plan. After an
   editor import, switch roaming on per zone on the radio (Tools > Roaming).
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.

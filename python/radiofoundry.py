@@ -25,13 +25,22 @@ since the editor would cut them anyway.
 What the YAML import drops (qdmr-yaml.html): scanLists, roaming, commercial, sms. Scanning
 is per zone on the radio (no scan-list object), so cpgen offers no scan lists. Roaming is a
 per-zone flag in the radio's settings, not in the codeplug (docs/spec/dmr-roaming.md 5.1:
-roam_zones, one bit per zone index): ROAMING_FILENAME lists each zone with its cpgen roaming
+roam_zones, one bit per zone index): TRANSFER_FILENAME lists each zone with its cpgen roaming
 flag, and cpgen's own transfer (radiofoundry_cps.py) sets the flags over the debug link
 after writing. The editor import can't. Sites: the firmware takes every DMR repeater channel
 of the zone with the same talk target, unless a channel of the zone has the open-firmware
 Roaming flag (channel record 0x26 bit 0, 5.2) - then only those. cpgen flags exactly the
 is_roaming_channel() ones (BrandMeister), the rule every renderer follows; a roaming zone
 without one is no roaming zone here, since the firmware would roam over DMR+ channels then.
+
+C4FM (YSF): the open-firmware channel record knows FM and DMR only. RadioFoundry stores a
+YSF channel as that record in its safe stand-in shape (receive-only DMR) plus a channel tag
+of kind 103 in the codeplug settings area (channel-modes.md 2, ysf-codeplug.md), and the YSF
+callsign in kind 103's radio-wide record. The YAML carries the stand-in (the editor and any
+other tool see a receive-only DMR channel, as the firmware intends); TRANSFER_FILENAME names
+the C4FM channels, and cpgen's transfer writes the tags (radiofoundry_image.encode()). DG-ID
+0 both ways (send 00, hear all): no source gives a repeater's DG-ID. A board whose air
+interface can't run YSF parks such a channel (channel-modes.md 6).
 APRS over DMR exists, but its destination is set with RadioFoundry's own debug tool, not in
 the codeplug - so dmr_aprs stays False. FM APRS is in the codeplug (positioning).
 
@@ -56,13 +65,16 @@ from dataclasses import dataclass
 
 import opengd77
 import qdmr
-from codeplug import Codeplug, is_roaming_channel, is_synthetic_aprs_channel
+from codeplug import Codeplug, is_roaming_channel, is_swl_callsign, is_synthetic_aprs_channel
 
 # The qdmr YAML file the Codeplug Editor opens ("Open File"), and the import notes next to it.
 CODEPLUG_FILENAME = "radiofoundry-codeplug.yaml"
 README_FILENAME = "README.md"
-# The zones' roaming flags and the roaming sites, for cpgen's own transfer (module docstring).
-ROAMING_FILENAME = "radiofoundry-roaming.json"
+# What only cpgen's own transfer writes (module docstring): the zones' roaming flags, the
+# roaming sites, the C4FM channels and the YSF callsign.
+TRANSFER_FILENAME = "radiofoundry-transfer.json"
+# ysf-codeplug.md 1: the YSF callsign, 10 characters of 0-9, A-Z, "-" and "/".
+YSF_CALLSIGN_LENGTH = 10
 
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
@@ -85,6 +97,10 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # The board's openfw_eeprom (physical flash address of the codeplug image), None = no
     # board in the RadioFoundry source yet, so nothing to program over the cable.
     cps_offset: int | None = 0
+    # C4FM (YSF) on top of OpenGD77's FM/DMR (module docstring), only when the codeplug's
+    # mode filter names it (codeplug._build_channels()).
+    modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM"})
+    opt_in_modes: frozenset[str] = frozenset({"C4FM"})
 
 
 STATUS_SUPPORTED = "supported"
@@ -165,16 +181,27 @@ def _notes(codeplug: Codeplug) -> str:
         "4. Check channels and zones in the editor, then write the codeplug to the radio.\n\n"
         "Included: FM/DMR channels, tones, RX-only flags, contacts, radio IDs, RX group lists, "
         "zones and the FM APRS configuration. Not included: scan lists - RadioFoundry scans a "
-        "zone itself. Roaming zones: the radio keeps them in its settings, so only cpgen's own "
-        f"transfer (Actions tab) switches them on (`{ROAMING_FILENAME}`); after an editor import, "
-        "switch roaming on per zone on the radio.\n"
+        "zone itself. Only cpgen's own transfer (Actions tab) writes, from "
+        f"`{TRANSFER_FILENAME}`: the roaming zones (the radio keeps them in its settings) and the "
+        "C4FM channels (in the editor they are receive-only DMR channels, the firmware's stand-in). "
+        "After an editor import, switch roaming on per zone on the radio and set C4FM channels "
+        "with the channel editor's Mode row.\n"
     )
 
 
-def roaming_plan(codeplug: Codeplug, max_channels_per_zone: int) -> dict:
-    """ROAMING_FILENAME's content: every zone in image order (the flags follow the zone
-    index) with its roaming flag, and the channel names that get the Roaming flag. A zone is
-    a roaming zone only with a roaming channel among the members the radio keeps."""
+def ysf_callsign(callsign: str) -> str:
+    """The YSF callsign record's text; empty (YSF receives only) for an SWL profile."""
+    if is_swl_callsign(callsign):
+        return ""
+    text = "".join(c for c in callsign.upper() if c.isascii() and (c.isalnum() or c in "-/"))
+    return text[:YSF_CALLSIGN_LENGTH]
+
+
+def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str) -> dict:
+    """TRANSFER_FILENAME's content: every zone in image order (the flags follow the zone
+    index) with its roaming flag; the channel names that get the Roaming flag (a zone is a
+    roaming zone only with a roaming channel among the members the radio keeps); the C4FM
+    channels with whether they may transmit; the YSF callsign."""
     zones, sites = [], []
     for zone in codeplug.zones:
         members = [channel for channel in zone.channels[:max_channels_per_zone] if is_roaming_channel(channel)]
@@ -182,7 +209,9 @@ def roaming_plan(codeplug: Codeplug, max_channels_per_zone: int) -> dict:
         zones.append({"name": zone.name, "roaming": roaming})
         if roaming:
             sites.extend(channel.name for channel in members if channel.name not in sites)
-    return {"zones": zones, "sites": sites}
+    ysf = [{"name": channel.name, "tx": not channel.listen_only} for channel in codeplug.channels
+           if channel.mode == "C4FM"]
+    return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign)}
 
 
 def _drop_aprs_channels(codeplug: Codeplug) -> None:
@@ -224,7 +253,8 @@ class RadioFoundry:
         codeplug.files = {
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),
             README_FILENAME: _notes(codeplug).encode("utf-8"),
-            ROAMING_FILENAME: json.dumps(roaming_plan(codeplug, model.max_channels_per_zone), ensure_ascii=False,
-                                         indent=1).encode("utf-8"),
+            TRANSFER_FILENAME: json.dumps(transfer_plan(codeplug, model.max_channels_per_zone,
+                                                        self.config.resolved_callsign()),
+                                          ensure_ascii=False, indent=1).encode("utf-8"),
         }
         return codeplug

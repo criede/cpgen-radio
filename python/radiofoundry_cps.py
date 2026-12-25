@@ -482,7 +482,7 @@ def _wait_codeplug(link: DebugLink, zone_count: int) -> dict[str, str]:
 
 def set_zone_roaming(link: DebugLink, zones: list[dict], progress: Progress) -> int:
     """Sets every zone's roaming flag as `zones` says ([{"name", "roaming"}], image order,
-    radiofoundry.roaming_plan()). Returns the number of flags switched. A firmware built
+    radiofoundry.transfer_plan()). Returns the number of flags switched. A firmware built
     without roaming is an error only when a zone should roam."""
     if link.view(VIEW_ROAM).get("roam.built") != "1":
         if any(zone.get("roaming") for zone in zones):
@@ -548,12 +548,13 @@ def _block(address: int, end: int) -> int:
     return min(READ_BLOCK, end - address, low - address if address < low else READ_BLOCK)
 
 
-def _read_regions(link: CpsLink, progress: Progress, cancelled: Cancelled) -> bytearray:
+def _read_regions(link: CpsLink, progress: Progress, cancelled: Cancelled,
+                  areas: tuple[tuple[int, int], ...] = rfimage.REGIONS) -> bytearray:
     image = rfimage.blank_image()
-    total = sum(end - start for start, end in rfimage.REGIONS)
+    total = sum(end - start for start, end in areas)
     done = 0
     link.opening(False)
-    for start, end in rfimage.REGIONS:
+    for start, end in areas:
         address = start
         while address < end:
             if cancelled():
@@ -590,17 +591,20 @@ def radio_info(device: str, offset: int) -> RadioInfo:
         return link.info()
 
 
-def backup_radio(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled) -> Path:
+def backup_radio(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
+                 radiofoundry: bool = False) -> Path:
+    """A RadioFoundry backup holds the codeplug settings area too (rfimage.SETTINGS_AREA)."""
     with CpsLink(device, offset) as link:
         link.info()
-        image = _read_regions(link, progress, cancelled)
+        image = _read_regions(link, progress, cancelled, rfimage.regions(radiofoundry))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bytes(image))
     return path
 
 
-def _write(link: CpsLink, image: bytes | bytearray, base: bytes | bytearray, progress: Progress) -> int:
-    jobs = rfimage.changed_sectors(image, base)
+def _write(link: CpsLink, image: bytes | bytearray, base: bytes | bytearray, progress: Progress,
+           areas: tuple[tuple[int, int], ...] = rfimage.REGIONS) -> int:
+    jobs = rfimage.changed_sectors(image, base, areas)
     if not jobs:
         return 0
     link.opening(True)
@@ -624,42 +628,52 @@ class TransferResult:
     link_error: str | None = None
 
 
-def _after_write(device: str, zone_count: int, roaming: dict | None, progress: Progress) -> tuple[int | None, int | None]:
+def _after_write(device: str, zone_count: int, plan: dict | None, progress: Progress) -> tuple[int | None, int | None]:
     """RadioFoundry's debug-link step after the write: roaming flags, then the APRS frequency."""
     with _open_debug_link(device, progress) as link:
         _wait_codeplug(link, zone_count)
-        switched = set_zone_roaming(link, list(roaming.get("zones") or []), progress) if roaming is not None else None
+        switched = set_zone_roaming(link, list(plan.get("zones") or []), progress) if plan is not None else None
         return switched, radio_aprs_frequency_hz(link)
 
 
 def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_frequency_hz: int,
-             progress: Progress, cancelled: Cancelled, roaming: dict | None = None,
-             debug_link: bool = False) -> TransferResult:
-    """Back up, encode, write. With `debug_link` (RadioFoundry), then the zones' roaming flags
-    (`roaming`: radiofoundry.roaming_plan()) and the radio's APRS frequency. The YAML is
-    encoded before anything is written, so a broken file never reaches the radio."""
+             progress: Progress, cancelled: Cancelled, plan: dict | None = None,
+             radiofoundry: bool = False) -> TransferResult:
+    """Back up, encode, write. RadioFoundry (`radiofoundry`): the codeplug settings area is
+    read and backed up too; `plan` (radiofoundry.transfer_plan()) adds the C4FM tags and
+    roaming sites to the image, and after the write the debug link sets the zones' roaming
+    flags and reads the radio's APRS frequency. The YAML is encoded before anything is
+    written, so a broken file never reaches the radio."""
+    areas = rfimage.regions(radiofoundry)
     with CpsLink(device, offset) as link:
         link.info()
-        base = _read_regions(link, progress, cancelled)
+        base = _read_regions(link, progress, cancelled, areas)
         backup = backup_dir / backup_filename()
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup.write_bytes(bytes(base))
-        image = rfimage.encode(document, base, aprs_frequency_hz, (roaming or {}).get("sites") or ())
-        sectors = _write(link, image, base, progress)
-    if not debug_link:
+        ysf = {str(entry["name"]): bool(entry.get("tx")) for entry in plan.get("ysf") or []} if plan else None
+        image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), ysf,
+                               str((plan or {}).get("ysf_callsign") or ""))
+        sectors = _write(link, image, base, progress, areas)
+    if not radiofoundry:
         return TransferResult(backup, sectors)
     try:
-        switched, radio_aprs_hz = _after_write(device, len(document.get("zones") or []), roaming, progress)
+        switched, radio_aprs_hz = _after_write(device, len(document.get("zones") or []), plan, progress)
     except (RadioFoundryCpsError, OSError) as exc:
         return TransferResult(backup, sectors, link_error=str(exc))
     return TransferResult(backup, sectors, switched, radio_aprs_hz)
 
 
-def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled) -> int:
+def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
+            radiofoundry: bool = False) -> int:
+    """The settings area goes back only from a backup that holds one: an older backup, or
+    one made without it, has blank bytes there, which would wipe the radio's keys."""
     saved = path.read_bytes()
     if len(saved) < rfimage.REGIONS[-1][1]:
         raise RadioFoundryCpsError(f"{path.name} is no RadioFoundry image (too short)")
+    start = rfimage.SETTINGS_AREA[0]
+    areas = rfimage.regions(radiofoundry and saved[start:start + 4] == rfimage.KV_MAGIC)
     with CpsLink(device, offset) as link:
         link.info()
-        base = _read_regions(link, progress, cancelled)
-        return _write(link, saved, base, progress)
+        base = _read_regions(link, progress, cancelled, areas)
+        return _write(link, saved, base, progress, areas)
