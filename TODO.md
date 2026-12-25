@@ -744,9 +744,47 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   place; special frequencies (air-to-air, retrieve/"Rückholer", ...) to tick, either into an
   existing zone or a separate one. Check whether AnyTone holds airband channels in one zone
   only (owner's assumption: no several zones) and propose the AnyTone layout.
+  Research (2026-12-25, nothing built):
+  - Radios: D890UV AM 108-145 (retailers) with its own `AMAir.CSV` (No., Frequency[MHz],
+    Name) and `AMZone.CSV` in the real export (`anytone_templates/d890uv`, LST slots 27/30);
+    real maximum unknown (template ends at No. 257 = VFO, do not use as a limit). D578UV:
+    separate air band bank of 100 entries with enable/scan bitmaps (dmr-tools 1.21 map), no
+    AM zones seen. D878UV/UVII: no airband (manual). D168UV: no (retailer). RadioFoundry:
+    no AM mode in the codeplug, an FM channel in 108-137 MHz is received in AM where the
+    board can (`AM_RX` on DM-32UV, DM-1801 Pro, D578UV, DM-36; GD-88 unfinished; not on
+    RT3S/MD-380/DM-1701/MD-9600; untested on a radio). OpenGD77: no AM (AT1846S). VR-N76:
+    AM 108-136 receive; per-channel AM over Bluetooth to check in `vgc_bluetooth.py`.
+  - The owner's assumption is wrong for the D890UV: the real `AMZone.CSV` has 7 AM zones,
+    members may repeat across zones. D578UV: one flat list.
+  - Data: openAIP exports (`s3.openaip.net/openaip-system-exports/de_apt.json`, no key,
+    CC BY-NC 4.0 - may be bundled in a free tool, not sold): 1369 German airfields, 883 with
+    frequencies, positions. OurAirports `airport-frequencies.csv` public domain but partly
+    stale. Prefer openAIP, credit it.
+  - Germany special frequencies (NfL 1-1524-18 / 1-1525-18, check the current AIP): air-to-air
+    122.540, 122.555, 130.430; glider retrieve 123.405; training 123.465; parachuting 126.730;
+    balloon 122.255; airship 134.005; emergency 121.500; SAR 123.100. 8.33 kHz channel names
+    are not the frequency (122.540 = 122.5417 MHz); which one the CPS wants is unknown.
+  - Proposal: model capability `airband_channels` (getattr); a codeplug section "Flugfunk"
+    with airfield zones like geo zones (airfields within a radius, their openAIP frequencies)
+    plus the special frequencies to tick; D890UV writes AMAir/AMZone, RadioFoundry writes
+    RX-only FM channels in 108-137, VR-N76 AM memory channels if Bluetooth allows.
 - [ ] FM broadcast stations: own section for radios with an FM broadcast receiver,
   configured like a geo max zone around a chosen place. Needs a data source for stations,
   frequencies and transmitter sites (to research).
+  Research (2026-12-25, nothing built):
+  - Radios: AnyTone D578/D878 FM bank of 100 frequencies (dmr-tools maps; `FM.CSV`
+    No., Frequency[MHz], Scan; D890UV adds Name, 87.6-108). RadioFoundry has no presets
+    (tune by hand), so nothing to write. OpenGD77, Hytera: none. VR-N76: has FM radio,
+    presets over Bluetooth unknown.
+  - Data: no open, complete German source. FMLIST/FMSCAN best but no licence or API (only
+    with written permission); Bundesnetzagentur XML only for a closed user group; ukwtv.de
+    and radiomap.eu private, no licence. Open: UK Ofcom TxParams VHF (OGL), Switzerland
+    BAKOM (opendata.swiss).
+  - Proposal: a user list like `manual_channels` plus import of the open national CSVs;
+    ask FMLIST for permission for DE/EU. With site + ERP: rough field strength
+    106.9 + 10 log10(ERP kW) - 20 log10(d km) dBµV/m, keep above ~54 dBµV/m within the radio
+    horizon, one frequency per programme, cut to the device limit (AnyTone 100). Owner to
+    decide the data source.
 
 ## MCP server and LLM assistant (hybrid) - plan
 
