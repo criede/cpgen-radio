@@ -675,6 +675,17 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   zone type (geo, DOK, Distrikt). A zone is an area with varying quality: proposals needed
   (best / worst / mean quality over the zone's hexagons, the count of hexagons reaching the
   repeater, or a user choice); cache it with the precomputation.
+  Proposal (2026-12-25, owner to choose): rank each repeater of a zone by its **coverage
+  share** - the part of the zone's hexagons that reach it at the zone's minimum quality
+  (`coverage_min_quality_percent`) - and cut the lowest share first; ties by **mean quality**
+  over the hexagons that reach it, then by distance. Why: "best" keeps a repeater that is
+  excellent in one corner only, "worst" is 0 for almost every repeater of a large zone, and
+  the mean alone ranks a repeater heard weakly everywhere above one heard well in half the
+  zone. The share comes from the per-hexagon lists the precomputation already caches, so it
+  costs no new propagation run; store it per zone with the zone cache. Options: (a) share +
+  mean as the default, (b) a zone setting "cut by: coverage share / mean quality / distance",
+  (c) distance stays for geo zones without coverage. Also lets DOK and Distrikt zones be cut
+  at all (today they refuse past 80/250 channels).
 - [x] MCP: full control over a codeplug's generated zones and all their properties, so the
   assistant can plan and apply proposals. Done: list_zones, get_zone, zone_options and the
   operations set_zone_option, set_zone_flag, set_geo_zone, remove_geo_zone, add_dok_zone,
