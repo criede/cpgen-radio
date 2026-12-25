@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README and QUICKSTART (both languages): a disclaimer - not fully tested, use at your own risk,
+  check everything before use, no warranty, liability limited as far as the law allows.
 - Band plans: 2 m APRS for Mexico (144.390 MHz) and South Korea (144.620 MHz). India has no
   national APRS frequency; set your regional one under "bandplans:".
 - przemienniki.net's copies of ukrepeater.net (UK) and SRAL (Finland) no longer count as a

@@ -5,6 +5,10 @@ Vom Download zum ersten Codeplug in wenigen Minuten. Im Programm: Hilfe → Schn
 
 *English version: [QUICKSTART.md](QUICKSTART.md)*
 
+> **Nutzung auf eigenes Risiko.** cpgen ist nicht vollständig getestet. Jeden erzeugten
+> Codeplug (Frequenzen, Ablagen, Töne, Leistung, Sendeerlaubnis) vor dem Laden ins Gerät und
+> vor dem Senden selbst prüfen. Keine Gewähr - siehe [Haftungsausschluss](README.de.md#haftungsausschluss).
+
 ## Was cpgen von dir wissen will
 
 Die eigene Situation: Was ist mein Rufzeichen? Welche Geräte habe ich? Wo halte ich mich

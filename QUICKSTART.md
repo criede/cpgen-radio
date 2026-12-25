@@ -5,6 +5,10 @@ From download to a first codeplug in a few minutes. In the app: Help → Quick S
 
 *Deutsche Fassung: [QUICKSTART.de.md](QUICKSTART.de.md)*
 
+> **Use at your own risk.** cpgen is not fully tested. Check every generated codeplug
+> (frequencies, offsets, tones, power, transmit permissions) yourself before you load it into
+> a radio or transmit with it. No warranty - see [Disclaimer](README.md#disclaimer).
+
 ## What cpgen needs from you
 
 Your own situation: What is my callsign? Which radios do I have? Where am I usually? Which

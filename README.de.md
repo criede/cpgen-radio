@@ -7,6 +7,10 @@ Kommandozeile.
 *English version: [README.md](README.md). Diese deutsche Fassung wird parallel zur
 englischen gepflegt.*
 
+> **Nutzung auf eigenes Risiko.** cpgen ist nicht vollständig getestet. Jeden erzeugten
+> Codeplug (Frequenzen, Ablagen, Töne, Leistung, Sendeerlaubnis) vor dem Laden ins Gerät und
+> vor dem Senden selbst prüfen. Keine Gewähr - siehe [Haftungsausschluss](#haftungsausschluss).
+
 ## Motivation
 
 Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die dort
@@ -1430,6 +1434,28 @@ Update wird gegen die SHA-256-Prüfsumme des Releases geprüft und bei Abweichun
 Siehe [AGENTS.md](AGENTS.md) für die Konventionen des Repos, [ARCHITECTURE.md](ARCHITECTURE.md)
 für das Zusammenspiel der Teile und [DECISIONS.md](DECISIONS.md) für die Gründe dahinter.
 [CHANGELOG_AI.md](CHANGELOG_AI.md) verzeichnet KI-gestützte Änderungen.
+
+## Haftungsausschluss
+
+cpgen ist freie Software, wird ohne Gewähr ("wie besehen") bereitgestellt und ist nicht
+vollständig getestet. Sie kann Fehler enthalten; die verwendeten Relaisdaten stammen von
+Dritten und können falsch, unvollständig oder veraltet sein. Soweit gesetzlich zulässig,
+wird keinerlei Gewährleistung oder Garantie übernommen, weder ausdrücklich noch
+stillschweigend, auch nicht für die Eignung zu einem bestimmten Zweck (GPL v3, Abschnitte 15
+und 16).
+
+Die Nutzung von cpgen und allem, was es erzeugt, erfolgt auf eigenes Risiko. Vor dem Laden
+eines Codeplugs ins Gerät und vor dem Senden ist alles selbst zu prüfen. Für den
+rechtmäßigen Betrieb des Funkgeräts ist allein die Nutzerin oder der Nutzer verantwortlich:
+nur auf Frequenzen, mit Leistungen und in Betriebsarten, die die eigene Zulassung oder die
+geltenden Vorschriften erlauben. cpgen leistet keine Rechtsberatung; seine Hinweise zu
+Vorschriften sind unverbindliche Informationen.
+
+Soweit gesetzlich zulässig, haften die Autoren nicht für Schäden aus der Nutzung von cpgen,
+einschließlich Schäden an Funkgeräten, Datenverlust oder behördlicher Folgen. Gesetzlich
+zwingende Haftung (insbesondere bei Vorsatz und grober Fahrlässigkeit, nach dem
+Produkthaftungsgesetz sowie bei Verletzung von Leben, Körper oder Gesundheit) bleibt
+unberührt.
 
 ## Lizenz
 

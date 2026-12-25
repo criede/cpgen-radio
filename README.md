@@ -5,6 +5,10 @@ current public repeater data and your own configuration. GUI and command line.
 
 *Deutsche Fassung: [README.de.md](README.de.md)*
 
+> **Use at your own risk.** cpgen is not fully tested. Check every generated codeplug
+> (frequencies, offsets, tones, power, transmit permissions) yourself before you load it into
+> a radio or transmit with it. No warranty - see [Disclaimer](#disclaimer).
+
 ## Motivation
 
 I want to pull out my radio almost anywhere in the world and work the repeaters I can reach there:
@@ -1357,6 +1361,24 @@ against the release's SHA-256 checksum and discarded if it does not match.
 See [AGENTS.md](AGENTS.md) for repo conventions, [ARCHITECTURE.md](ARCHITECTURE.md) for how
 the pieces fit together, and [DECISIONS.md](DECISIONS.md) for why they fit together that
 way. [CHANGELOG_AI.md](CHANGELOG_AI.md) tracks AI-assisted changes.
+
+## Disclaimer
+
+cpgen is free software, provided "as is" and not fully tested. It may contain errors, and the
+repeater data it uses comes from third parties and may be wrong, incomplete or out of date.
+To the extent permitted by applicable law, there is no warranty of any kind, express or
+implied, including fitness for a particular purpose (GPL v3, sections 15 and 16).
+
+You use cpgen and everything it generates at your own risk. Before you load a codeplug into a
+radio or transmit, check it yourself. You alone are responsible for operating your radio
+lawfully: only on frequencies, with powers and in modes your licence or the applicable rules
+permit. cpgen gives no legal advice; its notes on regulations are information without
+guarantee.
+
+To the extent permitted by law, the authors are not liable for any damage arising from the
+use of cpgen, including damage to radios, data loss or regulatory consequences. Liability
+that cannot be excluded by law (in particular for intent, gross negligence, and injury to
+life, body or health) remains unaffected.
 
 ## License
 
