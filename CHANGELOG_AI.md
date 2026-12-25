@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The packages ship the precomputed DOK reachability list (953 OV cells): a new user's
+  DOK zones no longer need the long Radio Horizon calculation first.
 - A generation reuses each country's merged repeater list while no source cache changed:
   no more re-merging (about a minute for many countries) and no repeated source warnings.
   Several codeplugs over the same country merge it only once per run.

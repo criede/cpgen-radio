@@ -235,6 +235,9 @@ def _pyinstaller_args(
         "--add-data", f"{ROOT / 'data' / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'dok-neighbors.json'}{';' if sys.platform == 'win32' else ':'}.",
+        # Shipped DOK reachability (dok_reachability.DEFAULT_PATH reads it from _MEIPASS).
+        # Without it a package silently computes every new user's DOK zones itself.
+        "--add-data", f"{ROOT / 'data' / 'dok-reachable.json'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cept-frequencies.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'bandplans.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         # Leaflet (with its BSD-2-Clause LICENSE), inlined into every map page - no CDN.
