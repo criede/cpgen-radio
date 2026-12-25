@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- przemienniki.net's copies of ukrepeater.net (UK) and SRAL (Finland) no longer count as a
+  second vote next to the original in frequency and status majorities.
 - A route split by country that leaves a country and comes back gets one zone per pass, in
   route order (`+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`), instead of one zone for both ends.
 - The cache of merged repeater lists no longer grows without limit: at most four lists per

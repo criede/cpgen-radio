@@ -10256,3 +10256,9 @@ entry that says so instead (see #11).
      country's channel lies between them and they are farther apart than the zone's
      diameter - otherwise sparse repeaters, and repeaters of both countries interleaving
      at a border, would cut one stay into many small zones.
+
+623. **A partner copy does not vote next to its original.** `RepeaterSource.copies`
+     (country -> original source keys); `repeaters._voting()` drops the copy from a group
+     that holds the original, so one original never counts twice in a majority. Without
+     the original (source switched off) the copy votes as usual. przemienniki.net: UK ->
+     ukrepeater, Finland -> sral; its Swedish data copies a list cpgen does not read.

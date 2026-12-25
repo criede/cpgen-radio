@@ -1059,7 +1059,7 @@ Mit cpgen mitgeliefert, ohne Download:
 | DL3EL-Liste über df6ax.de | Deutschland: die DARC-Relaisliste, FM mit Eingabefrequenz und CTCSS-Ton | Die Liste erzeugt Kanäle; die Netzdaten, die df6ax.de sammelt (BrandMeister, DMR+, FM-Funknetz, EchoLink), ergänzen nur Netze, Online-Status und einen fehlenden Ton. |
 | SRAL (automatic.sral.fi) | Finnland; nur nichtkommerzielle Nutzung | Erzeugt Kanäle. |
 | ukrepeater.net | Vereinigtes Königreich | Erzeugt Kanäle. |
-| przemienniki.net | Polen und Nachbarländer (teils Kopien anderer nationaler Listen) | Erzeugt Kanäle. |
+| przemienniki.net | Polen und Nachbarländer (teils Kopien anderer nationaler Listen) | Erzeugt Kanäle. Seine Kopien von ukrepeater.net (UK) und SRAL (Finnland) stimmen neben dem Original nicht mit ab. |
 | HearHam (hearham.com) | Weltweit, alle Betriebsarten | Erzeugt Kanäle. |
 | ircDDB (status.ircddb.net) | Im ircDDB-Netz registrierte D-Star-Relais, weltweit | Erzeugt Kanäle. |
 | EchoLink (echolink.org), FM-Funknetz (fmdash.dg7aa.de) | Knoten nur mit Ausgabefrequenz; alle 4 Stunden aktualisiert | Erzeugt nie einen Kanal; ergänzt Netz, Online-Status und einen fehlenden CTCSS-Ton (für Ein- und Ausgabe) bei einem Relais, das eine andere Quelle listet. |

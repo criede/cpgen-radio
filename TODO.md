@@ -506,9 +506,10 @@ Ground work:
   "Datenquellen" menu and a `SOURCES.txt` in every generated codeplug.
 - [x] Source attribution also in the codeplug PDF documentation (codeplug_pdf.py): already
   there, every page's footer names the sources behind the codeplug's channels.
-- [ ] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
+- [x] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
   and Finland, so one original can count twice in frequency and status majorities. Mark
-  such sources per country as non-voting copies.
+  such sources per country as non-voting copies. Done (`RepeaterSource.copies`, DECISIONS
+  #623): UK -> ukrepeater, Finland -> sral; Sweden has no original among cpgen's sources.
 - [ ] repeatermap.de mode details (researched 2026-12-21; owner 2026-12-25: postponed). The
   token API `api/v1/repeaters.php` returns only `id`, `call`, `locator`, `mode`, `rx`, `tx`,
   `remarks`, `qth`, `url`, `lat`, `lon` (the cache keeps the raw records, qdmr reads the same

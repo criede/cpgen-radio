@@ -78,6 +78,10 @@ class RepeaterSource:
     key: ClassVar[str] = ""
     label: ClassVar[str] = ""
     role: ClassVar[str] = ROLE_PRIMARY
+    # Country -> keys of the sources this one only copies there. Where such an original
+    # is in a group, this source does not vote (one original must not count twice in a
+    # frequency or status majority); without the original it votes as usual.
+    copies: ClassVar[dict[str, frozenset[str]]] = {}
     # None: every country. Otherwise the only countries the source has data for.
     countries: ClassVar[frozenset[str] | None] = None
     # True: one cache file per country (listed per country in the cache dialog).
@@ -718,6 +722,8 @@ class PrzemiennikiSource(_SingleFileSource):
     # Between repeatermap.de (20) and RepeaterBook (30): curated, but for several
     # countries only a copy of a national list.
     priority = {"frequency": 25, "ctcss": 25, "color_code": 25, "location": 25, "status": 25}
+    # Partner data it repeats (its own source notes; Sweden's original is no cpgen source).
+    copies = {"United Kingdom": frozenset({"ukrepeater"}), "Finland": frozenset({"sral"})}
 
     # The site's own language versions (verified 2026-12-22 from the entry page's
     # hreflang links and their "Korrektur melden"/"Report correction" forms): German on

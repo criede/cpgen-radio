@@ -1112,9 +1112,20 @@ def _enrich_sources(priorities: dict[str, Any]) -> frozenset[str]:
 
 def _voting(group: dict[str, Repeater], priorities: dict[str, Any]) -> dict[str, Repeater]:
     """The group without its enrich-only sources - the ones that vote on frequencies and
-    color code (an enrich source has no input frequency at all)."""
+    color code (an enrich source has no input frequency at all) - and without a partner copy
+    whose original is in the group (RepeaterSource.copies, DECISIONS #623)."""
     enrich = _enrich_sources(priorities)
-    return {source: repeater for source, repeater in group.items() if source not in enrich}
+    voting = {source: repeater for source, repeater in group.items() if source not in enrich}
+    return {
+        source: repeater for source, repeater in voting.items()
+        if not _copied_original_in(source, repeater, voting, priorities)
+    }
+
+
+def _copied_original_in(source: str, repeater: Repeater, voting: dict[str, Repeater], priorities: dict[str, Any]) -> bool:
+    copies = getattr(priorities.get(source), "copies", {}) or {}
+    originals = copies.get(normalize_country(repeater.country or ""), frozenset())
+    return any(original in voting for original in originals)
 
 
 def _fm_network_seen(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[str]:

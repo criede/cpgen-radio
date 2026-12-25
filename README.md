@@ -1005,7 +1005,7 @@ Shipped with cpgen, no download:
 | DL3EL list via df6ax.de | Germany: the DARC relay list, FM with input frequency and CTCSS tone | The list creates channels; the network data df6ax.de collects (BrandMeister, DMR+, FM-Funknetz, EchoLink) only adds networks, online state and a missing tone. |
 | SRAL (automatic.sral.fi) | Finland; non-commercial use only | Creates channels. |
 | ukrepeater.net | United Kingdom | Creates channels. |
-| przemienniki.net | Poland and neighbours (partly copies of other national lists) | Creates channels. |
+| przemienniki.net | Poland and neighbours (partly copies of other national lists) | Creates channels. Its copies of ukrepeater.net (UK) and SRAL (Finland) do not vote next to the original. |
 | HearHam (hearham.com) | Worldwide, all modes | Creates channels. |
 | ircDDB (status.ircddb.net) | D-Star repeaters registered with ircDDB, worldwide | Creates channels. |
 | EchoLink (echolink.org), FM-Funknetz (fmdash.dg7aa.de) | Nodes with their output frequency only; refreshed every 4 hours | Never creates a channel; adds the network, the online state and a missing CTCSS tone (for uplink and downlink) to a repeater another source lists. |
