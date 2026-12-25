@@ -9988,4 +9988,10 @@ entry that says so instead (see #11).
      first reads them (every zone walked as the roaming step does, then put back on the
      user's zone) into a `.settings.json` next to the `.bin`, and a restore sets them again
      after its reboot. A firmware without the debug link still gets its image backup, with
-     the reason logged, rather than no backup at all.
+     the reason logged, rather than no backup at all. Tested on the owner's GD-88: a radio
+     whose area was blank (0xFF) kept a C4FM tag after the restore, since the restore only
+     wrote areas with the RFKV magic. The `.settings.json` now says the area was read
+     (`settings_area`), and such a blank area goes back as a valid area with no entries:
+     the firmware keeps its own sector against a blank one on purpose
+     (`codeplug-settings.md` 6, so tools without the area never erase keys), and the
+     read-back verify then fails.

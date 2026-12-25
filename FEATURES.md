@@ -104,6 +104,8 @@ away and came back.
   DMR destination). So every backup, the one before a transfer too, first reads them over
   the debug link into a `.settings.json` next to the `.bin`, and "Restore backup…" sets them
   again after the restart. An older firmware without the debug link still gets its `.bin`.
+  A restore also clears C4FM tags a transfer added to a radio that had none (it writes an
+  empty settings area; the firmware ignores a blank one on purpose).
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.
 - Offered for radios with a board in the RadioFoundry source (it tells cpgen where the

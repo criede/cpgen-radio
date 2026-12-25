@@ -650,7 +650,7 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   the codeplug: debug link RADIO op 3 select zone, op 26 zone on/off, then back to the
   user's zone; RadioFoundry `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
   follow the zone index, so every zone must be set, on or off. Done (DECISIONS #591);
-  still to test on the owner's GD-88 (ask first).
+  tested on the owner's GD-88 (2026-12-25: two zones switched on, restored after).
 - [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
   generation downloads current orbital elements and installs them with the codeplug where
   cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).
@@ -658,18 +658,20 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
   keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record.
   Done for RadioFoundry over the debug link's APRS SET (field 9 via, 10 DMR destination):
-  codeplug setting "APRS senden über", set by the transfer (DECISIONS #595). Test on the
-  GD-88 still open. Interval, SmartBeaconing etc. could follow the same way if wanted.
+  codeplug setting "APRS senden über", set by the transfer (DECISIONS #595). Tested on the
+  owner's GD-88 (2026-12-25): via both, destination 262999. Interval, SmartBeaconing etc. could follow the same way if wanted.
 - [x] RadioFoundry backups keep the radio settings outside the image (roaming per zone,
   APRS region/frequency/send-via/DMR destination) in a `.settings.json`; a restore sets them
   again (DECISIONS #595). Owner: "Einstellungen ausserhalb des Codeplugs wie roaming auch
   sichern und zurücksichern".
 - [x] Check the APRS frequency on the radio during a transfer; if it differs from the
   codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
-  Done for RadioFoundry (DECISIONS #592), offers to set it; test on the GD-88 still open.
+  Done for RadioFoundry (DECISIONS #592), offers to set it; GD-88 read 144.800 MHz right
+  (2026-12-25), the "set now" path is tested only offline.
   OpenGD77 has no debug link to read it.
 - [x] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM. Done, opt-in via
-  the mode filter (DECISIONS #593); test on the GD-88 open. DOK zones are not cut to the
+  the mode filter (DECISIONS #593); on the GD-88 (2026-12-25) the channel tag and the YSF
+  callsign landed in the settings area; not yet listened on air. DOK zones are not cut to the
   radio's 80 channels yet (with C4FM three of the owner's went to 84-86): see the zone
   overflow item below.
 - [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA

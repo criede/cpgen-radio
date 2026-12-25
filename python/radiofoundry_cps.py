@@ -619,15 +619,19 @@ def settings_path(backup: Path) -> Path:
 
 def _save_radio_settings(device: str, backup: Path, progress: Progress) -> str | None:
     """Saves read_radio_settings() next to `backup`; returns why that failed (the backup of
-    the image itself goes on then: an older firmware may have no debug link)."""
+    the image itself goes on then: an older firmware may have no debug link). The file is
+    written either way: its "settings_area" says the .bin holds the settings area as read,
+    so a blank one there is the radio's real state, not an older backup without it."""
+    error = None
     try:
-        settings = read_radio_settings(device, progress)
+        settings: dict = read_radio_settings(device, progress)
     except (RadioFoundryCpsError, OSError) as exc:
-        return str(exc)
+        error, settings = str(exc), {"zones": None, "aprs": None, "error": str(exc)}
+    settings["settings_area"] = True
     path = settings_path(backup)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
-    return None
+    return error
 
 
 def radio_aprs_frequency_hz(link: DebugLink) -> int | None:
@@ -807,22 +811,33 @@ class RestoreResult:
 
 def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
             radiofoundry: bool = False) -> RestoreResult:
-    """The settings area goes back only from a backup that holds one: an older backup, or
-    one made without it, has blank bytes there, which would wipe the radio's keys. The radio
-    settings saved with it (settings_path()) go back after the reboot."""
-    saved = path.read_bytes()
+    """The settings area goes back only from a backup that holds one (its magic, or the
+    saved settings say it was read: a blank area is then the radio's real state, and keys a
+    transfer added since, such as C4FM tags, must go). An older backup, made without it, has
+    blank bytes there, which would wipe the radio's keys. A blank area read that way goes
+    back as a valid area with no entries: the radio keeps its own sector against a blank one
+    (codeplug-settings.md 6, so old tools never erase keys) and the verify would fail. The
+    radio settings saved with it (settings_path()) go back after the reboot."""
+    saved: bytes | bytearray = path.read_bytes()
     if len(saved) < rfimage.REGIONS[-1][1]:
         raise RadioFoundryCpsError(f"{path.name} is no RadioFoundry image (too short)")
     settings = None
     if radiofoundry and settings_path(path).is_file():
         settings = json.loads(settings_path(path).read_text(encoding="utf-8"))
+    if not isinstance(settings, dict):
+        settings = None
     start = rfimage.SETTINGS_AREA[0]
-    areas = rfimage.regions(radiofoundry and saved[start:start + 4] == rfimage.KV_MAGIC)
+    has_area = saved[start:start + 4] == rfimage.KV_MAGIC
+    read_blank = radiofoundry and not has_area and bool(settings and settings.get("settings_area"))
+    if read_blank:
+        saved = bytearray(saved)
+        rfimage.write_settings_area(saved, [])
+    areas = rfimage.regions(radiofoundry and (has_area or read_blank))
     with CpsLink(device, offset) as link:
         link.info()
         base = _read_regions(link, progress, cancelled, areas)
         sectors = _write(link, saved, base, progress, areas)
-    if not isinstance(settings, dict):
+    if settings is None or (settings.get("zones") is None and not settings.get("aprs")):
         return RestoreResult(sectors)
     zones = settings.get("zones")
     try:
