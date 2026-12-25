@@ -2025,6 +2025,9 @@ def build_codeplug_channels(
 
         publish(ZoneProgress("zones", status="waiting"))
         codeplug.coverage_notes = {}
+        # Owner: how many candidates the shipped DOK list does not cover, per zone and for
+        # the codeplug (radiohorizon_zones.unshipped_summary(), DECISIONS #580).
+        unshipped_all: list = []
         for target, key, name, parts, candidates, quality, contained in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
             if coverage_cpgen_config.log_level == "DEBUG":
@@ -2049,12 +2052,21 @@ def build_codeplug_channels(
                     "(Stand {date}).",
                     count=result.shipped_verdict_count, date=result.shipped_as_of,
                 )
+            unshipped_text = radiohorizon_zones.unshipped_summary(result.unshipped_repeaters)
+            if unshipped_text is not None:
+                unshipped_all.extend(result.unshipped_repeaters)
+                log_levels.log(f"[{label}] Zone {name}: {i18n.render(unshipped_text, translate=i18n.english)}",
+                               level="INFO")
             if (not result.cache_hit and result.support_point_count > 0
                     and result.outside_candidate_count > 0):
                 calculated_zones += 1
                 calculation_seconds += time.monotonic() - zone_started
             completed_zones += 1
             publish(ZoneProgress("zone", zone=name, status="done"))
+        unshipped_text = radiohorizon_zones.unshipped_summary(unshipped_all)
+        if unshipped_text is not None:
+            log_levels.log(f"[{label}] All zones: {i18n.render(unshipped_text, translate=i18n.english)}",
+                           level="INFO")
     elif zone_progress is not None:
         zone_progress(ZoneProgress("zones", codeplug=label, status="done"))
 

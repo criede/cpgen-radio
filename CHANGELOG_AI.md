@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Calculate Channels" and the generation log say per zone and per codeplug how many
+  repeaters the shipped DOK list does not cover and why: only in sources the list was not
+  built from (counted per source, e.g. repeatermap.de, RepeaterBook), or another
+  callsign/band or new.
 - The merged repeater list is stored once per country for all codeplugs; a codeplug's own
   manual channels are added afterwards. Codeplugs with different own channels no longer
   merge every country again. The geo-zone and source maps use the same stored list.

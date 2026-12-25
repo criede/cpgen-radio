@@ -96,6 +96,11 @@ def shipped_cell(digest: str, path: Path = DEFAULT_PATH) -> ShippedCell | None:
     return _load(Path(path))[0].get(digest)
 
 
+def shipped_sources(path: Path = DEFAULT_PATH) -> frozenset[str]:
+    """Keys of the repeater sources the list was built from (its meta)."""
+    return frozenset(str(key) for key in _load(Path(path))[1].get("sources") or [])
+
+
 def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], known: Iterable[str]) -> None:
     """`cells`: {digest: {"doks": [...], "reachable": [band keys]}}. Reachable keys are stored
     as indexes into the sorted `known` list (a few hundred KB instead of several MB)."""

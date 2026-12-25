@@ -206,6 +206,9 @@ rebuilt monthly). It applies only while the cell outline, station values, antenn
 minimum quality and algorithm are exactly the defaults it was built with; then OV and
 Distrikt zones compute only repeaters the list does not know. Own results always win. The
 zone's tooltip in the codeplug view and the log name the list and its date when it was used.
+The list is built from the sources without a key only. A repeater found only in
+repeatermap.de, RepeaterBook or Open Repeater has no entry and is computed on your machine
+once; the log says per zone and per codeplug how many, by source.
 When a codeplug with DOK or Distrikt zones uses other values, the "Calculate Channels" and
 generation windows show a yellow warning naming them, each marked "local" (the codeplug's
 own setting) or "global", with **Reset to defaults**: it sets the defaults where each value

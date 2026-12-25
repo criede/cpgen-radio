@@ -9788,3 +9788,13 @@ entry that says so instead (see #11).
      `add_manual_channels()` puts a codeplug's own channels on top of a fresh copy. The
      run memo in `cpgen` is keyed the same way. The GUI's map workers use the stored list
      too instead of merging again.
+
+580. **The log names the repeaters the shipped DOK list does not cover.** Owner: show in
+     calculation and generation how many are not covered because they are only in sources
+     the list does not contain. The cloud build reads keyless sources only (#569), so a
+     repeater only in repeatermap.de, RepeaterBook or Open Repeater has no shipped verdict
+     and is computed locally once. `ZoneRepeaterResult.unshipped_repeaters` (per cell,
+     united over a zone's cells), `unshipped_summary()` splits them by `Repeater.sources`
+     against the list's own `meta.sources`: only in missing sources (counted per source) or
+     anything else (another callsign/band, new since the build). Per cell DEBUG, per zone
+     and per codeplug INFO.

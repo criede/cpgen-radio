@@ -373,6 +373,67 @@ class ZoneRepeaterResult:
     # here, and that list's build date - shown in the log and the zone's tooltip (owner).
     shipped_verdict_count: int = 0
     shipped_as_of: str = ""
+    # Outside candidates the shipped list (for this zone's cells) does not know - computed
+    # here once, then cached (unshipped_summary()).
+    unshipped_repeaters: tuple[Any, ...] = ()
+
+
+def _not_in_shipped_list(
+    candidates: Iterable[Any], polygons: Sequence[Sequence[tuple[float, float]]],
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
+    use_shipped: bool,
+) -> tuple[Any, ...]:
+    """Candidates the shipped list has no verdict for, when it has this cell at all."""
+    if not use_shipped:
+        return ()
+    import dok_reachability
+
+    shipped = dok_reachability.shipped_cell(zone_verdict_digest(
+        [list(polygon) for polygon in polygons], repeater_station, radio_station,
+        repeater_height_m, radio_height_m, minimum_quality_percent,
+    ))
+    if shipped is None:
+        return ()
+    return tuple(
+        repeater for repeater in candidates
+        if dok_reachability.repeater_band_key(repeater) not in shipped.known
+    )
+
+
+def unshipped_summary(repeaters: Iterable[Any]) -> dict[str, Any] | None:
+    """i18n.message: how many repeaters the shipped DOK list does not cover, and why - only in
+    sources its keyless build does not read (counted per source), or listed under another
+    callsign/band. Owner: shown in the calculation and generation windows (DECISIONS #580).
+    None when there are none."""
+    import dok_reachability
+    import i18n
+    import repeater_sources
+
+    unique = {_repeater_key(repeater): repeater for repeater in repeaters}
+    if not unique:
+        return None
+    shipped_sources = dok_reachability.shipped_sources()
+    labels = {
+        str(source_class.key): str(source_class.label) for source_class, _method in repeater_sources.SOURCE_CLASSES
+    }
+    by_source: dict[str, int] = {}
+    other = 0
+    for repeater in unique.values():
+        keys = set(getattr(repeater, "sources", None) or {}) - {"manual"}
+        if keys and not keys & shipped_sources:
+            for key in keys:
+                name = labels.get(str(key), str(key))
+                by_source[name] = by_source.get(name, 0) + 1
+        else:
+            other += 1
+    return i18n.message(
+        "{count} Relais nicht in der mitgelieferten DOK-Liste, werden selbst gerechnet: {missing} "
+        "nur in nicht enthaltenen Datenquellen ({sources}), {other} mit anderem Rufzeichen/Band "
+        "oder neu.",
+        count=len(unique), missing=len(unique) - other, other=other,
+        sources=", ".join(f"{name} {count}" for name, count in sorted(by_source.items())) or "-",
+    )
 
 
 @dataclass(frozen=True, init=False)
@@ -2586,6 +2647,10 @@ def select_repeaters_for_zone(
             inside_repeaters=tuple(inside),
             accepted_outside_repeaters=tuple(accepted),
             rejected_outside_repeaters=tuple(rejected_outside),
+            unshipped_repeaters=_not_in_shipped_list(
+                [*accepted, *rejected_outside], polygons, repeater_station, radio_station,
+                repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
+            ),
         )
 
     _check_cancelled()
@@ -2619,6 +2684,16 @@ def select_repeaters_for_zone(
         f"Zone {zone_name}: {len(inside)} repeaters inside; {len(outside)} outside candidates "
         f"up to {MAX_CANDIDATE_DISTANCE_KM:g} km are checked by distance."
     )
+
+    unshipped = _not_in_shipped_list(
+        [repeater for _distance, repeater in outside], polygons, repeater_station, radio_station,
+        repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
+    )
+    unshipped_text = unshipped_summary(unshipped)
+    if unshipped_text is not None:
+        import i18n
+
+        report(f"Zone {zone_name}: {i18n.render(unshipped_text, translate=i18n.english)}", level="DEBUG")
 
     # Per-candidate verdicts (see _zone_verdict_cache_path()): only candidates without one
     # are evaluated below. With every verdict known, the H3 grid and DEM are skipped too.
@@ -2720,6 +2795,7 @@ def select_repeaters_for_zone(
             rejected_outside_repeaters=tuple(rejected_outside),
             shipped_verdict_count=shipped_count,
             shipped_as_of=shipped_as_of,
+            unshipped_repeaters=unshipped,
         )
     if getattr(_cached_only_context, "active", False):
         raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
@@ -3239,6 +3315,7 @@ def select_repeaters_for_zone(
         rejected_outside_repeaters=tuple(rejected_outside),
         shipped_verdict_count=shipped_count,
         shipped_as_of=shipped_as_of,
+        unshipped_repeaters=unshipped,
     )
     plan_cache.flush()  # also covers runs without the Rust prewarm (which flushes earlier)
     if not shipped_count:
@@ -3343,4 +3420,7 @@ def select_repeaters_for_zone_parts(
         rejected_outside_repeaters=tuple(rejected.values()),
         shipped_verdict_count=sum(result.shipped_verdict_count for result in results),
         shipped_as_of=max((result.shipped_as_of for result in results), default=""),
+        unshipped_repeaters=tuple({
+            _repeater_key(r): r for result in results for r in result.unshipped_repeaters
+        }.values()),
     )

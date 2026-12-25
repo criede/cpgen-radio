@@ -290,6 +290,8 @@ _CATALOG_EN: dict[str, str] = {
     "▶ Codeplug generieren": "▶ Generate Codeplug",
     "Prüfen": "Check",
     "Nur diese Datenquelle live prüfen.": "Check only this data source live.",
+    "{count} Relais nicht in der mitgelieferten DOK-Liste, werden selbst gerechnet: {missing} nur in nicht enthaltenen Datenquellen ({sources}), {other} mit anderem Rufzeichen/Band oder neu.":
+        "{count} repeaters not in the shipped DOK list, computed here: {missing} only in sources it does not contain ({sources}), {other} under another callsign/band or new.",
     "⏱️ Rechenintensive Zonen bei {codeplug}:":
         "⏱️ Computing-intensive zones in {codeplug}:",
     "Geo-Zone „{zone}“: Die Funkabdeckung wird selbst gerechnet; vorberechnet sind nur OV-Zellen, die ganz darin liegen. Schneller: eine OV-Zone mit Nachbarschaft (Tab „DOK-Zonen (Voronoi)“) - deren OV-Zellen sind vorberechnet.":
