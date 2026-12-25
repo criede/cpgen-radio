@@ -3414,4 +3414,12 @@ _CATALOG_EN: dict[str, str] = {
     'nicht gehört': 'not heard',
     'Crew aktiv': 'crew active',
     'APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle 1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad ist der Alias des Satelliten, kein WIDE.': "APRS via satellite: send a position beacon only during a pass and at most every 1-2 minutes (PTT on the satellite screen sends one at once); the path is the satellite's alias, no WIDE.",
+    'Lizenziert unter der GNU General Public License v3 (GPLv3) - die Datei LICENSE liegt dem Programm bei.': 'Licensed under the GNU General Public License v3 (GPLv3) - the LICENSE file comes with the program.',
+    'Geländedaten: Copernicus WorldDEM-30 © DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA; alle Rechte vorbehalten.': 'Terrain data: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.',
+    'DOK-Positionen: GeoNames (CC BY 4.0). APRS-Symbole: hessu/aprs-symbols über OK-DMR/aprs-symbols.': 'DOK positions: GeoNames (CC BY 4.0). APRS symbols: hessu/aprs-symbols via OK-DMR/aprs-symbols.',
+    'Lizenzen Dritter…': 'Third-party licenses…',
+    'Lizenzen Dritter': 'Third-party licenses',
+    'Über Qt…': 'About Qt…',
+    'Über Qt': 'About Qt',
+    'cpgen steht unter der GPLv3. Diese Programme und Daten anderer liegen bei, jeweils unter ihrer eigenen Lizenz.': 'cpgen is licensed under the GPLv3. These programs and data by others come with it, each under its own license.',
 }

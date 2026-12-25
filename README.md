@@ -1327,3 +1327,10 @@ against the release's SHA-256 checksum and discarded if it does not match.
 See [AGENTS.md](AGENTS.md) for repo conventions, [ARCHITECTURE.md](ARCHITECTURE.md) for how
 the pieces fit together, and [DECISIONS.md](DECISIONS.md) for why they fit together that
 way. [CHANGELOG_AI.md](CHANGELOG_AI.md) tracks AI-assisted changes.
+
+## License
+
+cpgen is licensed under the GNU General Public License v3 ([LICENSE](LICENSE)).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names the software, data and formats of
+others that it ships or builds on; every package also carries their license texts
+(`THIRD_PARTY_LICENSES.txt`, also under Help > About cpgen Radio > "Third-party licenses…").

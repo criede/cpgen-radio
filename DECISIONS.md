@@ -10141,3 +10141,22 @@ entry that says so instead (see #11).
      the backup next to a RadioFoundry install is only the inventory (IDs, epochs) and the
      frequency profiles: the radio gives no TLE line back. A test on the owner's GD-88 needs
      the owner's consent to leave satellites on it.
+
+610. Every package carries the license texts of what it bundles. An audit found the zip,
+     setup and dmg shipped no license at all, not even cpgen's GPL; PySide6's wheels carry
+     only LicenseRef-Qt-Commercial.txt, the wrong license for this use. MIT, BSD, Apache,
+     MPL, ISC, Unicode and Zlib all require their notice in a binary copy, and the LGPL needs
+     its text and replaceable Qt libraries (onedir keeps them separate files). The list is
+     generated at build time from what is installed and from `cargo metadata`, not kept by
+     hand, so a new dependency cannot be forgotten; the build fails when no crate is listed.
+     The source checkout builds the Python part live for the About dialog. Copernicus DEM's
+     licence asks for one exact credit line; it is in the About dialog and
+     THIRD_PARTY_NOTICES.md. pyserial's wheel has no license file, so its text is kept in
+     LICENSES/.
+
+611. The satellite selection is a codeplug section tab "Satelliten", not a row of the
+     identity form (owner request). The tab is hidden for a radio that takes no satellites;
+     `SatelliteSelectionEditor.set_model()` returns whether to show it, because a tab page
+     that hides itself leaves its tab behind, empty. This supersedes the placement in #606.
+     The GD-88 test of #609 was done on 2026-12-25 with the owner's consent: ISS, SO-50 and
+     AO-91 stay on it.

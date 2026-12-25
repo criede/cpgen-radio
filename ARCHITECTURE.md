@@ -1687,6 +1687,12 @@ Dependencies are in `pyproject.toml` (groups `runtime` and `build`), locked with
 `uv.lock`; the release jobs run `uv sync --locked --group build`. Actions are pinned to
 commit SHAs and Dependabot proposes updates (DECISIONS #521). Each job writes a
 `<file>.sha256` per asset, which the GUI's update download checks (#522).
+`build_portable.py` writes THIRD_PARTY_LICENSES.txt (`third_party_licenses.py`: the runtime
+group's installed packages with their dist-info license files, Python's own license, and
+every crate `cargo metadata` resolves for the build platform with the license files of its
+source) and ships it with LICENSE and LICENSES/ under `_internal` (for the About dialog) and
+at the top of the folder. The setup shows LICENSE before installing, the dmg carries both
+files beside the app (#610).
 
 `build_portable.py` runs PyInstaller (`--onedir --windowed`) to produce a portable
 `dist/cpgen/` folder (optionally zipped). It builds `radiohorizon_precompute` with Cargo in

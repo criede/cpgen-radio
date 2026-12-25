@@ -14,7 +14,13 @@ before the tag is pushed, not after.
   codeplug's "Satelliten" section (bands, modes and capacity of the radio; AMSAT status per
   day), install them with fresh orbital data without the codeplug - from that section, the
   codeplug viewer's Actions or the codeplug tab's context menu. OpenGD77 also gets its clock
-  set. New device property: number of satellites (README device table).
+  set. New device property: number of satellites (README device table). The selection has
+  its own codeplug tab "Satelliten".
+- Licenses: every package (zip, setup, dmg) now carries cpgen's LICENSE, the LGPL-3.0 text
+  for Qt and THIRD_PARTY_LICENSES.txt with the license texts of all bundled Python packages,
+  Python and the Rust crates. The setup shows the GPL before installing. The About dialog
+  has "Lizenzen Dritter…" and "Über Qt…" and names Copernicus DEM, GeoNames and the APRS
+  symbols. THIRD_PARTY_NOTICES.md lists the data, assets and formats cpgen builds on.
 - New AnyTone model AT-D168UV.
 - Cutting a full zone by coverage share uses the same fine cells and path losses as the
   reachability check; the shipped DOK list carries per-cell coverage counts, so OV and

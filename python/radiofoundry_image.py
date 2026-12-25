@@ -17,6 +17,10 @@ blank record (site/static/js/codeplug/records.js blankChannel()), not from the o
 that number: numbers shift between generations, and an old record's vendor bytes belong to a
 different channel.
 
+Record layouts and defaults here follow RadioFoundry's sources (MIT License, Copyright (c)
+2026 The RadioFoundry Authors, https://github.com/radiofoundry/radiofoundry); credited in
+THIRD_PARTY_NOTICES.md.
+
 Addresses here are image addresses: the EEPROM image at 0, the flash image at +0x20000 - the
 layout cps_client.py and the web editor keep in their .bin files. A radio whose codeplug sits
 elsewhere in its data flash adds its offset on the wire only (radiofoundry_cps.py).

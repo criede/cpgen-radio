@@ -1,4 +1,6 @@
 """Write a generated RadioFoundry codeplug into the radio over its serial CPS port.
+Protocol details follow RadioFoundry's sources (MIT License, Copyright (c) 2026 The
+RadioFoundry Authors); credited in THIRD_PARTY_NOTICES.md.
 
 The protocol is the open-firmware CPS protocol RadioFoundry's shim speaks (RadioFoundry
 docs/spec/open-firmware-cps.md 1-2, core/cps/cps_openfw.c), the same one its own

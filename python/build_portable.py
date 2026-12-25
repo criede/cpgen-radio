@@ -160,6 +160,7 @@ def build_exe() -> Path:
     icon_path = build_icon()
     version_path = write_version_file()
     rust_worker = build_rust_worker()
+    write_license_notices()
 
     import PyInstaller.__main__
 
@@ -169,9 +170,32 @@ def build_exe() -> Path:
     ))
     app_dir = DIST_DIR / APP_NAME
     verify_bundled_rust_worker(app_dir)
+    copy_licenses_beside(app_dir)
     add_cli(app_dir, icon_path, version_path, rust_worker)
     add_cli(app_dir, icon_path, version_path, rust_worker, name=MCP_NAME, entry=PYTHON_DIR / "cpgen_mcp.py")
     return app_dir
+
+
+def write_license_notices() -> Path:
+    """THIRD_PARTY_LICENSES.txt for this build's packages and crates (third_party_licenses.py):
+    every package must carry the notice texts of what it bundles (DECISIONS #610)."""
+    sys.path.insert(0, str(PYTHON_DIR))
+    import third_party_licenses
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    path = third_party_licenses.write(BUILD_DIR / third_party_licenses.NOTICE_FILE)
+    if "(Rust crate)" not in path.read_text(encoding="utf-8"):
+        raise RuntimeError(f"{path} lists no Rust crate - is cargo on PATH?")
+    print(f"Wrote {path}")
+    return path
+
+
+def copy_licenses_beside(app_dir: Path) -> None:
+    """The same texts at the top of the folder, where a user of the zip finds them (PyInstaller
+    puts --add-data under _internal)."""
+    shutil.copy2(ROOT / "LICENSE", app_dir / "LICENSE")
+    shutil.copy2(BUILD_DIR / "THIRD_PARTY_LICENSES.txt", app_dir / "THIRD_PARTY_LICENSES.txt")
+    shutil.copytree(ROOT / "LICENSES", app_dir / "LICENSES", dirs_exist_ok=True)
 
 
 def add_cli(
@@ -248,10 +272,14 @@ def _pyinstaller_args(
         "--add-data",
         f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
         "--add-binary", f"{rust_worker}{';' if sys.platform == 'win32' else ':'}.",
+        # Licenses (DECISIONS #610): read by the About dialog from _MEIPASS.
+        "--add-data", f"{ROOT / 'LICENSE'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'LICENSES'}{';' if sys.platform == 'win32' else ':'}LICENSES",
+        "--add-data", f"{BUILD_DIR / 'THIRD_PARTY_LICENSES.txt'}{';' if sys.platform == 'win32' else ':'}.",
     ]
     # The user documents the GUI's "Hilfe" menu shows (config_gui.DOCS_DIR).
     for doc in ("README.md", "README.de.md", "QUICKSTART.md", "QUICKSTART.de.md", "FEATURES.md", "TODO.md",
-                "docs/assistant.md"):
+                "THIRD_PARTY_NOTICES.md", "docs/assistant.md"):
         args += ["--add-data", f"{ROOT / doc}{';' if sys.platform == 'win32' else ':'}docs"]
     # Their pictures, at the same relative path the Markdown uses.
     for picture in sorted((ROOT / "assets" / "readme").glob("*.png")):

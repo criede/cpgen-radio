@@ -1398,3 +1398,10 @@ Update wird gegen die SHA-256-Prüfsumme des Releases geprüft und bei Abweichun
 Siehe [AGENTS.md](AGENTS.md) für die Konventionen des Repos, [ARCHITECTURE.md](ARCHITECTURE.md)
 für das Zusammenspiel der Teile und [DECISIONS.md](DECISIONS.md) für die Gründe dahinter.
 [CHANGELOG_AI.md](CHANGELOG_AI.md) verzeichnet KI-gestützte Änderungen.
+
+## Lizenz
+
+cpgen steht unter der GNU General Public License v3 ([LICENSE](LICENSE)).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) nennt Software, Daten und Formate anderer,
+die cpgen mitliefert oder nutzt; jedes Paket enthält auch deren Lizenztexte
+(`THIRD_PARTY_LICENSES.txt`, auch unter Hilfe > Über cpgen Radio > "Lizenzen Dritter…").

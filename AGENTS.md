@@ -40,6 +40,9 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `satellites.py` - AMSAT TLEs, SatNOGS FM frequencies and AMSAT status per day for the
   radios' satellite screens; `radiofoundry_cps.py` installs them (RadioFoundry debug link
   0x26, OpenGD77 custom data area), separately from the codeplug.
+- `third_party_licenses.py` - builds THIRD_PARTY_LICENSES.txt (every bundled package's
+  and crate's license text, after THIRD_PARTY_NOTICES.md); `build_portable.py` ships it in
+  every package with LICENSE and LICENSES/.
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.

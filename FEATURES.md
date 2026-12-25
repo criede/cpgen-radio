@@ -119,7 +119,7 @@ RadioFoundry and OpenGD77 radios have a satellite screen: passes over your posit
 next day and Doppler-corrected frequencies. It needs current orbital data (TLE) and the
 satellites' frequencies, which cpgen installs over the same port, without the codeplug.
 
-- Choose in the codeplug's settings under "Satelliten": the list holds the FM satellites
+- Choose in the codeplug's own "Satelliten" tab (shown only for a radio that takes them): the list holds the FM satellites
   whose uplink and downlink lie in the radio's bands (FM must be one of its modes; the APRS
   digipeater only on a radio with analog APRS), at most as many as the radio holds
   (RadioFoundry 10, OpenGD77 25; README device table). Each line shows the AMSAT status

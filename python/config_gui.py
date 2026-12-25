@@ -13079,9 +13079,9 @@ class CodeplugWidget(QScrollArea):
         # A value loaded for a model this GUI does not know (kept, never dropped).
         self._loaded_aprs_via: str | None = None
         # Owner: SAT for RadioFoundry/OpenGD77, selectable within the radio's capacity
-        # (satellites.py); shown for an installable model only (_refresh_model_capabilities()).
+        # (satellites.py). Owner: its own tab, shown for an installable model only
+        # (_refresh_model_capabilities()).
         self.satellite_editor = SatelliteSelectionEditor()
-        identity_form.addRow(self.satellite_editor)
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
@@ -13220,6 +13220,7 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs.addTab(self.talkgroups_override, tr("Talkgroups"))
         self.section_tabs.addTab(self.aprs_talkgroups_override, tr("APRS-Talkgroups"))
         self.section_tabs.addTab(self.manual_channels_override, tr("Manuelle Kanäle"))
+        self.section_tabs.addTab(self.satellite_editor, tr("Satelliten"))
         # "Zonen" as the default shown sub-tab (not index 0's "Geräte-Standardwerte") -
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
         # to look at or change its zones, not its device-defaults overrides.
@@ -13443,7 +13444,10 @@ class CodeplugWidget(QScrollArea):
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
         send_via = bool(getattr(device_model, "aprs_send_via", False))
-        self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText())
+        self._set_section_tab_visible(
+            self.satellite_editor,
+            self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText()),
+        )
         if self._aprs_via_label is not None:
             self._aprs_via_label.setVisible(send_via)
         self.aprs_via_combo.setVisible(send_via)
@@ -21144,17 +21148,19 @@ class SatelliteSelectionEditor(QGroupBox):
         layout.addWidget(self.list_widget)
         layout.addLayout(row)
 
-    def set_model(self, model, manufacturer: str) -> None:
+    def set_model(self, model, manufacturer: str) -> bool:
+        """True when the radio takes satellites - the caller shows or hides this tab (a tab
+        page must not hide itself: the tab would stay, empty)."""
         import satellites
 
         self._model, self._manufacturer = model, manufacturer
         show = model is not None and satellites.installable(model)
-        self.setVisible(show)
         if show:
             if self._catalog is None:
                 self._load(refresh=False)
             else:
                 self._fill()
+        return show
 
     def set_values(self, ids: list[int]) -> None:
         self._ids = list(ids)
@@ -25409,6 +25415,34 @@ class AiIntegrationDialog(QDialog):
             QGuiApplication.clipboard().setText(item.text())
 
 
+class ThirdPartyLicensesDialog(QDialog):
+    """The license texts of everything the package bundles (third_party_licenses.py) - read-only
+    plain text: the file is ~2 MB, too large for the Markdown viewer, and its texts are
+    plain text anyway. The notices' Markdown part opens in the document viewer."""
+
+    def __init__(self, parent=None):
+        import third_party_licenses
+
+        super().__init__(parent)
+        self.setWindowTitle(tr("Lizenzen Dritter"))
+        self.resize(900, 700)
+        layout = QVBoxLayout(self)
+        intro = QLabel(tr(
+            "cpgen steht unter der GPLv3. Diese Programme und Daten anderer liegen bei, "
+            "jeweils unter ihrer eigenen Lizenz."
+        ))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        view.setPlainText(third_party_licenses.bundled_text())
+        layout.addWidget(view, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class DocumentViewerDialog(QDialog):
     """Shows one of the Markdown user documents (README, QUICKSTART, FEATURES) inside the
     app (owner: "aus dem Hilfe-Menü anzeigbar"). Links to another bundled document open in
@@ -26158,13 +26192,23 @@ class MainWindow(QMainWindow):
             "<h3>cpgen Radio</h3>"
             "<p>Codeplug Generator for Amateur Radio</p>"
             f'<p><a href="https://{REPOSITORY_URL}">{REPOSITORY_URL}</a></p>'
-            f"<p>{tr('Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die LICENSE-Datei im Repository.')}</p>"
+            f"<p>{tr('Lizenziert unter der GNU General Public License v3 (GPLv3) - die Datei LICENSE liegt dem Programm bei.')}</p>"
             f"<p>{tr('Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.')}</p>"
             f"<p>{tr('Repeater-Daten u.a. von:')}</p><ul>{attribution_items}</ul>"
+            # Copernicus DEM's licence asks for this exact credit (DECISIONS #610).
+            f"<p>{tr('Geländedaten: Copernicus WorldDEM-30 © DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA; alle Rechte vorbehalten.')}</p>"
+            f"<p>{tr('DOK-Positionen: GeoNames (CC BY 4.0). APRS-Symbole: hessu/aprs-symbols über OK-DMR/aprs-symbols.')}</p>"
             "<p>© 2026 Christian Riede, DB9CR</p>"
         )
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        licenses_btn = box.addButton(tr("Lizenzen Dritter…"), QMessageBox.ButtonRole.ActionRole)
+        qt_btn = box.addButton(tr("Über Qt…"), QMessageBox.ButtonRole.ActionRole)
+        # An ActionRole button closes the box too; reopen the topic it asked for.
         box.exec()
+        if box.clickedButton() is licenses_btn:
+            ThirdPartyLicensesDialog(self).exec()
+        elif box.clickedButton() is qt_btn:
+            QMessageBox.aboutQt(self, tr("Über Qt"))
 
     # ----------------------------------------------------------------------------------
     # GitHub update check (see the module-level "GitHub update check" section +

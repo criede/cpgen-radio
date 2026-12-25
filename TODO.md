@@ -665,8 +665,16 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   them without the codeplug (DECISIONS #606-#608). RadioFoundry: debug link 0x26, 10
   records with frequency profiles. OpenGD77 (STM32 radios): the custom data area's
   satellite block, 25 records, plus the radio clock. Tested on the owner's RT3S
-  (2026-12-25: written, read back identical, original restored). Not yet written to the
-  GD-88: RadioFoundry cannot empty its satellite store again (no clear, no replace with 0).
+  (2026-12-25: written, read back identical, original restored) and on the owner's GD-88
+  (2026-12-25, with the owner's consent, kept: ISS, SO-50, AO-91 - RadioFoundry cannot
+  empty its satellite store again). The selection has its own codeplug tab "Satelliten".
+- [x] License notices in every package (DECISIONS #610): LICENSE, LICENSES/LGPL-3.0.txt for
+  Qt, generated THIRD_PARTY_LICENSES.txt (Python packages, Python, Rust crates),
+  THIRD_PARTY_NOTICES.md (data, assets, formats); About dialog "Lizenzen Dritter…" and
+  "Über Qt…", Copernicus DEM credit line.
+- [ ] Owner decision: SRAL's list says "nur nichtkommerzielle Nutzung" (non-commercial use
+  only), and its callsign/band facts are in the shipped `data/dok-reachable.json`. Keep it
+  (facts only), or drop `sral` from the reachability build sources.
 - [ ] AnyTone satellites: AT-D890UV and AT-D168UV hold 25 records (one per transmitter);
   their CPS imports a CSV under Tool > GPS Satellite Data Update. cpgen could write that CSV
   with the codeplug once its columns are known (codeplug-studio `satellite-keps.md`).

@@ -22,6 +22,8 @@ fi
 rm -rf "$DMG_ROOT" "$DMG_PATH"
 mkdir -p "$DMG_ROOT"
 cp -R "$APP" "$DMG_ROOT/"
+# The licenses beside the app, visible before it is copied (the same files are inside it).
+cp "$ROOT/LICENSE" "$ROOT/dist/cpgen/THIRD_PARTY_LICENSES.txt" "$DMG_ROOT/"
 ln -s /Applications "$DMG_ROOT/Applications"
 
 hdiutil create -volname "cpgen" -srcfolder "$DMG_ROOT" -ov -format UDZO "$DMG_PATH"
