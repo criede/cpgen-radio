@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK and Distrikt map pickers name the device and whether it has DMR roaming, GPS roaming
+  and scan lists.
 - Help menu: "Roadmap" shows the open and done work (TODO.md).
 - MCP server: `list_zones` and `get_zone` show every generated zone and its channels;
   `zone_options` and the new `propose_change` operations set any zone setting, switch

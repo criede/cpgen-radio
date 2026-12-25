@@ -6779,18 +6779,23 @@ def _apply_roaming_bulk(
         )
 
 
-def _unsupported_features_label(dmr_supported: bool, gps_supported: bool, scan_supported: bool) -> QLabel:
-    """Owner: the DOK/Distrikt map pickers say which of their features this device lacks,
-    instead of only greying the switches out. Hidden when everything is supported."""
-    missing = [name for name, supported in (
-        ("DMR-Roaming", dmr_supported), ("GPS-Roaming", gps_supported), (tr("Scanliste"), scan_supported),
-    ) if not supported]
-    label = _wrapped_label(tr(
+def _unsupported_features_label(dmr_supported: bool, gps_supported: bool, scan_supported: bool,
+                                device_name: str = "") -> QLabel:
+    """Owner: the DOK/Distrikt map pickers name the device and which of their features it
+    has ("Gerätetyp, DMR-Roaming Supported/Unsupported, GPS-Roaming ..., Scanlists ..."),
+    and say which it lacks instead of only greying the switches out."""
+    features = (("DMR-Roaming", dmr_supported), ("GPS-Roaming", gps_supported), (tr("Scanliste"), scan_supported))
+    missing = [name for name, supported in features if not supported]
+    line = tr("Gerät: {device}").format(device=device_name or tr("unbekannt")) + " - " + ", ".join(
+        tr("{feature}: ja").format(feature=name) if supported else tr("{feature}: nein").format(feature=name)
+        for name, supported in features)
+    text = line if not missing else line + "\n" + tr(
         "Auf diesem Gerät nicht verfügbar: {features}. Diese Schalter sind ausgegraut; bereits "
         "gesetzte Haken bleiben in der Konfiguration, wirken für dieses Gerät aber nicht."
-    ).format(features=", ".join(missing)))
-    label.setStyleSheet("QLabel { background-color: #fff4c2; border: 1px solid #d9b800; padding: 4px 8px; }")
-    label.setVisible(bool(missing))
+    ).format(features=", ".join(missing))
+    label = _wrapped_label(text)
+    if missing:
+        label.setStyleSheet("QLabel { background-color: #fff4c2; border: 1px solid #d9b800; padding: 4px 8px; }")
     return label
 
 
@@ -6879,6 +6884,7 @@ class DokMapPickerDialog(QDialog):
         neighbor_graph: "dict[str, tuple[str, ...]] | None" = None,
         neighbor_degree_spin: "QSpinBox | None" = None,
         dmr_roaming_supported: bool = True,
+        device_name: str = "",
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -6909,7 +6915,8 @@ class DokMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
-        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported))
+        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported,
+                                                      device_name))
         layout.addWidget(self._limits_label)
         # The same setting as the DOK editor's own field (owner: settable in both places) -
         # this one writes through to the editor's spin box, which is the one saved.
@@ -7089,6 +7096,7 @@ class DistriktMapPickerDialog(QDialog):
         on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
         limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
         dmr_roaming_supported: bool = True,
+        device_name: str = "",
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
@@ -7117,7 +7125,8 @@ class DistriktMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
-        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported))
+        layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported,
+                                                      device_name))
         layout.addWidget(self._limits_label)
         _add_roaming_bulk_buttons(
             self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported, dmr_roaming_supported,
@@ -7780,6 +7789,7 @@ class DokZonesEditor(QWidget):
             roaming_editor.selection_limits if roaming_editor else None,
             self._dok_picker_graph, getattr(self, "neighbor_degree_spin", None),
             roaming_editor.dmr_roaming_supported() if roaming_editor else True,
+            roaming_editor.device_model_name() if roaming_editor else "",
         )
         dialog.exec()
 
@@ -7849,6 +7859,7 @@ class DokZonesEditor(QWidget):
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
             roaming_editor.selection_limits if roaming_editor else None,
             roaming_editor.dmr_roaming_supported() if roaming_editor else True,
+            roaming_editor.device_model_name() if roaming_editor else "",
         )
         dialog.exec()
 
@@ -8505,6 +8516,10 @@ class RoamingZonesEditor(QWidget):
 
     def dmr_roaming_supported(self) -> bool:
         return self._dmr_roaming_supported
+
+    def device_model_name(self) -> str:
+        """The device set_device_limits() last cached ("" before any)."""
+        return self._device_model_name
 
     def gps_roaming_supported(self) -> bool:
         """The value set_gps_roaming_supported() last cached (True until ever called - GPS-
