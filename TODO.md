@@ -692,9 +692,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] AnyTone satellites: AT-D890UV and AT-D168UV hold 25 records (one per transmitter);
   their CPS imports a CSV under Tool > GPS Satellite Data Update. cpgen could write that CSV
   with the codeplug once its columns are known (codeplug-studio `satellite-keps.md`).
-- [ ] Satellites tab: let the user pick a fixed position (lat, lon, altitude) for radios
-  without GPS, which need one for the passes (owner request). Write it with the install
-  where the radio has a documented way. RadioFoundry: debug link APRS op 5 sets the fixed
+- [x] Satellites tab: let the user pick a fixed position (lat, lon, altitude) for radios
+  without GPS, which need one for the passes (owner request): fields and a map picker,
+  required before an install without GPS, shown as what to enter on the radio.
+- [ ] Write the fixed position with the install where the radio has a documented way. RadioFoundry: debug link APRS op 5 sets the fixed
   latitude/longitude and the position source, but no documented field sets the altitude.
   OpenGD77: Radio info > Location on the radio; no CPS command for it is known yet.
 - [x] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;

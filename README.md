@@ -293,6 +293,23 @@ ports included (marked).
 | Firmware update check | – | yes: version read (STM32 radios), download of firmware and donor file for the CPS loader | – | – | yes (radios with a release build): version read, web flasher's Update |
 | Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
 
+### Satellites: the radio needs the time and its position
+
+A radio computes the passes itself, from the orbit data cpgen installs, the time (UTC) and
+its own position. Without the time or the position its satellite screen stays empty, even
+with fresh orbit data.
+
+- **Time.** On OpenGD77 radios cpgen sets the clock with every satellite install, and again
+  after the radio's restart. The GD-77 family keeps the time only while the radio is on:
+  after a power-off install again or set it under Radio info > Time clock. A RadioFoundry
+  radio takes the time from its GPS.
+- **Position.** A radio with GPS takes it from there. Without GPS (or without a fix, e.g.
+  indoors) enter it on the radio: OpenGD77 under Radio info > Location, RadioFoundry under
+  Settings > Location > Fixed position, with the altitude. cpgen cannot write the position
+  into the radio. In the codeplug's "Satellites" tab you set a fixed position (fields or a
+  map); cpgen then shows what to enter. For a radio without GPS it is required before an
+  install.
+
 ### How zones are built from the data
 
 cpgen builds several independent kinds of zone from the same channel pool. A marker in

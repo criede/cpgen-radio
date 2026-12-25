@@ -147,7 +147,11 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   the radio's clock to UTC - the passes need it - before writing and again once the radio
   is back from its save-and-reboot (the GD-77 family keeps time only while it runs). A
   radio without GPS needs its position entered under Radio info > Location; cpgen does not
-  set it. Tested on an RT3S. On the satellite screen
+  set it. The "Satellites" tab's "Own position" (fields, or a click on a map) keeps a fixed
+  position in the codeplug (`satellite_position:` with latitude, longitude, altitude_m) and
+  shows what to enter on the radio, for RadioFoundry under Settings > Location > Fixed
+  position with the altitude. Optional; on a radio without GPS (`supports_gps`) the install
+  refuses until it is set. Tested on an RT3S. On the satellite screen
   the radio sends its own APRS position beacon (PTT sends one at once): no PC or phone
   needed. The path is the satellite's alias only (ISS and IO-86 ARISS, NO-44 W3ADO-1,
   SONATE-2 DP0SNX), never WIDE; a digipeater without a known path gets no APRS frequency.

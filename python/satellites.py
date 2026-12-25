@@ -361,6 +361,48 @@ def configured_ids(entry: dict[str, Any]) -> list[int]:
     return ids
 
 
+# The radio's own position for its passes, for a radio without GPS (owner: "Optional,
+# insbesondere für Geräte ohne GPS verpflichtend, feste Position im Satelliten-Tab").
+# Config key "satellite_position:" of a codeplug. cpgen does not write it into the radio: no
+# documented command sets OpenGD77's Radio info > Location, and RadioFoundry's debug link
+# has no altitude field (debuglink.md 3.16) - the GUI shows what to enter on the radio.
+POSITION_KEY = "satellite_position"
+ALTITUDE_RANGE_M = (-500, 9999)  # RadioFoundry's fixed position (position.md 5)
+
+
+@dataclass(frozen=True)
+class ObserverPosition:
+    latitude: float
+    longitude: float
+    altitude_m: int = 0
+
+    def to_config(self) -> dict[str, Any]:
+        return {"latitude": round(self.latitude, 5), "longitude": round(self.longitude, 5),
+                "altitude_m": int(self.altitude_m)}
+
+
+def configured_position(entry: dict[str, Any]) -> ObserverPosition | None:
+    """The codeplug entry's "satellite_position:", None when unset or out of range. 0/0 is
+    unset, as on RadioFoundry (position.md 6)."""
+    raw = entry.get(POSITION_KEY)
+    if not isinstance(raw, dict):
+        return None
+    try:
+        latitude, longitude = float(raw["latitude"]), float(raw["longitude"])
+        altitude = int(raw.get("altitude_m") or 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or (latitude == 0 and longitude == 0):
+        return None
+    low, high = ALTITUDE_RANGE_M
+    return ObserverPosition(latitude, longitude, min(max(altitude, low), high))
+
+
+def position_required(model: Any) -> bool:
+    """A radio without GPS knows its position only from the user: its passes need one."""
+    return not getattr(model, "supports_gps", False)
+
+
 def installable(model: Any) -> bool:
     """Whether cpgen can install satellites on this radio: it holds some (capacity()) and
     takes a cable/USB transfer (cps_offset: the open-firmware radios, radiofoundry_cps)."""

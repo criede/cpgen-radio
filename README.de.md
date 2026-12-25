@@ -308,6 +308,23 @@ Portierungen eingeschlossen (gekennzeichnet).
 | Firmware-Prüfung | – | ja: Stand lesen (STM32-Geräte), Firmware und Spenderdatei für den CPS-Loader laden | – | – | ja (Geräte mit Release-Build): Stand lesen, Web-Flasher „Update“ |
 | Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |
 
+### Satelliten: Das Funkgerät braucht Uhrzeit und Position
+
+Das Funkgerät berechnet die Überflüge selbst, aus den Bahndaten, die cpgen installiert, der
+Uhrzeit (UTC) und der eigenen Position. Fehlt Uhrzeit oder Position, bleibt der
+Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
+
+- **Uhrzeit.** Auf OpenGD77-Geräten stellt cpgen die Uhr bei jeder Satelliten-Installation,
+  und nach dem Neustart des Geräts noch einmal. Die GD-77-Familie hält die Uhrzeit nur,
+  solange das Gerät an ist: nach dem Ausschalten neu installieren oder unter Radio info >
+  Time clock stellen. Ein RadioFoundry-Gerät nimmt die Uhrzeit vom GPS.
+- **Position.** Ein Gerät mit GPS nimmt sie von dort. Ohne GPS (oder ohne Empfang, etwa im
+  Haus) am Gerät eintragen: OpenGD77 unter Radio info > Location, RadioFoundry unter
+  Settings > Location > Fixed position, mit der Höhe. cpgen kann die Position nicht ins
+  Gerät schreiben. Im Tab „Satelliten“ des Codeplugs legt man eine feste Position fest
+  (Felder oder Karte); cpgen zeigt dann, was einzutragen ist. Für ein Gerät ohne GPS ist
+  sie vor der Installation Pflicht.
+
 ### Wie aus den Daten Zonen werden
 
 cpgen bildet aus demselben Kanalbestand mehrere unabhängige Zonenarten. Ein Zeichen vor dem

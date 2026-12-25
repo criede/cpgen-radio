@@ -13838,6 +13838,9 @@ class CodeplugWidget(QScrollArea):
         satellite_ids = self.satellite_editor.values()
         if satellite_ids:
             result["satellites"] = satellite_ids
+        satellite_position = self.satellite_editor.position()
+        if satellite_position is not None:
+            result["satellite_position"] = satellite_position.to_config()
         if self.business_radio_override.enabled():
             result["business_radio"] = {"frequencies": self.business_radio_override.inner.values()}
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
@@ -13973,6 +13976,7 @@ class CodeplugWidget(QScrollArea):
         import satellites
 
         self.satellite_editor.set_values(satellites.configured_ids(entry))
+        self.satellite_editor.set_position(satellites.configured_position(entry))
         business = entry.get("business_radio") if isinstance(entry.get("business_radio"), dict) else {}
         if business.get("frequencies") is not None:
             self.business_radio_override.load_local(list(business.get("frequencies") or []))
@@ -14577,7 +14581,8 @@ class CodeplugsEditor(QWidget):
         elif action is not None and action is satellite_action:
             # The tab's current selection (unsaved included), like the editor's own button.
             SatelliteInstallDialog(device_model, manufacturer, None, self._tab_title(values),
-                                   satellites.configured_ids(values), self).exec()
+                                   satellites.configured_ids(values), self,
+                                   satellite_position=satellites.configured_position(values)).exec()
         elif action is not None and action is firmware_action:
             FirmwareUpdateDialog(device_model, manufacturer, _satellite_paths(None)[1].parent, self).exec()
         elif action is delete_action:
@@ -20759,8 +20764,8 @@ class OpenFirmwareCableWidget(QWidget):
 
     def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None, *,
                  config_path: Path | None = None, codeplug_name: str | None = None,
-                 satellite_ids: list[int] | None = None, satellites_only: bool = False,
-                 firmware_only: bool = False):
+                 satellite_ids: list[int] | None = None, satellite_position=None,
+                 satellites_only: bool = False, firmware_only: bool = False):
         super().__init__(parent)
         import radiofoundry
         import radiofoundry_cps
@@ -20771,6 +20776,7 @@ class OpenFirmwareCableWidget(QWidget):
         self._config_path = config_path
         self._codeplug_name = codeplug_name or codeplug_dir.name
         self._satellite_ids = satellite_ids
+        self._satellite_position = satellite_position
         self._satellites_only = satellites_only
         document_file = radiofoundry_cps.DOCUMENT_FILES[manufacturer]
         self._yaml_path = codeplug_dir / document_file
@@ -21040,18 +21046,30 @@ class OpenFirmwareCableWidget(QWidget):
             port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan,
             radiofoundry=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
 
-    def _selected_satellite_ids(self) -> list[int]:
+    def _codeplug_entry(self) -> dict:
+        """The saved codeplug entry, {} when it cannot be read."""
         import config_tools
-        import satellites
 
-        if self._satellite_ids is not None:
-            return list(self._satellite_ids)
         try:
             data = load_yaml(self._config_path or USER_CONFIG_PATH)
             entry = data["codeplugs"][config_tools.find_codeplug(data, self._codeplug_name)]
         except (KeyError, IndexError, TypeError, OSError, yaml.YAMLError):
-            return []
-        return satellites.configured_ids(entry)
+            return {}
+        return entry if isinstance(entry, dict) else {}
+
+    def _selected_satellite_ids(self) -> list[int]:
+        import satellites
+
+        if self._satellite_ids is not None:
+            return list(self._satellite_ids)
+        return satellites.configured_ids(self._codeplug_entry())
+
+    def _selected_satellite_position(self):
+        import satellites
+
+        if self._satellite_ids is not None:  # given by the editor or a tab: its position too
+            return self._satellite_position
+        return satellites.configured_position(self._codeplug_entry())
 
     def _install_satellites(self) -> None:
         port = self._selected_port()
@@ -21064,6 +21082,11 @@ class OpenFirmwareCableWidget(QWidget):
         if not ids:
             self._append_log(tr("Keine Satelliten gewählt - in den Codeplug-Einstellungen unter „Satelliten“ "
                                 "auswählen und speichern."))
+            return
+        position = self._selected_satellite_position()
+        if position is None and satellites.position_required(self._model):
+            self._append_log(tr("Dieses Funkgerät hat kein GPS: erst unter „Satelliten“ > „Eigene Position“ die "
+                                "feste Position eintragen - ohne sie berechnet es keine Überflüge."))
             return
         answer = QMessageBox.question(self, tr("Satelliten installieren"), tr(
             "Die Satelliten des Funkgeräts werden durch {count} gewählte ersetzt (Bahndaten von AMSAT, "
@@ -21117,6 +21140,8 @@ class OpenFirmwareCableWidget(QWidget):
                 lines.append(tr("APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle "
                                 "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
                                 "ist der Alias des Satelliten, kein WIDE."))
+            if position is not None:
+                lines.append(_position_entry_hint(self._firmware, position))
             self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."), lines)
 
         self._run(job, done, tr("Lade Bahndaten und schreibe Satelliten…"))
@@ -21608,6 +21633,101 @@ class BusinessRadioEditor(QWidget):
         return box.clickedButton() is allow
 
 
+def _build_position_picker_map_html(latitude: float | None, longitude: float | None) -> str:
+    """A map whose click sets one point, reported with the document.title trick the DOK
+    picker uses (a QWebEngineView has no other JS->Python channel)."""
+    start = [latitude, longitude] if latitude is not None and longitude is not None else None
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body, #map {{ height: 100%; margin: 0; }}
+  .cpgen-hint {{
+    position: fixed; left: 8px; bottom: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
+  }}
+</style>
+</head><body>
+<div id="map"></div>
+<div class="cpgen-hint">{html.escape(tr("Klick in die Karte setzt die eigene Position."))}</div>
+<script>
+  var start = {_script_json(start)};
+  var map = L.map('map', {{scrollWheelZoom: true}}).setView(start || [51.1657, 10.4515], start ? 12 : 6);
+  {_tile_layer_js()}
+  var marker = start ? L.marker(start).addTo(map) : null;
+  map.on('click', function(e) {{
+    if (marker) {{ marker.setLatLng(e.latlng); }} else {{ marker = L.marker(e.latlng).addTo(map); }}
+    document.title = 'cpgen-position-pick:' + e.latlng.lat.toFixed(5) + ':'
+      + L.Util.wrapNum(e.latlng.lng, [-180, 180], true).toFixed(5) + ':' + Date.now();
+  }});
+</script>
+</body></html>"""
+
+
+class PositionMapPickerDialog(QDialog):
+    """Picks the radio's own position on a map (owner: "mit einem Kartenpicker und als
+    lat/long-Eingabefeld"); OK takes the last clicked point."""
+
+    def __init__(self, latitude: float | None, longitude: float | None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Eigene Position auf der Karte"))
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.resize(900, 650)
+        self.position: tuple[float, float] | None = (
+            (latitude, longitude) if latitude is not None and longitude is not None else None)
+        self.label = QLabel()
+        layout = QVBoxLayout(self)
+        if QWebEngineView is not None:
+            self.map_view = _map_web_view()
+            self.map_view.titleChanged.connect(self._on_title_changed)
+            _set_map_html(self.map_view, _build_position_picker_map_html(latitude, longitude))
+            layout.addWidget(self.map_view, 1)
+        else:
+            self.map_view = None
+            layout.addWidget(_wrapped_label(tr(
+                "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            )))
+        layout.addWidget(self.label)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._show_position()
+
+    def _on_title_changed(self, title: str) -> None:
+        if not title.startswith("cpgen-position-pick:"):
+            return
+        _prefix, latitude, longitude, _timestamp = title.split(":", 3)
+        try:
+            self.position = (float(latitude), float(longitude))
+        except ValueError:
+            return
+        self._show_position()
+
+    def _show_position(self) -> None:
+        self.label.setText(_format_position(*self.position) if self.position else tr("Noch keine Position gewählt."))
+
+
+def _format_position(latitude: float, longitude: float) -> str:
+    """Degrees with hemisphere, as the radios' own location screens show them."""
+    return (f"{abs(latitude):.4f}° {tr('N') if latitude >= 0 else tr('S')}, "
+            f"{abs(longitude):.4f}° {tr('O') if longitude >= 0 else tr('W')}")
+
+
+def _position_entry_hint(manufacturer: str, position) -> str:
+    """What to enter on the radio: cpgen cannot write the position (satellites.POSITION_KEY).
+    Menu names as the radios show them (OpenGD77 user guide "Location"; RadioFoundry
+    position.md 6)."""
+    where = _format_position(position.latitude, position.longitude)
+    if manufacturer == "RadioFoundry":
+        return tr("Am Funkgerät eintragen: Settings > Location > Fixed position - {where}, Höhe {altitude} m; "
+                  "Position source „Auto“ oder „Fixed“. Ohne Höhe zeigt das Gerät keine Satelliten.").format(
+                      where=where, altitude=position.altitude_m)
+    return tr("Am Funkgerät eintragen: Radio info > Location - {where} (Nord/Süd mit Hoch/Runter, Ost/West "
+              "mit SK2 + Hoch/Runter). cpgen kann die Position nicht ins Gerät schreiben.").format(where=where)
+
+
 class SatelliteSelectionEditor(QGroupBox):
     """The codeplug's "Satelliten" section: which satellites cpgen installs on the radio
     (config key "satellites:", catalog numbers). Owner: "Liste der Satelliten von SatNOGS,
@@ -21658,6 +21778,7 @@ class SatelliteSelectionEditor(QGroupBox):
         row.addWidget(all_off_btn)
         row.addWidget(self.load_btn)
         row.addWidget(self.install_btn)
+        position_box = self._build_position_box()
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(tr(
             "FM-Satelliten für den Satelliten-Bildschirm des Funkgeräts: Überflüge und Doppler-Korrektur. "
@@ -21669,6 +21790,107 @@ class SatelliteSelectionEditor(QGroupBox):
             "Punkt: Status des letzten Tages - grün aktiv, gelb nur Bake, rot nicht gehört, "
             "blau Crew aktiv, grau keine Meldung.")))
         layout.addLayout(row)
+        layout.addWidget(position_box)
+
+    def _build_position_box(self) -> QGroupBox:
+        """The radio's own position for its passes (satellites.POSITION_KEY): optional, and
+        required before an install on a radio without GPS (satellites.position_required())."""
+        import satellites
+
+        box = QGroupBox(tr("Eigene Position"))
+        self.position_check = QCheckBox(tr("Feste Position verwenden"))
+        self.latitude_spin = QDoubleSpinBox()
+        self.latitude_spin.setRange(-90.0, 90.0)
+        self.longitude_spin = QDoubleSpinBox()
+        self.longitude_spin.setRange(-180.0, 180.0)
+        for spin in (self.latitude_spin, self.longitude_spin):
+            spin.setDecimals(5)
+            spin.setSingleStep(0.001)
+            spin.setSuffix(" °")
+        self.altitude_spin = QSpinBox()
+        self.altitude_spin.setRange(*satellites.ALTITUDE_RANGE_M)
+        self.altitude_spin.setSuffix(" m")
+        self.altitude_spin.setToolTip(tr("Höhe über dem Meeresspiegel; RadioFoundry braucht sie für die Überflüge."))
+        self.map_pick_btn = QPushButton(tr("Auf der Karte wählen…"))
+        self.map_pick_btn.clicked.connect(self._pick_position_on_map)
+        self.position_hint = _wrapped_label("")
+        fields = QHBoxLayout()
+        fields.addWidget(QLabel(tr("Breite")))
+        fields.addWidget(self.latitude_spin)
+        fields.addWidget(QLabel(tr("Länge")))
+        fields.addWidget(self.longitude_spin)
+        fields.addWidget(QLabel(tr("Höhe")))
+        fields.addWidget(self.altitude_spin)
+        fields.addWidget(self.map_pick_btn)
+        fields.addStretch(1)
+        box_layout = QVBoxLayout(box)
+        box_layout.addWidget(self.position_check)
+        box_layout.addLayout(fields)
+        box_layout.addWidget(self.position_hint)
+        self.position_check.toggled.connect(self._on_position_edited)
+        for spin in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
+            spin.valueChanged.connect(self._on_position_edited)
+        self._update_position_widgets()
+        return box
+
+    def position(self):
+        """The entered position (satellites.ObserverPosition), None when off or 0/0."""
+        import satellites
+
+        if not self.position_check.isChecked():
+            return None
+        return satellites.configured_position({satellites.POSITION_KEY: {
+            "latitude": self.latitude_spin.value(), "longitude": self.longitude_spin.value(),
+            "altitude_m": self.altitude_spin.value()}})
+
+    def set_position(self, position) -> None:
+        self._filling = True
+        try:
+            self.position_check.setChecked(position is not None)
+            if position is not None:
+                self.latitude_spin.setValue(position.latitude)
+                self.longitude_spin.setValue(position.longitude)
+                self.altitude_spin.setValue(position.altitude_m)
+        finally:
+            self._filling = False
+        self._update_position_widgets()
+
+    def _pick_position_on_map(self) -> None:
+        current = self.position()
+        dialog = PositionMapPickerDialog(current.latitude if current else None,
+                                         current.longitude if current else None, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.position is not None:
+            self._filling = True
+            try:
+                self.position_check.setChecked(True)
+                self.latitude_spin.setValue(dialog.position[0])
+                self.longitude_spin.setValue(dialog.position[1])
+            finally:
+                self._filling = False
+            self._on_position_edited()
+
+    def _on_position_edited(self, *_args) -> None:
+        self._update_position_widgets()
+        if not self._filling:
+            self.changed.emit()
+
+    def _update_position_widgets(self) -> None:
+        import satellites
+
+        on = self.position_check.isChecked()
+        for widget in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
+            widget.setEnabled(on)
+        position = self.position()
+        required = self._model is not None and satellites.position_required(self._model)
+        if position is not None:
+            text = _position_entry_hint(self._manufacturer, position)
+        elif required:
+            text = tr("Pflicht: Dieses Funkgerät hat kein GPS und kennt seine Position nur von hier - ohne sie "
+                      "berechnet es keine Überflüge. Erst dann lassen sich Satelliten installieren.")
+        else:
+            text = tr("Optional: für ein Funkgerät ohne GPS-Empfang (z. B. im Haus). Ohne GPS ist sie Pflicht.")
+        self.position_hint.setText(text)
+        self.install_btn.setEnabled(bool(self._ids) and (position is not None or not required))
 
     def set_model(self, model, manufacturer: str) -> bool:
         """True when the radio takes satellites - the caller shows or hides this tab (a tab
@@ -21676,6 +21898,7 @@ class SatelliteSelectionEditor(QGroupBox):
         import satellites
 
         self._model, self._manufacturer = model, manufacturer
+        self._update_position_widgets()
         show = model is not None and satellites.installable(model)
         if show:
             if self._catalog is None:
@@ -21893,14 +22116,14 @@ class SatelliteSelectionEditor(QGroupBox):
         elif self._model is not None:
             text += " - " + tr("Liste noch nicht geladen")
         self.count_label.setText(text)
-        self.install_btn.setEnabled(bool(self._ids))
+        self._update_position_widgets()
 
     def _open_install_dialog(self) -> None:
         if self._model is None:
             return
         name = self.codeplug_name_provider() if self.codeplug_name_provider is not None else None
         SatelliteInstallDialog(self._model, self._manufacturer, self._config_path, name, list(self._ids),
-                               self).exec()
+                               self, satellite_position=self.position()).exec()
 
     def cancel_running_action(self) -> None:
         if self._worker is not None:
@@ -21914,7 +22137,7 @@ class SatelliteInstallDialog(QDialog):
     Kontextmenü des Tabs des Codeplugs"."""
 
     def __init__(self, model, manufacturer: str, config_path: Path | None, codeplug_name: str | None,
-                 satellite_ids: list[int] | None, parent=None):
+                 satellite_ids: list[int] | None, parent=None, *, satellite_position=None):
         super().__init__(parent)
         self.setWindowTitle(tr("Satelliten installieren"))
         self.resize(760, 480)
@@ -21922,7 +22145,7 @@ class SatelliteInstallDialog(QDialog):
         self.widget = OpenFirmwareCableWidget(
             backup_dir.parent / (codeplug_name or "satellites"), model, manufacturer, self,
             config_path=config_path, codeplug_name=codeplug_name, satellite_ids=satellite_ids,
-            satellites_only=True)
+            satellite_position=satellite_position, satellites_only=True)
         # The log is the only part that can use the dialog's height; capped at six lines (as
         # in the Actions tab) the spare height went around the description text instead.
         self.widget.log_view.setMaximumHeight(16777215)

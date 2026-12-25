@@ -10331,3 +10331,12 @@ entry that says so instead (see #11).
      RadioFoundry debug-link wait) and sets it once more; the result reports that second
      attempt. Do not drop the second set as redundant: the RT3S keeps its clock through the
      reboot, other radios may not.
+
+630. **Fixed satellite position: kept in the codeplug, shown for entry, never written.** Owner:
+     a fixed position in the satellites tab, optional, required for radios without GPS, with
+     a map picker and latitude/longitude fields. `satellite_position:` (latitude, longitude,
+     altitude_m) per codeplug; `satellites.position_required()` is `not supports_gps`, and the
+     install refuses without it there. cpgen does not write it into the radio: no documented
+     OpenGD77 command sets Radio info > Location, and RadioFoundry's debug link sets latitude
+     and longitude but no altitude (debuglink.md 3.16), which the passes need. The GUI shows
+     what to enter on the radio instead. 0/0 counts as unset, as on RadioFoundry.

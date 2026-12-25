@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Satellites tab: own fixed position (latitude/longitude fields or a map), required before
+  an install on a radio without GPS; cpgen shows what to enter on the radio. README: why
+  a radio needs the time and its position for the passes.
+
 ## v0.0.38 (2026-12-25)
 
 - Satellites on OpenGD77: the radio's clock is set again once the radio is back from the
