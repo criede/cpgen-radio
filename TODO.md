@@ -642,6 +642,36 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   are available - no write access without a real-radio test; (4) analog radios without zones
   need a device model with verified limits first (the "Bands and Radios" items).
 
+## Owner requests 2026-12-25 (radio features)
+
+- [ ] RadioFoundry DMR roaming per zone: a cpgen roaming zone switches roaming on for that
+  zone on the radio after a USB transfer (the zone flag lives in the radio's settings, not in
+  the codeplug: debug link RADIO op 3 select zone, op 26 zone on/off, then back to the
+  user's zone; RadioFoundry `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
+  follow the zone index, so every zone must be set, on or off. In progress.
+- [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
+  generation downloads current orbital elements and installs them with the codeplug where
+  cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).
+- [ ] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
+  AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
+  keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record (it
+  takes only SSID, path, comment, frequency there), and the debug link's SETTING ids have no
+  APRS field yet - check the source for another way before promising it.
+- [ ] Check the APRS frequency on the radio during a transfer; if it differs from the
+  codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
+- [ ] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM.
+- [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA
+  0x2B, where built) and OpenGD77.
+- [ ] Band limits on the radio during a transfer from the band plan and national limits, so
+  every programmed channel (from several countries) is usable - RadioFoundry first, others
+  where possible.
+- [ ] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
+  zone type (geo, DOK, Distrikt). A zone is an area with varying quality: proposals needed
+  (best / worst / mean quality over the zone's hexagons, the count of hexagons reaching the
+  repeater, or a user choice); cache it with the precomputation.
+- [ ] MCP: full control over a codeplug's generated zones and all their properties, so the
+  assistant can plan and apply proposals.
+
 ## MCP server and LLM assistant (hybrid) - plan
 
 Owner-requested plan (2026-12-23), nothing built yet. Goal: change the config by text
