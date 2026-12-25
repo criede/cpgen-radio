@@ -885,7 +885,8 @@ they fall under, and transmitting becomes possible on the user's explicit choice
 
 ## Business radio (Betriebsfunk, Germany) - plan
 
-Owner request 2026-12-25, plan only, nothing built.
+Owner request 2026-12-25. Backend built (DECISIONS #624): catalog, config, zone, scan
+exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
 
 - [ ] Goal: non-amateur business radio channels as an opt-in zone. Settings work like zones:
   a global list that a codeplug can override.
@@ -967,7 +968,7 @@ Owner request 2026-12-25, plan only, nothing built.
   - Never in the list: BOS and every section meant for authorities' security work.
   - Open: extract the tables completely and check the 1.8/1.14/1.22 sections; read the
     Green List PDF (frequencies usable without a separate assignment).
-- [ ] Never in a scan list (owner, unchangeable decision 2026-12-25, DECISIONS #617): no
+- [x] Never in a scan list (owner, unchangeable decision 2026-12-25, DECISIONS #617): no
   business radio channel goes into any scan list - not the zone's own, not a combined
   one, not an automatic `$` list, no option to change it.
 - [ ] Warning when "Senden erlauben" is ticked for a business radio channel on a radio
@@ -1005,6 +1006,10 @@ Owner request 2026-12-25, plan only, nothing built.
     only where the user ticks "transmit allowed" (owner); ticking shows a warning popup
     (assignment and approved radio needed, link to the legal frame, "Keine Rechtsberatung").
     That tick is the one exception to the out-of-band rule.
+- [ ] Generation, built: zone `/BETRIEBSFUNK` from the active rows, catalog data by id, marine
+  never TX, lowest power plus a warning with the allowed maximum, rows outside the assumed
+  RX coverage dropped with a warning. Open: per-model power levels in watts (vendor spec),
+  DMR slot/contact/RX group per channel, the RadioFoundry image's scan skip, VVnömL 1.14.
 - [ ] PDF: the zone with the legal notice, marked RX only or TX per channel.
 - [ ] README/README.de use cases, once built:
   - rally spectators listening to frequencies the organizer published for them (RX only);
