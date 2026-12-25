@@ -2501,6 +2501,25 @@ def _combined_fm_network_label(networks: list[str]) -> str:
     return "".join(FM_NETWORK_ABBREVIATIONS.get(network, network) for network in networks)
 
 
+# Whether the radio's EU declaration of conformity covers business radio (Betriebsfunk,
+# German nömL): the land-mobile standards VVnömL 1.1.9 assumes (ETSI EN 300 113/-086/-219/
+# -296/-341/-390/-471, EN 301 166) for the radio as sold, with its own firmware.
+BUSINESS_RADIO_DECLARED = "declared"
+BUSINESS_RADIO_NOT_DECLARED = "not_declared"
+BUSINESS_RADIO_UNKNOWN = "unknown"
+
+
+def business_radio_conformity(model) -> str:
+    """BUSINESS_RADIO_* for the radio; UNKNOWN when the model declares nothing.
+
+    Research of 2026-12-25 (DECISIONS #618): every AnyTone EU manual restricts TX to
+    licensed amateurs (EU TX 144-146/430-440 MHz), even where its DoC lists EN 300 113;
+    no DoC covers third-party firmware (OpenGD77, RadioFoundry; Commission RED guide 2026,
+    1.5 and 2.1). No model-specific DoC was found for the Hytera PD755/785/985 or the
+    VR-N76 - they stay UNKNOWN until one is, never DECLARED by assumption."""
+    return getattr(model, "business_radio_conformity", BUSINESS_RADIO_UNKNOWN)
+
+
 def transmit_supported_by_model(model, tx_frequency: float) -> bool:
     """Whether the radio transmits on `tx_frequency`: inside one of its declared
     `tx_ranges_mhz` (a capability only RadioFoundry boards declare so far), True when

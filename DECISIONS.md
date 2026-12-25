@@ -10215,3 +10215,16 @@ entry that says so instead (see #11).
      "Betriebsfunkkanäle kommen niemals in Scanlisten. Unter keinen Umständen." No zone scan
      list, no combined list, no automatic `$` list, and no setting that turns it on. Do not
      add one later "for convenience".
+
+618. **Business radio conformity is a device property, never assumed.**
+     `codeplug.business_radio_conformity(model)` (getattr, default `unknown`) gates the
+     warning when transmitting is allowed on a business radio channel. Basis: VVnömL
+     (Stand April 2025) 1.1.9 assumes the land-mobile standards EN 300 113/086/219/296/341/
+     390/471 and EN 301 166. AnyTone is `not_declared` even where its DoC lists EN 300 113:
+     every EU manual restricts TX to licensed amateurs (EU 144-146/430-440 MHz), and the
+     AT-D890UV DoC lists no land-mobile standard. OpenGD77 and RadioFoundry are
+     `not_declared`: the Commission's RED guide (2026, 1.5 and 2.1) has the manufacturer
+     assess the radio with its own embedded software, so its DoC does not cover a
+     third-party firmware. Hytera PD755/785/985 and the VR-N76 stay `unknown` - no
+     model-specific DoC was found (a successor's DoC and a seller's claim are not one).
+     Mark a radio `declared` only with its real DoC in hand. Not legal advice.

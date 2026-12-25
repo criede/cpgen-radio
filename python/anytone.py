@@ -50,6 +50,7 @@ from pathlib import Path
 
 from codeplug import (
     RX_GROUP_PINNED,
+    BUSINESS_RADIO_NOT_DECLARED,
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     DEFAULT_CONTACT_TALKGROUP_ID,
@@ -203,6 +204,9 @@ class AnytoneModel:
     # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = True
+    # codeplug.business_radio_conformity(): every AnyTone EU manual declares amateur use
+    # only (EU TX 144-146/430-440 MHz); the D890UV DoC lists no land-mobile standard at all.
+    business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

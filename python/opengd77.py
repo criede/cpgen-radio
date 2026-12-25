@@ -59,6 +59,7 @@ from dataclasses import dataclass
 import bandplan
 from codeplug import (
     RX_GROUP_PINNED,
+    BUSINESS_RADIO_NOT_DECLARED,
     aprs_path_hops,
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
@@ -140,6 +141,9 @@ class OpenGD77Model:
     # SatelliteBankElement: 25), 0 without the screen (GD-77S: no display). Installed only
     # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
     satellite_capacity: int = 25
+    # codeplug.business_radio_conformity(): open firmware - the manufacturer's DoC covers the
+    # radio only with its own firmware (RadioFoundryModel inherits this).
+    business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
     # Where opengd77.com publishes this radio's firmware (downloads/releases/<family>/R<date>/
     # firmware/) and the zip base names it may take (firmware_update.py); "" - no update check.
     firmware_family: str = ""

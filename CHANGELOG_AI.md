@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Every radio now records whether its EU declaration of conformity covers business radio
+  (README device table): AnyTone, OpenGD77 and RadioFoundry radios do not, Hytera and
+  VR-N76 are unknown. Groundwork for the business radio transmit warning.
 - RadioFoundry: a channel whose TX lies outside the board's transmit ranges (from the
   RadioFoundry board sources) becomes RX only, with a warning.
 - Satellites tab: a status dot per satellite (AMSAT, latest day) and "Alle an"/"Alle aus".

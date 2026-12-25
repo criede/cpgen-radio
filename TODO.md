@@ -962,6 +962,17 @@ Owner request 2026-12-25, plan only, nothing built.
 - [ ] Never in a scan list (owner, unchangeable decision 2026-12-25, DECISIONS #617): no
   business radio channel goes into any scan list - not the zone's own, not a combined
   one, not an automatic `$` list, no option to change it.
+- [ ] Warning when "Senden erlauben" is ticked for a business radio channel on a radio
+  without business radio conformity (owner, 2026-12-25). Device property, done:
+  `codeplug.business_radio_conformity(model)` - `not_declared` for every AnyTone (EU
+  manuals: amateur use only, EU TX 144-146/430-440 MHz; D890UV DoC lists no land-mobile
+  standard) and every OpenGD77/RadioFoundry radio (a manufacturer DoC never covers
+  third-party firmware), `unknown` for Hytera PD755/785/985 and VR-N76 (no model-specific
+  DoC found). Open: the popup itself in the Betriebsfunk tab ("not declared" - strong
+  warning; "unknown" - weaker, with "Konformitätserklärung prüfen"), "Keine
+  Rechtsberatung", the check again before generating; a real DoC for the Hytera PD series
+  and the VR-N76 (ask Hytera Europe, VGC) before marking any radio `declared`. Basis:
+  VVnömL 1.1.9 (assumed standards EN 300 113/086/219/296/341/390/471, EN 301 166).
 - [ ] The GUI names the source of the known frequencies with its edition and the date it was
   read (owner): "VVnömL, Stand April 2025, abgerufen 25.12.2026", stored with
   `data/betriebsfunk-de.yaml` (`source`, `edition`, `retrieved`) and shown on both tabs.

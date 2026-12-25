@@ -296,6 +296,7 @@ Portierungen eingeschlossen (gekennzeichnet).
 | APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) | analog (nicht MD-380) |
 | Satelliten | AT-D890UV, AT-D168UV: 25 (installiert cpgen noch nicht); sonst – | 25 (GD77s –), installiert cpgen auf den STM32-Geräten | – | – | 10 (AT-D578UV, RT10 –), installiert cpgen |
 | Senderbereiche des Geräts | – | – | – | – | ja, aus dem Board-Quelltext (z. B. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX außerhalb wird nur Empfang |
+| Betriebsfunk-Konformität (EU-Erklärung) | nein (EU: nur Amateurfunk, TX 144-146/430-440 MHz) | nein (offene Firmware) | unbekannt (keine Modell-Erklärung gefunden) | unbekannt (keine Erklärung gefunden) | nein (offene Firmware) |
 | Firmware-Prüfung | – | ja: Stand lesen (STM32-Geräte), Firmware und Spenderdatei für den CPS-Loader laden | – | – | ja (Geräte mit Release-Build): Stand lesen, Web-Flasher „Update“ |
 | Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |
 
