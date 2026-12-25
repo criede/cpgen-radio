@@ -21692,9 +21692,15 @@ def _build_position_picker_map_html(latitude: float | None, longitude: float | N
   var start = {_script_json(start)};
   var map = L.map('map', {{scrollWheelZoom: true}}).setView(start || [51.1657, 10.4515], start ? 12 : 6);
   {_tile_layer_js()}
-  var marker = start ? L.marker(start).addTo(map) : null;
+  // circleMarker, not L.marker: the default pin is a PNG Leaflet does not find inside
+  // the QWebEngineView (broken image with "Marker" alt text, see _build_map_html).
+  function placeMarker(point) {{
+    return L.circleMarker(point, {{radius: 9, color: '#c62828', weight: 3, fillColor: '#ef5350',
+      fillOpacity: 0.85}}).addTo(map);
+  }}
+  var marker = start ? placeMarker(start) : null;
   map.on('click', function(e) {{
-    if (marker) {{ marker.setLatLng(e.latlng); }} else {{ marker = L.marker(e.latlng).addTo(map); }}
+    if (marker) {{ marker.setLatLng(e.latlng); }} else {{ marker = placeMarker(e.latlng); }}
     document.title = 'cpgen-position-pick:' + e.latlng.lat.toFixed(5) + ':'
       + L.Util.wrapNum(e.latlng.lng, [-180, 180], true).toFixed(5) + ':' + Date.now();
   }});
