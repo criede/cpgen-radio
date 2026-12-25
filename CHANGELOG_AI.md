@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Satellites for RadioFoundry and OpenGD77 (STM32 radios): pick FM satellites in the
+  codeplug's "Satelliten" section (bands, modes and capacity of the radio; AMSAT status per
+  day), install them with fresh orbital data without the codeplug - from that section, the
+  codeplug viewer's Actions or the codeplug tab's context menu. OpenGD77 also gets its clock
+  set. New device property: number of satellites (README device table).
+- New AnyTone model AT-D168UV.
 - Cutting a full zone by coverage share uses the same fine cells and path losses as the
   reachability check; the shipped DOK list carries per-cell coverage counts, so OV and
   Distrikt zones usually need no computation for it.

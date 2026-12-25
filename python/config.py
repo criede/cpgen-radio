@@ -603,6 +603,7 @@ class CpgenConfig:
             raw.pop("radiohorizon_device", None)
             raw.pop("radiohorizon_repeater", None)
             raw.pop("ui_expanded_sections", None)  # GUI-only fold state (config_gui.py)
+            raw.pop("satellites", None)  # what the GUI installs on the radio (satellites.py)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 

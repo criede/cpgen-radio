@@ -136,6 +136,10 @@ class OpenGD77Model:
     # 7.1: EEPROM image at flash 0, flash image at +0x20000, what radiofoundry_image writes).
     # The MK22 radios (GD-77, DM-1801, RD-5R) have a real EEPROM and another mapping.
     cps_offset: int | None = None
+    # Satellites the radio's satellite screen holds (qdmr OpenGD77BaseCodeplug::
+    # SatelliteBankElement: 25), 0 without the screen (GD-77S: no display). Installed only
+    # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
+    satellite_capacity: int = 25
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -147,7 +151,7 @@ OPENGD77_MODELS = {
         OpenGD77Model("GD77", country_zones=False),
         # GD-77S: single 16-position rotary channel selector - only the first 16 channels of
         # any zone are reachable on the radio itself (see the module docstring/build_zone_rows()).
-        OpenGD77Model("GD77s", max_channels_per_zone=16),
+        OpenGD77Model("GD77s", max_channels_per_zone=16, satellite_capacity=0),
         OpenGD77Model("DM1801"),
         OpenGD77Model("RD5R"),
         OpenGD77Model("MD9600/RT90", cps_offset=0),

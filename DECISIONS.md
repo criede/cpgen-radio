@@ -10099,3 +10099,45 @@ entry that says so instead (see #11).
      shipped cells with counts and whose repeaters are all known there; a border H3 cell
      counts in both neighbouring OV cells, close enough for ranking a cut. A test on B06
      gave the same shares summed as computed.
+
+606. Satellites are installed on their own, not with the codeplug (owner: "Seprarates
+     update der TLEs im Gerät aus der SAT-Sektion ohne Installation des Codeplugs"): orbital
+     elements age by the day, a codeplug does not. The selection is the codeplug entry's
+     `satellites:` (catalog numbers, popped by config.py like the other GUI-only keys); the
+     TLEs are fetched at the click (AMSAT `dailytle.txt`, cached 12 h; the bulletin RadioFoundry
+     itself uses) and the frequencies come from SatNOGS DB (CC BY-SA 4.0, cached a week,
+     reduced to FM pairs with an uplink and a downlink, no crew-voice channels). A satellite
+     is offered only where the model's bands hold both its frequencies and FM is among its
+     modes; an APRS digipeater only with `analog_aprs` (owner: "nur unterstützte
+     Modulationen des Geräts anbieten"). The status column is AMSAT's status API
+     (`status.amsat.org/api/v1`, CC BY 4.0), cached an hour against its 5-minute polling
+     rule; only per-day counts are kept, never a reporter's callsign or locator.
+
+607. The OpenGD77 satellite record follows the official CPS, not qdmr. Read from records the
+     official CPS left on the owner's RT3S: every TLE character is one nibble with 0xB for
+     a blank (qdmr writes a leading zero and no sign), 0x38 holds the CTCSS as u16 and 0x3A
+     the arming tone (SO-50: 670 and 744; qdmr has one u32), 0x44 the beacon (the downlink)
+     and 0x4C the APRS path as 7-byte hops ("ARISS 0", "WIDE2 1"). The path itself is
+     cpgen's own, one hop per satellite (`satellites.APRS_PATHS`: ISS and IO-86 ARISS,
+     NO-44 W3ADO-1, SONATE-2 DP0SNX, LilacSat-2 BJ1SI-1), never WIDE: operators and aprs.fi
+     say WIDE does not help there. A digipeater without a known path gets no APRS frequency
+     (CSS Tianhe), and PO-101's never ran. cpgen's records for the
+     same satellites decode to the same fields. The block lives in the custom data area at
+     the flash image's start (image 0x20000, 0x11A0 bytes) and is replaced in place; the
+     other blocks (boot image, melody) stay. The radio's clock is set too (C 6 7 with the
+     Unix time, qdmr's SET_DATETIME): without UTC the passes are wrong.
+
+608. `satellite_capacity` is a model field read with getattr (0 = none): RadioFoundry 10
+     where the board builds `CONFIG_SATELLITE_TLE` by default (it needs a display and a
+     satellite flash area: not the AT-D578UV, not the RT10), OpenGD77 25 (qdmr's satellite
+     bank; GD-77S 0, no display), AnyTone AT-D890UV and AT-D168UV 25 (owner research from
+     codeplug-studio and qdmr, one record per transmitter), the other AnyTone models 0. cpgen
+     installs only where `satellites.installable()`: a capacity and a cable transfer
+     (`cps_offset`). The AT-D168UV joined the AnyTone models on the owner's request with qdmr's
+     limits (the D878UVII family's); its CSV columns are assumed to be the family's.
+
+609. A RadioFoundry satellite install cannot be undone to an empty store: the firmware has no
+     clear operation and refuses a replacement with 0 records (`core/satellite/store.c`). So
+     the backup next to a RadioFoundry install is only the inventory (IDs, epochs) and the
+     frequency profiles: the radio gives no TLE line back. A test on the owner's GD-88 needs
+     the owner's consent to leave satellites on it.

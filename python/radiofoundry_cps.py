@@ -853,3 +853,312 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
     except (RadioFoundryCpsError, OSError) as exc:
         return RestoreResult(sectors, False, str(exc))
     return RestoreResult(sectors, True)
+
+
+# Satellites (satellites.py). RadioFoundry: debug-link command 0x26 (docs/spec/satellite.md 6,
+# tools/satellite_tle.py): INFO (protocol u8, capacity u16, installed u16), LIST, a replacing
+# transaction (REPLACE_BEGIN, DATA <= 59 bytes, PROFILE_STAGE_CHUNK, COMMIT with the CRC-32),
+# then a read-back of every ID and epoch. TLE records and frequency profiles go in one commit,
+# so the radio never holds a TLE without its frequencies.
+DEBUG_SATELLITE = 0x26
+SAT_INFO, SAT_LIST, SAT_DATA, SAT_COMMIT, SAT_ABORT = 0, 1, 3, 4, 5
+SAT_REPLACE_BEGIN, SAT_PROFILE_STAGE, SAT_PROFILE_VALUES_GET, SAT_PROFILE_STAGE_CHUNK = 9, 10, 11, 12
+SAT_DATA_CHUNK = 59
+SAT_PROFILES_PER_STAGE = 4
+SAT_REPLACE_MIN_PROTOCOL, SAT_VALUES_MIN_PROTOCOL, SAT_CHUNK_MIN_PROTOCOL = 4, 5, 6
+SAT_NAME_MAX_BYTES = 48
+
+# OpenGD77: the custom data area (qdmr opengd77base_codeplug: AdditionalSettingsElement,
+# SatelliteBankElement, SatelliteElement) - "OpenGD77", u32 version 1, then blocks (u32 type,
+# u32 size, data) up to type 0xFFFFFFFF; type 3 holds 25 satellites of 0x64 bytes. On the STM32
+# radios it is the flash image's first 0x11A0 bytes (image address rfimage.FLASH), outside the
+# codeplug regions a transfer writes. The radio needs the UTC clock for its passes: CPS command
+# C 6 7 with the Unix time (qdmr OpenGD77Interface::initSetDateTime), set with every install.
+OPENGD77_CUSTOM_DATA = (rfimage.FLASH, rfimage.FLASH + 0x11A0)
+OPENGD77_CUSTOM_MAGIC = b"OpenGD77"
+OPENGD77_SATELLITE_BLOCK = 3
+OPENGD77_SATELLITE_BLOCK_SIZE = 0x9D8
+OPENGD77_SATELLITES = 25
+OPENGD77_SATELLITE_RECORD = 0x64
+OPENGD77_SATELLITE_NAME = 8
+OPENGD77_SET_CLOCK = 7
+# Read from the official CPS's records on the owner's RT3S (qdmr has 0x38 as one u32 and no
+# path): 0x38 u16 CTCSS, 0x3A u16 the arming tone (SO-50: 670 and 744), 0x44 the beacon (the
+# downlink), 0x4C the APRS path as AX.25 hops of 6 characters and an SSID digit (the CPS
+# wrote "ARISS 0" "WIDE2 1"; cpgen writes satellites.APRS_PATHS, one hop, no WIDE).
+OPENGD77_ARM_TONES = {27607: 744}  # SO-50: 74.4 Hz for 2 s arms its timer (satellite.md 5)
+OPENGD77_PATH_HOPS = 2
+
+
+def opengd77_aprs_path(hops: tuple[str, ...]) -> bytes:
+    """Hops as the record keeps them: the call padded to 6 characters, then the SSID digit
+    ("ARISS" -> "ARISS 0", "W3ADO-1" -> "W3ADO 1")."""
+    out = b""
+    for hop in hops[:OPENGD77_PATH_HOPS]:
+        call, _sep, ssid = hop.upper().partition("-")
+        out += call[:6].ljust(6).encode("ascii") + str(int(ssid or 0) % 10).encode("ascii")
+    return out
+
+
+class SatelliteUnsupported(RadioFoundryCpsError):
+    """The firmware has no satellite store (RadioFoundry built without it, or too old)."""
+
+
+@dataclass(frozen=True)
+class SatelliteResult:
+    installed: list[int]
+    # Where the radio's previous satellite data went (OpenGD77: the custom data area;
+    # RadioFoundry: its inventory, IDs and epochs only - the radio gives no TLE back).
+    backup: Path | None = None
+    clock_set: bool | None = None
+    clock_error: str | None = None
+
+
+def _sat(link: DebugLink, operation: int, payload: bytes = b"") -> bytes:
+    return link.request(DEBUG_SATELLITE, bytes([operation]) + payload)
+
+
+def _sat_info(link: DebugLink) -> tuple[int, int, int]:
+    try:
+        info = _sat(link, SAT_INFO)
+    except RadioFoundryCpsError as exc:
+        raise SatelliteUnsupported(f"radio firmware has no satellite store: {exc}") from exc
+    if len(info) != 5:
+        raise RadioFoundryCpsError("malformed satellite capability reply")
+    version, capacity, count = int(info[0]), int.from_bytes(info[1:3], "little"), int.from_bytes(info[3:5], "little")
+    if capacity == 0 or count > capacity:
+        raise RadioFoundryCpsError("invalid satellite capability reply")
+    return version, capacity, count
+
+
+def radiofoundry_satellite_inventory(link: DebugLink) -> tuple[int, int, dict[int, int]]:
+    """(protocol, capacity, {catalog ID: epoch Unix seconds}) of the installed TLEs."""
+    version, capacity, count = _sat_info(link)
+    inventory: dict[int, int] = {}
+    while len(inventory) < count:
+        page = _sat(link, SAT_LIST, len(inventory).to_bytes(2, "little"))
+        if not page or page[0] == 0 or len(page) != 1 + page[0] * 8:
+            raise RadioFoundryCpsError("malformed satellite list page")
+        for index in range(page[0]):
+            at = 1 + index * 8
+            inventory[int.from_bytes(page[at:at + 4], "little")] = int.from_bytes(page[at + 4:at + 8], "little")
+    return version, capacity, inventory
+
+
+def _radiofoundry_profiles(link: DebugLink) -> list[dict]:
+    reply = _sat(link, SAT_PROFILE_VALUES_GET)
+    if not reply or len(reply) != 1 + reply[0] * 14:
+        return []
+    rows = []
+    for index in range(reply[0]):
+        at = 1 + index * 14
+        rows.append({"catalog_id": int.from_bytes(reply[at:at + 4], "little"),
+                     "rx_hz": int.from_bytes(reply[at + 4:at + 8], "little"),
+                     "tx_hz": int.from_bytes(reply[at + 8:at + 12], "little"),
+                     "tx_tone_tenths": int.from_bytes(reply[at + 12:at + 14], "little")})
+    return rows
+
+
+def radiofoundry_satellite_records(choices: list, tles: dict) -> bytes:
+    """The serialized TLE set: ascending catalog ID, u32 ID, u8 name length, name, two lines."""
+    stream = bytearray()
+    for choice in sorted(choices, key=lambda c: c.catalog_id):
+        tle = tles[choice.catalog_id]
+        name = choice.name.encode("utf-8")[:SAT_NAME_MAX_BYTES].decode("utf-8", "ignore").encode("utf-8") or b"?"
+        stream += choice.catalog_id.to_bytes(4, "little") + bytes([len(name)]) + name
+        stream += tle.line1.encode("ascii") + tle.line2.encode("ascii")
+    return bytes(stream)
+
+
+def _profile_record(choice) -> bytes:
+    # RX is the satellite's downlink, TX its uplink; the radio corrects both for Doppler.
+    return (choice.catalog_id.to_bytes(4, "little") + choice.pair.downlink_hz.to_bytes(4, "little")
+            + choice.pair.uplink_hz.to_bytes(4, "little") + choice.pair.tone_tenths.to_bytes(2, "little"))
+
+
+def install_radiofoundry_satellites(device: str, choices: list, tles: dict, backup_dir: Path,
+                                    progress: Progress) -> SatelliteResult:
+    """Replaces the radio's satellite set with `choices` (satellites.Choice, their TLEs in
+    `tles`) and their frequency profiles; the previous inventory and profiles are saved to a
+    .satellites.json in `backup_dir` first."""
+    import zlib
+
+    if not choices:
+        raise RadioFoundryCpsError("no satellite selected")
+    stream = radiofoundry_satellite_records(choices, tles)
+    checksum = zlib.crc32(stream) & 0xFFFFFFFF
+    profiles = sorted(choices, key=lambda c: c.catalog_id)
+    with _open_debug_link(device, progress) as link:
+        version, capacity, before = radiofoundry_satellite_inventory(link)
+        if version < SAT_VALUES_MIN_PROTOCOL or (len(profiles) > SAT_PROFILES_PER_STAGE
+                                                 and version < SAT_CHUNK_MIN_PROTOCOL):
+            raise SatelliteUnsupported(f"satellite protocol {version} too old for frequency profiles")
+        if len(choices) > capacity:
+            raise RadioFoundryCpsError(f"radio holds {capacity} satellites, {len(choices)} selected")
+        backup = backup_dir / f"radiofoundry-{datetime.now():%Y%m%d-%H%M%S}.satellites.json"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup.write_text(json.dumps({"inventory": before, "profiles": _radiofoundry_profiles(link)}, indent=1),
+                          encoding="utf-8")
+        begin = _sat(link, SAT_REPLACE_BEGIN, len(choices).to_bytes(2, "little") + len(stream).to_bytes(2, "little")
+                     + checksum.to_bytes(4, "little"))
+        if len(begin) != 2:
+            raise RadioFoundryCpsError("malformed satellite transaction reply")
+        transaction = begin
+        committed = False
+        try:
+            for offset in range(0, len(stream), SAT_DATA_CHUNK):
+                chunk = stream[offset:offset + SAT_DATA_CHUNK]
+                reply = _sat(link, SAT_DATA, transaction + offset.to_bytes(2, "little") + chunk)
+                if int.from_bytes(reply[:2], "little") != offset + len(chunk):
+                    raise RadioFoundryCpsError("satellite transfer offset did not advance")
+                progress(offset + len(chunk), len(stream), "writing")
+            for start in range(0, len(profiles), SAT_PROFILES_PER_STAGE):
+                chunk = profiles[start:start + SAT_PROFILES_PER_STAGE]
+                records = b"".join(_profile_record(choice) for choice in chunk)
+                if version >= SAT_CHUNK_MIN_PROTOCOL:
+                    _sat(link, SAT_PROFILE_STAGE_CHUNK,
+                         transaction + bytes([len(profiles), start, len(chunk)]) + records)
+                else:
+                    _sat(link, SAT_PROFILE_STAGE, transaction + bytes([len(chunk)]) + records)
+            _sat(link, SAT_COMMIT, transaction + checksum.to_bytes(4, "little"))
+            committed = True
+        finally:
+            if not committed:
+                try:
+                    _sat(link, SAT_ABORT, transaction)
+                except (RadioFoundryCpsError, OSError):
+                    pass
+        _version, _capacity, after = radiofoundry_satellite_inventory(link)
+        expected = {c.catalog_id: int(tles[c.catalog_id].epoch.timestamp()) for c in choices}
+        if after != expected:
+            raise RadioFoundryCpsError("satellite inventory read back differs from the selection")
+        if [(p["catalog_id"], p["rx_hz"], p["tx_hz"]) for p in _radiofoundry_profiles(link)] != [
+                (c.catalog_id, c.pair.downlink_hz, c.pair.uplink_hz) for c in profiles]:
+            raise RadioFoundryCpsError("satellite frequency profiles read back differ")
+    return SatelliteResult(sorted(expected), backup)
+
+
+def _nibbles(text: str) -> list[int]:
+    """A TLE field as the OpenGD77 record keeps it, one character a nibble: digits, 0xA the
+    decimal point, 0xB a blank (or plus), 0xC a minus - as the official OpenGD77 CPS writes it
+    (read from the owner's RT3S: " 98.7858" is B9 8A 78 58). qdmr writes a leading zero and
+    no sign instead."""
+    out = []
+    for char in text:
+        if char.isdigit():
+            out.append(int(char))
+        elif char == ".":
+            out.append(0xA)
+        elif char == "-":
+            out.append(0xC)
+        else:
+            out.append(0xB)
+    return out
+
+
+# (TLE line, start, end, first nibble of the record): the record's fields are the TLE text
+# itself (qdmr's offsets: epoch 0x08 high nibble ... revolution number 0x2D high nibble).
+_OPENGD77_TLE_FIELDS = ((1, 18, 32, 16), (1, 33, 43, 30), (2, 8, 16, 40), (2, 17, 25, 48), (2, 26, 33, 56),
+                        (2, 34, 42, 63), (2, 43, 51, 71), (2, 52, 63, 79), (2, 63, 68, 90))
+
+
+def opengd77_satellite_record(choice, tle) -> bytes:
+    record = bytearray(OPENGD77_SATELLITE_RECORD)
+    name = "".join(c for c in choice.name.upper() if c.isascii() and c.isprintable())[:OPENGD77_SATELLITE_NAME]
+    record[0:len(name)] = name.encode("ascii")
+    for line, start, end, nibble in _OPENGD77_TLE_FIELDS:
+        for digit in _nibbles((tle.line1 if line == 1 else tle.line2)[start:end]):
+            byte, high = divmod(nibble, 2)
+            if high:
+                record[byte] = (record[byte] & 0xF0) | digit
+            else:
+                record[byte] = (record[byte] & 0x0F) | (digit << 4)
+            nibble += 1
+    record[0x2F] = (record[0x2F] & 0xF0) | 0xB  # the official CPS ends the revolution field so
+    for at, value in ((0x30, choice.pair.downlink_hz), (0x34, choice.pair.uplink_hz), (0x3C, choice.aprs_hz),
+                      (0x40, choice.aprs_hz), (0x44, choice.pair.downlink_hz)):
+        record[at:at + 4] = int(value).to_bytes(4, "little")
+    record[0x38:0x3A] = choice.pair.tone_tenths.to_bytes(2, "little")
+    record[0x3A:0x3C] = OPENGD77_ARM_TONES.get(choice.catalog_id, 0).to_bytes(2, "little")
+    if choice.aprs_hz:
+        import satellites
+
+        path = opengd77_aprs_path(satellites.APRS_PATHS.get(choice.catalog_id, ()))
+        record[0x4C:0x4C + len(path)] = path
+    return bytes(record)
+
+
+def opengd77_custom_data(area: bytes | bytearray, choices: list, tles: dict) -> bytearray:
+    """The custom data area with its satellite block set to `choices`; every other block
+    (boot melody, boot image) stays. An area without the header becomes an empty one."""
+    size = OPENGD77_CUSTOM_DATA[1] - OPENGD77_CUSTOM_DATA[0]
+    data = bytearray(area[:size])
+    if data[:8] != OPENGD77_CUSTOM_MAGIC or int.from_bytes(data[8:12], "little") != 1:
+        data = bytearray(b"\xff" * size)
+        data[:8] = OPENGD77_CUSTOM_MAGIC
+        data[8:12] = (1).to_bytes(4, "little")
+    offset = 12
+    while True:
+        if offset + 8 + OPENGD77_SATELLITE_BLOCK_SIZE > size:
+            raise RadioFoundryCpsError("no room for the satellite block in the custom data area")
+        kind, length = int.from_bytes(data[offset:offset + 4], "little"), int.from_bytes(data[offset + 4:offset + 8], "little")
+        if kind == 0xFFFFFFFF or kind == OPENGD77_SATELLITE_BLOCK:
+            if kind == OPENGD77_SATELLITE_BLOCK and length != OPENGD77_SATELLITE_BLOCK_SIZE:
+                raise RadioFoundryCpsError(f"satellite block of unexpected size {length:#x}")
+            break
+        offset += 8 + length
+    block = bytearray(OPENGD77_SATELLITE_BLOCK_SIZE)
+    for index, choice in enumerate(choices[:OPENGD77_SATELLITES]):
+        block[index * OPENGD77_SATELLITE_RECORD:(index + 1) * OPENGD77_SATELLITE_RECORD] = \
+            opengd77_satellite_record(choice, tles[choice.catalog_id])
+    data[offset:offset + 4] = OPENGD77_SATELLITE_BLOCK.to_bytes(4, "little")
+    data[offset + 4:offset + 8] = OPENGD77_SATELLITE_BLOCK_SIZE.to_bytes(4, "little")
+    data[offset + 8:offset + 8 + OPENGD77_SATELLITE_BLOCK_SIZE] = block
+    return data
+
+
+def _set_opengd77_clock(link: CpsLink) -> None:
+    import struct
+
+    link.control(6, bytes([OPENGD77_SET_CLOCK]) + struct.pack("<I", int(time.time())) + bytes(16))
+
+
+def install_opengd77_satellites(device: str, offset: int, choices: list, tles: dict, backup_dir: Path,
+                                progress: Progress, cancelled: Cancelled) -> SatelliteResult:
+    """Writes the satellites into an OpenGD77 radio's custom data area and sets its clock;
+    the area as read goes to an opengd77-...satellites.bin in `backup_dir` first
+    (restore_opengd77_satellites() writes it back)."""
+    if not choices:
+        raise RadioFoundryCpsError("no satellite selected")
+    start, end = OPENGD77_CUSTOM_DATA
+    with CpsLink(device, offset) as link:
+        link.info()
+        base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
+        backup = backup_dir / f"opengd77-{datetime.now():%Y%m%d-%H%M%S}.satellites.bin"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup.write_bytes(bytes(base[start:end]))
+        clock_error = None
+        try:
+            _set_opengd77_clock(link)
+        except RadioFoundryCpsError as exc:
+            clock_error = str(exc)
+        image = bytearray(base)
+        image[start:end] = opengd77_custom_data(base[start:end], choices, tles)
+        _write(link, image, base, progress, (OPENGD77_CUSTOM_DATA,))
+    return SatelliteResult([c.catalog_id for c in choices[:OPENGD77_SATELLITES]], backup,
+                           clock_error is None, clock_error)
+
+
+def restore_opengd77_satellites(device: str, offset: int, path: Path, progress: Progress,
+                                cancelled: Cancelled) -> int:
+    """Writes a saved custom data area back; returns the sectors written."""
+    saved = path.read_bytes()
+    start, end = OPENGD77_CUSTOM_DATA
+    if len(saved) != end - start:
+        raise RadioFoundryCpsError(f"{path.name} is no OpenGD77 custom data area")
+    with CpsLink(device, offset) as link:
+        link.info()
+        base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
+        image = bytearray(base)
+        image[start:end] = saved
+        return _write(link, image, base, progress, (OPENGD77_CUSTOM_DATA,))

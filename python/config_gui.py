@@ -13078,6 +13078,10 @@ class CodeplugWidget(QScrollArea):
         self._aprs_via_label = identity_form.labelForField(self.aprs_via_combo)
         # A value loaded for a model this GUI does not know (kept, never dropped).
         self._loaded_aprs_via: str | None = None
+        # Owner: SAT for RadioFoundry/OpenGD77, selectable within the radio's capacity
+        # (satellites.py); shown for an installable model only (_refresh_model_capabilities()).
+        self.satellite_editor = SatelliteSelectionEditor()
+        identity_form.addRow(self.satellite_editor)
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
@@ -13439,6 +13443,7 @@ class CodeplugWidget(QScrollArea):
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
         send_via = bool(getattr(device_model, "aprs_send_via", False))
+        self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText())
         if self._aprs_via_label is not None:
             self._aprs_via_label.setVisible(send_via)
         self.aprs_via_combo.setVisible(send_via)
@@ -13654,6 +13659,9 @@ class CodeplugWidget(QScrollArea):
             self._loaded_aprs_via if device_model is None else None)
         if via and via != "rf":
             result["aprs_via"] = via
+        satellite_ids = self.satellite_editor.values()
+        if satellite_ids:
+            result["satellites"] = satellite_ids
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
         # _refresh_models()) - never written for one, even if a stray override was set before
         # switching manufacturer.
@@ -13784,6 +13792,9 @@ class CodeplugWidget(QScrollArea):
         self._loaded_aprs_via = str(entry["aprs_via"]) if entry.get("aprs_via") else None
         via_index = self.aprs_via_combo.findData(self._loaded_aprs_via or "rf")
         self.aprs_via_combo.setCurrentIndex(max(via_index, 0))
+        import satellites
+
+        self.satellite_editor.set_values(satellites.configured_ids(entry))
         if entry.get("aprs_talkgroups"):
             self.aprs_talkgroups_override.load_local(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
@@ -14348,6 +14359,15 @@ class CodeplugsEditor(QWidget):
         pdf_action = menu.addAction(tr("PDF-Dokumentation anzeigen"))
         view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
         clone_action = menu.addAction(tr("Codeplug klonen"))
+        import satellites
+
+        values = self._values_at(index)
+        manufacturer = str(values.get("manufacturer") or "Anytone")
+        device_model = _device_model(manufacturer, str(values.get("model") or ""))
+        satellite_action = None
+        if device_model is not None and satellites.installable(device_model):
+            satellite_action = menu.addAction(tr("🛰 Satelliten installieren…"))
+            satellite_action.setEnabled(bool(satellites.configured_ids(values)))
         copy_menu = menu.addMenu(tr("Einstellungen kopieren nach"))
         copy_targets = {}
         for target_index in range(self.tabs.count()):
@@ -14368,6 +14388,10 @@ class CodeplugsEditor(QWidget):
             self.view_requested.emit(self._tab_title(self._values_at(index)))
         elif action is clone_action:
             self._clone_tab(index)
+        elif action is not None and action is satellite_action:
+            # The tab's current selection (unsaved included), like the editor's own button.
+            SatelliteInstallDialog(device_model, manufacturer, None, self._tab_title(values),
+                                   satellites.configured_ids(values), self).exec()
         elif action is delete_action:
             self._on_tab_close_requested(index)
 
@@ -20506,17 +20530,30 @@ class OpenFirmwareCableWidget(QWidget):
     `cps_offset` (a known image placement for that radio family). Every
     transfer first reads the radio and saves that image into the same backup folder as the
     VR-N76 (VgcBluetoothWidget.BACKUP_DIRNAME). Cancelling works while reading only: a write
-    stopped half-way would leave a mixed codeplug."""
+    stopped half-way would leave a mixed codeplug.
+
+    Satellites (satellites.py) go in with their own button, without the codeplug: the TLEs
+    age by the day, the codeplug does not (owner: "Seprarates update der TLEs im Gerät ...
+    ohne Installation des Codeplugs"). Which ones: `satellite_ids` (the editor's unsaved
+    selection), else the codeplug entry's "satellites:" in `config_path`, read at the click.
+    `satellites_only` (SatelliteInstallDialog) shows only that part."""
 
     _SETTINGS_KEY = "radiofoundry_cps/last_port"
 
-    def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None):
+    def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None, *,
+                 config_path: Path | None = None, codeplug_name: str | None = None,
+                 satellite_ids: list[int] | None = None, satellites_only: bool = False):
         super().__init__(parent)
         import radiofoundry
         import radiofoundry_cps
+        import satellites
 
         self._model = model
         self._firmware = manufacturer
+        self._config_path = config_path
+        self._codeplug_name = codeplug_name or codeplug_dir.name
+        self._satellite_ids = satellite_ids
+        self._satellites_only = satellites_only
         document_file = radiofoundry_cps.DOCUMENT_FILES[manufacturer]
         self._yaml_path = codeplug_dir / document_file
         # RadioFoundry only: the zones' roaming flags, set after the write (radiofoundry_cps).
@@ -20546,24 +20583,39 @@ class OpenFirmwareCableWidget(QWidget):
         self.transfer_btn.clicked.connect(self._transfer)
         self.restore_btn = QPushButton(tr("Sicherung zurückspielen…"))
         self.restore_btn.clicked.connect(self._restore)
+        self.satellite_btn = QPushButton(tr("🛰 Satelliten installieren"))
+        self.satellite_btn.setToolTip(tr(
+            "Schreibt die in den Codeplug-Einstellungen gewählten Satelliten mit frischen Bahndaten (TLE, "
+            "AMSAT) und ihren FM-Frequenzen (SatNOGS) ins Funkgerät - ohne den Codeplug. Bahndaten altern: "
+            "alle ein bis zwei Wochen erneuern."))
+        self.satellite_btn.clicked.connect(self._install_satellites)
+        self.satellite_btn.setVisible(satellites.installable(model))
         self.cancel_btn = QPushButton(tr("Abbrechen"))
         self.cancel_btn.clicked.connect(self._request_cancel)
         action_row = QHBoxLayout()
-        for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.cancel_btn):
+        for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
+                       self.cancel_btn):
             action_row.addWidget(button)
         action_row.addStretch(1)
+        if satellites_only:
+            for button in (self.backup_btn, self.transfer_btn, self.restore_btn):
+                button.setVisible(False)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setVisible(False)
         self.log_view = _device_log_view()
 
-        box = QGroupBox(tr("Per Kabel oder USB auf das Funkgerät schreiben"))
+        box = QGroupBox(tr("Satelliten per Kabel oder USB ins Funkgerät schreiben") if satellites_only
+                        else tr("Per Kabel oder USB auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
         alternative = (
             tr("Alternativ: {file} im RadioFoundry Codeplug Editor öffnen.")
             if manufacturer == "RadioFoundry" else tr("Alternativ: {file} mit qdmr schreiben.")
         ).format(file=document_file)
         box_layout.addWidget(_wrapped_label(tr(
+            "Schreibt nur die Satelliten (Bahndaten und Frequenzen); Codeplug und Einstellungen bleiben. "
+            "Funkgerät mit {firmware} einschalten und per USB oder Programmierkabel anschließen."
+        ).format(firmware=manufacturer) if satellites_only else tr(
             "Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; "
             "Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des "
             "Funkgeräts gesichert. Funkgerät mit {firmware} einschalten und per USB oder "
@@ -20747,6 +20799,83 @@ class OpenFirmwareCableWidget(QWidget):
             port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan,
             radiofoundry=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
 
+    def _selected_satellite_ids(self) -> list[int]:
+        import config_tools
+        import satellites
+
+        if self._satellite_ids is not None:
+            return list(self._satellite_ids)
+        try:
+            data = load_yaml(self._config_path or USER_CONFIG_PATH)
+            entry = data["codeplugs"][config_tools.find_codeplug(data, self._codeplug_name)]
+        except (KeyError, IndexError, TypeError, OSError, yaml.YAMLError):
+            return []
+        return satellites.configured_ids(entry)
+
+    def _install_satellites(self) -> None:
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+        import satellites
+
+        ids = self._selected_satellite_ids()
+        if not ids:
+            self._append_log(tr("Keine Satelliten gewählt - in den Codeplug-Einstellungen unter „Satelliten“ "
+                                "auswählen und speichern."))
+            return
+        answer = QMessageBox.question(self, tr("Satelliten installieren"), tr(
+            "Die Satelliten des Funkgeräts werden durch {count} gewählte ersetzt (Bahndaten von AMSAT, "
+            "Frequenzen von SatNOGS, beides wird jetzt geladen). Der Codeplug bleibt. Vorher werden die "
+            "Satellitendaten des Funkgeräts nach\n{backup_dir}\ngesichert. Fortfahren?"
+        ).format(count=len(ids), backup_dir=self._backup_dir))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._remember_port()
+        model, rf, backup_dir = self._model, self._firmware == "RadioFoundry", self._backup_dir
+        cache_dir = _satellite_cache_dir(self._config_path)
+
+        def job(progress, cancelled):
+            catalog = satellites.load_catalog(cache_dir)
+            choices = satellites.selected(catalog, model, ids)
+            if not choices:
+                raise satellites.SatelliteError(tr("Keiner der gewählten Satelliten passt zu Bändern und "
+                                                   "Betriebsarten des Funkgeräts oder hat aktuelle Bahndaten."))
+            if rf:
+                result = radiofoundry_cps.install_radiofoundry_satellites(port, choices, catalog.tles, backup_dir,
+                                                                          progress)
+            else:
+                result = radiofoundry_cps.install_opengd77_satellites(port, model.cps_offset, choices, catalog.tles,
+                                                                      backup_dir, progress, cancelled)
+            return result, choices, catalog
+
+        def done(outcome) -> None:
+            result, choices, catalog = outcome
+            names = ", ".join(choice.name for choice in choices if choice.catalog_id in result.installed)
+            lines = [tr("Satelliten: {names}").format(names=names),
+                     tr("Sicherung der vorherigen Satellitendaten: {path}").format(path=result.backup)]
+            skipped = len(ids) - len(choices)
+            if skipped > 0:
+                lines.append(tr("{count} gewählte Satelliten übersprungen (Band oder Betriebsart des Funkgeräts, "
+                                "Kapazität oder keine Bahndaten).").format(count=skipped))
+            oldest = max((catalog.tles[c.catalog_id].age_days() for c in choices), default=0.0)
+            if oldest > satellites.TLE_STALE_DAYS:
+                lines.append(tr("Achtung: die ältesten Bahndaten sind {days:.0f} Tage alt.").format(days=oldest))
+            if result.clock_set is False:
+                lines.append(tr("Uhr des Funkgeräts nicht gestellt: {message} - Datum und Uhrzeit (UTC) am "
+                                "Funkgerät prüfen, sonst stimmen die Überflüge nicht.").format(
+                                    message=result.clock_error))
+            elif result.clock_set:
+                lines.append(tr("Uhr des Funkgeräts auf UTC gestellt."))
+            if any(choice.aprs_hz for choice in choices):
+                # Owner, after the research: beacons yes, but sparingly, only in a pass.
+                lines.append(tr("APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle "
+                                "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
+                                "ist der Alias des Satelliten, kein WIDE."))
+            self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."), lines)
+
+        self._run(job, done, tr("Lade Bahndaten und schreibe Satelliten…"))
+
     def _offer_aprs_frequency(self, port: str, radio_hz: int, codeplug_hz: int) -> None:
         """Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät, wenn nicht
         requester mit instruktionen zur Abhilfe". RadioFoundry keeps its own region the first
@@ -20848,7 +20977,7 @@ class OpenFirmwareCableWidget(QWidget):
     def _update_buttons(self) -> None:
         busy = self._worker is not None
         has_port = self._selected_port() is not None
-        for button in (self.check_btn, self.backup_btn, self.restore_btn):
+        for button in (self.check_btn, self.backup_btn, self.restore_btn, self.satellite_btn):
             button.setEnabled(not busy and has_port)
         self.transfer_btn.setEnabled(not busy and has_port and self._yaml_path.is_file())
         self.refresh_btn.setEnabled(not busy)
@@ -20947,6 +21076,260 @@ def _repeater_sources_menu(table: QTableWidget, pos: QPoint, ref: Sequence[Any] 
     action = menu.addAction(tr("Alle Quellen / Daten korrigieren…"))
     action.triggered.connect(lambda: open_repeater_sources(table, str(ref[0]), float(ref[1]), str(ref[2])))
     menu.exec(table.viewport().mapToGlobal(pos))
+
+
+def _satellite_paths(config_path: Path | None) -> tuple[Path, Path]:
+    """(cache_dir, backup folder) of the configuration: satellites.py caches under the one,
+    every radio backup goes to the other (VgcBluetoothWidget.BACKUP_DIRNAME in output_dir).
+    No `config_path`: the file the main window has open."""
+    import config as config_module
+
+    if config_path is None:
+        main_window = _find_main_window()
+        config_path = getattr(main_window, "current_path", None) if main_window is not None else None
+    try:
+        cpgen_config = config_module.CpgenConfig.from_dict(load_yaml(config_path or USER_CONFIG_PATH))
+        return Path(cpgen_config.cache_dir), Path(cpgen_config.output_dir) / VgcBluetoothWidget.BACKUP_DIRNAME
+    except Exception:  # an unreadable config still gets the defaults
+        return Path(config_module.DEFAULT_CACHE_DIR), Path(config_module.DEFAULT_OUTPUT_DIR) / \
+            VgcBluetoothWidget.BACKUP_DIRNAME
+
+
+def _satellite_cache_dir(config_path: Path | None) -> Path:
+    return _satellite_paths(config_path)[0]
+
+
+class SatelliteSelectionEditor(QGroupBox):
+    """The codeplug's "Satelliten" section: which satellites cpgen installs on the radio
+    (config key "satellites:", catalog numbers). Owner: "Liste der Satelliten von SatNOGS,
+    unter Berücksichtigung der Kapazität des Geräts auswählbar" and "nur unterstützte
+    Modulationen des Geräts" - the list holds satellites.for_model() only, and a tick past
+    the model's capacity is refused. The list comes from the cache when the codeplug opens
+    (no network); "Liste laden" downloads it. A saved ID the list does not show (not loaded
+    yet, outside this model's bands) is kept, never dropped."""
+
+    changed = Signal()
+
+    def __init__(self, config_path: Path | None = None, parent=None):
+        super().__init__(tr("Satelliten"), parent)
+        self._config_path = config_path
+        self._model = None
+        self._manufacturer = ""
+        self._catalog = None
+        self._status: dict[int, dict[str, dict[str, int]]] = {}
+        self._ids: list[int] = []
+        self._worker: _BluetoothWorker | None = None
+        self._filling = False
+        self.list_widget = QListWidget()
+        self.list_widget.setMinimumHeight(160)
+        self.list_widget.itemChanged.connect(self._on_item_changed)
+        self.count_label = QLabel()
+        self.load_btn = QPushButton(tr("Liste laden"))
+        self.load_btn.setToolTip(tr("Lädt Bahndaten (AMSAT) und FM-Frequenzen (SatNOGS) neu."))
+        self.load_btn.clicked.connect(lambda: self._load(refresh=True))
+        self.install_btn = QPushButton(tr("🛰 Jetzt ins Funkgerät…"))
+        self.install_btn.setToolTip(tr(
+            "Schreibt die gewählten Satelliten mit frischen Bahndaten ins Funkgerät, ohne den Codeplug."))
+        self.install_btn.clicked.connect(self._open_install_dialog)
+        row = QHBoxLayout()
+        row.addWidget(self.count_label, 1)
+        row.addWidget(self.load_btn)
+        row.addWidget(self.install_btn)
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(tr(
+            "FM-Satelliten für den Satelliten-Bildschirm des Funkgeräts: Überflüge und Doppler-Korrektur. "
+            "Nur Satelliten mit Bändern und Betriebsarten dieses Geräts, dazu die Statusmeldungen des "
+            "letzten Tages (Tooltip: je Tag). Bahndaten: AMSAT; Frequenzen: SatNOGS DB (db.satnogs.org), "
+            "CC BY-SA 4.0; Status: AMSAT Satellite Status (status.amsat.org), CC BY 4.0.")))
+        layout.addWidget(self.list_widget)
+        layout.addLayout(row)
+
+    def set_model(self, model, manufacturer: str) -> None:
+        import satellites
+
+        self._model, self._manufacturer = model, manufacturer
+        show = model is not None and satellites.installable(model)
+        self.setVisible(show)
+        if show:
+            if self._catalog is None:
+                self._load(refresh=False)
+            else:
+                self._fill()
+
+    def set_values(self, ids: list[int]) -> None:
+        self._ids = list(ids)
+        self._fill()
+
+    def values(self) -> list[int]:
+        return list(self._ids)
+
+    def _capacity(self) -> int:
+        import satellites
+
+        return satellites.capacity(self._model)
+
+    def _load(self, refresh: bool) -> None:
+        import satellites
+
+        if self._worker is not None:
+            return
+        cache_dir = _satellite_cache_dir(self._config_path)
+
+        async def job(_progress, _cancelled):
+            catalog = satellites.load_catalog(cache_dir, refresh=refresh, offline=not refresh)
+            try:
+                status = satellites.load_status(cache_dir, offline=not refresh)
+            except satellites.SatelliteError:
+                status = {}
+            return catalog, status
+
+        worker = _BluetoothWorker(job, self)
+        worker.succeeded.connect(self._on_loaded)
+        worker.failed.connect(lambda message, r=refresh: self._on_load_failed(message, r))
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self.load_btn.setEnabled(False)
+        if refresh:
+            self.count_label.setText(tr("Lade Satellitenliste…"))
+        worker.start()
+
+    def _on_worker_finished(self) -> None:
+        self._worker = None
+        self.load_btn.setEnabled(True)
+
+    def _on_loaded(self, loaded) -> None:
+        self._catalog, self._status = loaded
+        self._fill()
+
+    _STATUS_LABELS = (("Heard", "aktiv"), ("Telemetry Only", "nur Bake"), ("Not Heard", "nicht gehört"),
+                      ("Crew Active", "Crew aktiv"))
+
+    def _status_text(self, counts: dict[str, int]) -> str:
+        return ", ".join(f"{counts[value]} {tr(label)}" for value, label in self._STATUS_LABELS if counts.get(value))
+
+    def _status_parts(self, catalog_id: int) -> tuple[str, str]:
+        """(the newest day's counts for the list line, every day's for the tooltip) - AMSAT
+        status reports (satellites.load_status())."""
+        days = self._status.get(catalog_id) or {}
+        if not days:
+            import satellites
+
+            return "", tr("Keine AMSAT-Statusmeldungen in den letzten {days} Tagen.").format(
+                days=satellites.STATUS_DAYS)
+        newest = max(days)
+        lines = [tr("AMSAT-Statusmeldungen je Tag (UTC):")]
+        lines += [f"{day}: {self._status_text(days[day])}" for day in sorted(days, reverse=True)]
+        return f"{newest[5:]}: {self._status_text(days[newest])}", "\n".join(lines)
+
+    def _on_load_failed(self, message: str, refresh: bool) -> None:
+        self._fill()
+        if refresh:
+            self.count_label.setText(tr("Liste nicht geladen: {message}").format(message=message))
+
+    def _fill(self) -> None:
+        import satellites
+
+        self._filling = True
+        try:
+            self.list_widget.clear()
+            choices = satellites.for_model(self._catalog, self._model) if self._catalog and self._model else []
+            shown = set()
+            for choice in choices:
+                pair = choice.pair
+                tone = f", CTCSS {pair.tone_tenths / 10:.1f} Hz" if pair.tone_tenths else ""
+                aprs = ", APRS" if choice.aprs_hz else ""
+                status_line, status_tooltip = self._status_parts(choice.catalog_id)
+                text = (f"{choice.name} ({choice.catalog_id}) - "
+                        + tr("auf {up:.3f} / ab {down:.3f} MHz").format(up=pair.uplink_hz / 1e6,
+                                                                        down=pair.downlink_hz / 1e6)
+                        + tone + aprs + (f" - {status_line}" if status_line else ""))
+                self._add_item(text, choice.catalog_id, "\n\n".join(filter(None, (pair.description, status_tooltip))))
+                shown.add(choice.catalog_id)
+            for catalog_id in self._ids:
+                if catalog_id not in shown:
+                    self._add_item(tr("Katalognummer {number} (nicht in der Liste)").format(number=catalog_id),
+                                   catalog_id, "")
+        finally:
+            self._filling = False
+        self._update_count()
+
+    def _add_item(self, text: str, catalog_id: int, tooltip: str) -> None:
+        item = QListWidgetItem(text)
+        item.setData(Qt.ItemDataRole.UserRole, catalog_id)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(Qt.CheckState.Checked if catalog_id in self._ids else Qt.CheckState.Unchecked)
+        if tooltip:
+            item.setToolTip(tooltip)
+        self.list_widget.addItem(item)
+
+    def _on_item_changed(self, item: QListWidgetItem) -> None:
+        if self._filling:
+            return
+        catalog_id = int(item.data(Qt.ItemDataRole.UserRole))
+        if item.checkState() == Qt.CheckState.Checked:
+            if catalog_id not in self._ids:
+                if len(self._ids) >= self._capacity():
+                    self._filling = True
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                    self._filling = False
+                    self.count_label.setText(tr("Das Funkgerät fasst höchstens {capacity} Satelliten.").format(
+                        capacity=self._capacity()))
+                    return
+                self._ids.append(catalog_id)
+        elif catalog_id in self._ids:
+            self._ids.remove(catalog_id)
+        self._update_count()
+        self.changed.emit()
+
+    def _update_count(self) -> None:
+        import satellites
+
+        text = tr("{count} von {capacity} gewählt").format(count=len(self._ids), capacity=self._capacity())
+        if self._catalog is not None:
+            ages = [tle.age_days() for catalog_id, tle in self._catalog.tles.items() if catalog_id in self._ids]
+            if ages and max(ages) > satellites.TLE_STALE_DAYS:
+                text += " - " + tr("Bahndaten im Cache älter als {days:.0f} Tage").format(days=max(ages))
+        elif self._model is not None:
+            text += " - " + tr("Liste noch nicht geladen")
+        self.count_label.setText(text)
+        self.install_btn.setEnabled(bool(self._ids))
+
+    def _open_install_dialog(self) -> None:
+        if self._model is None:
+            return
+        SatelliteInstallDialog(self._model, self._manufacturer, self._config_path, None, list(self._ids),
+                               self).exec()
+
+    def cancel_running_action(self) -> None:
+        if self._worker is not None:
+            self._worker.wait()
+
+
+class SatelliteInstallDialog(QDialog):
+    """Satellites onto the radio without the codeplug (OpenFirmwareCableWidget with
+    satellites_only): from the editor's "Satelliten" section (its unsaved selection) and from
+    a codeplug tab's context menu (the saved one). Owner: "Installation der TLEs auch aus
+    Kontextmenü des Tabs des Codeplugs"."""
+
+    def __init__(self, model, manufacturer: str, config_path: Path | None, codeplug_name: str | None,
+                 satellite_ids: list[int] | None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Satelliten installieren"))
+        self.resize(760, 480)
+        _cache_dir, backup_dir = _satellite_paths(config_path)
+        self.widget = OpenFirmwareCableWidget(
+            backup_dir.parent / (codeplug_name or "satellites"), model, manufacturer, self,
+            config_path=config_path, codeplug_name=codeplug_name, satellite_ids=satellite_ids,
+            satellites_only=True)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.widget, 1)
+        layout.addWidget(buttons)
+
+    def reject(self) -> None:
+        self.widget.cancel_running_action()
+        super().reject()
 
 
 class CpsInstructionsWidget(QGroupBox):
@@ -22211,7 +22594,9 @@ class CodeplugViewerWidget(QWidget):
                     self._bluetooth_widgets.append(bluetooth_widget)
                     device_widget = bluetooth_widget
                 elif getattr(hytera_model, "cps_offset", None) is not None and resolved_codeplug is not None:
-                    cable_widget = OpenFirmwareCableWidget(codeplug_dir, hytera_model, resolved_codeplug.manufacturer)
+                    cable_widget = OpenFirmwareCableWidget(
+                        codeplug_dir, hytera_model, resolved_codeplug.manufacturer,
+                        config_path=self._config_path, codeplug_name=resolved_codeplug.name)
                     self._bluetooth_widgets.append(cable_widget)
                     device_widget = cable_widget
                 elif platform.system() == "Windows":

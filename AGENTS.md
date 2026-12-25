@@ -37,6 +37,9 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `radiofoundry_cps.py` reads/writes it over the radio's serial CPS port (GUI "Actions" tab) -
   OpenGD77's open-firmware protocol, so it also writes OpenGD77's `qdmr/codeplug.yaml` on the
   STM32 radios (`OpenGD77Model.cps_offset`).
+- `satellites.py` - AMSAT TLEs, SatNOGS FM frequencies and AMSAT status per day for the
+  radios' satellite screens; `radiofoundry_cps.py` installs them (RadioFoundry debug link
+  0x26, OpenGD77 custom data area), separately from the codeplug.
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.

@@ -658,30 +658,18 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   user's zone; RadioFoundry `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
   follow the zone index, so every zone must be set, on or off. Done (DECISIONS #591);
   tested on the owner's GD-88 (2026-12-25: two zones switched on, restored after).
-- [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
-  generation downloads current orbital elements and installs them with the codeplug where
-  cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).
-  Concept (research 2026-12-25, nothing built):
-  - RadioFoundry: own 12 KB flash area outside the codeplug, at most 10 records (catalog
-    number, name, the two 69-byte TLE lines) plus frequency profiles (RX/TX Hz, TX tone).
-    The radio predicts passes itself (24 h, GPS or fixed position), corrects Doppler, warns
-    at 14 days old TLEs. Install: debug link 0x26 INFO, REPLACE_BEGIN (count, length,
-    CRC32), DATA chunks of 59 bytes, PROFILE_STAGE_CHUNK, COMMIT, read back with LIST and
-    PROFILE_VALUES_GET; records in ascending catalog order. Only in builds with
-    `CONFIG_SATELLITE_TLE` (off on MD-9600 and the AT32 D578UV); INFO tells.
-  - OpenGD77: up to 25 satellites, uploaded by its own CPS ("Install satellite Keps",
-    `satellites.txt` CSV); upload protocol undocumented, so cpgen writes the files only.
-  - AnyTone: D878UVII had it from V3.04 and lost it in V4.00 (radio froze); skip AnyTone.
-  - Data: AMSAT `orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.tle` (old bulletin
-    paths deprecated; fetch at most twice a day; no licence stated). CelesTrak only once per
-    2 h update, and 6-digit catalog numbers (since 2026-07-11) do not fit TLE. Transmitter
-    frequencies: SatNOGS DB API, CC BY-SA 4.0 (credit it), or a built-in FM list.
-  - Plan: codeplug tab "Satelliten" with a checklist (ISS, SO-50, AO-91, PO-101, ...),
-    capped by a model capability `satellite_capacity` (getattr; RadioFoundry 10, OpenGD77
-    25). Generation fetches the TLEs (cache 12 h), checks checksum and age, writes
-    `satellites.txt` + keps for OpenGD77; the RadioFoundry transfer installs them and the
-    backup `.settings.json` keeps the old set for a restore. Owner to decide: satellite
-    list source (SatNOGS vs built-in) and whether to start with RadioFoundry only.
+- [x] SAT mode as a device capability: the codeplug's "Satelliten" section picks FM
+  satellites (SatNOGS DB frequencies, AMSAT daily TLEs, AMSAT status reports per day),
+  capped by the model's `satellite_capacity` and filtered by its bands and modes; a button
+  there, in the codeplug viewer's Actions and in the codeplug tab's context menu installs
+  them without the codeplug (DECISIONS #606-#608). RadioFoundry: debug link 0x26, 10
+  records with frequency profiles. OpenGD77 (STM32 radios): the custom data area's
+  satellite block, 25 records, plus the radio clock. Tested on the owner's RT3S
+  (2026-12-25: written, read back identical, original restored). Not yet written to the
+  GD-88: RadioFoundry cannot empty its satellite store again (no clear, no replace with 0).
+- [ ] AnyTone satellites: AT-D890UV and AT-D168UV hold 25 records (one per transmitter);
+  their CPS imports a CSV under Tool > GPS Satellite Data Update. cpgen could write that CSV
+  with the codeplug once its columns are known (codeplug-studio `satellite-keps.md`).
 - [x] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
   AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
   keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record.

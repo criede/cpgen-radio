@@ -113,6 +113,39 @@ away and came back.
 - Tested on a GD-88 over a Prolific programming cable and on an RT3S with OpenGD77 over
   its USB port (read, write, read-back, restart; on the RT3S about 4 s).
 
+### Satellites
+
+RadioFoundry and OpenGD77 radios have a satellite screen: passes over your position for the
+next day and Doppler-corrected frequencies. It needs current orbital data (TLE) and the
+satellites' frequencies, which cpgen installs over the same port, without the codeplug.
+
+- Choose in the codeplug's settings under "Satelliten": the list holds the FM satellites
+  whose uplink and downlink lie in the radio's bands (FM must be one of its modes; the APRS
+  digipeater only on a radio with analog APRS), at most as many as the radio holds
+  (RadioFoundry 10, OpenGD77 25; README device table). Each line shows the AMSAT status
+  reports of the latest day (active, beacon only, not heard), the tooltip every day of the
+  last week. "Load list" downloads the list again.
+- Install with "🛰 Into the radio now…" there, "🛰 Install satellites" in the codeplug
+  viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu. The
+  orbital data is downloaded at that moment (AMSAT daily list, at most 12 hours old); renew it
+  every one or two weeks - the radios warn at 14 days.
+- RadioFoundry: the radio's satellite store (debug link) takes the TLEs and a frequency
+  profile each (downlink, uplink, CTCSS) in one step and is read back. It cannot be emptied
+  again, only replaced; the backup next to the install lists what was there (catalog numbers,
+  epochs, profiles).
+- OpenGD77 (MD-UV380/RT3S, MD-9600, DM-1701, MD-2017): the satellite block of the radio's
+  custom data area, in the official CPS's format (CTCSS, SO-50's arming tone, APRS digipeater
+  and path); the area as read is saved as `opengd77-...satellites.bin` first. cpgen also sets
+  the radio's clock to UTC - the passes need it. Tested on an RT3S. On the satellite screen
+  the radio sends its own APRS position beacon (PTT sends one at once): no PC or phone
+  needed. The path is the satellite's alias only (ISS and IO-86 ARISS, NO-44 W3ADO-1,
+  SONATE-2 DP0SNX), never WIDE; a digipeater without a known path gets no APRS frequency.
+  Send beacons only during a pass and at most every 1-2 minutes: many stations share the
+  digipeater.
+- Sources: orbital data AMSAT (<https://www.amsat.org/tle/dailytle.txt>), frequencies SatNOGS
+  DB (<https://db.satnogs.org>, CC BY-SA 4.0), status AMSAT Satellite Status
+  (<https://status.amsat.org>, CC BY 4.0). Check a satellite's status before transmitting.
+
 ## VGC VR-N76: Bluetooth programming
 
 VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: open the

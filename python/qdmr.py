@@ -26,6 +26,7 @@ TARGETS = {
         "AT-D868UV": "d868uv",
         "AT-D878UV": "d878uv", "AT-D878UV Plus": "d878uv",
         "AT-D878UV II": "d878uv2", "AT-D878UV II Plus": "d878uv2",
+        "AT-D168UV": "d168uv",
         "AT-D578UV": "d578uv", "AT-D578UV Plus": "d578uv",
         "AT-D578UV III": "d578uv", "AT-D578UV III Pro": "d578uv",
         # qdmr has no AT-D890UV-specific target at all (see _UNOFFICIAL_TARGETS below) -

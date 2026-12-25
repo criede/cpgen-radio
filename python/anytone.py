@@ -186,6 +186,13 @@ class AnytoneModel:
     # False only for the AT-D890UV, TEMPORARILY - see build_scan_list_rows()'s own
     # "model.scan_lists_supported" docstring for the confirmed-live crash this works around.
     scan_lists_supported: bool = True
+    # Satellite records (Tool > GPS Satellite Data Update), reverse-engineered, no AnyTone
+    # spec: AT-D890UV 25 (codeplug-studio at-d890uv/limits.ts: a fixed table ending at
+    # 0x4A831FF; one record per transmitter, so FM and APRS of one satellite take two).
+    # D578UV and D868UV none (qdmr *_limits.cc), D878UV none from firmware 4.00 (removed for
+    # lack of room; 3.04-3.08N had it, size not confirmed). Owner research, 2026-12-25.
+    # cpgen installs none of them yet (TODO.md).
+    satellite_capacity: int = 0
     # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
     # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
     analog_aprs: bool = True
@@ -252,8 +259,13 @@ HANDHELD_MODELS = [
     AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
     AnytoneModel(
         "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=100,
-        dmr_filename_prefix="DMR", scan_lists_supported=False,
+        dmr_filename_prefix="DMR", scan_lists_supported=False, satellite_capacity=25,
     ),
+    # Owner request (2026-12-25). qdmr d168uv_limits.cc: 4000 channels, 250 zones of 250,
+    # 10000 contacts, 250 RX group lists, 64 roaming zones of 64 - the D878UVII's numbers,
+    # so the family defaults apply; 25 satellites. Its CPS CSV columns are assumed to be the
+    # D878 family's (not checked against a real D168UV CPS export).
+    AnytoneModel("AT-D168UV", "handheld", 4000, satellite_capacity=25),
 ]
 MOBILE_MODELS = [
     AnytoneModel("AT-D578UV", "mobile", 4000),

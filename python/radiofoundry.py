@@ -109,6 +109,11 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM"})
     # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
     aprs_send_via: bool = True
+    # TLE records the radio's satellite store holds (docs/spec/satellite.md 6: capacity 10),
+    # where the board builds CONFIG_SATELLITE_TLE by default: it needs a display and a
+    # satellite flash area (boards/*/flash_*.c satellite_addr). Off: AT-D578UV (RAM,
+    # boards/d578uv/config.mk), RT10 (no display); 0 too for a radio with no board yet.
+    satellite_capacity: int = 10
 
 
 STATUS_SUPPORTED = "supported"
@@ -134,21 +139,26 @@ RADIOFOUNDRY_MODELS = {
         RadioFoundryModel("MD-UV380/MD-UV390/RT3S"),
         RadioFoundryModel("MD-9600/RT90"),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
-        RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY),
-        RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000),
+        RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0),
+        RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,
+                          satellite_capacity=0),
         RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT),
         RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000),
         RadioFoundryModel("AT-D878UV/878UV Plus/878UVII Plus", supports_gps=True, status=STATUS_IN_PROGRESS,
-                          cps_offset=None),
-        RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS, cps_offset=None),
-        RadioFoundryModel("GD-77S", max_channels_per_zone=16, status=STATUS_IN_PROGRESS, cps_offset=None),
+                          cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS,
+                          cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("GD-77S", max_channels_per_zone=16, status=STATUS_IN_PROGRESS,
+                          cps_offset=None, satellite_capacity=0),
         RadioFoundryModel("AT-D890UV/DA-7X2/Maverick", supports_gps=True, status=STATUS_IN_PROGRESS,
-                          cps_offset=None),
-        RadioFoundryModel("AT-D168UV/GD-168", status=STATUS_IN_PROGRESS, cps_offset=None),
-        RadioFoundryModel("MD-2017/RT82", status=STATUS_IN_PROGRESS, cps_offset=None),
-        RadioFoundryModel("DB40-D/CDR-700UV", supports_gps=True, status=STATUS_PLANNED, cps_offset=None),
-        RadioFoundryModel("AT-D868UV", status=STATUS_PLANNED, cps_offset=None),
-        RadioFoundryModel("DMR-6X2/DJ-MD5/GD-AT10G", supports_gps=True, status=STATUS_PLANNED, cps_offset=None),
+                          cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("AT-D168UV/GD-168", status=STATUS_IN_PROGRESS, cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("MD-2017/RT82", status=STATUS_IN_PROGRESS, cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("DB40-D/CDR-700UV", supports_gps=True, status=STATUS_PLANNED,
+                          cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("AT-D868UV", status=STATUS_PLANNED, cps_offset=None, satellite_capacity=0),
+        RadioFoundryModel("DMR-6X2/DJ-MD5/GD-AT10G", supports_gps=True, status=STATUS_PLANNED,
+                          cps_offset=None, satellite_capacity=0),
     ]
 }
 
