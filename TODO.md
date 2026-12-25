@@ -701,8 +701,15 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [x] Show which channels a zone cut dropped: the zone list's tooltip under "Zonen im
   Codeplug" names them, for the zone and for its scan list (owner: "Transparent machen,
   welche Kanäle weggefallen sind, z.B. bei Mouse-Over").
-- [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA
-  0x2B, where built) and OpenGD77.
+- [x] Firmware update from the codeplug viewer and the menu (DECISIONS #612): "⬆ Firmware
+  aktualisieren…" in the cable block of the Actions tab and in the codeplug tab's context
+  menu. cpgen reads the radio's version and compares it: RadioFoundry against GitHub
+  `main`, OpenGD77 against opengd77.com's newest release folder. Then it hands over:
+  RadioFoundry's web flasher in update mode, or for OpenGD77 the firmware zip and the donor
+  file downloaded from their original sources, plus the CPS firmware loader steps. cpgen
+  flashes nothing itself (owner's choice).
+- [ ] Possible later: flash directly. RadioFoundry has a debug-link FOTA (0x2B, where built);
+  OpenGD77 ships an official `opengd77_stm32_firmware_loader.py` in its release sources.
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so
   every programmed channel (from several countries) is usable - RadioFoundry first, others
   where possible.

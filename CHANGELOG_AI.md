@@ -16,6 +16,11 @@ before the tag is pushed, not after.
   codeplug viewer's Actions or the codeplug tab's context menu. OpenGD77 also gets its clock
   set. New device property: number of satellites (README device table). The selection has
   its own codeplug tab "Satelliten".
+- Firmware update check for RadioFoundry and OpenGD77 radios ("⬆ Firmware aktualisieren…"
+  in the Actions tab and the codeplug tab's context menu): reads the radio's version and
+  compares it with upstream. Then it opens RadioFoundry's web flasher in update mode, or
+  downloads OpenGD77's firmware and donor file from their original sources with the CPS
+  loader steps. cpgen flashes nothing itself.
 - Licenses: every package (zip, setup, dmg) now carries cpgen's LICENSE, the LGPL-3.0 text
   for Qt and THIRD_PARTY_LICENSES.txt with the license texts of all bundled Python packages,
   Python and the Rust crates. The setup shows the GPL before installing. The About dialog

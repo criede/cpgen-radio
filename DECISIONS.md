@@ -10160,3 +10160,19 @@ entry that says so instead (see #11).
      that hides itself leaves its tab behind, empty. This supersedes the placement in #606.
      The GD-88 test of #609 was done on 2026-12-25 with the owner's consent: ISS, SO-50 and
      AO-91 stay on it.
+
+612. cpgen checks firmware versions but does not flash (owner's choice, 2026-12-25). Each
+     project's own tool knows what cpgen would have to copy and keep in step. RadioFoundry
+     has no release images: its build service builds each image on request, and its web
+     flasher's Update picks the radio's variant, languages and size. Its `rfoundry` tool
+     refuses the HR_C7000 radios such as the GD-88. OpenGD77's CPS firmware loader merges
+     the vendor's donor file into the image, which cpgen may not ship. A wrong flash can
+     brick a radio. So the dialog reads the radio's version over the CPS port (area 9) and
+     compares it. RadioFoundry: the radio's commit against GitHub `main` (compare API, "n
+     changes"). OpenGD77: its build date against the newest `R<date>` folder; 3 days of
+     slack, because R20260131 holds builds of 2026-01-30. Then the dialog opens the web
+     flasher, or downloads the firmware zip and the donor file from the original sources
+     named in the OpenGD77 user guide. The donor is matched by its file name only (no path
+     from the archive). The capability is `model.firmware_update` (OpenGD77 models with a
+     `firmware_family`, RadioFoundry boards with a CPS offset that are not "in progress" or
+     "planned").

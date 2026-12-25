@@ -140,6 +140,15 @@ class OpenGD77Model:
     # SatelliteBankElement: 25), 0 without the screen (GD-77S: no display). Installed only
     # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
     satellite_capacity: int = 25
+    # Where opengd77.com publishes this radio's firmware (downloads/releases/<family>/R<date>/
+    # firmware/) and the zip base names it may take (firmware_update.py); "" - no update check.
+    firmware_family: str = ""
+    firmware_files: tuple[str, ...] = ()
+
+    @property
+    def firmware_update(self) -> str:
+        """Which update route firmware_update.py offers: "opengd77", "radiofoundry" or ""."""
+        return "opengd77" if self.firmware_family else ""
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -148,17 +157,21 @@ class OpenGD77Model:
 OPENGD77_MODELS = {
     model.name: model
     for model in [
-        OpenGD77Model("GD77", country_zones=False),
+        OpenGD77Model("GD77", country_zones=False, firmware_family="MK22", firmware_files=("OpenGD77",)),
         # GD-77S: single 16-position rotary channel selector - only the first 16 channels of
         # any zone are reachable on the radio itself (see the module docstring/build_zone_rows()).
-        OpenGD77Model("GD77s", max_channels_per_zone=16, satellite_capacity=0),
-        OpenGD77Model("DM1801"),
-        OpenGD77Model("RD5R"),
-        OpenGD77Model("MD9600/RT90", cps_offset=0),
-        OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0),
-        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", supports_gps=True, cps_offset=0),
-        OpenGD77Model("DM-1701/RT-84", cps_offset=0),
-        OpenGD77Model("MD-2017/RT-82", cps_offset=0),
+        OpenGD77Model("GD77s", max_channels_per_zone=16, satellite_capacity=0, firmware_family="MK22",
+                      firmware_files=("OpenGD77S",)),
+        OpenGD77Model("DM1801", firmware_family="MK22", firmware_files=("OpenDM1801", "OpenDM1801A")),
+        OpenGD77Model("RD5R", firmware_family="MK22", firmware_files=("OpenRD5R",)),
+        OpenGD77Model("MD9600/RT90", cps_offset=0, firmware_family="MD9600", firmware_files=("MD9600_firmware",)),
+        OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0, firmware_family="MDUV380_DM1701",
+                      firmware_files=("OpenMDUV380",)),
+        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", supports_gps=True, cps_offset=0,
+                      firmware_family="MDUV380_DM1701", firmware_files=("OpenMDUV380",)),
+        OpenGD77Model("DM-1701/RT-84", cps_offset=0, firmware_family="MDUV380_DM1701",
+                      firmware_files=("OpenDM1701", "OpenRT84")),
+        OpenGD77Model("MD-2017/RT-82", cps_offset=0, firmware_family="MD2017", firmware_files=("OpenMD2017",)),
     ]
 }
 

@@ -94,7 +94,9 @@ cpgen-config.yaml
       |                 RadioFoundry Codeplug Editor; radiofoundry_image/_cps write that YAML (and OpenGD77's qdmr YAML)
       |                 into the radio's open-firmware image over USB or cable, from the GUI;
       |                 satellites.py's TLEs/frequencies go in separately, radiofoundry_cps
-      |                 installs them, never with the codeplug) -
+      |                 installs them, never with the codeplug; firmware_update.py only
+      |                 compares the radio's firmware with upstream and hands over to the
+      |                 project's own flasher, #612) -
       |                 manufacturer-specific: turns
       |                 codeplug.channels/.zones/... into the actual CSV/LST file contents
       |                 (codeplug.files)

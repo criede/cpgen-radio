@@ -146,6 +146,30 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   DB (<https://db.satnogs.org>, CC BY-SA 4.0), status AMSAT Satellite Status
   (<https://status.amsat.org>, CC BY 4.0). Check a satellite's status before transmitting.
 
+### Firmware update
+
+"⬆ Update firmware…" sits in the cable block of the codeplug viewer's Actions tab and in the
+codeplug tab's context menu. It is there for every OpenGD77 radio and for the RadioFoundry
+radios that have a release build. cpgen flashes no firmware itself. It only checks and hands
+over to the project's own tool:
+
+- "Read firmware version" reads what the radio runs over its CPS port; nothing on the radio
+  changes. The MK22 radios (GD-77, DM-1801, RD-5R) are not read: cpgen has no cable link to
+  them. The newest version and the download still work.
+- RadioFoundry: the radio's commit is compared with the project's `main` branch on GitHub
+  ("n changes since the radio's version"). "🌐 Open the web flasher (Update)" opens
+  <https://radiofoundry.org/flash/index.html#update> (Chrome or Edge). The flasher builds the
+  image for the radio's variant and languages; pick the same port there.
+- OpenGD77: the radio's build date is compared with the newest release folder on
+  <https://www.opengd77.com/downloads/releases/> (a radio built up to 3 days before the
+  folder date counts as current). "⬇ Download firmware and donor file" fetches the chosen
+  firmware zip and the donor file from their original sources (Radioddity for the MK22
+  radios, the MD-9600 file for the STM32 radios, as the OpenGD77 user guide says) into
+  `firmware/opengd77/<family>` of the output folder. The dialog then lists the steps in the
+  OpenGD77 CPS's Extras > Firmware Loader, with the keys for the update mode where the user
+  guide names them. The guide names no donor file for the MD-2017; cpgen offers it the
+  STM32 donor.
+
 ## VGC VR-N76: Bluetooth programming
 
 VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: open the

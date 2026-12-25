@@ -115,6 +115,14 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # boards/d578uv/config.mk), RT10 (no display); 0 too for a radio with no board yet.
     satellite_capacity: int = 10
 
+    @property
+    def firmware_update(self) -> str:
+        """The web flasher's Update (firmware_update.py) for a radio RadioFoundry runs on:
+        it reports its build over the CPS port. A port in progress or planned has no build."""
+        if self.cps_offset is None or self.status in (STATUS_IN_PROGRESS, STATUS_PLANNED):
+            return ""
+        return "radiofoundry"
+
 
 STATUS_SUPPORTED = "supported"
 STATUS_PARTLY = "partly tested on the radio"

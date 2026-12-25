@@ -14372,6 +14372,9 @@ class CodeplugsEditor(QWidget):
         if device_model is not None and satellites.installable(device_model):
             satellite_action = menu.addAction(tr("🛰 Satelliten installieren…"))
             satellite_action.setEnabled(bool(satellites.configured_ids(values)))
+        firmware_action = None
+        if getattr(device_model, "firmware_update", ""):
+            firmware_action = menu.addAction(tr("⬆ Firmware aktualisieren…"))
         copy_menu = menu.addMenu(tr("Einstellungen kopieren nach"))
         copy_targets = {}
         for target_index in range(self.tabs.count()):
@@ -14396,6 +14399,8 @@ class CodeplugsEditor(QWidget):
             # The tab's current selection (unsaved included), like the editor's own button.
             SatelliteInstallDialog(device_model, manufacturer, None, self._tab_title(values),
                                    satellites.configured_ids(values), self).exec()
+        elif action is not None and action is firmware_action:
+            FirmwareUpdateDialog(device_model, manufacturer, _satellite_paths(None)[1].parent, self).exec()
         elif action is delete_action:
             self._on_tab_close_requested(index)
 
@@ -20540,13 +20545,16 @@ class OpenFirmwareCableWidget(QWidget):
     age by the day, the codeplug does not (owner: "Seprarates update der TLEs im Gerät ...
     ohne Installation des Codeplugs"). Which ones: `satellite_ids` (the editor's unsaved
     selection), else the codeplug entry's "satellites:" in `config_path`, read at the click.
-    `satellites_only` (SatelliteInstallDialog) shows only that part."""
+    `satellites_only` (SatelliteInstallDialog) shows only that part; `firmware_only`
+    (FirmwareUpdateDialog) only the port and "Gerät prüfen", whose result `info_read` carries."""
 
     _SETTINGS_KEY = "radiofoundry_cps/last_port"
+    info_read = Signal(object)
 
     def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None, *,
                  config_path: Path | None = None, codeplug_name: str | None = None,
-                 satellite_ids: list[int] | None = None, satellites_only: bool = False):
+                 satellite_ids: list[int] | None = None, satellites_only: bool = False,
+                 firmware_only: bool = False):
         super().__init__(parent)
         import radiofoundry
         import radiofoundry_cps
@@ -20594,22 +20602,34 @@ class OpenFirmwareCableWidget(QWidget):
             "alle ein bis zwei Wochen erneuern."))
         self.satellite_btn.clicked.connect(self._install_satellites)
         self.satellite_btn.setVisible(satellites.installable(model))
+        self.firmware_btn = QPushButton(tr("⬆ Firmware aktualisieren…"))
+        self.firmware_btn.setToolTip(tr(
+            "Liest den Firmware-Stand des Funkgeräts, zeigt ob es einen neueren gibt und übergibt an das "
+            "offizielle Werkzeug des Projekts."))
+        self.firmware_btn.clicked.connect(self._open_firmware_update)
+        self.firmware_btn.setVisible(bool(getattr(model, "firmware_update", "")) and not satellites_only)
         self.cancel_btn = QPushButton(tr("Abbrechen"))
         self.cancel_btn.clicked.connect(self._request_cancel)
         action_row = QHBoxLayout()
         for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
-                       self.cancel_btn):
+                       self.firmware_btn, self.cancel_btn):
             action_row.addWidget(button)
         action_row.addStretch(1)
         if satellites_only:
             for button in (self.backup_btn, self.transfer_btn, self.restore_btn):
                 button.setVisible(False)
+        if firmware_only:
+            for button in (self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
+                           self.firmware_btn):
+                button.setVisible(False)
+            self.check_btn.setText(tr("Firmware-Stand lesen"))
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setVisible(False)
         self.log_view = _device_log_view()
 
-        box = QGroupBox(tr("Satelliten per Kabel oder USB ins Funkgerät schreiben") if satellites_only
+        box = QGroupBox(tr("Firmware-Stand per Kabel oder USB lesen") if firmware_only
+                        else tr("Satelliten per Kabel oder USB ins Funkgerät schreiben") if satellites_only
                         else tr("Per Kabel oder USB auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
         alternative = (
@@ -20617,6 +20637,9 @@ class OpenFirmwareCableWidget(QWidget):
             if manufacturer == "RadioFoundry" else tr("Alternativ: {file} mit qdmr schreiben.")
         ).format(file=document_file)
         box_layout.addWidget(_wrapped_label(tr(
+            "Liest nur, welche Firmware läuft; am Funkgerät ändert sich nichts. Funkgerät mit {firmware} "
+            "einschalten und per USB oder Programmierkabel anschließen."
+        ).format(firmware=manufacturer) if firmware_only else tr(
             "Schreibt nur die Satelliten (Bahndaten und Frequenzen); Codeplug und Einstellungen bleiben. "
             "Funkgerät mit {firmware} einschalten und per USB oder Programmierkabel anschließen."
         ).format(firmware=manufacturer) if satellites_only else tr(
@@ -20704,8 +20727,13 @@ class OpenFirmwareCableWidget(QWidget):
             self._append_log(tr("Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.").format(
                 firmware=self._firmware,
                 git=info.git or "?", build=info.build or "?", kind=info.label))
+            self.info_read.emit(info)
 
         self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset), done, tr("Verbinde…"))
+
+    def _open_firmware_update(self) -> None:
+        # The port is free: every job here closes it when it ends, and the button is off while one runs.
+        FirmwareUpdateDialog(self._model, self._firmware, self._backup_dir.parent, self).exec()
 
     def _backup(self) -> None:
         port = self._selected_port()
@@ -20983,6 +21011,7 @@ class OpenFirmwareCableWidget(QWidget):
         has_port = self._selected_port() is not None
         for button in (self.check_btn, self.backup_btn, self.restore_btn, self.satellite_btn):
             button.setEnabled(not busy and has_port)
+        self.firmware_btn.setEnabled(not busy)
         self.transfer_btn.setEnabled(not busy and has_port and self._yaml_path.is_file())
         self.refresh_btn.setEnabled(not busy)
         self.find_btn.setEnabled(not busy)
@@ -21335,6 +21364,240 @@ class SatelliteInstallDialog(QDialog):
 
     def reject(self) -> None:
         self.widget.cancel_running_action()
+        super().reject()
+
+
+class FirmwareUpdateDialog(QDialog):
+    """Firmware update check for RadioFoundry and OpenGD77 (firmware_update.py, DECISIONS #612).
+    Owner's choice: cpgen reads the radio's version and compares it with upstream, then hands
+    over to the project's own tool - RadioFoundry's web flasher in update mode (cpgen holds no
+    port then), OpenGD77's CPS firmware loader with the firmware zip and the donor file
+    downloaded from their original sources. cpgen flashes nothing itself.
+    Without a CPS transfer for the model (MK22 radios: cps_offset None) the radio is not read;
+    the newest release and the download still work."""
+
+    # The firmware update mode per OpenGD77 radio, from the OpenGD77 user guide ("Transferring
+    # data to Radio"). No entry: the guide names no keys for that radio.
+    _UPDATE_KEYS = {
+        "GD77": "Die zwei kleinen Tasten neben der PTT halten und das Funkgerät einschalten.",
+        "GD77s": "Die zwei kleinen Tasten neben der PTT halten und das Funkgerät einschalten.",
+        "DM1801": "Die zwei kleinen Tasten unter der PTT halten und das Funkgerät einschalten.",
+        "RD5R": "Die orange Taste S1 (Call) und die schwarze Taste Fn (Moni/S2) neben der PTT halten und "
+                "das Funkgerät einschalten.",
+        "MD9600/RT90": "P1 und die orange Taste halten und 12 V anlegen (beim Aktualisieren reicht: beide halten "
+                       "und mit der grünen Taste einschalten).",
+        "MD-UV380RT/RT3S": "Die zwei oberen Seitentasten (S1 und PTT) halten und das Funkgerät einschalten.",
+        "MD-UV380RT GPS/RT3S GPS": "Die zwei oberen Seitentasten (S1 und PTT) halten und das Funkgerät "
+                                   "einschalten.",
+        "DM-1701/RT-84": "Die zwei oberen Seitentasten (S1 und PTT) halten und das Funkgerät einschalten.",
+    }
+
+    def __init__(self, model, manufacturer: str, output_root: Path, parent=None):
+        import firmware_update
+
+        super().__init__(parent)
+        self.setWindowTitle(tr("Firmware aktualisieren"))
+        self.resize(820, 640)
+        self._model = model
+        self._kind = getattr(model, "firmware_update", "")
+        self._info = None
+        self._release: firmware_update.OpenGD77Release | None = None
+        self._radiofoundry: firmware_update.RadioFoundryState | None = None
+        self._download_dir = output_root / "firmware" / "opengd77" / str(getattr(model, "firmware_family", ""))
+        self._worker: _BluetoothWorker | None = None
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(tr(
+            "cpgen flasht keine Firmware selbst: Es liest den Stand des Funkgeräts, vergleicht ihn mit dem "
+            "neuesten und übergibt an das offizielle Werkzeug von {firmware}. Eine Firmware-Installation geschieht "
+            "auf eigenes Risiko - vorher den Codeplug sichern."
+        ).format(firmware=manufacturer)))
+        self.cable: OpenFirmwareCableWidget | None = None
+        if getattr(model, "cps_offset", None) is not None:
+            self.cable = OpenFirmwareCableWidget(
+                output_root / "firmware", model, manufacturer, self, firmware_only=True)
+            self.cable.info_read.connect(self._on_info)
+            layout.addWidget(self.cable, 1)
+        state_box = QGroupBox(tr("Firmware-Stand"))
+        state_layout = QVBoxLayout(state_box)
+        self.state_label = _wrapped_label(tr("Prüfe den neuesten Stand…"))
+        self.state_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        state_layout.addWidget(self.state_label)
+        layout.addWidget(state_box)
+        action_box = QGroupBox(tr("Neue Firmware einspielen"))
+        action_layout = QVBoxLayout(action_box)
+        if self._kind == "radiofoundry":
+            action_layout.addWidget(_wrapped_label(tr(
+                "Der RadioFoundry Web-Flasher baut die Firmware passend zum Funkgerät (Variante, Sprachen) und "
+                "spielt sie ein. Er braucht Chrome oder Edge. cpgen hat den Anschluss geschlossen; im Web-Flasher "
+                "„Update“ denselben Anschluss wählen.")))
+            self.flasher_btn = QPushButton(tr("🌐 Web-Flasher öffnen (Update)"))
+            self.flasher_btn.clicked.connect(self._open_flasher)
+            action_layout.addWidget(self.flasher_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        else:
+            file_row = QHBoxLayout()
+            file_row.addWidget(QLabel(tr("Firmware-Datei:")))
+            self.file_combo = QComboBox()
+            self.file_combo.setMinimumWidth(320)
+            file_row.addWidget(self.file_combo, 1)
+            self.download_btn = QPushButton(tr("⬇ Firmware und Spenderdatei herunterladen"))
+            self.download_btn.setEnabled(False)
+            self.download_btn.clicked.connect(self._download)
+            file_row.addWidget(self.download_btn)
+            folder_btn = QPushButton(tr("📂 Ordner öffnen"))
+            folder_btn.clicked.connect(self._open_folder)
+            file_row.addWidget(folder_btn)
+            action_layout.addLayout(file_row)
+            self.steps_label = _wrapped_label("")
+            self.steps_label.setTextFormat(Qt.TextFormat.RichText)
+            self.steps_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            action_layout.addWidget(self.steps_label)
+            self._show_steps(None, None)
+        layout.addWidget(action_box)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._fetch_latest()
+
+    # -- upstream ---------------------------------------------------------------------------
+
+    def _run(self, job, on_success) -> None:
+        if self._worker is not None:
+            return
+
+        async def coroutine(progress, cancelled):
+            return job()
+
+        worker = _BluetoothWorker(coroutine)
+        worker.succeeded.connect(on_success)
+        worker.failed.connect(lambda message: self.state_label.setText(
+            tr("Neuester Stand nicht abrufbar: {message}").format(message=message)))
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        worker.start()
+
+    def _on_worker_finished(self) -> None:
+        self._worker = None
+
+    def _fetch_latest(self) -> None:
+        import firmware_update
+
+        git = (self._info.git if self._info is not None else "") or ""
+        if self._kind == "radiofoundry":
+            self._run(lambda: firmware_update.radiofoundry_state(git), self._on_radiofoundry)
+        else:
+            family, bases = self._model.firmware_family, self._model.firmware_files
+            self._run(lambda: firmware_update.opengd77_release(family, bases), self._on_release)
+
+    def _on_info(self, info) -> None:
+        self._info = info
+        if self._kind == "radiofoundry":
+            self._fetch_latest()  # the comparison needs the radio's commit
+        else:
+            self._show_state()
+
+    def _on_radiofoundry(self, state) -> None:
+        self._radiofoundry = state
+        self._show_state()
+
+    def _on_release(self, release) -> None:
+        self._release = release
+        self.file_combo.clear()
+        for name, _url in release.firmware:
+            self.file_combo.addItem(name, name)
+        preferred = next((index for index, (name, _url) in enumerate(release.firmware)
+                          if name == self._model.firmware_files[0] + ".zip"), 0)
+        self.file_combo.setCurrentIndex(preferred)
+        self.download_btn.setEnabled(bool(release.firmware))
+        self._show_state()
+
+    def _show_state(self) -> None:
+        import firmware_update
+
+        info = self._info
+        radio = (tr("Im Funkgerät: {git} vom {build}.").format(git=info.git or "?", build=info.build or "?")
+                 if info is not None else tr("Im Funkgerät: noch nicht gelesen.") if self.cable is not None
+                 else tr("Der Stand dieses Funkgeräts lässt sich nicht lesen (keine Kabelverbindung in cpgen)."))
+        lines = [radio]
+        if self._kind == "radiofoundry" and self._radiofoundry is not None:
+            state = self._radiofoundry
+            lines.append(tr("Neuester Stand (RadioFoundry main): {git} vom {date}.").format(
+                git=state.latest_git[:8], date=state.latest_date.replace("T", " ").rstrip("Z")))
+            if info is not None:
+                lines.append(
+                    tr("Aktuell - nichts zu tun.") if state.behind == 0
+                    else tr("Neuere Firmware vorhanden: {count} Änderungen seit dem Stand im Funkgerät.").format(
+                        count=state.behind) if state.behind
+                    else tr("Stand im Funkgerät ist GitHub unbekannt (selbst gebaut?) - Vergleich nicht möglich."))
+        elif self._release is not None:
+            release = self._release
+            lines.append(tr("Neueste Version (opengd77.com): {name} vom {date}.").format(
+                name=release.name, date=release.released.isoformat()))
+            if info is not None:
+                current = firmware_update.opengd77_up_to_date(firmware_update.build_date(info.build), release)
+                lines.append(
+                    tr("Aktuell - nichts zu tun.") if current
+                    else tr("Neuere Firmware vorhanden.") if current is not None
+                    else tr("Erstellungsdatum der Firmware im Funkgerät nicht erkannt - Vergleich nicht möglich."))
+        self.state_label.setText("\n".join(lines))
+
+    # -- hand-over --------------------------------------------------------------------------
+
+    def _open_flasher(self) -> None:
+        import firmware_update
+
+        _open_external_url(firmware_update.RADIOFOUNDRY_FLASHER_URL)
+
+    def _open_folder(self) -> None:
+        self._download_dir.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._download_dir)))
+
+    def _download(self) -> None:
+        import firmware_update
+
+        release, name = self._release, self.file_combo.currentData()
+        if release is None or not name or self._worker is not None:
+            return
+        target = self._download_dir
+        self.download_btn.setEnabled(False)
+        self.state_label.setText(tr("Lade herunter…"))
+
+        def done(paths) -> None:
+            self.download_btn.setEnabled(True)
+            self._show_state()
+            self._show_steps(*paths)
+
+        self._run(lambda: firmware_update.download_opengd77(release, name, target, lambda _text: None), done)
+        if self._worker is not None:
+            self._worker.failed.connect(lambda _message: self.download_btn.setEnabled(True))
+
+    def _show_steps(self, firmware: Path | None, donor: Path | None) -> None:
+        import firmware_update
+
+        family = str(getattr(self._model, "firmware_family", ""))
+        keys = self._UPDATE_KEYS.get(self._model.name)
+        donor_name = firmware_update.OPENGD77_DONORS[firmware_update.donor_kind(family)][1]
+        steps = [
+            tr("Vorher den Codeplug des Funkgeräts sichern."),
+            tr("OpenGD77-CPS (Windows) starten, unter „Extras“ den „Firmware Loader“ öffnen und den "
+               "Funkgerätetyp wählen."),
+            tr("Nur beim ersten Mal: „Select official firmware (donor) file“ und die Spenderdatei wählen: "
+               "{file}").format(file=donor or donor_name),
+            (tr(keys) if keys else tr("Funkgerät in den Modus zum Aktualisieren der Firmware bringen "
+                                      "(Tasten: siehe OpenGD77-Anleitung).")),
+        ]
+        if family != "MK22":
+            steps.append(tr("Windows braucht dafür den STM-DFU-Treiber (DfuSe), falls er fehlt."))
+        steps += [
+            tr("„Select Open firmware file & Update“ und die Firmware-Zip wählen: {file}").format(
+                file=firmware or tr("(noch nicht heruntergeladen)")),
+            tr("Danach das Funkgerät neu starten und den Codeplug wieder übertragen, falls er fehlt."),
+        ]
+        self.steps_label.setText(
+            "<ol>" + "".join(f"<li>{html.escape(str(step))}</li>" for step in steps) + "</ol>")
+
+    def reject(self) -> None:
+        if self.cable is not None:
+            self.cable.cancel_running_action()
         super().reject()
 
 
