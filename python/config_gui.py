@@ -9501,8 +9501,13 @@ class ZonesEditor(QWidget):
             "erst als Kanal erzeugt - kein verschwendeter Kanalspeicher für nirgends "
             "sichtbare Kanäle."
         ))
-        self.generate_country_zones_check.toggled.connect(self.restrict_country_zones_check.setEnabled)
-        self.restrict_country_zones_check.setEnabled(self.generate_country_zones_check.isChecked())
+        # Set from the last generation's stats (set_capacity_countries()): the channel memory
+        # already cut the countries, so the box changes nothing there.
+        self._capacity_cut = False
+        self.capacity_countries_label = _wrapped_label("")
+        self.capacity_countries_label.setVisible(False)
+        self.generate_country_zones_check.toggled.connect(lambda _checked: self._refresh_restrict_enabled())
+        self._refresh_restrict_enabled()
 
         # Disabled/force-unchecked whenever there are no manual channels to put in it (see
         # set_manual_channels_available(), called from outside this class - this editor has
@@ -9702,6 +9707,7 @@ class ZonesEditor(QWidget):
         split_form = QFormLayout(split_box.body)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
+        split_form.addRow(self.capacity_countries_label)
         split_form.addRow(self.manual_channels_zone_check)
         split_form.addRow(tr("Zonen zusätzlich aufteilen nach:"), self.split_zones_by_combo)
         split_form.addRow(tr("Max. Kanäle je Zone:"), self.max_channels_per_zone)
@@ -9880,6 +9886,34 @@ class ZonesEditor(QWidget):
         self.manual_channels_zone_check.setEnabled(available)
         if not available:
             self.manual_channels_zone_check.setChecked(False)
+
+    def _refresh_restrict_enabled(self) -> None:
+        self.restrict_country_zones_check.setEnabled(
+            self.generate_country_zones_check.isChecked() and not self._capacity_cut
+        )
+
+    def set_capacity_countries(self, reduced: list[str], dropped: list[str]) -> None:
+        """Greys "Länderzonen auf Kanäle beschränken" when the last generation already cut the
+        countries for the channel memory (cpgen.build_codeplug_channels(): reduced to their
+        geo/DOK/Distrikt zone repeaters, or dropped) and says so. Owner: "Gerät hat Länder
+        ohnehin beschränkt - dann grau und diesen Umstand kennzeichnen"."""
+        self._capacity_cut = bool(reduced or dropped)
+        self._refresh_restrict_enabled()
+        if not self._capacity_cut:
+            self.capacity_countries_label.setVisible(False)
+            return
+        parts = []
+        if reduced:
+            parts.append(tr("nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}").format(
+                countries=", ".join(i18n.country(country) for country in reduced)))
+        if dropped:
+            parts.append(tr("ganz weggelassen: {countries}").format(
+                countries=", ".join(i18n.country(country) for country in dropped)))
+        self.capacity_countries_label.setText("⚠ " + tr(
+            "Wirkt hier ohnehin: Der Kanalspeicher dieses Geräts reicht nicht für ganze Länder "
+            "(letzte Berechnung) - {details}."
+        ).format(details="; ".join(parts)))
+        self.capacity_countries_label.setVisible(True)
 
     def set_scan_list_capacity(self, max_channels: int | None, model_name: str = "") -> None:
         """Show a device-specific warning for an oversized selected license-free summary.
@@ -10672,6 +10706,7 @@ def _codeplug_stats(codeplug, model) -> dict[str, Any]:
         "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
         "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
         "zone_list": codeplug_analysis.named_sizes(codeplug.zones, lambda zone: len(zone.channels)),
+        **codeplug_analysis.capacity_country_stats(codeplug),
         "roaming_zone_list": codeplug_analysis.named_sizes(
             codeplug.roaming_zones, lambda zone: len(zone.channel_indexes)),
         "scan_list_list": codeplug_analysis.named_sizes(
@@ -13264,6 +13299,15 @@ class CodeplugWidget(QScrollArea):
             getattr(model, "max_scan_lists", None),
         )
 
+    def set_capacity_stats(self, stats: dict[str, Any]) -> None:
+        """Passes the countries the channel memory cut (capacity stats) to this codeplug's
+        own zones editor (ZonesEditor.set_capacity_countries())."""
+        reduced = list(stats.get("capacity_reduced_countries") or [])
+        dropped = list(stats.get("capacity_dropped_countries") or [])
+        self.zones_override.defer(
+            lambda zones_editor: zones_editor.set_capacity_countries(reduced, dropped)
+        )
+
     def set_expert_mode(self, enabled: bool) -> None:
         """Off: hides every "Eigene ... (statt der globalen)" OverridableSection entirely -
         checkbox included, not just its inner content - for a simpler view when none of
@@ -13812,6 +13856,19 @@ class CodeplugsEditor(QWidget):
     def device_ids(self) -> set[str]:
         return {str(self._values_at(i).get("device_id") or "").strip() for i in range(self.tabs.count())}
 
+    def _on_codeplug_stats(self, widget: "CodeplugWidget", stats: dict[str, Any]) -> None:
+        widget.set_capacity_stats(stats)
+        self.stats_updated.emit(self._tab_title(widget.values()), stats)
+
+    def _seed_capacity_countries(self, widget: "CodeplugWidget") -> None:
+        """The last generation's country cut (its view snapshot, refused runs included) - so
+        the note is there before any preview is computed."""
+        config = self.full_config_provider() if self.full_config_provider else {}
+        output_dir = Path(str(config.get("output_dir") or DEFAULT_OUTPUT_DIR)).expanduser()
+        stats = _load_view_snapshot_stats(output_dir / self._tab_title(widget.values()))
+        if stats is not None:
+            widget.set_capacity_stats(stats)
+
     def _tab_title(self, entry: dict[str, Any]) -> str:
         callsign = entry.get("callsign") or "?"
         device_id = entry.get("device_id") or "?"
@@ -13894,8 +13951,9 @@ class CodeplugsEditor(QWidget):
         widget.channels_map_panel.configure(
             config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
             match_provider=lambda p=page: self.tabs.indexOf(p),
-            stats_callback=lambda stats, w=widget: self.stats_updated.emit(self._tab_title(w.values()), stats),
+            stats_callback=lambda stats, w=widget: self._on_codeplug_stats(w, stats),
         )
+        self._seed_capacity_countries(widget)
         widget.section_state_changed.connect(self.ui_state_changed)
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
@@ -20226,23 +20284,28 @@ class _PortFinderDialog(QDialog):
             self._show_plug()
 
 
-class RadioFoundryCableWidget(QWidget):
-    """Actions-tab block that writes a generated RadioFoundry codeplug into the radio over its
-    serial CPS port - the radio's own USB port or the programming cable (radiofoundry_cps.py).
-    Owner: "mach den generierten codeplug per knopfdruck installierbar ähnlich wie beim N76".
-    Shown for a model with a `cps_offset` (a board exists in the RadioFoundry source). Every
+class OpenFirmwareCableWidget(QWidget):
+    """Actions-tab block that writes a generated RadioFoundry or OpenGD77 codeplug into the
+    radio over its serial CPS port - the radio's own USB port or the programming cable
+    (radiofoundry_cps.py; RadioFoundry implements OpenGD77's open-firmware CPS protocol).
+    Owner: "mach den generierten codeplug per knopfdruck installierbar ähnlich wie beim N76",
+    then "RT3S mit OpenGD77 ... Codeplug-Installer analog zum GD88". Shown for a model with a
+    `cps_offset` (a known image placement for that radio family). Every
     transfer first reads the radio and saves that image into the same backup folder as the
     VR-N76 (VgcBluetoothWidget.BACKUP_DIRNAME). Cancelling works while reading only: a write
     stopped half-way would leave a mixed codeplug."""
 
     _SETTINGS_KEY = "radiofoundry_cps/last_port"
 
-    def __init__(self, codeplug_dir: Path, model, parent=None):
+    def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None):
         super().__init__(parent)
         import radiofoundry
+        import radiofoundry_cps
 
         self._model = model
-        self._yaml_path = codeplug_dir / radiofoundry.CODEPLUG_FILENAME
+        self._firmware = manufacturer
+        document_file = radiofoundry_cps.DOCUMENT_FILES[manufacturer]
+        self._yaml_path = codeplug_dir / document_file
         self._backup_dir = codeplug_dir.parent / VgcBluetoothWidget.BACKUP_DIRNAME
         self._worker: _BluetoothWorker | None = None
 
@@ -20280,17 +20343,21 @@ class RadioFoundryCableWidget(QWidget):
 
         box = QGroupBox(tr("Per Kabel oder USB auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
+        alternative = (
+            tr("Alternativ: {file} im RadioFoundry Codeplug Editor öffnen.")
+            if manufacturer == "RadioFoundry" else tr("Alternativ: {file} mit qdmr schreiben.")
+        ).format(file=document_file)
         box_layout.addWidget(_wrapped_label(tr(
             "Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; "
             "Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des "
-            "Funkgeräts gesichert. Funkgerät mit RadioFoundry einschalten und per USB oder "
-            "Programmierkabel anschließen. Alternativ: {file} im RadioFoundry Codeplug Editor öffnen."
-        ).format(file=radiofoundry.CODEPLUG_FILENAME)))
+            "Funkgeräts gesichert. Funkgerät mit {firmware} einschalten und per USB oder "
+            "Programmierkabel anschließen."
+        ).format(firmware=manufacturer) + " " + alternative))
         status = {
             radiofoundry.STATUS_PARTLY: tr("teilweise am Gerät getestet"),
             radiofoundry.STATUS_DEVELOPMENT: tr("in Entwicklung, noch ohne Release"),
             radiofoundry.STATUS_BRINGUP: tr("in der Inbetriebnahme"),
-        }.get(model.status)
+        }.get(getattr(model, "status", radiofoundry.STATUS_SUPPORTED))
         if status:
             box_layout.addWidget(_wrapped_label(tr(
                 "RadioFoundry führt dieses Gerät als „{status}“ - Ergebnis am Gerät prüfen."
@@ -20362,7 +20429,8 @@ class RadioFoundryCableWidget(QWidget):
 
         def done(info) -> None:
             self._remember_port()
-            self._append_log(tr("Verbunden: RadioFoundry {git} vom {build}, Gerätetyp {kind}.").format(
+            self._append_log(tr("Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.").format(
+                firmware=self._firmware,
                 git=info.git or "?", build=info.build or "?", kind=info.label))
 
         self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset), done, tr("Verbinde…"))
@@ -21793,7 +21861,7 @@ class CodeplugViewerWidget(QWidget):
         # addTab().
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
         # Same for a running VR-N76 Bluetooth job (cooperative cancel, see VgcBluetoothWidget).
-        self._bluetooth_widgets: list[VgcBluetoothWidget | RadioFoundryCableWidget] = []
+        self._bluetooth_widgets: list[VgcBluetoothWidget | OpenFirmwareCableWidget] = []
         # Recommendation tabs; their runs go on in the background when the window closes.
         self._recommendation_widgets: list[RecommendationsWidget] = []
 
@@ -21848,8 +21916,8 @@ class CodeplugViewerWidget(QWidget):
                     bluetooth_widget = VgcBluetoothWidget(codeplug_dir, hytera_model)
                     self._bluetooth_widgets.append(bluetooth_widget)
                     device_widget = bluetooth_widget
-                elif getattr(hytera_model, "cps_offset", None) is not None:
-                    cable_widget = RadioFoundryCableWidget(codeplug_dir, hytera_model)
+                elif getattr(hytera_model, "cps_offset", None) is not None and resolved_codeplug is not None:
+                    cable_widget = OpenFirmwareCableWidget(codeplug_dir, hytera_model, resolved_codeplug.manufacturer)
                     self._bluetooth_widgets.append(cable_widget)
                     device_widget = cable_widget
                 elif platform.system() == "Windows":

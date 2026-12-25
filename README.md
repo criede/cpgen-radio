@@ -274,7 +274,7 @@ ports included (marked).
 | DMR roaming | separate roaming zones: 64 zones × 64 channels, 250 roaming channels | – | roaming on normal zones (Roam List), 31 channels each, no simplex repeaters | – | – (switched on per zone on the radio) |
 | GPS roaming | 32 zones | – | – | – | – |
 | APRS | analog and DMR | analog | DMR | analog (identity, path, channel set over Bluetooth) | analog (not MD-380) |
-| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
+| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
 
 ### How zones are built from the data
 

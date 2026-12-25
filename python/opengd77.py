@@ -131,6 +131,11 @@ class OpenGD77Model:
     # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = True
+    # Where the open-firmware codeplug image sits in the radio's flash, for the cable/USB
+    # transfer (radiofoundry_cps); None: no transfer. Only the STM32 radios (open-firmware-cps.md
+    # 7.1: EEPROM image at flash 0, flash image at +0x20000, what radiofoundry_image writes).
+    # The MK22 radios (GD-77, DM-1801, RD-5R) have a real EEPROM and another mapping.
+    cps_offset: int | None = None
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -145,11 +150,11 @@ OPENGD77_MODELS = {
         OpenGD77Model("GD77s", max_channels_per_zone=16),
         OpenGD77Model("DM1801"),
         OpenGD77Model("RD5R"),
-        OpenGD77Model("MD9600/RT90"),
-        OpenGD77Model("MD-UV380RT/RT3S"),
-        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", supports_gps=True),
-        OpenGD77Model("DM-1701/RT-84"),
-        OpenGD77Model("MD-2017/RT-82"),
+        OpenGD77Model("MD9600/RT90", cps_offset=0),
+        OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0),
+        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", supports_gps=True, cps_offset=0),
+        OpenGD77Model("DM-1701/RT-84", cps_offset=0),
+        OpenGD77Model("MD-2017/RT-82", cps_offset=0),
     ]
 }
 

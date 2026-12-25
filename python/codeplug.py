@@ -979,6 +979,11 @@ class Codeplug:
     # lifecycle as channels/zones above; empty whenever every geo-zone already fit as
     # configured.
     geo_zone_adjustments: list[GeoZoneAdjustment] = field(default_factory=list)
+    # Countries cpgen.build_codeplug_channels() cut for the device's channel memory: reduced
+    # to their geo/DOK/Distrikt zone repeaters, or dropped. Owner: the "Länderzonen auf
+    # Kanäle beschränken" box then shows greyed, with the reason (the stats carry it).
+    capacity_reduced_countries: list[str] = field(default_factory=list)
+    capacity_dropped_countries: list[str] = field(default_factory=list)
     # {geo-zone piece name -> whether its own "scan_zone" selection made it a scan list} -
     # keyed by each piece's own pre-sanitization name (a plain geo_zones
     # entry's own "name", or, for a split piece, its own "<name> <N>" - see
@@ -5027,7 +5032,7 @@ def _add_empty_dok_zone_map_entries(
         if dok not in selected_doks:
             continue
         base_name = OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband)
-        name = sanitize_zone_name(base_name, model)
+        name = dok_zone_name(dok, ortsverband, model)
         # A real zone may carry the scan-list "$" (scan_dok_zones); without this check the OV
         # was listed twice, "$-B06BAYREUTH" and an empty "-B06BAYREUTH" (owner report).
         if name in zone_points or sanitize_zone_name(SCAN_LIST_NAME_MARKER + base_name, model) in zone_points:
@@ -5039,6 +5044,24 @@ def _add_empty_dok_zone_map_entries(
         anchor = site_by_dok.get(dok)
         if anchor:
             zone_label_points[name] = anchor
+
+
+def dok_zone_name(dok: str, ortsverband: str, model) -> str:
+    """The device zone name of one DOK zone (without a scan-list "$")."""
+    return sanitize_zone_name(OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband), model)
+
+
+def enclosing_circle(cells: Sequence[Sequence[tuple[float, float]]]) -> tuple[float, float, float] | None:
+    """(lat, lon, radius km) of a circle around every vertex of `cells` (lat/lon polygons):
+    centre at the vertices' mean, radius to the farthest one, rounded up to 0.5 km. Owner: a
+    DOK zone too big for the device becomes a geo-zone "im Radius des Umkreises des DOKs"."""
+    points = [point for cell in cells for point in cell]
+    if not points:
+        return None
+    lat = sum(point[0] for point in points) / len(points)
+    lon = sum(point[1] for point in points) / len(points)
+    radius = max(_haversine_km(lat, lon, point[0], point[1]) for point in points)
+    return lat, lon, math.ceil(radius * 2) / 2
 
 
 def dok_zone_members(

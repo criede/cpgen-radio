@@ -288,7 +288,7 @@ Portierungen eingeschlossen (gekennzeichnet).
 | DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – | – (wird am Gerät je Zone eingeschaltet) |
 | GPS-Roaming | 32 Zonen | – | – | – | – |
 | APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) | analog (nicht MD-380) |
-| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |
+| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |
 
 ### Wie aus den Daten Zonen werden
 

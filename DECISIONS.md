@@ -9845,3 +9845,22 @@ entry that says so instead (see #11).
      default quality. The setting lives in the config file
      (`radiohorizon_background_scope`) like the other planner settings, so the planner
      process reads it with the plan source.
+
+584. **OpenGD77 radios on STM32 get the cable/USB transfer of RadioFoundry.** Owner: "Am USB
+     hängt jetzt noch ein RT3S mit OpenGD77. Bau dafür auch einen Codeplug-Installer analog
+     zum GD88". RadioFoundry implements OpenGD77's open-firmware CPS protocol and image
+     layout, so `radiofoundry_cps`/`radiofoundry_image` write OpenGD77's
+     `qdmr/codeplug.yaml` unchanged; `OpenGD77Model.cps_offset` (0) enables it for the
+     STM32 radios only. The MK22 radios keep a real EEPROM written with `W` 4 and an
+     unshifted flash image (open-firmware-cps.md 7.1) and get no transfer until that is
+     built. OpenGD77 answers at most 2045 bytes per read: the sector read-back after a
+     write asked 3968 bytes at once and failed on the RT3S, so every read now goes in
+     `READ_BLOCK` pieces (`CpsLink.read_range()`).
+
+585. **An OV zone over the zone limit is proposed as a sorted geo-zone.** Owner: "Landau und
+     Wasgau ... als kleine GEO-Zone ... GEO-Zone im Radius des Umkreises des DOKs, nach
+     Abstand sortieren und entfernte Relais weg". A single-point geo-zone with
+     `sort_by_distance` already keeps its nearest channels when it overflows (coverage
+     extras included), an OV zone cannot be cut. The advisor offers, for each OV zone over
+     `channels_per_zone`, a geo-zone at the mean of its cells' vertices with the radius to
+     the farthest vertex (`codeplug.enclosing_circle()`), replacing the OV zone.

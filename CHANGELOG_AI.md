@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- OpenGD77 on the RT3S, MD-9600, DM-1701 and MD-2017: the "Actions" tab writes the
+  codeplug into the radio over USB, like RadioFoundry (same protocol). Tested on an RT3S.
+- Recommendations: an OV zone too big for the device's zone can become a geo-zone around its
+  cells, sorted by distance, so the farthest repeaters are cut.
+- "Länderzonen auf Kanäle beschränken …" is greyed with a note when the channel memory
+  already cut the countries to the repeaters of other zones.
 - Switched-off geo-zones no longer show up in the map and its zone list (snapshot and live
   preview); they were never generated.
 - The overview's capacity tooltips list every zone, roaming zone and scan list with its

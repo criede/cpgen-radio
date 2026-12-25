@@ -682,6 +682,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
             "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
             "zone_list": codeplug_analysis.named_sizes(codeplug.zones, lambda zone: len(zone.channels)),
+            **codeplug_analysis.capacity_country_stats(codeplug),
             "roaming_zone_list": roaming_zone_list,
             "scan_list_list": codeplug_analysis.named_sizes(
                 codeplug.built_scan_lists, lambda zone: len(zone.channels)),
@@ -2157,6 +2158,8 @@ def build_codeplug_channels(
     if not generation_ok:
         return None
 
+    codeplug.capacity_reduced_countries = list(reduced_countries)
+    codeplug.capacity_dropped_countries = list(dropped_countries)
     if dropped_countries or reduced_countries:
         kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
         print(f"[{label}] countries in: {kept}")

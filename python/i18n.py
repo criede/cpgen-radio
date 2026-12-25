@@ -2136,6 +2136,16 @@ _CATALOG_EN: dict[str, str] = {
         "wrong (e.g. the location), report it to the source with \"Correct data\".",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "Alle DOKs vorberechnen": "Precompute all DOKs",
+    "OV-Zone {dok} als Geo-Zone {zone} ({radius} km, nach Abstand sortiert - entfernte "
+    "Relais fallen weg, wenn sie nicht passt)":
+        "DOK zone {dok} as geo-zone {zone} ({radius} km, sorted by distance - the farthest "
+        "repeaters are cut if it does not fit)",
+    "nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}": "only repeaters of geo/DOK/Distrikt zones: {countries}",
+    "ganz weggelassen: {countries}": "left out entirely: {countries}",
+    "Wirkt hier ohnehin: Der Kanalspeicher dieses Geräts reicht nicht für ganze Länder "
+    "(letzte Berechnung) - {details}.":
+        "Applies here anyway: this radio's channel memory cannot hold whole countries "
+        "(last calculation) - {details}.",
     "Kanäle je Zone:": "Channels per zone:",
     "Zonen (Kanäle):": "Zones (channels):",
     "Mitglieder je Roaming-Zone:": "Members per roaming zone:",
@@ -2977,8 +2987,12 @@ _CATALOG_EN: dict[str, str] = {
         'Port:',
     'Per Kabel oder USB auf das Funkgerät schreiben':
         'Write to the radio by cable or USB',
-    'Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des Funkgeräts gesichert. Funkgerät mit RadioFoundry einschalten und per USB oder Programmierkabel anschließen. Alternativ: {file} im RadioFoundry Codeplug Editor öffnen.':
-        "Writes channels, zones, contacts, RX group lists, APRS, callsign and DMR ID; the radio's calibration and settings stay. The radio's codeplug is backed up first. Switch on the radio running RadioFoundry and connect it by USB or programming cable. Alternatively: open {file} in the RadioFoundry Codeplug Editor.",
+    'Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des Funkgeräts gesichert. Funkgerät mit {firmware} einschalten und per USB oder Programmierkabel anschließen.':
+        "Writes channels, zones, contacts, RX group lists, APRS, callsign and DMR ID; the radio's calibration and settings stay. The radio's codeplug is backed up first. Switch on the radio running {firmware} and connect it by USB or programming cable.",
+    'Alternativ: {file} im RadioFoundry Codeplug Editor öffnen.':
+        'Alternatively: open {file} in the RadioFoundry Codeplug Editor.',
+    'Alternativ: {file} mit qdmr schreiben.':
+        'Alternatively: write {file} with qdmr.',
     'teilweise am Gerät getestet':
         'partly tested on the radio',
     'in Entwicklung, noch ohne Release':
@@ -3005,8 +3019,8 @@ _CATALOG_EN: dict[str, str] = {
         'Now plug it in again.',
     'Anschluss gefunden: {port}':
         'Port found: {port}',
-    'Verbunden: RadioFoundry {git} vom {build}, Gerätetyp {kind}.':
-        'Connected: RadioFoundry {git} of {build}, radio type {kind}.',
+    'Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.':
+        'Connected: {firmware} {git} of {build}, radio type {kind}.',
     'Codeplug nicht lesbar: {error}':
         'Codeplug not readable: {error}',
     'Kanäle, Zonen, Kontakte, RX-Gruppenlisten und APRS-Einstellungen des Funkgeräts werden durch diesen Codeplug ersetzt ({channels} Kanäle, {zones} Zonen).\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht bedienen; danach startet es neu. Fortfahren?':

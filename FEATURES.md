@@ -58,8 +58,11 @@ radio's codeplug, "Restore backup…" writes one back. Not sure which port is th
 "Find port…" asks you to unplug the cable and plug it in again, and picks the port that went
 away and came back.
 
-- It speaks RadioFoundry's open-firmware CPS protocol (the one its own `cps_client.py` uses,
-  115200 baud on a cable). The radio is read first and that image is saved as a `.bin`
+- It speaks the open-firmware CPS protocol of OpenGD77, which RadioFoundry implements too
+  (the one RadioFoundry's `cps_client.py` uses, 115200 baud on a cable). The same transfer
+  therefore works for OpenGD77 on the STM32 radios: MD-UV380/RT3S (also GPS), MD-9600/RT90,
+  DM-1701/RT-84 and MD-2017/RT-82, from their `qdmr/codeplug.yaml`. The GD-77, DM-1801 and
+  RD-5R keep their codeplug in a real EEPROM at other addresses and have no transfer yet. The radio is read first and that image is saved as a `.bin`
   backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
   opens such a file too.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
@@ -69,7 +72,8 @@ away and came back.
   restarts. On a cable the whole transfer takes about half a minute.
 - Offered for radios with a board in the RadioFoundry source (it tells cpgen where the
   codeplug sits in the radio's flash); planned radios have none and use the editor only.
-- Tested on a GD-88 over a Prolific programming cable (read, write, read-back, restart).
+- Tested on a GD-88 over a Prolific programming cable and on an RT3S with OpenGD77 over
+  its USB port (read, write, read-back, restart; on the RT3S about 4 s).
 
 ## VGC VR-N76: Bluetooth programming
 
@@ -147,6 +151,12 @@ proposals arise:
 - Candidates remove load where it comes from: country zones off or only with repeaters no
   other zone has, one country dropped, a geo-zone radius shrunk by 30 %, fewer OV
   neighbours, one OV or district zone removed.
+- An OV zone with more channels than the device allows per zone can become a geo-zone: a
+  circle around the OV's cells, sorted by distance. A geo-zone over the limit keeps its
+  nearest channels, an OV zone cannot be cut.
+- When the channel memory already cut the countries (only the repeaters of geo/OV/district
+  zones kept), "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind" is
+  greyed in the codeplug's zone settings, with a note naming the countries.
 - Each candidate is simulated. When none fits on its own, the closest one is combined with
   a further change, up to three steps - a combination of gentle changes usually keeps more
   channels than one drastic change.

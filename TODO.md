@@ -21,6 +21,9 @@ new ones under the appropriate category, or create a new category when necessary
   `cps_offset` once their boards appear in the RadioFoundry source (until then they have no
   cable transfer). Check the cable transfer on a radio with a non-zero offset (DM-32UV,
   DM-1801 Pro, DM-36: 0x700000; RT10: 0x110000) - only the GD-88 (offset 0) was tested.
+- [ ] OpenGD77 cable transfer for the MK22 radios (GD-77, GD-77S, DM-1801, RD-5R): real
+  EEPROM written with `W` 4, flash image without the 0x20000 offset (open-firmware-cps.md
+  7.1). Only the STM32 radios (RT3S tested) have it now.
 
 ## Country zones
 

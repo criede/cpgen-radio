@@ -36,6 +36,15 @@ LIMIT_KEYS = (
 )
 
 
+def capacity_country_stats(codeplug: Any) -> dict[str, list[str]]:
+    """The countries the channel memory cut (Codeplug.capacity_reduced_countries/_dropped_)
+    for the stats of the snapshot and of the live preview."""
+    return {
+        "capacity_reduced_countries": list(getattr(codeplug, "capacity_reduced_countries", [])),
+        "capacity_dropped_countries": list(getattr(codeplug, "capacity_dropped_countries", [])),
+    }
+
+
 def named_sizes(items: Any, size: Any) -> list[list[Any]]:
     """[[name, size], ...] of every zone/roaming zone/scan list, largest first - stored in the
     capacity stats so the overview's tooltips list all of them, not only the largest (owner:

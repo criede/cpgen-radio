@@ -135,6 +135,8 @@ class Advisor:
         self._repeater_memo: dict = {}
         # The baseline without coverage, computed once when a variant needs it.
         self._approximate_baseline: SimulationResult | None = None
+        # (OV sites, DOK -> Ortsverband name) for the DOK-to-geo-zone proposal.
+        self._ov_cache: tuple[list[Any], dict[str, str]] | None = None
 
     def _context_for(self, cpgen_config: config.CpgenConfig) -> cpgen.GenerationContext:
         if self._context is None:
@@ -234,6 +236,7 @@ class Advisor:
                         data, name, str(zone.get("name")), radius * GEO_SHRINK_FACTOR,
                     ))
         doks = value(data, name, "dok_zones", []) or []
+        changes.extend(self._dok_to_geo_candidates(data, name, baseline, doks))
         if doks:
             degree = codeplug_module.dok_neighbor_degree({"dok_neighbor_degree": value(data, name, "dok_neighbor_degree")})
             if degree > 0:
@@ -243,6 +246,42 @@ class Advisor:
         for distrikt in (value(data, name, "dok_distrikt_zones", []) or [])[:8]:
             changes.append(config_tools.remove_distrikt_zone(data, name, distrikt))
         return changes
+
+    def _dok_to_geo_candidates(
+        self, data: dict[str, Any], name: str, baseline: SimulationResult, doks: list[str],
+    ) -> list[config_tools.ConfigChange]:
+        """A DOK zone over the device's channels per zone as a geo-zone around its cells,
+        sorted by distance (config_tools.dok_zone_to_geo_zone()) - only for those zones."""
+        built, model = baseline.built, baseline.model
+        if built is None or model is None:
+            return []
+        over = {
+            usage.scope.lstrip(codeplug_module.SCAN_LIST_NAME_MARKER)
+            for usage in baseline.usages if usage.key == "channels_per_zone" and usage.over
+        }
+        if not over:
+            return []
+        _ov_sites, names = self._ov_names()
+        changes = []
+        for dok in doks:
+            zone_name = codeplug_module.dok_zone_name(dok, names.get(dok, ""), model)
+            if zone_name not in over:
+                continue
+            cells = built.dok_voronoi_zone_cells.get(zone_name) or built.dok_voronoi_zone_cells.get(
+                codeplug_module.SCAN_LIST_NAME_MARKER + zone_name)
+            circle = codeplug_module.enclosing_circle(cells or [])
+            if circle is None:
+                continue
+            geo_name = f"{dok} {names.get(dok, '')}".strip()
+            changes.append(config_tools.dok_zone_to_geo_zone(data, name, dok, geo_name, *circle))
+        return changes
+
+    def _ov_names(self) -> tuple[list[Any], dict[str, str]]:
+        if self._ov_cache is None:
+            ov_sites, _channels = cpgen._load_ov_data()
+            names = codeplug_module._dok_group_data([], ov_sites, [])[2]
+            self._ov_cache = (ov_sites, names)
+        return self._ov_cache
 
     def expansion_candidates(self, name: str) -> list[config_tools.ConfigChange]:
         """Round 1 of suggest_expansions(), without simulating: the GUI applies a listed

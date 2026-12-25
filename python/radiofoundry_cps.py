@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import radiofoundry
 import radiofoundry_image as rfimage
 
 Progress = Callable[[int, int, str], None]
@@ -33,7 +34,9 @@ Cancelled = Callable[[], bool]
 
 BAUD = 115200
 USB_VID, USB_PID = 0x1FC9, 0x0094
-READ_BLOCK = 1024  # RadioFoundry streams up to 32768 per read (cps-protocol.md 2.2); 1024 keeps retries cheap
+# RadioFoundry streams up to 32768 per read (cps-protocol.md 2.2), OpenGD77 answers at most
+# 2045 (open-firmware-cps.md 3); 1024 fits both and keeps retries cheap.
+READ_BLOCK = 1024
 WRITE_BLOCK = 1024  # data requests are clipped to the 2048-byte request buffer minus 8
 # Reads over the VFO pair in 32-byte blocks: a larger read there gets the live VFO (2.2).
 SMALL_BLOCK_WINDOW = (0x7500, 0x7600)
@@ -83,6 +86,13 @@ def list_ports() -> list[SerialPort]:
                         port.vid == USB_VID and port.pid == USB_PID, port.vid is not None)
              for port in serial_list_ports.comports()]
     return sorted(ports, key=lambda port: (not port.radio_usb, not port.usb, port.device))
+
+
+# The codeplug document each firmware's generated output holds: RadioFoundry's own qdmr YAML,
+# or OpenGD77's qdmr export (qdmr.build_files(), target openuv380). Both are encoded into the
+# same open-firmware image (radiofoundry_image): RadioFoundry implements OpenGD77's CPS
+# protocol and image layout (open-firmware-cps.md).
+DOCUMENT_FILES = {"RadioFoundry": radiofoundry.CODEPLUG_FILENAME, "OpenGD77": "qdmr/codeplug.yaml"}
 
 
 class PortFinder:
@@ -213,6 +223,19 @@ class CpsLink:
             raise RadioFoundryCpsError(f"read {address:#x}: short reply")
         return data
 
+    def read_range(self, address: int, end: int, step: Callable[[int], None] | None = None) -> bytes:
+        """Image bytes [address, end) of area 1, in blocks every firmware answers: READ_BLOCK,
+        and 32 bytes inside the VFO window (a larger read there returns the live VFOs).
+        Owner's RT3S (OpenGD77): a whole-sector read-back of 3968 bytes came back cut at 2045."""
+        data = bytearray()
+        while address < end:
+            count = _block(address, end)
+            data += self.read(1, address + self.offset, count)
+            address += count
+            if step is not None:
+                step(count)
+        return bytes(data)
+
     def info(self) -> RadioInfo:
         data = self.read(9, 0, 0x20)
         if len(data) < 40:
@@ -233,7 +256,7 @@ class CpsLink:
         for _attempt in range(RETRIES + 1):
             try:
                 self._write_sector_once(image, sector, start, end)
-                if rfimage.same_but_vfo(self.read(1, start + self.offset, end - start), image[start:end], start):
+                if rfimage.same_but_vfo(self.read_range(start, end), image[start:end], start):
                     return
                 error = RadioFoundryCpsError(f"sector {sector:#x}: read back differs")
             except RadioFoundryCpsError as exc:
@@ -263,6 +286,14 @@ class CpsLink:
         self._ack(3, f"commit sector {sector:#x}")
 
 
+def _block(address: int, end: int) -> int:
+    """The next read size at `address` (CpsLink.read_range())."""
+    low, high = SMALL_BLOCK_WINDOW
+    if low <= address < high:
+        return min(32, end - address)
+    return min(READ_BLOCK, end - address, low - address if address < low else READ_BLOCK)
+
+
 def _read_regions(link: CpsLink, progress: Progress, cancelled: Cancelled) -> bytearray:
     image = rfimage.blank_image()
     total = sum(end - start for start, end in rfimage.REGIONS)
@@ -274,11 +305,7 @@ def _read_regions(link: CpsLink, progress: Progress, cancelled: Cancelled) -> by
             if cancelled():
                 link.control(5)
                 raise TransferCancelled("cancelled")
-            low, high = SMALL_BLOCK_WINDOW
-            if low <= address < high:
-                count = min(32, end - address)
-            else:
-                count = min(READ_BLOCK, end - address, low - address if address < low else READ_BLOCK)
+            count = _block(address, end)
             image[address:address + count] = link.read(1, address + link.offset, count)
             address += count
             done += count

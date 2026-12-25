@@ -171,6 +171,30 @@ def remove_dok_zone(data, codeplug, dok: str) -> ConfigChange:
     )
 
 
+def dok_zone_to_geo_zone(
+    data, codeplug, dok: str, name: str, lat: float, lon: float, radius_km: float,
+) -> ConfigChange:
+    """Replaces DOK zone `dok` by a single-point geo-zone sorted by distance: a geo-zone over
+    the device's channels per zone keeps its nearest channels (codeplug._build_geo_zones()),
+    a DOK zone cannot be cut. Owner: "GEO-Zone im Radius des Umkreises des DOKs, nach
+    Abstand sortieren und entfernte Relais weg"."""
+    removed = remove_dok_zone(data, codeplug, dok)
+    zones = copy.deepcopy(effective_zone_value(removed.data, codeplug, "geo_zones", []) or [])
+    zones = [zone for zone in zones if not (isinstance(zone, dict) and zone.get("name") == name)]
+    zones.append({
+        "name": name, "mode": "area", "points": [[round(lat, 5), round(lon, 5)]],
+        "radius_km": round(float(radius_km), 1), "sort_by_distance": True, "enabled": True,
+    })
+    return set_zone_value(
+        removed.data, codeplug, "geo_zones", zones,
+        i18n.message(
+            "OV-Zone {dok} als Geo-Zone {zone} ({radius} km, nach Abstand sortiert - entfernte "
+            "Relais fallen weg, wenn sie nicht passt)", dok=dok, zone=name, radius=round(float(radius_km), 1),
+        ),
+        ["shrink", "dok_to_geo"],
+    )
+
+
 def remove_distrikt_zone(data, codeplug, distrikt: str) -> ConfigChange:
     return remove_list_entry(
         data, codeplug, "dok_distrikt_zones", distrikt,
