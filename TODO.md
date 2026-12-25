@@ -427,7 +427,8 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 
 ## Map
 
-- [ ] Open the zone editor directly from the map by clicking a zone.
+- [x] Open the zone editor directly from the map by clicking a zone. Already there: a right-click on a
+  geo-zone opens its editor (f0bddde, `bindZoneEdit()`, `_dispatch_zone_edit()`).
 - [x] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
 - [x] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
 - [x] Separate list boxes for geo-zones and roaming zones in the map overview.
