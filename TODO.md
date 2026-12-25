@@ -822,6 +822,40 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   2026-12-25 (run 51835531834); check its result and the committed
   `data/dok-reachable.json`.
 
+## License-free channels: legal notes and optional TX - plan
+
+Owner request 2026-12-25, plan only, nothing built. The codeplug editor's license-free zones
+(PMR446, Freenet, LPD433, Marine; `license_free.py`, today always RX only) get the rules
+they fall under, and transmitting becomes possible on the user's explicit choice.
+
+- [ ] Per plan an info line (button or tooltip) with the key points and a link to the
+  general assignment. Research 2026-12-25, read from the Bundesnetzagentur PDFs:
+  - Freenet: Vfg. 45/2025 (corrected by Mitt. 193/2025), valid 2025-10-01 to 2035-09-30;
+    it replaced Vfg. 60/2019. 149.0250, .0375, .0500, .0875, .1000 and .1125 MHz at
+    12.5 kHz, analog or digital (`FREENET_CHANNELS` matches), plus twelve 6.25 kHz
+    channels, digital only. Handheld radios only, with their own power supply and used in
+    one hand; no fixed stations. The radio's built-in or plug-in antenna only, no external
+    antenna on a cable. Peer to peer only: no repeater, gateway or internet link. No
+    continuous transmission (180 s, ETSI EN 303 405). 1 W ERP, 0.5 W within 10 km of the
+    Belgian and Polish borders.
+  - PMR446: now in the SRD general assignment Vfg. 91/2025 (band 83, valid until
+    2035-12-31); it replaced Vfg. 46/2020. 446.0-446.2 MHz, 500 mW ERP. Handheld only,
+    built-in antenna only, no base station or repeater, peer to peer.
+  - LPD433: Vfg. 91/2025, 433.05-434.79 MHz, "nicht näher spezifizierte Anwendungen", 10 mW
+    ERP with duty-cycle limits. Check the exact row (bands 44a/44b) before showing it.
+  - Each general assignment: only with radios that conform to the FuAG (§ 99 (6) TKG).
+    An amateur radio, with its detachable antenna and more power, does not.
+  - Marine VHF: no general assignment. Transmitting needs a ship station licence and an
+    operator certificate. Whether listening is allowed under § 5 TDDDG is still open.
+- [ ] Per plan a checkbox "Senden erlauben (in DL verboten)" (owner's label), off by
+  default. Switching it on shows a warning popup: in Germany only with a radio approved
+  for that service, which an amateur radio is not; link to the legal frame; "Keine
+  Rechtsberatung". Off: RX only as now (`listen_only`). On: the channels may transmit (proposal: with
+  the power set to the radio's lowest level).
+- [ ] Where the legal frame is shown: one FEATURES section "Rechtslage" (German and English
+  in the GUI via `i18n`), linked from the license-free plans, the business radio tabs and
+  the PDF. Every notice ends with "Keine Rechtsberatung".
+
 ## Business radio (Betriebsfunk, Germany) - plan
 
 Owner request 2026-12-25, plan only, nothing built.
@@ -856,24 +890,54 @@ Owner request 2026-12-25, plan only, nothing built.
 - [ ] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while
   enabled. A table of every known frequency, with one row per mode: the device's modes
   (`model.modes`) in the codeplug tab, all modes in the global tab. Columns: active,
-  transmit allowed, name, frequency, mode. Mode details still to decide (DMR colour code,
-  slot, contact; FM CTCSS/DCS, 12.5/20 kHz bandwidth). Own rows can be added.
-- [ ] Known frequencies: `data/betriebsfunk-de.yaml`, a source for every entry, nothing
-  invented. There is no complete public list: the Bundesnetzagentur publishes bands and the
-  channel grid, not who uses which channel. Candidates: lists that event organizers publish
-  (rallies), community lists (check their licence first), the user's own entries. Owner to
-  decide the data source.
+  transmit allowed, name, frequency, mode, plus the mode details per row (owner: set at the
+  frequency): FM CTCSS/DCS (RX and TX) and bandwidth (12.5/20 kHz); DMR colour code, slot,
+  contact and RX group list. Own rows can be added. The tab shows a link to the legal frame
+  and "Keine Rechtsberatung".
+- [ ] Known frequencies (owner: from the Bundesnetzagentur's publications, checked against
+  what operators publish): `data/betriebsfunk-de.yaml`, each entry with its VVnömL section,
+  bandwidth, max ERP and "only with an assignment". Research 2026-12-25 in the VVnömL
+  (Stand April 2025, read from the PDF): these are frequencies the Bundesnetzagentur assigns
+  to many users for shared use, the common ones in practice.
+  - 1.4 analog "Kleinsprechfunkanwendungen", simplex: 146-174 MHz (1 W, 20 kHz grid e.g.
+    150.990-151.150 and 170.310-170.830; 12.5 kHz grid e.g. 150.98125-151.05625 and
+    170.30625-170.83125) and 450-470 MHz (2 W, e.g. 466.03125-466.46875); crane guidance
+    459.39-459.43 / 459.43125 MHz. 20 kHz frequencies run out on 2028-12-31.
+  - 1.24 digital "Kleinsprechfunkanwendungen" (also "Veranstaltungen mit professionellem
+    Charakter"): e.g. 153.3125-153.7125 and 162.16875-162.5 MHz simplex (1 W), 450/460 MHz
+    pairs with 10 MHz duplex spacing (2 W). 1.24.1 b: Vfg. 42/2022, a general assignment for
+    retail chains, not within 20 km of BE, FR, CH, AT, CZ and PL.
+  - 6.3 "Grundstückssprechfunk" (on one property): 456.49-456.65 / 466.49-466.65 MHz,
+    50 mW, 500 mW inside buildings.
+  - 1.8 road services, municipal and breakdown services of nationwide automobile clubs (the
+    ADAC's breakdown service is such a user): 34.75-34.95 MHz (4 m, beyond the radios) and a
+    146-174 MHz table. 1.9 airports, 1.10 DLRG, 1.14 farm machinery rings: own tables.
+  - Events and motorsport (rallies) get short-term assignments (VVnömL 6.2, VVKuNz). They
+    are per event and site, at most 30 days, 6.25/12.5 kHz, and the Bundesnetzagentur may
+    pick the frequencies itself. So there is no fixed rally list.
+  - Operator check: no rally or ADAC publication with spectator frequencies was found. The
+    Hombachtal Rallye spectator info is gone (404), the FIA/ADAC WRC spectator PDF and
+    RadioReference's WRC page could not be read, and the 2019 ADAC Rallye Deutschland
+    tender only names the deadline for the frequency application. A rally's spectator
+    frequencies are therefore entered per event from the organizer's own publication.
+  - Never in the list: BOS and every section meant for authorities' security work.
+  - Open: extract the tables completely and check the 1.8/1.9/1.10 sections; read the
+    Green List PDF (frequencies usable without a separate assignment).
 - [ ] Generation: the active entries become one zone "Betriebsfunk" with one channel per
   (frequency, mode) under the given names. Reuse, no copy:
   - `license_free.py` / `codeplug._build_license_free_zones()` for fixed channel plans;
   - `manual_channels` for rows the user adds;
   - `GeneratedChannel.listen_only` for "transmit allowed" off (RX only).
-  - Name marker: `_` (license free) and `!` (manual) are taken; owner to pick reuse or new.
+  - Name marker: a new character (owner). `codeplug.DEFAULT_NAME_CHARS` leaves only `/` unused
+    (`+ * # _ . $ ~ ! -` are taken): use `/`, or check per model which other character
+    its name charset takes.
   - Device limits as for every zone: `_check_device_limits()` refuses, never cuts silently.
   - A radio that cannot receive a frequency: drop it with a warning. Needs the model's
     RX/TX ranges, see "Band limits on the radio" above.
-  - Today a TX outside the amateur bands becomes `listen_only`. Business radio with transmit
-    allowed has to be the one deliberate exception; owner to confirm.
+  - Today a TX outside the amateur bands becomes `listen_only`. Business radio may transmit
+    only where the user ticks "transmit allowed" (owner); ticking shows a warning popup
+    (assignment and approved radio needed, link to the legal frame, "Keine Rechtsberatung").
+    That tick is the one exception to the out-of-band rule.
 - [ ] PDF: the zone with the legal notice, marked RX only or TX per channel.
 - [ ] README/README.de use cases, once built:
   - rally spectators listening to frequencies the organizer published for them (RX only);
