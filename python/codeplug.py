@@ -2515,8 +2515,9 @@ def business_radio_conformity(model) -> str:
     Research of 2026-12-25 (DECISIONS #618): every AnyTone EU manual restricts TX to
     licensed amateurs (EU TX 144-146/430-440 MHz), even where its DoC lists EN 300 113;
     no DoC covers third-party firmware (OpenGD77, RadioFoundry; Commission RED guide 2026,
-    1.5 and 2.1). No model-specific DoC was found for the Hytera PD755/785/985 or the
-    VR-N76 - they stay UNKNOWN until one is, never DECLARED by assumption."""
+    1.5 and 2.1). No model-specific DoC was found for the VR-N76 - it stays UNKNOWN until
+    one is. The Hytera PD series is DECLARED by owner decision (DECISIONS #619), the only
+    radio marked so without its own DoC."""
     return getattr(model, "business_radio_conformity", BUSINESS_RADIO_UNKNOWN)
 
 

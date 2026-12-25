@@ -77,6 +77,7 @@ from dataclasses import dataclass
 
 import cpsprogrammer
 from codeplug import (
+    BUSINESS_RADIO_DECLARED,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     Codeplug,
@@ -180,6 +181,10 @@ class HyteraModel:
     # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = False
+    # codeplug.business_radio_conformity(): owner decision (2026-12-25, DECISIONS #619) - the
+    # PD series is professional land-mobile equipment, so it is taken as declared without a
+    # model-specific DoC in hand (Hytera's HP78x successor DoC lists EN 300 113/086).
+    business_radio_conformity: str = BUSINESS_RADIO_DECLARED
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

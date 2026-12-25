@@ -173,8 +173,9 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
         mode (MainWindow._global_tab_labels)."""
         def depth(widget: QWidget) -> int:
             n = 0
-            while widget.parentWidget() is not None:
-                widget, n = widget.parentWidget(), n + 1
+            parent = widget.parentWidget()
+            while parent is not None:
+                parent, n = parent.parentWidget(), n + 1
             return n
 
         # Main tabs first: a codeplug's own tab widget also has a "Zonen" tab.
@@ -240,6 +241,8 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
         # page with the neighbour degree and its map (B01 with degree 1).
         def first() -> None:
             m = QApplication.activeModalWidget()
+            if m is None:
+                return
             for identity in m.findChildren(config_gui._WizardIdentityPage):
                 identity.callsign_edit.setText("DL9XMPL")
             grab(m, "gui-wizard-1")
@@ -275,8 +278,29 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
         click("▶ Alle Codeplugs generieren")
         nxt()
 
+    def ai_integration(nxt) -> None:
+        # Tools > KI-Integration with Claude Desktop selected. Its config path and planned
+        # entry name the sandbox home and the repo (the user's own profile): shown as "~"
+        # and "cpgen" instead.
+        def go() -> None:
+            m = QApplication.activeModalWidget()
+            if m is not None:
+                m.tool_list.setCurrentRow(0)  # type: ignore[attr-defined]
+                app.processEvents()
+                for old, new in ((str(home), "~"), (str(REPO), "cpgen"),
+                                 (home.as_posix(), "~"), (REPO.as_posix(), "cpgen")):
+                    for label in (m.path_label, m.state_label):  # type: ignore[attr-defined]
+                        label.setText(label.text().replace(old, new))
+                    view = m.planned_view  # type: ignore[attr-defined]
+                    view.setPlainText(view.toPlainText().replace(old, new).replace(
+                        old.replace("\\", "\\\\"), new))
+            after(1, lambda: (grab(m, "gui-ai-integration"), m.close() if m is not None else None))
+        when(lambda: QApplication.activeModalWidget() is not None, go, 1, 60, "ai integration")
+        config_gui.AiIntegrationDialog(w.current_path, w).exec()
+        nxt()
+
     kept: list = []
-    steps = [codeplug_map, geo_dialog, dok_picker, wizard, generate]
+    steps = [codeplug_map, geo_dialog, dok_picker, wizard, generate, ai_integration]
 
     def run(i: int = 0) -> None:
         if i >= len(steps):

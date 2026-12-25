@@ -10228,3 +10228,9 @@ entry that says so instead (see #11).
      third-party firmware. Hytera PD755/785/985 and the VR-N76 stay `unknown` - no
      model-specific DoC was found (a successor's DoC and a seller's claim are not one).
      Mark a radio `declared` only with its real DoC in hand. Not legal advice.
+
+619. **Hytera PD radios count as business-radio approved (owner).** Owner decision
+     2026-12-25: "geh bei den Hytera-Geräten von einer Zulassung aus". `HyteraModel` is
+     `declared` without a model-specific DoC (none was found for PD755/785/985; the HP78x
+     successor's DoC lists EN 300 113/086). This overrides #618's "only with the real DoC
+     in hand" for Hytera alone; every other radio still needs its DoC.

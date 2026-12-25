@@ -967,11 +967,11 @@ Owner request 2026-12-25, plan only, nothing built.
   `codeplug.business_radio_conformity(model)` - `not_declared` for every AnyTone (EU
   manuals: amateur use only, EU TX 144-146/430-440 MHz; D890UV DoC lists no land-mobile
   standard) and every OpenGD77/RadioFoundry radio (a manufacturer DoC never covers
-  third-party firmware), `unknown` for Hytera PD755/785/985 and VR-N76 (no model-specific
-  DoC found). Open: the popup itself in the Betriebsfunk tab ("not declared" - strong
+  third-party firmware), `declared` for Hytera PD755/785/985 (owner decision, DECISIONS
+  #619), `unknown` for the VR-N76 (no DoC found). Open: the popup itself in the Betriebsfunk tab ("not declared" - strong
   warning; "unknown" - weaker, with "Konformitätserklärung prüfen"), "Keine
-  Rechtsberatung", the check again before generating; a real DoC for the Hytera PD series
-  and the VR-N76 (ask Hytera Europe, VGC) before marking any radio `declared`. Basis:
+  Rechtsberatung", the check again before generating; a real DoC for the VR-N76 (ask VGC)
+  before marking it `declared`. Basis:
   VVnömL 1.1.9 (assumed standards EN 300 113/086/219/296/341/390/471, EN 301 166).
 - [ ] The GUI names the source of the known frequencies with its edition and the date it was
   read (owner): "VVnömL, Stand April 2025, abgerufen 25.12.2026", stored with
@@ -1168,6 +1168,10 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
   - [ ] Phase 6: model test (local models on CPU/8 GB GPU against fixed scenarios).
   - [ ] T7: FEATURES chapter on how proposals arise (algorithms in words, reserve, no
     truncation) - partly in "Recommendations and free space".
+  - [ ] Screenshot of Tools > KI-Integration (owner): `make_screenshots.py` now grabs it
+    (`gui-ai-integration`, Claude Desktop selected, home/repo paths shown as `~`/`cpgen`).
+    Open: run the script, check both PNGs, embed them under "The easy way: Tools > AI
+    integration" in README.md / README.de.md.
   - [ ] Try everything with real configs, above all the refused multi-limit case from the
     owner's screenshot; then merge `feature/assistant` into `main`.
 - Known limits of the first version (by design for now, revisit later):
