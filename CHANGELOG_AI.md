@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Band plans: 2 m APRS for Mexico (144.390 MHz) and South Korea (144.620 MHz). India has no
+  national APRS frequency; set your regional one under "bandplans:".
 - przemienniki.net's copies of ukrepeater.net (UK) and SRAL (Finland) no longer count as a
   second vote next to the original in frequency and status majorities.
 - A route split by country that leaves a country and comes back gets one zone per pass, in

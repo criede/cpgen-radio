@@ -29,6 +29,14 @@
 #          - duplex outputs 438.200-438.5375 / 438.550-439.4375 / 439.450-439.5875 (-7.6 MHz,
 #          inputs 430.600-430.9375 / 430.950-431.8375 / 431.850-431.9875) and
 #          439.8125-439.9875 (-9.4 MHz, inputs 430.4125-430.5875).
+#   [r2xe] IARU Region 2 band plan (in force since 2013-09-27) as reproduced by XE1USG,
+#          https://www.qsl.net/xe1usg/frecuensias.htm - "Centro de Actividad APRS 144.390 MHz";
+#          aprsisce.wikidot.com/doc:frequencies lists Mexico on 144.390 too.
+#   [hlaprs] https://aprsisce.wikidot.com/doc:frequencies - "South Korea: 144.620 MHz".
+#          Community-sourced only: the KARL band plan has no APRS entry (checked 2026-12-25).
+#   India has no national 2 m APRS frequency (vu3exj.com band plan 2025: "The WPC has not
+#   assigned an APRS channel"; 144.390 Bengaluru, 144.630 Maharashtra) - left to the user
+#   under "bandplans:".
 #   [de70] 70 cm APRS 432.500 MHz as used by German digipeaters (DB0INS, DB0ASE, DB0SBN,
 #          DM0HRO, DL4ALI); [aprs] lists 432.5 MHz for Europe.
 
@@ -118,7 +126,9 @@ countries:
     region: 2
     band_edges: {70cm: [430.000, 450.000]}   # [70cm]
     aprs: {2m: 144.390}                      # [aprs] North America
-  Mexico: {region: 2}
+  Mexico:
+    region: 2
+    aprs: {2m: 144.390}   # [r2xe]
   Brazil:
     region: 2
     aprs: {2m: 145.570}   # [aprs]
@@ -135,7 +145,9 @@ countries:
   Japan:
     region: 3
     aprs: {2m: 144.660}   # [aprs]
-  South Korea: {region: 3}
+  South Korea:
+    region: 3
+    aprs: {2m: 144.620}   # [hlaprs] community-sourced
   China:
     region: 3
     aprs: {2m: 144.640}   # [aprs]

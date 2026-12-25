@@ -401,6 +401,9 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 - [ ] Find sourced 2 m APRS frequencies for Mexico, South Korea and India (and calling
   frequencies outside Region 1/US) for `data/bandplans.yaml` - without them, AnyTone/VR-N76
   generation for those callsigns stops until the user adds one under `bandplans:`.
+  Done 2026-12-25: Mexico 144.390 (IARU R2 plan), South Korea 144.620 (community list only,
+  KARL has none). India stays open on purpose: no national frequency (WPC assigned none,
+  regional 144.390/144.630). Still open: calling frequencies outside Region 1/US.
 - [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug.
 - [ ] Refactor the zone model:
   - config zones
