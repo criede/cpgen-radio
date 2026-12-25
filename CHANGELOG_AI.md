@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Reset to defaults" in the Radio Horizon warning no longer rebuilds the whole window and
+  keeps other unsaved edits; it no longer switches a codeplug's own zone settings on, and the
+  warning says for each value whether it is the codeplug's own (local) or the global one.
 - A source download that failed (for example Open Repeater's "too many requests") is not
   retried for 6 hours; runs no longer repeat the refusal and its warnings.
 - The channel map zooms to all repeaters of the checked zones, not just the zone outline.

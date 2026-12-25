@@ -1236,6 +1236,20 @@ def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radi
     )
 
 
+def _codeplug_definition(cpgen_config: Any, codeplug: Any) -> dict[str, Any] | None:
+    """The codeplug's own raw entry when its own settings count (expert mode), else None."""
+    if not getattr(cpgen_config, "expert_mode", True):
+        return None
+    for definition in getattr(cpgen_config, "codeplug_definitions", ()):
+        if (
+            str(definition.get("callsign") or "").strip().casefold()
+            == str(getattr(codeplug, "callsign", "")).strip().casefold()
+            and str(definition.get("device_id") or "") == str(getattr(codeplug, "device_id", ""))
+        ):
+            return definition
+    return None
+
+
 def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssumptions:
     """Resolve the same global/per-codeplug Radio Horizon assumptions as the GUI dialog."""
     general = dict(getattr(cpgen_config, "radiohorizon_settings", {}) or {})
@@ -1249,26 +1263,20 @@ def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssump
             "antenna_height_m": general.get("radio_antenna_height_m", 2.0),
             "station": dict(general.get("radio") or {}),
         }
-    if getattr(cpgen_config, "expert_mode", True):
-        for definition in getattr(cpgen_config, "codeplug_definitions", ()):
-            if (
-                str(definition.get("callsign") or "").strip().casefold()
-                == str(getattr(codeplug, "callsign", "")).strip().casefold()
-                and str(definition.get("device_id") or "") == str(getattr(codeplug, "device_id", ""))
-            ):
-                override = dict(definition.get("radiohorizon_device") or {})
-                repeater_override = dict(definition.get("radiohorizon_repeater") or {})
-                device = {**device, **override}
-                device["station"] = {
-                    **dict((getattr(cpgen_config, "radiohorizon_device_settings", {}) or {}).get("station") or general.get("radio") or {}),
-                    **dict(override.get("station") or {}),
-                }
-                repeater = {**repeater, **repeater_override}
-                repeater["station"] = {
-                    **dict(general.get("repeater") or {}),
-                    **dict(repeater_override.get("station") or {}),
-                }
-                break
+    definition = _codeplug_definition(cpgen_config, codeplug)
+    if definition is not None:
+        override = dict(definition.get("radiohorizon_device") or {})
+        repeater_override = dict(definition.get("radiohorizon_repeater") or {})
+        device = {**device, **override}
+        device["station"] = {
+            **dict((getattr(cpgen_config, "radiohorizon_device_settings", {}) or {}).get("station") or general.get("radio") or {}),
+            **dict(override.get("station") or {}),
+        }
+        repeater = {**repeater, **repeater_override}
+        repeater["station"] = {
+            **dict(general.get("repeater") or {}),
+            **dict(repeater_override.get("station") or {}),
+        }
     _height_preset, radio_height_m = radiohorizon.resolve_radio_antenna_height(
         general, device
     )
@@ -1303,25 +1311,37 @@ def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, 
         return []
     default = coverage_assumptions(config.CpgenConfig.from_dict({}), None)
     own = coverage_assumptions(cpgen_config, codeplug)
+    # Owner: name for each value whether the codeplug's own setting or the global one is
+    # meant - the same rule config_tools.reset_radio_parameters() writes by (DECISIONS #574).
+    definition = _codeplug_definition(cpgen_config, codeplug) or {}
+    own_zones = definition.get("zones")
+    if not isinstance(own_zones, dict):
+        own_zones = {}
+
+    def scoped(text: dict[str, Any], local: bool) -> dict[str, Any]:
+        return i18n.message("{text} ({scope})", text=text, scope=i18n.message("lokal" if local else "global"))
+
+    device_local = bool(definition.get("radiohorizon_device"))
+    repeater_local = bool(definition.get("radiohorizon_repeater"))
     found: list[dict[str, Any]] = []
-    for attribute, template in (
-        ("repeater_height_mm", "Antennenhöhe Relais {value} m statt {default} m"),
-        ("radio_height_mm", "Antennenhöhe Funkgerät {value} m statt {default} m"),
+    for attribute, template, local in (
+        ("repeater_height_mm", "Antennenhöhe Relais {value} m statt {default} m", repeater_local),
+        ("radio_height_mm", "Antennenhöhe Funkgerät {value} m statt {default} m", device_local),
     ):
         if getattr(own, attribute) != getattr(default, attribute):
-            found.append(i18n.message(
+            found.append(scoped(i18n.message(
                 template, value=f"{getattr(own, attribute) / 1000:g}", default=f"{getattr(default, attribute) / 1000:g}",
-            ))
+            ), local))
     if own.repeater_station != default.repeater_station:
-        found.append(i18n.message("Sendeleistung/Antenne der Relais weichen vom Standard ab"))
+        found.append(scoped(i18n.message("Sendeleistung/Antenne der Relais weichen vom Standard ab"), repeater_local))
     if own.radio_station != default.radio_station:
-        found.append(i18n.message("Sendeleistung/Antenne des Funkgeräts weichen vom Standard ab"))
+        found.append(scoped(i18n.message("Sendeleistung/Antenne des Funkgeräts weichen vom Standard ab"), device_local))
     other = sorted(quality for quality in qualities if quality != DEFAULT_MIN_DIRECTION_QUALITY_PERCENT)
     if other:
-        found.append(i18n.message(
+        found.append(scoped(i18n.message(
             "Mindestqualität {value} % statt {default} %",
             value=", ".join(f"{quality:g}" for quality in other), default=f"{DEFAULT_MIN_DIRECTION_QUALITY_PERCENT:g}",
-        ))
+        ), "coverage_min_quality_percent" in own_zones))
     return found
 
 

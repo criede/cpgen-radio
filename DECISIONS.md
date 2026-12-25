@@ -9736,3 +9736,15 @@ entry that says so instead (see #11).
      Horizon members lie far outside its circle. `_build_map_html(fit_points=...)` adds the
      visible channels that belong to a checked zone; `fit_to_zones_only` stays, so "alle
      Kanäle" still does not zoom out to whole countries.
+
+574. **A form change refills only what changed, and the radio reset writes where each value
+     comes from.** Owner: "Auf Standard zurücksetzen" rebuilt every codeplug tab behind a
+     progress window and lost unsaved edits ("einfach den Parameter setzen"), and it
+     switched a codeplug's own zone settings on. `MainWindow._populate_changes()` compares
+     the `collect()` mappings: changed codeplug entries go to
+     `CodeplugsEditor.replace_entry()`, changed `zones`/`radiohorizon`/`radiohorizon_device`
+     to their global tabs; any other changed key still takes the full `_populate()`.
+     `config_tools.reset_radio_parameters()` writes the device, repeater and quality values
+     into the codeplug only where it already has its own value (expert mode), otherwise
+     globally - a codeplug without its own value inherits the global one. The warning
+     (`shipped_list_mismatches()`) names each value local or global by the same rule.

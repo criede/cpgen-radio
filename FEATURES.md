@@ -207,9 +207,12 @@ minimum quality and algorithm are exactly the defaults it was built with; then O
 Distrikt zones compute only repeaters the list does not know. Own results always win. The
 zone's tooltip in the codeplug view and the log name the list and its date when it was used.
 When a codeplug with DOK or Distrikt zones uses other values, the "Calculate Channels" and
-generation windows show a yellow warning naming them, with **Reset to defaults**: it sets the
-defaults (undo with Ctrl+Z; in expert mode only that codeplug's own values change) and starts
-the run again with them - the channel calculation from the form, the generation after saving.
+generation windows show a yellow warning naming them, each marked "local" (the codeplug's
+own setting) or "global", with **Reset to defaults**: it sets the defaults where each value
+comes from (undo with Ctrl+Z; a codeplug's own value in expert mode, otherwise the global
+one - a codeplug whose own zone settings are off keeps them off) and starts the run again
+with them - the channel calculation from the form, the generation after saving. Only the
+changed fields are refilled; other unsaved edits stay.
 Rebuild by hand: `python python/dok_reachability.py --out data/dok-reachable.json`
 (`--doks`, `--shard`/`--shards`, `--merge`). With many parallel shards set
 `CPGEN_DEM_MAX_TILES` (terrain tiles per Rust worker, default 32, ~50 MB each), e.g. 12.

@@ -14052,6 +14052,17 @@ class CodeplugsEditor(QWidget):
                 return True
         return False
 
+    def replace_entry(self, index: int, entry: dict[str, Any]) -> None:
+        """Refill one tab with `entry` - a built tab in place, a placeholder by its raw entry
+        (MainWindow._populate_changes())."""
+        page = cast(_LazyCodeplugPage, self.tabs.widget(index))
+        if page.widget is None:
+            page.entry = copy.deepcopy(entry)
+        else:
+            page.widget.set_values(entry)
+        self.tabs.setTabText(index, self._tab_title(entry))
+        self.names_changed.emit(self.current_names())
+
     def recalculate_channels(self, name: str) -> bool:
         """Switch to `name`'s tab and start its "Kanäle berechnen" (after a reset to the
         default radio parameters, _NonstandardRadioBanner)."""
@@ -25420,7 +25431,7 @@ class MainWindow(QMainWindow):
         before = self.collect()
         self._undo_stack.append(before)
         self._redo_stack.clear()
-        self._populate(data)
+        self._populate_changes(before, data)
         self._update_undo_actions()
         if self.current_path is not None:
             config_store.append_change_log(
@@ -25435,16 +25446,18 @@ class MainWindow(QMainWindow):
     def undo_config_change(self) -> None:
         if not self._undo_stack:
             return
-        self._redo_stack.append(self.collect())
-        self._populate(self._undo_stack.pop())
+        current = self.collect()
+        self._redo_stack.append(current)
+        self._populate_changes(current, self._undo_stack.pop())
         self._update_undo_actions()
         self.statusBar().showMessage(tr("Übernommene Änderung rückgängig gemacht."))
 
     def redo_config_change(self) -> None:
         if not self._redo_stack:
             return
-        self._undo_stack.append(self.collect())
-        self._populate(self._redo_stack.pop())
+        current = self.collect()
+        self._undo_stack.append(current)
+        self._populate_changes(current, self._redo_stack.pop())
         self._update_undo_actions()
         self.statusBar().showMessage(tr("Übernommene Änderung wiederhergestellt."))
 
@@ -25827,6 +25840,41 @@ class MainWindow(QMainWindow):
         self.manual_channels_tab.set_values(data.get("manual_channels") or [])
         self.codeplugs_tab.set_radio_height_presets(height_presets)
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
+
+    # Top-level keys _populate_changes() can refill on their own; any other changed key
+    # takes the full _populate().
+    _PARTIAL_POPULATE_KEYS = frozenset({"codeplugs", "zones", "radiohorizon", "radiohorizon_device"})
+
+    def _populate_changes(self, before: dict[str, Any], after: dict[str, Any]) -> None:
+        """Load `after` into the form, touching only what differs from `before` (both from
+        collect(), so every other unsaved edit stays as it is). Owner: "Auf Standard
+        zurücksetzen" rebuilt every codeplug tab behind a progress window ("startet die
+        ganze GUI neu") and lost unsaved edits - "einfach den Parameter setzen". Only the
+        changed codeplug tabs and the changed global sections are refilled (DECISIONS #574);
+        anything else still takes the full _populate()."""
+        changed = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
+        old = before.get("codeplugs") or []
+        new = after.get("codeplugs") or []
+        if (
+            not changed <= self._PARTIAL_POPULATE_KEYS
+            or len(old) != len(new) or len(new) != self.codeplugs_tab.tabs.count()
+        ):
+            self._populate(after)
+            return
+        if changed & {"radiohorizon", "radiohorizon_device"}:
+            import radiohorizon
+            self.general_tab.set_values(after)
+            height_presets = radiohorizon.radio_antenna_height_presets(after.get("radiohorizon") or {})
+            self.device_defaults_tab.set_values(
+                after.get("anytone") or {}, after.get("generic") or {},
+                _radiohorizon_device_defaults(after), height_presets,
+            )
+            self.codeplugs_tab.set_radio_height_presets(height_presets)
+        if "zones" in changed:
+            self.zones_tab.set_values(after.get("zones") or {})
+        for index, (old_entry, new_entry) in enumerate(zip(old, new)):
+            if old_entry != new_entry:
+                self.codeplugs_tab.replace_entry(index, new_entry)
 
     def collect(self) -> dict[str, Any]:
         """Assemble the full config dict from every tab. "countries" lives entirely under

@@ -218,11 +218,21 @@ def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
     radio_station = dataclasses.asdict(radiohorizon.HANDHELD_PRESET)
     radio_height = radiohorizon.DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M["handheld"]
     device = {"antenna_height_preset": "handheld", "antenna_height_m": radio_height, "station": radio_station}
-    if expert_mode(new):
-        entry = new["codeplugs"][find_codeplug(new, codeplug)]
+    # Owner: each value goes where the codeplug takes it from. Writing into a codeplug
+    # whose own settings are off switched them on ("eigene Zoneneinstellungen sind wieder
+    # an", DECISIONS #574): a codeplug without its own value inherits the global one.
+    entry = new["codeplugs"][find_codeplug(new, codeplug)]
+    expert = expert_mode(new)
+    targets = set()
+    if expert and isinstance(entry.get("radiohorizon_device"), dict):
         entry["radiohorizon_device"] = device
+        targets.add(codeplug)
+    else:
+        new["radiohorizon_device"] = device
+        targets.add("global")
+    if expert and isinstance(entry.get("radiohorizon_repeater"), dict):
         entry["radiohorizon_repeater"] = {"antenna_height_m": 20.0, "station": repeater_station}
-        target = codeplug
+        targets.add(codeplug)
     else:
         general: dict[str, Any] = new["radiohorizon"] if isinstance(new.get("radiohorizon"), dict) else {}
         general["repeater_antenna_height_m"] = 20.0
@@ -231,9 +241,15 @@ def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
         if isinstance(presets, dict):
             presets["handheld"] = radio_height
         new["radiohorizon"] = general
-        new["radiohorizon_device"] = device
-        target = "global"
-    block, _target = _zone_block_for_write(new, codeplug)
+        targets.add("global")
+    own_zones = entry.get("zones") if isinstance(entry.get("zones"), dict) else {}
+    if expert and "coverage_min_quality_percent" in own_zones:
+        block = own_zones
+        targets.add(codeplug)
+    else:
+        block, _target = _zone_block_for_write(new, None)
+        targets.add("global")
+    target = codeplug if targets == {codeplug} else "global"
     block["coverage_min_quality_percent"] = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
     return ConfigChange(
         summary=i18n.message("Funkparameter auf Standard zurückgesetzt: {codeplug}", codeplug=codeplug),
