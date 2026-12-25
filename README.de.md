@@ -99,13 +99,13 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 - Der **Name** eines Relaiskanals ist Rufzeichen, Band und Netz oder Betriebsart:
   `DB0BT-70DMR`, `DB0BT-2ECHOLINK`. Passt das nicht ins Gerät (16 Zeichen, VR-N76 10), wird
   Netz oder Betriebsart abgekürzt - BM (BrandMeister), EL (EchoLink), AS (AllStar), WX
-  (WIRES-X), FFN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) -,
+  (WIRES-X), FN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) -,
   dann der Bindestrich weggelassen und erst dann das Ende abgeschnitten: `DB0BT-2EL`,
   `DB0ABC70EL`. Ein FM-Relais in mehreren Netzen bekommt einen Kanal mit verketteten
   Kürzeln: `DB0ABC-70ELAS`. Ebenso ein DMR-Relais, das in mehreren Netzen mit gleichem
   Farbcode steht: `DB0FHC-70BMDMR+` (das Funkgerät macht zwischen beiden keinen Unterschied).
   Das FM-Funknetz ist ein FM-Netz und kommt an den FM-Kanal; nur ein
-  DMR-Relais, dessen DMR-Netzfeld bei radioid.net es nennt, bekommt einen eigenen DMR-Kanal „FFN“.
+  DMR-Relais, dessen DMR-Netzfeld bei radioid.net es nennt, bekommt einen eigenen DMR-Kanal „FN“.
 - Quelleinträge, die kein Funkgerät nutzen kann, bekommen keinen Kanal (Log-Zeile): ein
   analoger Eintrag auf der 2-m-APRS-Frequenz (ein Digipeater) und ein Eintrag, dessen Ablage
   nicht zum Bandplan passt, wenn dasselbe Rufzeichen einen passenden Eintrag mit gleicher

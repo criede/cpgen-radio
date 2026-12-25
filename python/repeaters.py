@@ -137,7 +137,7 @@ FM_NETWORK_ABBREVIATIONS = {
     "IRLP": "IRLP",
     "AllStar": "AS",
     "WIRES-X": "WX",
-    "FM-Funknetz": "FFN",
+    "FM-Funknetz": "FN",
 }
 
 # Short channel-name labels for a single network or mode, used only when the full
@@ -147,7 +147,7 @@ FM_NETWORK_ABBREVIATIONS = {
 CHANNEL_LABEL_ABBREVIATIONS = {
     **FM_NETWORK_ABBREVIATIONS,
     "BrandMeister": "BM",
-    FM_FUNKNETZ_DMR: "FFN",
+    FM_FUNKNETZ_DMR: "FN",
     "freeDMR": "FDMR",
     "ircDDB": "IRC",
     "D-Star": "DS",
@@ -517,6 +517,7 @@ def merge_country_sources(country: str, sources: Sequence[Any], force_refresh: b
     so it is stored once per country (cached_country_repeaters())."""
     country = normalize_country(country)
     per_source, _source_conflicts = _fetch_sources(country, sources, force_refresh)
+    _drop_positions_outside_country(country, per_source, _sources_cache_root(sources))
     priorities = _source_priorities(sources)
     resolved = [
         _resolve_group(group, priorities)
@@ -535,6 +536,48 @@ def merge_country_sources(country: str, sources: Sequence[Any], force_refresh: b
     for repeater in repeaters:
         repeater.country = country
     return drop_implausible_entries(country, repeaters)
+
+
+def _sources_cache_root(sources: Sequence[Any]) -> Path | None:
+    """The configured cache_dir: the common root of the sources' cache folders."""
+    merged = _merged_cache_dir(sources)
+    return merged.parent if merged is not None else None
+
+
+def _drop_positions_outside_country(
+    country: str, per_source: dict[str, list[Repeater]], borders_dir: Path | None,
+) -> None:
+    """Forgets a source's coordinates that lie far outside the repeater's own country
+    (country_borders.OUTSIDE_COUNTRY_KM). Owner: DOK zone -A07KARLSRUHE listed Italy -
+    HearHam placed IR0EO (Arbus, Sardinia) at 49.52 N 8.54 E near Mannheim, so a coverage
+    check pulled a Sardinian repeater into a Karlsruhe zone. The comparison only reported
+    such a position (_location_conflicts()); a geo/DOK zone must not use it. Per source,
+    before merging, so another source's good position still wins; without one the
+    repeater stays in its country zone, just in no area zone. A position cpgen estimated
+    itself is not checked (same rule as _location_conflicts())."""
+    if borders_dir is None:
+        return
+    import country_borders
+
+    dropped = []
+    for source_name, source_repeaters in per_source.items():
+        for repeater in source_repeaters:
+            if repeater.latitude is None or repeater.longitude is None or repeater.location_estimated:
+                continue
+            distance = country_borders.km_outside(country, repeater.latitude, repeater.longitude, borders_dir)
+            if distance is None or distance <= country_borders.OUTSIDE_COUNTRY_KM:
+                continue
+            dropped.append(
+                f"{repeater.callsign} ({source_name} {repeater.latitude:.4f}, {repeater.longitude:.4f}, "
+                f"{distance:.0f} km outside)"
+            )
+            repeater.latitude = None
+            repeater.longitude = None
+    if dropped:
+        warnings.warn(
+            f"{country}: {len(dropped)} source positions far outside the country ignored: "
+            + ", ".join(sorted(dropped))
+        )
 
 
 # Same frequency within this, in MHz: the sources round to 100 Hz at worst.
@@ -694,8 +737,18 @@ def _merged_cache_key(country: str, sources: Sequence[Any]) -> str:
         "sources": [(type(source).__name__, repr(getattr(source, "config", None))) for source in sources],
         "caches": cache_fingerprint(list(sources), country),
         "code": _code_stamp(),
+        # _drop_positions_outside_country() needs the border file: a list merged before it
+        # was downloaded must not be reused after.
+        "borders": _borders_mtime(sources),
     }
     return hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _borders_mtime(sources: Sequence[Any]) -> float | None:
+    import country_borders
+
+    root = _sources_cache_root(sources)
+    return country_borders.border_file_mtime(root) if root is not None else None
 
 
 @functools.lru_cache(maxsize=1)

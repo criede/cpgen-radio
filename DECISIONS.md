@@ -10023,3 +10023,13 @@ entry that says so instead (see #11).
      log window would open behind an input block and could not even be cancelled; the
      line itself says "calculating…". A 1 s timer reads the panel's state, since the panel
      has no signal for "result dropped" and the read is a cached dict.
+
+598. **A source position far outside its country is dropped before merging.** Owner:
+     DOK zone -A07KARLSRUHE listed France, Germany and Italy. France was real (Alsace
+     repeaters in reach); Italy was HearHam's IR0EO (Arbus, Sardinia) at 49.52 N 8.54 E
+     near Mannheim. The source comparison already flagged such positions
+     (`location_outside`, #26 of its version list) but the merge still used them. Now
+     `_drop_positions_outside_country()` forgets coordinates more than
+     `OUTSIDE_COUNTRY_KM` (30 km) outside the repeater's country, per source and before
+     clustering, so another source's position still wins; with none the repeater keeps
+     its country zone only. Dropped, not moved: there is no right position to move it to.

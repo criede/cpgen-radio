@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A source position far (over 30 km) outside the repeater's own country is ignored when
+  merging: HearHam had put the Sardinian IR0EO near Mannheim, into the DOK zone -A07KARLSRUHE.
+- FM-Funknetz is abbreviated "FN" in channel names (was "FFN").
 - OpenGD77 cable backups are named `opengd77-...bin` instead of `radiofoundry-...bin`.
 - DOK and Distrikt maps show the channels per zone against the radio's limit, recalculated
   in the background after each click.

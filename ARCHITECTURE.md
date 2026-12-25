@@ -163,7 +163,10 @@ Country outlines come from Natural Earth's Admin-0 GeoJSON (`country_borders.py`
 cached beside the OSM tile cache. The same module loads the 1:10m file into
 `<cache_dir>/natural-earth/` for the source comparison's `location_outside` check
 (`repeaters._location_conflicts()`, more than `OUTSIDE_COUNTRY_KM` outside the repeater's
-country); its mtime is part of the comparison cache fingerprint. A missing download omits country borders instead of drawing false connections
+country); its mtime is part of the comparison cache fingerprint. The merge uses the same
+test (`repeaters._drop_positions_outside_country()`): such a source position is forgotten
+before merging, so it never pulls a repeater into a geo/DOK zone; the border file's mtime is
+part of the merged-list key. A missing download omits country borders instead of drawing false connections
 between repeater outliers.
 Repeater labels use the generated channel name and the marker's mode/network color as their
 background; `map_style.contrasting_text_color()` selects black or white text for both PDF
