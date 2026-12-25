@@ -10176,3 +10176,9 @@ entry that says so instead (see #11).
      from the archive). The capability is `model.firmware_update` (OpenGD77 models with a
      `firmware_family`, RadioFoundry boards with a CPS offset that are not "in progress" or
      "planned").
+
+613. **Auto-save also saves on demand.** Owner: with "Automatisch speichern" on, an action
+     that needs the saved file - generating reads the configuration from disk - saves at once
+     instead of asking. `MainWindow._asks_before_saving()` is now `not auto_save_enabled()`
+     (was: expert mode on), so opening another file and quitting follow the same rule; only
+     expert mode with auto-save off keeps the "Ungespeicherte Änderungen" box. Extends #559.

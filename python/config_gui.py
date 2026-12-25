@@ -26129,8 +26129,11 @@ class MainWindow(QMainWindow):
         """Owner: "wenn expert aus, nie fragen, ob gespeichert werden soll, sondern es
         stillschweigend einfach tun" - without expert mode, opening another file, quitting
         and generating save unsaved changes without the "Ungespeicherte Änderungen" box.
-        Only "Konfiguration neu einlesen" still asks: it exists to throw edits away."""
-        return self.general_tab.expert_mode_check.isChecked()
+        Only "Konfiguration neu einlesen" still asks: it exists to throw edits away.
+        Owner: with auto-save on, an action that needs the saved file (generating, which
+        reads the file from disk) saves at once too, instead of asking or waiting for the
+        minute - so only expert mode with auto-save switched off still asks."""
+        return not self.auto_save_enabled()
 
     def _reload_current_file(self) -> None:
         """"Konfiguration neu einlesen" - re-reads self.current_path from disk (see

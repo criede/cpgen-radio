@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- With auto-save on (also in expert mode), generating saves the configuration at once
+  instead of asking first; only expert mode with auto-save off still asks.
 - Satellites for RadioFoundry and OpenGD77 (STM32 radios): pick FM satellites in the
   codeplug's "Satelliten" section (bands, modes and capacity of the radio; AMSAT status per
   day), install them with fresh orbital data without the codeplug - from that section, the

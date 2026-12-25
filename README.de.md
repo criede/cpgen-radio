@@ -1164,7 +1164,9 @@ Außerdem, wenn ausgeschaltet:
   Konfiguration von selbst gespeichert. Mit Expert-Modus lässt es sich abschalten
   („Automatisch speichern“ unten in „Allgemein“; Standard an). Es überschreibt nie eine
   Datei, die ein anderes Programm (Kommandozeile, MCP-Server, ein Editor) inzwischen geändert
-  hat - dann bittet die Statuszeile, selbst zu speichern oder neu einzulesen.
+  hat - dann bittet die Statuszeile, selbst zu speichern oder neu einzulesen. Solange es an
+  ist (auch im Expert-Modus), speichern Erzeugen, Öffnen einer anderen Datei und Beenden
+  sofort, statt zu fragen oder die Minute abzuwarten.
 - Die Hintergrundberechnung läuft immer, mit der Hälfte der Prozessorkerne und niedriger
   Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Hohe CPU-Last
   ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit

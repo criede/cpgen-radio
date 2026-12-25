@@ -1103,7 +1103,8 @@ Also when off:
   itself. With expert mode it can be switched off ("Save automatically" at the bottom of
   "General"; on by default). Auto-save never overwrites a file another program (command line,
   MCP server, an editor) changed in the meantime - then the status bar asks you to save or
-  reload yourself.
+  reload yourself. While it is on (in expert mode too), generating, opening another file and
+  quitting save at once instead of asking or waiting for the minute.
 - The background computation always runs, on half the processor cores at low priority. The
   toolbar shows only its progress and the note "High CPU load is normal - cpgen is
   precomputing radio coverage in the background."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
