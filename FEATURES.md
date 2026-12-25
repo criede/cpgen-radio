@@ -68,6 +68,12 @@ away and came back.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
   name (callsign) and the DMR ID. Calibration, the radio's settings, VFOs, key assignment and
   RadioFoundry's own settings area stay as read.
+- APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
+  in Europe), but the firmware takes it only when it differs from the one it last saw there.
+  The first time it sees a codeplug APRS record, it keeps its own region (default North
+  America, 144.390 MHz) on purpose (RadioFoundry `docs/spec/aprs.md`). If the radio still
+  shows North America after a transfer, pick the region once under Tools > APRS > Frequency;
+  the radio then writes it to the codeplug and keeps it.
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.
 - Offered for radios with a board in the RadioFoundry source (it tells cpgen where the
