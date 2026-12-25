@@ -654,6 +654,27 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
   generation downloads current orbital elements and installs them with the codeplug where
   cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).
+  Concept (research 2026-12-25, nothing built):
+  - RadioFoundry: own 12 KB flash area outside the codeplug, at most 10 records (catalog
+    number, name, the two 69-byte TLE lines) plus frequency profiles (RX/TX Hz, TX tone).
+    The radio predicts passes itself (24 h, GPS or fixed position), corrects Doppler, warns
+    at 14 days old TLEs. Install: debug link 0x26 INFO, REPLACE_BEGIN (count, length,
+    CRC32), DATA chunks of 59 bytes, PROFILE_STAGE_CHUNK, COMMIT, read back with LIST and
+    PROFILE_VALUES_GET; records in ascending catalog order. Only in builds with
+    `CONFIG_SATELLITE_TLE` (off on MD-9600 and the AT32 D578UV); INFO tells.
+  - OpenGD77: up to 25 satellites, uploaded by its own CPS ("Install satellite Keps",
+    `satellites.txt` CSV); upload protocol undocumented, so cpgen writes the files only.
+  - AnyTone: D878UVII had it from V3.04 and lost it in V4.00 (radio froze); skip AnyTone.
+  - Data: AMSAT `orbdata.amsat.org/gpdata/AMSAT-GeneralPerturbations.tle` (old bulletin
+    paths deprecated; fetch at most twice a day; no licence stated). CelesTrak only once per
+    2 h update, and 6-digit catalog numbers (since 2026-07-11) do not fit TLE. Transmitter
+    frequencies: SatNOGS DB API, CC BY-SA 4.0 (credit it), or a built-in FM list.
+  - Plan: codeplug tab "Satelliten" with a checklist (ISS, SO-50, AO-91, PO-101, ...),
+    capped by a model capability `satellite_capacity` (getattr; RadioFoundry 10, OpenGD77
+    25). Generation fetches the TLEs (cache 12 h), checks checksum and age, writes
+    `satellites.txt` + keps for OpenGD77; the RadioFoundry transfer installs them and the
+    backup `.settings.json` keeps the old set for a restore. Owner to decide: satellite
+    list source (SatNOGS vs built-in) and whether to start with RadioFoundry only.
 - [x] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
   AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
   keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record.
@@ -679,6 +700,22 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so
   every programmed channel (from several countries) is usable - RadioFoundry first, others
   where possible.
+  Concept (research 2026-12-25, nothing built):
+  - Today: `model.bands` labels plus optional `frequency_ranges_mhz` (Hytera UHF only);
+    `repeater_supported_by_model()` drops what the radio cannot do, a TX outside the band
+    plan's amateur band becomes `listen_only` (RX only). No separate RX/TX ranges.
+  - The radios cannot hold national limits: RadioFoundry stores any channel and refuses TX
+    only outside the board's TX bands (no user TX-limit setting, only a RAM test limit);
+    OpenGD77 has Off / USA / CPS limits, not settable by the CSV cpgen writes. So the safe
+    place is the codeplug itself.
+  - Proposal: `tx_ranges_mhz` / `rx_ranges_mhz` per model, filled only from real sources
+    (RadioFoundry `boards/*/board.c`, e.g. GD-88 TX 136-174/400-480, DM-1801 Pro TX
+    400-470; AnyTone D878UVII Plus leaflet 136-174/400-480; Hytera PD755/785/985 EU
+    pages per variant), empty where none exists. RX outside: drop the channel; TX outside
+    the device or the band plan of the channel's own country: RX only. On a RadioFoundry
+    transfer read `board.bands_tx` (debug link view 28) and warn on channels outside it.
+  - Unverified (retailers disagree, not to be used as limits): D890UV, D578UV III Pro,
+    D168UV, VR-N76.
 - [x] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
   zone type (geo, DOK, Distrikt). Done (owner chose "Beides": coverage share default,
   distance as zone setting; DECISIONS #596). The share is not free after all: the
