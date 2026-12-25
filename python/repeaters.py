@@ -534,7 +534,71 @@ def merge_country_sources(country: str, sources: Sequence[Any], force_refresh: b
         )
     for repeater in repeaters:
         repeater.country = country
-    return repeaters
+    return drop_implausible_entries(country, repeaters)
+
+
+# Same frequency within this, in MHz: the sources round to 100 Hz at worst.
+_SAME_MHZ = 0.0005
+
+
+def drop_implausible_entries(country: str, repeaters: list[Repeater]) -> list[Repeater]:
+    """Owner ("sinnlose" channels in a geo-zone): drops two kinds of source entry no radio
+    can use. An analog entry on the country's 2 m APRS frequency is a digipeater (DB0AJD,
+    DB0SLF at 144.800), not a voice repeater - a channel there would only put speech on the
+    APRS channel. An entry whose input does not match the band plan's shift is dropped when the
+    same callsign also has a matching entry sharing its output or input: DB0PEG at
+    439.9375/431.3375 beside 438.9375/431.3375 is a typo of the second one. Only within one
+    band, and only against a twin with a real band-plan shift: a cross-band repeater beside a
+    simplex entry (OE5XBR 438.35/144.85 and 144.85) is real. An implausible entry without
+    such a twin stays (a real odd-split repeater exists)."""
+    import bandplan  # deferred: bandplan.py builds on this module
+
+    plan = bandplan.shipped_for_country(country)
+    aprs_2m = plan.aprs.get("2m")
+
+    def same(a: float, b: float) -> bool:
+        return abs(a - b) < _SAME_MHZ
+
+    def simplex(repeater: Repeater) -> bool:
+        return same(repeater.rx_frequency, repeater.tx_frequency)
+
+    def band_plan_shift(repeater: Repeater) -> bool:
+        expected = plan.repeater_input(repeater.rx_frequency)
+        return expected is not None and same(expected, repeater.tx_frequency)
+
+    def single_band(repeater: Repeater) -> bool:
+        return _band_for(repeater.rx_frequency) == _band_for(repeater.tx_frequency)
+
+    by_callsign: dict[str, list[Repeater]] = {}
+    for repeater in repeaters:
+        by_callsign.setdefault(repeater.callsign, []).append(repeater)
+    dropped: dict[int, str] = {}
+    for repeater in repeaters:
+        if aprs_2m is not None and "FM" in repeater.modes and (
+            same(repeater.rx_frequency, aprs_2m) or same(repeater.tx_frequency, aprs_2m)
+        ):
+            dropped[id(repeater)] = f"{repeater.callsign} {repeater.rx_frequency:.4f} (APRS frequency)"
+            continue
+        if simplex(repeater) or band_plan_shift(repeater) or not single_band(repeater):
+            continue
+        twin = next((
+            other for other in by_callsign[repeater.callsign]
+            if other is not repeater and other.modes & repeater.modes and band_plan_shift(other)
+            and _band_for(other.rx_frequency) == _band_for(repeater.rx_frequency)
+            and (same(other.rx_frequency, repeater.rx_frequency) or same(other.tx_frequency, repeater.tx_frequency))
+        ), None)
+        if twin is not None:
+            dropped[id(repeater)] = (
+                f"{repeater.callsign} {repeater.rx_frequency:.4f}/{repeater.tx_frequency:.4f} "
+                f"(shift typo of {twin.rx_frequency:.4f}/{twin.tx_frequency:.4f})"
+            )
+    if not dropped:
+        return repeaters
+    warnings.warn(
+        f"{country}: {len(dropped)} source entries no radio can use, no channel: "
+        + ", ".join(sorted(dropped.values()))
+    )
+    return [repeater for repeater in repeaters if id(repeater) not in dropped]
 
 
 def add_manual_channels(

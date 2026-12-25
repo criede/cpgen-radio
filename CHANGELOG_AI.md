@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A DMR repeater listed on several networks (same color code) gets one channel instead of
+  identical ones: `DB0FHC-70BMDMR+`. Analog entries on the 2 m APRS frequency (digipeaters)
+  and shift typos with a correct twin entry no longer become channels.
 - A slash (or another character no folder name may hold) in the device name no longer
   skips the codeplug: it is generated into a folder with "-" instead (GD77/RT3S ->
   DB9CR-GD77-RT3S). Before, the old files stayed on screen as if just generated.

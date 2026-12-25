@@ -9875,3 +9875,19 @@ entry that says so instead (see #11).
      either form (`same_codeplug_name()`), because the viewer and recommendations know only
      the folder. Two codeplugs whose names map to one folder: the later one is refused, as
      it would overwrite the first.
+
+587. **One channel for a DMR repeater on several networks; unusable source entries dropped.**
+     Owner, on a crowded B06 zone: "Mehrere Kanäle für gleiches Relais, aber
+     unterschiedliches Netz bei gleicher Modulation". DB0FHC-70BM and DB0FHC-70DMR+ were the
+     same channel on every radio: contact, timeslot and talkgroup list do not depend on the
+     network. `codeplug._merge_identical_dmr_networks()` keeps one channel per callsign,
+     RX/TX and color code, names every network ("BMDMR+") and keeps the first as `network`
+     (BrandMeister first, for roaming and AnyTone's digital APRS); a different color code
+     stays a second channel. Same review: `repeaters.drop_implausible_entries()` (end of
+     the country merge, once per country) drops analog entries on the 2 m APRS frequency
+     (digipeaters, 16 in Germany) and an in-band entry whose input misses the band-plan
+     shift when the same callsign has a band-plan entry sharing its output or input
+     (DB0PEG 439.9375/431.3375 beside 438.9375/431.3375). The twin must have a real shift:
+     against a simplex twin the first version dropped real cross-band repeaters (OE5XBR).
+     Colour code 1 on 69 of 72 digital channels is real data (BrandMeister, radioid.net),
+     not a default.

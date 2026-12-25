@@ -95,8 +95,13 @@ your zones - also from outside the area's border.
   FFN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) - then the
   hyphen is dropped, and only then the end is cut: `DB0BT-2EL`, `DB0ABC70EL`. An FM
   repeater in several networks gets one channel with the abbreviations joined: `DB0ABC-70ELAS`.
+  So does a DMR repeater listed on several networks with the same color code:
+  `DB0FHC-70BMDMR+` (the radio makes no difference between the two).
   FM-Funknetz is an FM network and goes onto the FM channel; only a DMR repeater whose
   radioid.net network field names it gets its own DMR channel "FFN".
+- Source entries no radio can use get no channel (log line): an analog entry on the 2 m
+  APRS frequency (a digipeater), and an entry whose shift does not match the band plan when
+  the same callsign has a matching entry sharing its output or input (a typo).
 - A **zone** is a named list of channels the radio shows together; the channel knob steps
   through the current zone. One channel can be in several zones.
 - A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel

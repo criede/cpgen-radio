@@ -2155,7 +2155,36 @@ def _build_channels(
                     name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band,
                     listen_only=out_of_band,
                 ))
-    return _prefer_networked_dmr_channels(channels)
+    return _merge_identical_dmr_networks(_prefer_networked_dmr_channels(channels), name_builder, model)
+
+
+def _merge_identical_dmr_networks(channels: list[GeneratedChannel], name_builder, model) -> list[GeneratedChannel]:
+    """One channel for a DMR repeater (same callsign, RX/TX and color code) listed on
+    several networks - owner: "Mehrere Kanäle für gleiches Relais, aber unterschiedliches
+    Netz bei gleicher Modulation" (DB0FHC-70BM and DB0FHC-70DMR+ were the same channel on the
+    radio: no backend picks contact, timeslot or talkgroup list by network). The name lists
+    every network ("DB0FHC-70BMDMR+"); `network` stays the first (BrandMeister first), so
+    roaming and AnyTone's digital APRS keep working. A different color code means a really
+    different channel and is kept."""
+    groups: dict[tuple, list[GeneratedChannel]] = {}
+    for channel in channels:
+        if channel.mode == "DMR" and channel.network:
+            repeater = channel.repeater
+            key = (repeater.callsign, repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
+            groups.setdefault(key, []).append(channel)
+    replaced: dict[int, GeneratedChannel | None] = {}
+    for group in groups.values():
+        networks = sorted({c.network for c in group if c.network}, key=lambda n: (n != ROAMING_NETWORK, n))
+        if len(networks) < 2:
+            continue
+        keep = next(c for c in group if c.network == networks[0])
+        label = "".join(CHANNEL_LABEL_ABBREVIATIONS.get(n, n) for n in networks)
+        keep.name = name_builder(keep.repeater, keep.mode, label, model)
+        for channel in group:
+            replaced[id(channel)] = keep if channel is keep else None
+    if not replaced:
+        return channels
+    return [c for c in channels if replaced.get(id(c), c) is not None]
 
 
 def _prefer_networked_dmr_channels(channels: list[GeneratedChannel]) -> list[GeneratedChannel]:
