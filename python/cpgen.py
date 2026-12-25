@@ -2167,7 +2167,7 @@ def build_codeplug_channels(
             )
         if reduced_countries:
             print(
-                f"[{label}] countries reduced to geo-zone channels only (didn't fit {model.name}'s "
+                f"[{label}] countries reduced to the repeaters of their geo/DOK/Distrikt zones (didn't fit {model.name}'s "
                 f"{model.max_channels}-channel limit otherwise): {', '.join(reduced_countries)}"
             )
     return sum(len(country_reps) for _, country_reps in country_repeaters) + sum(
