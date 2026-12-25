@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry transfer checks the APRS frequency the radio uses afterwards; if it is not
+  the codeplug's (the firmware keeps North America the first time), cpgen explains why and
+  offers to set it.
 - RadioFoundry radios get DMR roaming zones: the codeplug viewer's transfer switches
   roaming on for every cpgen roaming zone on the radio (and off for the others), with the
   zone's BrandMeister channels as sites.

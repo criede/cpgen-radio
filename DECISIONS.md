@@ -9939,3 +9939,12 @@ entry that says so instead (see #11).
      sets the per-channel Roaming flag (0x26 bit 0) on the `is_roaming_channel()` ones, the
      rule every renderer follows, and a roaming zone without one is written as no roaming
      zone. A failed roaming step after a verified write is reported, not a failed transfer.
+
+592. **RadioFoundry's APRS frequency is checked after the transfer, and set only when the
+     user says yes.** Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät,
+     wenn nicht requester mit instruktionen zur Abhilfe". The debug-link session of #591
+     reads `aprs.freq_hz` (view 13) once the radio shows the written zones. A difference is
+     expected once per radio (the firmware's first-look rule keeps its own region), so the
+     requester names the cause and the menu path, and offers APRS SET (region by frequency,
+     else Custom plus the frequency). Not set without asking: the radio's APRS region is its
+     owner's setting, and a revert channel may sit on the codeplug's frequency by design.

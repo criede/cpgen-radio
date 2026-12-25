@@ -25,6 +25,12 @@ tells from CPS by the first byte): select each zone (RADIO op 3), read its flag 
 section 12, roam.zone_on), switch it only where it differs (RADIO op 26, stored by the
 radio), then put the user's zone, channel and VFO back. Each zone's name is checked against
 the codeplug first, so a flag never lands on another zone.
+
+The same session reads the APRS frequency the radio uses (view section 13): RadioFoundry
+takes the codeplug's frequency only when it differs from the one it last took, and on its
+first look keeps its own region, North America by default (docs/spec/aprs.md 11). A radio
+left on another frequency is reported, and set_aprs_frequency() sets it as the radio's APRS
+page does (debug link APRS SET region, or custom with the frequency).
 """
 
 from __future__ import annotations
@@ -62,9 +68,14 @@ RADIO_TYPES = {5: "MD-9600", 6: "UV380 layout", 7: "MD-380", 8: "DM-1701", 9: "M
 # The debug link (RadioFoundry docs/spec/debuglink.md 2-3, tools/rfoundry_debug.py).
 DEBUG_SOF = b"\xa5\x5a"
 DEBUG_HEADER = 6
-DEBUG_PING, DEBUG_GET_VIEW, DEBUG_RADIO, DEBUG_ERROR = 0x01, 0x09, 0x0A, 0xFF
+DEBUG_PING, DEBUG_GET_VIEW, DEBUG_RADIO, DEBUG_APRS, DEBUG_ERROR = 0x01, 0x09, 0x0A, 0x11, 0xFF
 DEBUG_OK, DEBUG_BUSY = 0, 3
-VIEW_CORE, VIEW_ROAM = 0, 12
+VIEW_CORE, VIEW_ROAM, VIEW_APRS = 0, 12, 13
+# APRS SET (debuglink.md 3.16): field 1 region, field 2 the custom frequency. The regions'
+# frequencies as the radio's APRS page lists them (aprs.md 13).
+APRS_OP_SET, APRS_FIELD_REGION, APRS_FIELD_FREQUENCY = 5, 1, 2
+APRS_REGIONS = {144_390_000: 0, 144_800_000: 1, 145_175_000: 2, 144_575_000: 3, 144_660_000: 4, 144_640_000: 5}
+APRS_REGION_CUSTOM = 6
 OP_ZONE_POS, OP_ZONE, OP_VFO, OP_ROAM = 2, 3, 4, 26
 ROAM_ZONE_OFF, ROAM_ZONE_ON = 0, 1
 # A radio request is refused busy within 20 ms of the last (debuglink.md 3.8): retried.
@@ -460,45 +471,73 @@ def _open_debug_link(device: str, progress: Progress) -> DebugLink:
         time.sleep(0.5)
 
 
-def set_zone_roaming(device: str, zones: list[dict], progress: Progress) -> int:
+def _wait_codeplug(link: DebugLink, zone_count: int) -> dict[str, str]:
+    """The core view once the radio shows the written codeplug's zones (it reads them again
+    after the reboot, and checks the APRS record at the same time). No stored zone: the
+    radio shows its one built-in zone."""
+    zone_count = max(zone_count, 1)
+    return link.wait_view(VIEW_CORE, lambda values: _number(values, "zone_count") == zone_count,
+                          f"show the {zone_count} zones", REBOOT_WAIT_S)
+
+
+def set_zone_roaming(link: DebugLink, zones: list[dict], progress: Progress) -> int:
     """Sets every zone's roaming flag as `zones` says ([{"name", "roaming"}], image order,
     radiofoundry.roaming_plan()). Returns the number of flags switched. A firmware built
     without roaming is an error only when a zone should roam."""
+    if link.view(VIEW_ROAM).get("roam.built") != "1":
+        if any(zone.get("roaming") for zone in zones):
+            raise RadioFoundryCpsError("this RadioFoundry build has no DMR roaming (CONFIG_DMR_ROAMING)")
+        return 0
+    core = _wait_codeplug(link, len(zones))
+    saved_zone, saved_pos, saved_vfo = _number(core, "zone_index"), _number(core, "zone_pos"), core.get("vfo")
+    switched = 0
+    try:
+        if saved_vfo == "1":
+            link.radio(OP_VFO, b"\0")
+            link.wait_view(VIEW_CORE, lambda values: values.get("vfo") == "0", "leave the VFO")
+        for index, zone in enumerate(zones):
+            link.radio(OP_ZONE, index.to_bytes(2, "little"))
+            core = link.wait_view(VIEW_CORE, lambda values, i=index: _number(values, "zone_index") == i,
+                                  f"select zone {index}")
+            if not _same_zone_name(core.get("zone_name", ""), zone["name"]):
+                raise RadioFoundryCpsError(f"zone {index} is {core.get('zone_name')!r} on the radio, "
+                                           f"{zone['name']!r} in the codeplug")
+            wanted = "1" if zone.get("roaming") else "0"
+            if link.view(VIEW_ROAM).get("roam.zone_on") != wanted:
+                link.radio(OP_ROAM, bytes([ROAM_ZONE_ON if wanted == "1" else ROAM_ZONE_OFF]))
+                link.wait_view(VIEW_ROAM, lambda values: values.get("roam.zone_on") == wanted,
+                               f"switch roaming in zone {index}")
+                switched += 1
+            progress(index + 1, len(zones), "roaming")
+    finally:
+        if 0 <= saved_zone < len(zones):
+            link.radio(OP_ZONE, saved_zone.to_bytes(2, "little"))
+            if saved_pos >= 0:
+                link.radio(OP_ZONE_POS, saved_pos.to_bytes(2, "little"))
+        if saved_vfo == "1":
+            link.radio(OP_VFO, b"\1")
+    return switched
+
+
+def radio_aprs_frequency_hz(link: DebugLink) -> int | None:
+    """The frequency the radio sends APRS on; None in a build without APRS."""
+    values = link.view(VIEW_APRS)
+    return _number(values, "aprs.freq_hz") if values.get("aprs.built") == "1" else None
+
+
+def set_aprs_frequency(device: str, frequency_hz: int, progress: Progress) -> int:
+    """Sets the radio's APRS frequency as its APRS page does: the region with that
+    frequency, else Custom with it. Returns the frequency the radio then shows. The radio
+    writes it into the codeplug's APRS record as well (aprs.md 11, radio to codeplug)."""
     with _open_debug_link(device, progress) as link:
-        if link.view(VIEW_ROAM).get("roam.built") != "1":
-            if any(zone.get("roaming") for zone in zones):
-                raise RadioFoundryCpsError("this RadioFoundry build has no DMR roaming (CONFIG_DMR_ROAMING)")
-            return 0
-        core = link.wait_view(VIEW_CORE, lambda values: _number(values, "zone_count") == len(zones),
-                              f"show the {len(zones)} zones", REBOOT_WAIT_S)
-        saved_zone, saved_pos, saved_vfo = _number(core, "zone_index"), _number(core, "zone_pos"), core.get("vfo")
-        switched = 0
-        try:
-            if saved_vfo == "1":
-                link.radio(OP_VFO, b"\0")
-                link.wait_view(VIEW_CORE, lambda values: values.get("vfo") == "0", "leave the VFO")
-            for index, zone in enumerate(zones):
-                link.radio(OP_ZONE, index.to_bytes(2, "little"))
-                core = link.wait_view(VIEW_CORE, lambda values, i=index: _number(values, "zone_index") == i,
-                                      f"select zone {index}")
-                if not _same_zone_name(core.get("zone_name", ""), zone["name"]):
-                    raise RadioFoundryCpsError(f"zone {index} is {core.get('zone_name')!r} on the radio, "
-                                               f"{zone['name']!r} in the codeplug")
-                wanted = "1" if zone.get("roaming") else "0"
-                if link.view(VIEW_ROAM).get("roam.zone_on") != wanted:
-                    link.radio(OP_ROAM, bytes([ROAM_ZONE_ON if wanted == "1" else ROAM_ZONE_OFF]))
-                    link.wait_view(VIEW_ROAM, lambda values: values.get("roam.zone_on") == wanted,
-                                   f"switch roaming in zone {index}")
-                    switched += 1
-                progress(index + 1, len(zones), "roaming")
-        finally:
-            if 0 <= saved_zone < len(zones):
-                link.radio(OP_ZONE, saved_zone.to_bytes(2, "little"))
-                if saved_pos >= 0:
-                    link.radio(OP_ZONE_POS, saved_pos.to_bytes(2, "little"))
-            if saved_vfo == "1":
-                link.radio(OP_VFO, b"\1")
-        return switched
+        region = APRS_REGIONS.get(frequency_hz)
+        if region is None:
+            link.request(DEBUG_APRS, bytes([APRS_OP_SET, APRS_FIELD_FREQUENCY]) + frequency_hz.to_bytes(4, "little"))
+            region = APRS_REGION_CUSTOM
+        link.request(DEBUG_APRS, bytes([APRS_OP_SET, APRS_FIELD_REGION]) + region.to_bytes(4, "little"))
+        values = link.wait_view(VIEW_APRS, lambda values: _number(values, "aprs.freq_hz") == frequency_hz,
+                                "take the APRS frequency")
+        return _number(values, "aprs.freq_hz")
 
 
 def _block(address: int, end: int) -> int:
@@ -579,15 +618,26 @@ class TransferResult:
     sectors: int
     # Roaming flags switched (set_zone_roaming()), None without a roaming plan.
     roaming_switched: int | None = None
-    # Why the flags could not be set; the codeplug itself is written and verified then.
-    roaming_error: str | None = None
+    # The APRS frequency the radio uses after the transfer (debug link), None unchecked.
+    radio_aprs_hz: int | None = None
+    # Why the debug-link step failed; the codeplug itself is written and verified then.
+    link_error: str | None = None
+
+
+def _after_write(device: str, zone_count: int, roaming: dict | None, progress: Progress) -> tuple[int | None, int | None]:
+    """RadioFoundry's debug-link step after the write: roaming flags, then the APRS frequency."""
+    with _open_debug_link(device, progress) as link:
+        _wait_codeplug(link, zone_count)
+        switched = set_zone_roaming(link, list(roaming.get("zones") or []), progress) if roaming is not None else None
+        return switched, radio_aprs_frequency_hz(link)
 
 
 def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_frequency_hz: int,
-             progress: Progress, cancelled: Cancelled, roaming: dict | None = None) -> TransferResult:
-    """Back up, encode, write, then the zones' roaming flags (`roaming`:
-    radiofoundry.roaming_plan(), RadioFoundry only). The YAML is encoded before anything is
-    written, so a broken file never reaches the radio."""
+             progress: Progress, cancelled: Cancelled, roaming: dict | None = None,
+             debug_link: bool = False) -> TransferResult:
+    """Back up, encode, write. With `debug_link` (RadioFoundry), then the zones' roaming flags
+    (`roaming`: radiofoundry.roaming_plan()) and the radio's APRS frequency. The YAML is
+    encoded before anything is written, so a broken file never reaches the radio."""
     with CpsLink(device, offset) as link:
         link.info()
         base = _read_regions(link, progress, cancelled)
@@ -596,13 +646,13 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         backup.write_bytes(bytes(base))
         image = rfimage.encode(document, base, aprs_frequency_hz, (roaming or {}).get("sites") or ())
         sectors = _write(link, image, base, progress)
-    if roaming is None:
+    if not debug_link:
         return TransferResult(backup, sectors)
     try:
-        switched = set_zone_roaming(device, list(roaming.get("zones") or []), progress)
+        switched, radio_aprs_hz = _after_write(device, len(document.get("zones") or []), roaming, progress)
     except (RadioFoundryCpsError, OSError) as exc:
-        return TransferResult(backup, sectors, roaming_error=str(exc))
-    return TransferResult(backup, sectors, switched)
+        return TransferResult(backup, sectors, link_error=str(exc))
+    return TransferResult(backup, sectors, switched, radio_aprs_hz)
 
 
 def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled) -> int:

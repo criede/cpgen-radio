@@ -3042,8 +3042,24 @@ _CATALOG_EN: dict[str, str] = {
         'waiting for the restart',
     'setze Roaming-Zonen':
         'setting roaming zones',
-    'Roaming-Zonen nicht gesetzt: {message} - Roaming im Funkgerät je Zone einschalten (Tools > Roaming).':
-        'Roaming zones not set: {message} - switch roaming on per zone on the radio (Tools > Roaming).',
+    'Roaming-Zonen und APRS-Frequenz nicht geprüft: {message} - Roaming im Funkgerät je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen (Tools > APRS > Frequenz).':
+        'Roaming zones and APRS frequency not checked: {message} - switch roaming on per zone on the radio '
+        '(Tools > Roaming) and check the APRS frequency (Tools > APRS > Frequency).',
+    'keine':
+        'none',
+    'APRS-Frequenz im Funkgerät: {radio}, im Codeplug: {codeplug}.':
+        'APRS frequency on the radio: {radio}, in the codeplug: {codeplug}.',
+    'APRS-Frequenz':
+        'APRS frequency',
+    'Das Funkgerät sendet APRS auf {radio}, der Codeplug sieht {codeplug} vor (Bandplan Ihres Rufzeichens).\n\nRadioFoundry übernimmt die Frequenz aus dem Codeplug beim ersten Mal nicht und behält seine eigene Region (ab Werk Nordamerika).\n\nAbhilfe: am Funkgerät Tools > APRS > Frequenz die Region wählen (Europa: 144,800 MHz) - oder cpgen setzt sie jetzt. Jetzt setzen?':
+        "The radio sends APRS on {radio}, the codeplug has {codeplug} (the band plan of your callsign).\n\n"
+        "RadioFoundry does not take the codeplug's frequency the first time and keeps its own region "
+        "(North America from the factory).\n\nFix: on the radio, pick the region under Tools > APRS > "
+        "Frequency (Europe: 144.800 MHz) - or let cpgen set it now. Set it now?",
+    'APRS-Frequenz im Funkgerät gesetzt: {frequency}.':
+        'APRS frequency set on the radio: {frequency}.',
+    'Setze APRS-Frequenz…':
+        'Setting the APRS frequency…',
     'Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.':
         'Roaming: {count} roaming zones, {switched} zones switched.',
     'Breche ab - nur beim Lesen möglich, Schreiben läuft zu Ende…':

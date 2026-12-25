@@ -72,9 +72,10 @@ away and came back.
 - APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
   The first time it sees a codeplug APRS record, it keeps its own region (default North
-  America, 144.390 MHz) on purpose (RadioFoundry `docs/spec/aprs.md`). If the radio still
-  shows North America after a transfer, pick the region once under Tools > APRS > Frequency;
-  the radio then writes it to the codeplug and keeps it.
+  America, 144.390 MHz) on purpose (RadioFoundry `docs/spec/aprs.md`). So after the transfer
+  cpgen reads the frequency the radio uses; if it differs, it says so and offers to set it
+  (as the radio's APRS page does: the region, else Custom). Or pick the region once under
+  Tools > APRS > Frequency; the radio then writes it to the codeplug and keeps it.
 - Roaming zones (RadioFoundry): after the write and the restart, cpgen selects each zone over
   RadioFoundry's debug link on the same port, checks its name against the codeplug, and
   switches "Roaming in this zone" on or off as the codeplug says - every zone, since the

@@ -658,8 +658,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record (it
   takes only SSID, path, comment, frequency there), and the debug link's SETTING ids have no
   APRS field yet - check the source for another way before promising it.
-- [ ] Check the APRS frequency on the radio during a transfer; if it differs from the
+- [x] Check the APRS frequency on the radio during a transfer; if it differs from the
   codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
+  Done for RadioFoundry (DECISIONS #592), offers to set it; test on the GD-88 still open.
+  OpenGD77 has no debug link to read it.
 - [ ] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM.
 - [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA
   0x2B, where built) and OpenGD77.

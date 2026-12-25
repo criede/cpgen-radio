@@ -20324,6 +20324,7 @@ class OpenFirmwareCableWidget(QWidget):
         self._roaming_path = codeplug_dir / radiofoundry.ROAMING_FILENAME if manufacturer == "RadioFoundry" else None
         self._backup_dir = codeplug_dir.parent / VgcBluetoothWidget.BACKUP_DIRNAME
         self._worker: _BluetoothWorker | None = None
+        self._after_worker: Callable[[], None] | None = None
 
         self.port_combo = QComboBox()
         self.port_combo.setMinimumWidth(260)
@@ -20507,17 +20508,47 @@ class OpenFirmwareCableWidget(QWidget):
                 tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors) if result.sectors
                 else tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."),
                 tr("Sicherung des vorherigen Stands: {path}").format(path=result.backup)]
-            if result.roaming_error:
-                lines.append(tr("Roaming-Zonen nicht gesetzt: {message} - Roaming im Funkgerät je Zone "
-                                "einschalten (Tools > Roaming).").format(message=result.roaming_error))
+            if result.link_error:
+                lines.append(tr("Roaming-Zonen und APRS-Frequenz nicht geprüft: {message} - Roaming im Funkgerät "
+                                "je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen "
+                                "(Tools > APRS > Frequenz).").format(message=result.link_error))
             elif result.roaming_switched is not None:
                 count = sum(1 for zone in (roaming or {}).get("zones") or [] if zone.get("roaming"))
                 lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
                     count=count, switched=result.roaming_switched))
             self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
+            radio_hz = result.radio_aprs_hz
+            if aprs_hz and radio_hz is not None and radio_hz != aprs_hz:
+                # Asked once this worker is gone: _run() starts no second one meanwhile.
+                self._after_worker = lambda: self._offer_aprs_frequency(port, radio_hz, aprs_hz)
 
         self._run(lambda progress, cancelled: radiofoundry_cps.transfer(
-            port, offset, document, backup_dir, aprs_hz, progress, cancelled, roaming), done, tr("Übertrage…"))
+            port, offset, document, backup_dir, aprs_hz, progress, cancelled, roaming,
+            debug_link=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
+
+    def _offer_aprs_frequency(self, port: str, radio_hz: int, codeplug_hz: int) -> None:
+        """Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät, wenn nicht
+        requester mit instruktionen zur Abhilfe". RadioFoundry keeps its own region the first
+        time it sees a codeplug APRS record (radiofoundry_cps module docstring), so this is
+        expected once per radio; cpgen offers to set it, as the radio's APRS page would."""
+        import radiofoundry_cps
+
+        def mhz(hz: int) -> str:
+            return f"{hz / 1e6:.3f} MHz" if hz > 0 else tr("keine")
+
+        self._append_log(tr("APRS-Frequenz im Funkgerät: {radio}, im Codeplug: {codeplug}.").format(
+            radio=mhz(radio_hz), codeplug=mhz(codeplug_hz)))
+        answer = QMessageBox.question(self, tr("APRS-Frequenz"), tr(
+            "Das Funkgerät sendet APRS auf {radio}, der Codeplug sieht {codeplug} vor (Bandplan Ihres "
+            "Rufzeichens).\n\nRadioFoundry übernimmt die Frequenz aus dem Codeplug beim ersten Mal nicht und "
+            "behält seine eigene Region (ab Werk Nordamerika).\n\nAbhilfe: am Funkgerät Tools > APRS > "
+            "Frequenz die Region wählen (Europa: 144,800 MHz) - oder cpgen setzt sie jetzt. Jetzt setzen?"
+        ).format(radio=mhz(radio_hz), codeplug=mhz(codeplug_hz)))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run(lambda progress, _cancelled: radiofoundry_cps.set_aprs_frequency(port, codeplug_hz, progress),
+                  lambda hz: self._append_log(tr("APRS-Frequenz im Funkgerät gesetzt: {frequency}.").format(
+                      frequency=mhz(hz))), tr("Setze APRS-Frequenz…"))
 
     def _restore(self) -> None:
         port = self._selected_port()
@@ -20581,6 +20612,9 @@ class OpenFirmwareCableWidget(QWidget):
         self._worker = None
         self.progress_bar.setVisible(False)
         self._update_buttons()
+        after, self._after_worker = self._after_worker, None
+        if after is not None:
+            after()
 
     def _update_buttons(self) -> None:
         busy = self._worker is not None
