@@ -3052,6 +3052,8 @@ _CATALOG_EN: dict[str, str] = {
         'Set geo zone {zone}',
     'Geo-Zone {zone} entfernen':
         'Remove geo zone {zone}',
+    '🗺️ Roadmap (TODO, englisch)':
+        '🗺️ Roadmap (TODO)',
     'warte auf Neustart':
         'waiting for the restart',
     'setze Roaming-Zonen':

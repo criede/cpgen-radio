@@ -282,7 +282,7 @@ part of the same piece of work - not as a follow-up you mention but don't do:
 - **[QUICKSTART.md](QUICKSTART.md)** / **[QUICKSTART.de.md](QUICKSTART.de.md)** - download,
   wizard, loading into the radio, next steps; for a beginner, linked from both READMEs. Keep
   both in sync, and current whenever the release packages, the wizard or a GUI label they
-  name changes. README, QUICKSTART and FEATURES are also shown inside the app (Hilfe menu,
+  name changes. README, QUICKSTART, FEATURES and TODO are also shown inside the app (Hilfe menu,
   `DocumentViewerDialog`, bundled by `build_portable.py`): keep their links relative, so
   they work there as well as on GitHub. A placeholder in angle brackets goes in backticks
   (`` `<callsign>` ``): bare, Qt's Markdown reader takes it for an HTML tag and drops the

@@ -25430,6 +25430,9 @@ class MainWindow(QMainWindow):
         readme_action.triggered.connect(lambda: self._show_document("README.md"))
         features_action = about_menu.addAction(tr("🔧 Funktionen im Detail (FEATURES, englisch)"))
         features_action.triggered.connect(lambda: self._show_document("FEATURES.md"))
+        # Owner (TODO.md, About menu): "Show the roadmap in the About menu" - TODO.md is it.
+        roadmap_action = about_menu.addAction(tr("🗺️ Roadmap (TODO, englisch)"))
+        roadmap_action.triggered.connect(lambda: self._show_document("TODO.md"))
         # Owner: the precalculation and its CPU load explained from the help menu.
         precalculation_action = about_menu.addAction(tr("⚙️ Vorberechnung und CPU-Last"))
         precalculation_action.triggered.connect(

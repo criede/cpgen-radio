@@ -1251,5 +1251,5 @@ Findings of the security review (DECISIONS #518):
 ## About Menu, Updates & Documentation
 
 - [x] About menu with an update feature: check GitHub on application startup and on request for a new version, then offer download and installation.
-- [ ] Show the roadmap in the About menu.
+- [x] Show the roadmap in the About menu (Hilfe > Roadmap shows this file).
 - [ ] Publish documentation in the GitHub wiki and include it as a PDF; make both available from the About menu.
