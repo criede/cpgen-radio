@@ -2096,7 +2096,9 @@ def build_codeplug_channels(
     # it a second time wouldn't shrink anything further and would just loop forever).
     geo_only_repeaters: list[tuple[str, list]] = []
 
-    def _try_generate() -> bool:
+    def _try_generate(trial: bool = False) -> bool:
+        """`trial`: a take-back attempt (below) - its failure is no failure of the codeplug,
+        so it is neither printed nor reported."""
         combined = (
             [repeater for _, country_reps in country_repeaters for repeater in country_reps]
             + [repeater for _, geo_reps in geo_only_repeaters for repeater in geo_reps]
@@ -2113,6 +2115,8 @@ def build_codeplug_channels(
             )
             return True
         except (CodeplugError, GeoZoneCapacityError, TypeError) as exc:
+            if trial:
+                return False
             message = f"[{label}] zone generation failed: {exc}"
             print(message, file=sys.stderr)
             # Only the LAST attempt's own message matters to a caller - the retry loop below
@@ -2125,6 +2129,7 @@ def build_codeplug_channels(
             return False
 
     generation_ok = _try_generate()
+    configured_countries = list(country_repeaters)
     dropped_countries: list[str] = []
     reduced_countries: list[str] = []
     # A country too many for the device's own channel capacity is dropped from the end
@@ -2162,6 +2167,37 @@ def build_codeplug_channels(
         else:
             dropped_countries.append(dropped_country)
         generation_ok = _try_generate()
+
+    # Owner ("ja einbauen"): the loop cuts from the end of the list, so Austria and
+    # Switzerland were gone before Germany was reduced - and afterwards the RT3S had 274 of
+    # 1024 channels and 13 of 68 zones. Each cut country is tried again whole, in list
+    # order; one that fits stays (DECISIONS #590).
+    def _fits() -> bool:
+        return len(codeplug.channels) <= model.max_channels and len(codeplug.zones) <= model.max_zones
+
+    restored_countries: list[str] = []
+    if generation_ok and (dropped_countries or reduced_countries):
+        current_ok = True
+        for country, reps in configured_countries:
+            if country not in dropped_countries and country not in reduced_countries:
+                continue
+            print(f"[{label}] trying {country} again whole …")
+            saved = (list(country_repeaters), list(geo_only_repeaters))
+            whole = {name for name, _ in country_repeaters} | {country}
+            country_repeaters[:] = [entry for entry in configured_countries if entry[0] in whole]
+            geo_only_repeaters[:] = [entry for entry in geo_only_repeaters if entry[0] != country]
+            if _try_generate(trial=True) and _fits():
+                restored_countries.append(country)
+                current_ok = True
+            else:
+                country_repeaters[:], geo_only_repeaters[:] = saved
+                current_ok = False
+        dropped_countries = [c for c in dropped_countries if c not in restored_countries]
+        reduced_countries = [c for c in reduced_countries if c not in restored_countries]
+        if not current_ok:
+            generation_ok = _try_generate()
+        if restored_countries:
+            print(f"[{label}] countries taken back in whole (fit once others were cut): {', '.join(restored_countries)}")
 
     if not generation_ok:
         return None

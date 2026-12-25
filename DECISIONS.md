@@ -9915,3 +9915,13 @@ entry that says so instead (see #11).
      is unchanged. Still open: the loop drops countries from the end of the list, so a small
      country listed after a big one can be dropped although it would fit once the big one is
      reduced.
+
+590. **Cut countries are tried again whole after the country loop.** Owner: "ja einbauen"
+     (the open point of #589). The loop cuts from the end of the list, so on the RT3S
+     Austria and Switzerland were dropped before Germany was reduced, leaving 274 of 1024
+     channels and 13 of 68 zones. `build_codeplug_channels()` now tries every dropped or
+     reduced country again whole, in list order, and keeps it when channels and zones fit
+     (`_try_generate(trial=True)`: a failed trial is no failure of the codeplug, neither
+     printed nor reported). RT3S: Austria, Switzerland and Czech Republic back (986
+     channels, 51 zones); GD-88: Austria and Switzerland (895, 43). Costs one zone build per
+     cut country, about 35 s for the RT3S's whole run.

@@ -75,7 +75,8 @@ cpgen-config.yaml
       |                 filters by bands/modes/networks, resolves any geo_zones place-name
       |                 strings to coordinates, then retries with the least-recently-added
       |                 country dropped (keeping only its geo-zone-matched repeaters, not
-      |                 dropping it outright) until the device's channel and zone capacity fit
+      |                 dropping it outright) until the device's channel and zone capacity fit;
+      |                 then every cut country is tried again whole, in list order
       v
   codeplug.Codeplug.generate_zones()
       |                 the manufacturer-agnostic core: turns the filtered Repeater list

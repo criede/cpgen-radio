@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- After cutting countries for the radio's capacity, each cut country is tried again whole:
+  a small country after a big one in the list is no longer lost (RT3S: Austria, Switzerland
+  and Czech Republic back, 986 of 1024 channels).
 - A country cut down for the radio's capacity no longer gets country zones holding only
   the repeaters of the geo/OV zones again (RT3S: 38 zones down to 13, same channels).
 - Too many zones for the radio now drops countries the same way as too many channels,
