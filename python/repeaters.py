@@ -507,9 +507,16 @@ def build_country_repeaters(
     a genuinely new one, not to participate in the wider cross-source disagreement
     resolution above.
     """
+    return add_manual_channels(
+        merge_country_sources(country, sources, force_refresh), country, manual_channels_config,
+    )
+
+
+def merge_country_sources(country: str, sources: Sequence[Any], force_refresh: bool = False) -> list[Repeater]:
+    """build_country_repeaters() without the manual channels: the same for every codeplug,
+    so it is stored once per country (cached_country_repeaters())."""
     country = normalize_country(country)
     per_source, _source_conflicts = _fetch_sources(country, sources, force_refresh)
-    manual_repeaters = ManualChannels(manual_channels_config).get_country(country)
     priorities = _source_priorities(sources)
     resolved = [
         _resolve_group(group, priorities)
@@ -525,8 +532,18 @@ def build_country_repeaters(
             f"{country}: {len(dropped)} repeater channels reported as QRT or planned, no channel: "
             + ", ".join(sorted(set(dropped)))
         )
+    for repeater in repeaters:
+        repeater.country = country
+    return repeaters
 
-    for candidate in manual_repeaters:
+
+def add_manual_channels(
+    repeaters: list[Repeater], country: str, manual_channels_config: ManualChannelsConfig | None,
+) -> list[Repeater]:
+    """A codeplug's own manual channels on top of merge_country_sources()' list (changed in
+    place and returned)."""
+    country = normalize_country(country)
+    for candidate in ManualChannels(manual_channels_config).get_country(country):
         # Already a full Repeater (ManualChannelSpec.to_repeater()), not a raw record
         # needing a _from_X() conversion first - but still worth matching against what's
         # already here, in case a manual entry is meant to enrich/correct a repeater the
@@ -551,22 +568,30 @@ def cached_country_repeaters(
     sources: Sequence[Any],
     manual_channels_config: ManualChannelsConfig | None = None,
 ) -> list[Repeater]:
-    """build_country_repeaters(), stored on disk and reused while nothing it reads changed.
+    """build_country_repeaters(), its source part stored on disk once per country and reused
+    while nothing it reads changed; the codeplug's manual channels go on top afterwards.
+    Owner: "global pro Land cachen" - the manual channels were part of the key, so codeplugs
+    with different own channels merged every country again (DECISIONS #579).
     Owner: every run merged every country again from the source caches (about 60 s for 11
     countries) and repeated all its warnings, although the result was the same. Reused only
     while every covering source answers from its cache without a download
     (RepeaterSource.cache_fresh()), so an expired source is still refreshed on schedule. The
-    key holds the source caches' mtimes, the source settings, the manual channels and the
-    program code - a changed merge rule must never reuse an old list (DECISIONS #570).
+    key holds the source caches' mtimes, the source settings and the program code - a changed merge rule must never reuse an old list (DECISIONS #570).
     Pickle: the file is this program's own output in the user's cache folder; a file that
     does not load is simply built again."""
+    return add_manual_channels(cached_country_sources(country, sources), country, manual_channels_config)
+
+
+def cached_country_sources(country: str, sources: Sequence[Any]) -> list[Repeater]:
+    """merge_country_sources(), from disk when stored (cached_country_repeaters()). A fresh
+    list each call - the caller may change it."""
     import pickle
 
     country = normalize_country(country)
     cache_dir = _merged_cache_dir(sources)
     if cache_dir is None or not all(source.cache_fresh(country) for source in sources if source.covers(country)):
-        return build_country_repeaters(country, sources, manual_channels_config)
-    path = cache_dir / f"{re.sub(r'[^A-Za-z0-9]+', '_', country)}-{_merged_cache_key(country, sources, manual_channels_config)[:20]}.pickle"
+        return merge_country_sources(country, sources)
+    path = cache_dir / f"{re.sub(r'[^A-Za-z0-9]+', '_', country)}-{_merged_cache_key(country, sources)[:20]}.pickle"
     try:
         stored = pickle.loads(path.read_bytes())
         if isinstance(stored, list):
@@ -576,7 +601,7 @@ def cached_country_repeaters(
         pass
     except Exception as exc:  # noqa: BLE001 - any unreadable file is just rebuilt
         print(f"{country}: stored merged list unreadable ({type(exc).__name__}) - merging again.")
-    merged = build_country_repeaters(country, sources, manual_channels_config)
+    merged = merge_country_sources(country, sources)
     _store_merged(path, merged)
     return merged
 
@@ -594,7 +619,7 @@ def _merged_cache_dir(sources: Sequence[Any]) -> Path | None:
         return None
 
 
-def _merged_cache_key(country: str, sources: Sequence[Any], manual_channels_config: Any) -> str:
+def _merged_cache_key(country: str, sources: Sequence[Any]) -> str:
     import hashlib
     import json
 
@@ -603,7 +628,6 @@ def _merged_cache_key(country: str, sources: Sequence[Any], manual_channels_conf
     key = {
         "country": country,
         "sources": [(type(source).__name__, repr(getattr(source, "config", None))) for source in sources],
-        "manual": repr(manual_channels_config),
         "caches": cache_fingerprint(list(sources), country),
         "code": _code_stamp(),
     }

@@ -1708,7 +1708,7 @@ def _load_cept_frequencies() -> cept_frequencies.CeptFrequencyData:
     return cept_frequencies.load()
 
 
-# Set by country_repeater_memo(): (country, sources, manual channels) -> merged repeaters.
+# Set by country_repeater_memo(): (country, sources) -> merged source repeaters.
 _COUNTRY_REPEATER_MEMO: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
     "cpgen_country_repeater_memo", default=None
 )
@@ -1732,15 +1732,16 @@ def _country_repeaters(country: str, repeater_sources: list, manual_channels_con
     memo = _COUNTRY_REPEATER_MEMO.get()
     if memo is None:
         return repeaters.cached_country_repeaters(country, repeater_sources, manual_channels_config)
+    # Sources only: every codeplug shares them; its manual channels go on top (#579).
     key = (
         country,
         tuple((type(source).__name__, repr(getattr(source, "config", None))) for source in repeater_sources),
-        repr(manual_channels_config),
     )
     if key not in memo:
-        memo[key] = repeaters.cached_country_repeaters(country, repeater_sources, manual_channels_config)
-    # A copy each time: estimate_missing_locations() and the zone build change repeaters.
-    return copy.deepcopy(memo[key])
+        memo[key] = repeaters.cached_country_sources(country, repeater_sources)
+    # A copy each time: estimate_missing_locations(), the zone build and the manual
+    # channels change repeaters.
+    return repeaters.add_manual_channels(copy.deepcopy(memo[key]), country, manual_channels_config)
 
 
 def build_codeplug_channels(

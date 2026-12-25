@@ -65,9 +65,10 @@ cpgen-config.yaml
       |                 and cross-source-merges them + manual_channels.py into one
       |                 deduplicated Repeater list. Exact RX/TX reversals use a source majority (or the
       |                 higher output frequency on a tie); hotspot_repeaters() separately,
-      |                 by callsign. cached_country_repeaters() stores the merged list under
-      |                 <cache_dir>/merged_repeaters and reuses it while every source cache
-      |                 is fresh and unchanged (mtimes, settings, manual channels, code);
+      |                 by callsign. cached_country_repeaters() stores the merged source
+      |                 list once per country under <cache_dir>/merged_repeaters and reuses
+      |                 it while every source cache is fresh and unchanged (mtimes,
+      |                 settings, code); each codeplug's manual channels go on top after;
       |                 cpgen.main() also keeps one list per country for the whole run
       v
   cpgen.build_codeplug_channels()

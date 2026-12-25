@@ -3264,7 +3264,7 @@ class RepeaterFetchWorker(_LowPriorityThread):
             all_repeaters = []
             for country in self.countries:
                 all_repeaters.extend(
-                    repeaters_module.build_country_repeaters(country, repeater_sources, manual_channels_config)
+                    repeaters_module.cached_country_repeaters(country, repeater_sources, manual_channels_config)
                 )
             self.fetched.emit(all_repeaters)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
@@ -14495,7 +14495,7 @@ class RadioHorizonRepeaterWorker(_LowPriorityThread):
                 if self._cancel_event.is_set():
                     return
                 all_repeaters.extend(
-                    repeaters.build_country_repeaters(
+                    repeaters.cached_country_repeaters(
                         country,
                         self.cpgen_config.repeater_sources(),
                         self.cpgen_config.manual_channels_config(),

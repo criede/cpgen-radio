@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The merged repeater list is stored once per country for all codeplugs; a codeplug's own
+  manual channels are added afterwards. Codeplugs with different own channels no longer
+  merge every country again. The geo-zone and source maps use the same stored list.
 - Geo-zones take over the repeaters that an OV cell lying wholly inside them already reaches
   (shipped DOK list or an own result) instead of computing them again.
 - "Calculate Channels" and the generation window warn about computing-intensive geo-zones

@@ -9780,3 +9780,11 @@ entry that says so instead (see #11).
      of `repeaters` and `repeater_sources` (import lines, also inside functions; a regex,
      since a full parse took 0.8 s), without `i18n`/`country_names` (display only). A
      packaged build still uses its version.
+
+579. **The merged list is stored per country, without the manual channels.** Owner: "global
+     pro Land cachen". The key of #570 held the codeplug's manual channels, so codeplugs with
+     different own channels each merged every country. `merge_country_sources()` (the
+     expensive part, the same for every codeplug) is stored by `cached_country_sources()`;
+     `add_manual_channels()` puts a codeplug's own channels on top of a fresh copy. The
+     run memo in `cpgen` is keyed the same way. The GUI's map workers use the stored list
+     too instead of merging again.
