@@ -34,7 +34,9 @@ jobs:
     strategy:
       fail-fast: false
       # 48, not 16: about 5-7 cells/h on a 4-core runner; 60 cells per shard broke the
-      # 350-minute limit, 20 fit (DECISIONS #569).
+      # 350-minute limit, 20 fit (DECISIONS #569). Since the coarse H3-7 pass is gone
+      # (e9e7a53) a cell takes 25-45 s: run 51835531834 needed 6-15 min per shard, 27 min
+      # in all. Fewer shards would fit now; 48 stays for headroom.
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
     steps:
