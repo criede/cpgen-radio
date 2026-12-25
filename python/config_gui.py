@@ -21145,7 +21145,7 @@ class OpenFirmwareCableWidget(QWidget):
                                                    "Betriebsarten des Funkgeräts oder hat aktuelle Bahndaten."))
             if rf:
                 result = radiofoundry_cps.install_radiofoundry_satellites(port, choices, catalog.tles, backup_dir,
-                                                                          progress)
+                                                                          progress, position)
             else:
                 result = radiofoundry_cps.install_opengd77_satellites(port, model.cps_offset, choices, catalog.tles,
                                                                       backup_dir, progress, cancelled)
@@ -21178,7 +21178,13 @@ class OpenFirmwareCableWidget(QWidget):
                 lines.append(tr("APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle "
                                 "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
                                 "ist der Alias des Satelliten, kein WIDE."))
-            if position is not None:
+            if result.position_set:
+                lines.append(tr("Feste Position im Funkgerät gesetzt: {where}.").format(
+                    where=_format_position(position.latitude, position.longitude)))
+            elif result.position_set is False:
+                lines.append(tr("Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > "
+                                "Fixed position eintragen.").format(message=result.position_error))
+            elif position is not None:
                 lines.append(_position_entry_hint(self._firmware, position))
             self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."), lines)
 
@@ -21794,14 +21800,13 @@ def _format_position(latitude: float, longitude: float) -> str:
 
 
 def _position_entry_hint(manufacturer: str, position) -> str:
-    """What to enter on the radio: cpgen cannot write the position (satellites.POSITION_KEY).
-    Menu names as the radios show them (OpenGD77 user guide "Location"; RadioFoundry
-    position.md 6)."""
+    """Where the position goes (satellites.POSITION_KEY): RadioFoundry gets it with the
+    satellites, OpenGD77 only by hand. Menu names as the radios show them (OpenGD77 user
+    guide "Location")."""
     where = _format_position(position.latitude, position.longitude)
     if manufacturer == "RadioFoundry":
-        return tr("Am Funkgerät eintragen: Settings > Location > Fixed position - {where}, Höhe {altitude} m; "
-                  "Position source „Auto“ oder „Fixed“. Ohne Höhe zeigt das Gerät keine Satelliten.").format(
-                      where=where, altitude=position.altitude_m)
+        return tr("cpgen schreibt die Position {where} beim Installieren der Satelliten als feste Position "
+                  "ins Funkgerät.").format(where=where)
     return tr("Am Funkgerät eintragen: Radio info > Location - {where} (Nord/Süd mit Hoch/Runter, Ost/West "
               "mit SK2 + Hoch/Runter). cpgen kann die Position nicht ins Gerät schreiben.").format(where=where)
 
@@ -21885,10 +21890,6 @@ class SatelliteSelectionEditor(QGroupBox):
             spin.setDecimals(5)
             spin.setSingleStep(0.001)
             spin.setSuffix(" °")
-        self.altitude_spin = QSpinBox()
-        self.altitude_spin.setRange(*satellites.ALTITUDE_RANGE_M)
-        self.altitude_spin.setSuffix(" m")
-        self.altitude_spin.setToolTip(tr("Höhe über dem Meeresspiegel; RadioFoundry braucht sie für die Überflüge."))
         self.map_pick_btn = QPushButton(tr("Auf der Karte wählen…"))
         self.map_pick_btn.clicked.connect(self._pick_position_on_map)
         self.position_hint = _wrapped_label("")
@@ -21897,8 +21898,6 @@ class SatelliteSelectionEditor(QGroupBox):
         fields.addWidget(self.latitude_spin)
         fields.addWidget(QLabel(tr("Länge")))
         fields.addWidget(self.longitude_spin)
-        fields.addWidget(QLabel(tr("Höhe")))
-        fields.addWidget(self.altitude_spin)
         fields.addWidget(self.map_pick_btn)
         fields.addStretch(1)
         box_layout = QVBoxLayout(box)
@@ -21906,7 +21905,7 @@ class SatelliteSelectionEditor(QGroupBox):
         box_layout.addLayout(fields)
         box_layout.addWidget(self.position_hint)
         self.position_check.toggled.connect(self._on_position_edited)
-        for spin in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
+        for spin in (self.latitude_spin, self.longitude_spin):
             spin.valueChanged.connect(self._on_position_edited)
         self._update_position_widgets()
         return box
@@ -21918,8 +21917,7 @@ class SatelliteSelectionEditor(QGroupBox):
         if not self.position_check.isChecked():
             return None
         return satellites.configured_position({satellites.POSITION_KEY: {
-            "latitude": self.latitude_spin.value(), "longitude": self.longitude_spin.value(),
-            "altitude_m": self.altitude_spin.value()}})
+            "latitude": self.latitude_spin.value(), "longitude": self.longitude_spin.value()}})
 
     def set_position(self, position) -> None:
         self._filling = True
@@ -21928,7 +21926,6 @@ class SatelliteSelectionEditor(QGroupBox):
             if position is not None:
                 self.latitude_spin.setValue(position.latitude)
                 self.longitude_spin.setValue(position.longitude)
-                self.altitude_spin.setValue(position.altitude_m)
         finally:
             self._filling = False
         self._update_position_widgets()
@@ -21956,7 +21953,7 @@ class SatelliteSelectionEditor(QGroupBox):
         import satellites
 
         on = self.position_check.isChecked()
-        for widget in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
+        for widget in (self.latitude_spin, self.longitude_spin):
             widget.setEnabled(on)
         position = self.position()
         required = self._model is not None and satellites.position_required(self._model)

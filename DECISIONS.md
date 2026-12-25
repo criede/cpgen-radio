@@ -10391,3 +10391,15 @@ entry that says so instead (see #11).
      refused over MCP: the GUI asks the user before transmitting on a license-free band
      ("in DL verboten"), and MCP has no such confirmation yet; switching them off is
      allowed.
+
+637. The satellite fixed position (`satellite_position:`) has no altitude any more (owner: "die
+     Höhe auch nicht im gui abfragen, die brauchen wir nicht"); an old `altitude_m` is
+     ignored. RadioFoundry gets latitude and longitude with every satellite install over the
+     debug link (APRS SET fields 4/5, 1e-7 degree, saved like a menu change; verified in
+     `debuglink_proto.h`, `debuglink_position.c`, `position.c`), read back from the aprs_set
+     view. Its position source changes only from GPS or Computer to Auto: Auto already falls
+     back to the fixed position, and Fixed stays. A failed position write is reported but does
+     not undo the installed satellites. OpenGD77 stays manual: no USB command sets its
+     Location (Radio info menu), and the only way is a raw write of `locationLat/Lon` in the settings block
+     (0x604B, guarded only by a firmware-version magic number, overwritten from RAM by every
+     save), too fragile across firmware builds (research 2026-12-25).

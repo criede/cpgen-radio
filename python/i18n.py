@@ -3532,7 +3532,6 @@ _CATALOG_EN: dict[str, str] = {
     "Am Funkgerät eintragen: Radio info > Location - {where} (Nord/Süd mit Hoch/Runter, Ost/West mit SK2 + Hoch/Runter). cpgen kann die Position nicht ins Gerät schreiben.": "Enter on the radio: Radio info > Location - {where} (north/south with Up/Down, east/west with SK2 + Up/Down). cpgen cannot write the position into the radio.",
     "Eigene Position": "Own position",
     "Feste Position verwenden": "Use a fixed position",
-    "Höhe über dem Meeresspiegel; RadioFoundry braucht sie für die Überflüge.": "Altitude above sea level; RadioFoundry needs it for the passes.",
     "Auf der Karte wählen…": "Pick on the map…",
     "Dieses Funkgerät hat kein GPS: erst unter „Satelliten“ > „Eigene Position“ die feste Position eintragen - ohne sie berechnet es keine Überflüge.": "This radio has no GPS: first enter the fixed position under \"Satellites\" > \"Own position\" - without it the radio computes no passes.",
     "Klick in die Karte setzt die eigene Position.": "A click on the map sets your own position.",
@@ -3541,7 +3540,6 @@ _CATALOG_EN: dict[str, str] = {
     "S": "S",
     "O": "E",
     "W": "W",
-    "Am Funkgerät eintragen: Settings > Location > Fixed position - {where}, Höhe {altitude} m; Position source „Auto“ oder „Fixed“. Ohne Höhe zeigt das Gerät keine Satelliten.": "Enter on the radio: Settings > Location > Fixed position - {where}, altitude {altitude} m; Position source \"Auto\" or \"Fixed\". Without the altitude the radio shows no satellites.",
     "Breite": "Latitude",
     "Länge": "Longitude",
     "Höhe": "Altitude",
@@ -3573,4 +3571,7 @@ _CATALOG_EN: dict[str, str] = {
     "Neuer Codeplug {name}": "New codeplug {name}",
     "Codeplug {source} kopiert als {name}": "Codeplug {source} copied as {name}",
     "Codeplug {name} entfernen": "Remove codeplug {name}",
+    "cpgen schreibt die Position {where} beim Installieren der Satelliten als feste Position ins Funkgerät.": "cpgen writes the position {where} into the radio as its fixed position when it installs the satellites.",
+    "Feste Position im Funkgerät gesetzt: {where}.": "Fixed position set in the radio: {where}.",
+    "Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > Fixed position eintragen.": "Position not set: {message} - enter it on the radio under Settings > Location > Fixed position.",
 }

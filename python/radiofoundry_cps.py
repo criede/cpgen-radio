@@ -87,6 +87,13 @@ VIEW_CORE, VIEW_ROAM, VIEW_APRS, VIEW_APRS_SET = 0, 12, 13, 14
 # the radio's APRS page lists them (aprs.md 13).
 APRS_OP_SET, APRS_FIELD_REGION, APRS_FIELD_FREQUENCY = 5, 1, 2
 APRS_FIELD_VIA, APRS_FIELD_DMR_DESTINATION = 9, 10
+# The fixed position (debuglink_proto.h DL_APRS_F_LAT/LON/POS_SRC, position.h): 1e-7 degree,
+# signed, both 0 = none; the position service takes these even in a build without APRS, and
+# every SET is saved like a menu change. Source position_pref_t: Auto takes a GPS fix younger
+# than 60 s, else the fixed position (position.md 4), so cpgen leaves Auto and Fixed alone and
+# moves only GPS or Computer to Auto. No altitude field (owner: not needed).
+APRS_FIELD_LATITUDE, APRS_FIELD_LONGITUDE, APRS_FIELD_POSITION_SOURCE = 4, 5, 6
+POSITION_SOURCE_AUTO, POSITION_SOURCE_FIXED = 0, 3
 # aprs_via_t in order, as the aprs_set view names them (set.aprs_via).
 APRS_VIAS = ("rf", "dmr", "both")
 APRS_REGIONS = {144_390_000: 0, 144_800_000: 1, 145_175_000: 2, 144_575_000: 3, 144_660_000: 4, 144_640_000: 5}
@@ -611,6 +618,32 @@ def set_aprs_via(link: DebugLink, via: str, dmr_destination: int | None) -> bool
     return changed
 
 
+def _degrees_7(text: str | None) -> int | None:
+    """A view's "48.1234567" (dl_deg(), exact 1e-7 degree) as the integer the radio keeps."""
+    try:
+        return round(float(text or "") * 1e7)
+    except ValueError:
+        return None
+
+
+def set_radiofoundry_position(link: DebugLink, latitude: float, longitude: float) -> None:
+    """Writes the radio's fixed position (Settings > Location > Fixed position) and checks it
+    in the aprs_set view."""
+    lat, lon = round(latitude * 1e7), round(longitude * 1e7)
+    values = link.view(VIEW_APRS_SET)
+    if "set.pos_lat" not in values:
+        raise RadioFoundryCpsError("radio firmware has no fixed position")
+    _aprs_set(link, APRS_FIELD_LATITUDE, lat)
+    _aprs_set(link, APRS_FIELD_LONGITUDE, lon)
+    source = _number(values, "set.aprs_pos_src")
+    if source not in (POSITION_SOURCE_AUTO, POSITION_SOURCE_FIXED):
+        _aprs_set(link, APRS_FIELD_POSITION_SOURCE, POSITION_SOURCE_AUTO)
+        source = POSITION_SOURCE_AUTO
+    link.wait_view(VIEW_APRS_SET, lambda now: (
+        _degrees_7(now.get("set.pos_lat")) == lat and _degrees_7(now.get("set.pos_lon")) == lon
+        and _number(now, "set.aprs_pos_src") == source), "take the fixed position")
+
+
 def _restore_aprs_settings(link: DebugLink, saved: dict) -> None:
     region, frequency_hz = int(saved.get("region", -1)), int(saved.get("frequency_hz", 0))
     if region == APRS_REGION_CUSTOM and frequency_hz > 0:
@@ -923,6 +956,9 @@ class SatelliteResult:
     backup: Path | None = None
     clock_set: bool | None = None
     clock_error: str | None = None
+    # RadioFoundry: the fixed position written with the satellites (None: none given).
+    position_set: bool | None = None
+    position_error: str | None = None
 
 
 def _sat(link: DebugLink, operation: int, payload: bytes = b"") -> bytes:
@@ -988,10 +1024,12 @@ def _profile_record(choice) -> bytes:
 
 
 def install_radiofoundry_satellites(device: str, choices: list, tles: dict, backup_dir: Path,
-                                    progress: Progress) -> SatelliteResult:
+                                    progress: Progress, position=None) -> SatelliteResult:
     """Replaces the radio's satellite set with `choices` (satellites.Choice, their TLEs in
     `tles`) and their frequency profiles; the previous inventory and profiles are saved to a
-    .satellites.json in `backup_dir` first."""
+    .satellites.json in `backup_dir` first. `position` (satellites.ObserverPosition) becomes
+    the radio's fixed position after the satellites are in; a failure there is reported, the
+    installed satellites stay."""
     import zlib
 
     if not choices:
@@ -1046,7 +1084,14 @@ def install_radiofoundry_satellites(device: str, choices: list, tles: dict, back
         if [(p["catalog_id"], p["rx_hz"], p["tx_hz"]) for p in _radiofoundry_profiles(link)] != [
                 (c.catalog_id, c.pair.downlink_hz, c.pair.uplink_hz) for c in profiles]:
             raise RadioFoundryCpsError("satellite frequency profiles read back differ")
-    return SatelliteResult(sorted(expected), backup)
+        position_set, position_error = None, None
+        if position is not None:
+            try:
+                set_radiofoundry_position(link, position.latitude, position.longitude)
+                position_set = True
+            except RadioFoundryCpsError as exc:
+                position_set, position_error = False, str(exc)
+    return SatelliteResult(sorted(expected), backup, position_set=position_set, position_error=position_error)
 
 
 def _nibbles(text: str) -> list[int]:

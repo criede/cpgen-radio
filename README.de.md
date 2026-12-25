@@ -319,10 +319,10 @@ Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
   solange das Gerät an ist: nach dem Ausschalten neu installieren oder unter Radio info >
   Time clock stellen. Ein RadioFoundry-Gerät nimmt die Uhrzeit vom GPS.
 - **Position.** Ein Gerät mit GPS nimmt sie von dort. Ohne GPS (oder ohne Empfang, etwa im
-  Haus) am Gerät eintragen: OpenGD77 unter Radio info > Location, RadioFoundry unter
-  Settings > Location > Fixed position, mit der Höhe. cpgen kann die Position nicht ins
-  Gerät schreiben. Im Tab „Satelliten“ des Codeplugs legt man eine feste Position fest
-  (Felder oder Karte); cpgen zeigt dann, was einzutragen ist. Für ein Gerät ohne GPS ist
+  Haus) im Tab „Satelliten“ des Codeplugs eine feste Position festlegen (Breite und Länge,
+  als Felder oder auf der Karte). Ein RadioFoundry-Gerät bekommt sie bei der
+  Satelliten-Installation als feste Position. OpenGD77 hat dafür keinen Befehl: am Gerät
+  unter Radio info > Location eintragen; cpgen zeigt die Werte. Für ein Gerät ohne GPS ist
   sie vor der Installation Pflicht.
 
 ### Wie aus den Daten Zonen werden

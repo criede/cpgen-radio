@@ -363,22 +363,21 @@ def configured_ids(entry: dict[str, Any]) -> list[int]:
 
 # The radio's own position for its passes, for a radio without GPS (owner: "Optional,
 # insbesondere für Geräte ohne GPS verpflichtend, feste Position im Satelliten-Tab").
-# Config key "satellite_position:" of a codeplug. cpgen does not write it into the radio: no
-# documented command sets OpenGD77's Radio info > Location, and RadioFoundry's debug link
-# has no altitude field (debuglink.md 3.16) - the GUI shows what to enter on the radio.
+# Config key "satellite_position:" of a codeplug: latitude and longitude, no altitude (owner:
+# "die Höhe ... brauchen wir nicht"; an old altitude_m is ignored). RadioFoundry gets it with
+# the satellite install (radiofoundry_cps.set_radiofoundry_position()); OpenGD77 has no command
+# for its Radio info > Location (only raw writes into its version-dependent settings block), so
+# the GUI shows what to enter there.
 POSITION_KEY = "satellite_position"
-ALTITUDE_RANGE_M = (-500, 9999)  # RadioFoundry's fixed position (position.md 5)
 
 
 @dataclass(frozen=True)
 class ObserverPosition:
     latitude: float
     longitude: float
-    altitude_m: int = 0
 
     def to_config(self) -> dict[str, Any]:
-        return {"latitude": round(self.latitude, 5), "longitude": round(self.longitude, 5),
-                "altitude_m": int(self.altitude_m)}
+        return {"latitude": round(self.latitude, 5), "longitude": round(self.longitude, 5)}
 
 
 def configured_position(entry: dict[str, Any]) -> ObserverPosition | None:
@@ -389,13 +388,11 @@ def configured_position(entry: dict[str, Any]) -> ObserverPosition | None:
         return None
     try:
         latitude, longitude = float(raw["latitude"]), float(raw["longitude"])
-        altitude = int(raw.get("altitude_m") or 0)
     except (KeyError, TypeError, ValueError):
         return None
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or (latitude == 0 and longitude == 0):
         return None
-    low, high = ALTITUDE_RANGE_M
-    return ObserverPosition(latitude, longitude, min(max(altitude, low), high))
+    return ObserverPosition(latitude, longitude)
 
 
 def position_required(model: Any) -> bool:
