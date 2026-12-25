@@ -14260,14 +14260,22 @@ class CodeplugsEditor(QWidget):
         # navigation, ...) with no separate state to keep in sync.
         _style_tab_level(self.tabs, 2)
 
-        add_btn = QPushButton(tr("+ Neuer Codeplug"))
         # Owner: "+ Neuer Codeplug soll den Neuer-Codeplug-Assistent aufrufen" - MainWindow
-        # opens NewCodeplugWizard (this editor has no main-window reference).
+        # opens NewCodeplugWizard (this editor has no main-window reference). Owner: "nicht in
+        # eigener Zeile, sondern Plus rechts neben den Tabs" - the tab widget's corner.
+        add_btn = QToolButton(self.tabs)
+        add_btn.setText("+")
+        add_btn.setToolTip(tr("Neuer Codeplug (Assistent)"))
+        add_btn.setAutoRaise(True)
+        add_font = QFont(add_btn.font())
+        add_font.setBold(True)
+        add_font.setPointSizeF(add_font.pointSizeF() + 4)
+        add_btn.setFont(add_font)
         add_btn.clicked.connect(self.new_codeplug_requested.emit)
+        self._add_tab_button = _TrailingTabButton(self.tabs, add_btn)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(add_btn)
         layout.addWidget(self.tabs)
 
     def _widget(self, index: int) -> CodeplugWidget:
@@ -25061,6 +25069,35 @@ class _TabBarWheelBlocker(QObject):
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         return event.type() == QEvent.Type.Wheel
+
+
+class _TrailingTabButton(QObject):
+    """A button right behind a tab widget's last tab, like a browser's new-tab "+". A
+    corner widget would sit at the far right edge. An empty corner widget of the button's
+    width keeps that room free, so with a full (scrolling) tab bar the button still has its
+    place. Follows the tab bar's own resize/move events (a filter on that one widget only)."""
+
+    def __init__(self, tabs: QTabWidget, button: QToolButton):
+        super().__init__(tabs)
+        self._tabs, self._button = tabs, button
+        spacer = QWidget()
+        spacer.setFixedWidth(button.sizeHint().width() + 8)
+        tabs.setCornerWidget(spacer, Qt.Corner.TopRightCorner)
+        tabs.tabBar().installEventFilter(self)
+        button.raise_()
+        self._place()
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.LayoutRequest):
+            QTimer.singleShot(0, self._place)
+        return False
+
+    def _place(self) -> None:
+        bar = self._tabs.tabBar()
+        height = bar.height() or self._button.sizeHint().height()
+        self._button.setFixedHeight(height)
+        self._button.move(bar.geometry().right() + 4, bar.geometry().top())
+        self._button.raise_()
 
 
 def _style_tab_level(tabs: QTabWidget, level: int) -> None:

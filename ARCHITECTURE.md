@@ -884,7 +884,7 @@ below) - only "Generic" is shared across both manufacturers now.
   tried unconditionally regardless of what was actually last open.
 - `NewCodeplugWizard` (`QWizard`/`QWizardPage`) replaces the old plain-callsign
   `QInputDialog` for a genuinely fresh install, and is also reachable any time via the
-  Tools menu/toolbar ("🧭 Neuer Codeplug-Assistent") and the "+ Neuer Codeplug" button
+  Tools menu/toolbar ("🧭 Neuer Codeplug-Assistent") and the "+" button right of the codeplug tabs
   (`CodeplugsEditor.new_codeplug_requested`). Pages: an identity page
   (Gerätename/Rufzeichen/Hersteller/Modell - the same manufacturer→model-list lookup
   `CodeplugWidget._refresh_models()` uses, factored into a shared `_models_for_manufacturer()`

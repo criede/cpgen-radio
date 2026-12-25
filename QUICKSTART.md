@@ -83,7 +83,7 @@ Click Next, then **Finish**: cpgen saves the configuration, downloads the repeat
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
 which repeaters you can reach.
 
-You can start the wizard again at any time for another radio: **+ New Codeplug** in the
+You can start the wizard again at any time for another radio: **+** right of the codeplug tabs in the
 "Codeplugs" tab, **Tools → New Codeplug Wizard**, or the same button in the toolbar. For a
 further radio it asks only for device name, manufacturer and model, keeps your callsign and
 uses the zones you already have. **File → New Configuration…** starts a
@@ -134,7 +134,7 @@ Details: [FEATURES.md](FEATURES.md).
   [README](README.md#repeater-sources-with-a-key)), paste it into the source's field in the
   "General" tab and tick "Active" - in a new configuration these sources are off. What an
   API key is: [README](README.md#api-keys).
-- **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
+- **More radios** with the same settings and zones: "+" right of the codeplug tabs in the "Codeplugs"
   tab - no expert mode needed; every codeplug uses the global zones. An FM-only or DMR-only
   radio automatically gets only the channels it can use. A different callsign (e.g. a club
   station) is changed in the codeplug's "Codeplug settings" tab - also without expert mode.

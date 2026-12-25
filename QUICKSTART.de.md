@@ -139,7 +139,7 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   [README](README.de.md#relaisquellen-mit-schlüssel)), in das Feld der Quelle im Tab
   „Allgemein“ einfügen und „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen
   aus. Was ein API-Schlüssel ist: [README](README.de.md#api-schlüssel).
-- **Weitere Geräte** mit gleichen Einstellungen und Zonen: „+ Neuer Codeplug“ im Tab
+- **Weitere Geräte** mit gleichen Einstellungen und Zonen: „+“ rechts neben den Codeplug-Tabs im Tab
   „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen. Ein Gerät, das
   nur FM oder nur DMR kann, bekommt automatisch nur die Kanäle, die es nutzen kann. Ein
   anderes Rufzeichen (z. B. eine Klubstation) ändert man im Tab „Codeplug-Einstellungen“ des

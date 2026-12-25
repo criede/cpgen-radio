@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "+ Neuer Codeplug" is now a "+" right behind the last codeplug tab, no row of its own.
 - Firmware dialog (OpenGD77): explains the chosen file - radio, "_Japanese", "_10W_PLUS";
   no separate GPS firmware. Section tabs of a codeplug stand out more.
 - GUI: the three tab levels (global, codeplugs, settings per codeplug) look different: filled

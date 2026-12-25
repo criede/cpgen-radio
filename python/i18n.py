@@ -3559,4 +3559,5 @@ _CATALOG_EN: dict[str, str] = {
     "Mehrere Gerätenamen: die Datei zum Namen auf dem Typenschild wählen ({names}).": "Several radio names: pick the file for the name on the type label ({names}).",
     ", Ausführung „10W Plus“": ", \"10W Plus\" version",
     "Diese Datei: für {radio}": "This file: for {radio}",
+    "Neuer Codeplug (Assistent)": "New codeplug (wizard)",
 }

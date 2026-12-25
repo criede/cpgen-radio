@@ -1242,7 +1242,7 @@ Außerdem, wenn ausgeschaltet:
   Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Hohe CPU-Last
   ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
   Expert-Modus.
-- „+ Neuer Codeplug“ (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
+- „+“ rechts neben den Codeplug-Tabs (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
   und Modell ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
   fragt er auch das Rufzeichen. Ein Codeplug mit eigenem Rufzeichen (z. B. eine Klubstation)
   braucht keinen Expert-Modus: das Rufzeichen in seinem Tab „Codeplug-Einstellungen“ ändern,
