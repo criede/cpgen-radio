@@ -20,7 +20,7 @@ Download the package for your system from the
 Python or anything else.
 
 | System | Download (latest release) | How |
-|---|---|---|
+| --- | --- | --- |
 | Windows | [`cpgen-windows-setup.exe`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) | Run it; cpgen then appears in the Start menu. |
 | Windows, without installing | [`cpgen-windows-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-portable.zip) | Unzip anywhere and start `cpgen.exe`. |
 | macOS, Apple Silicon (M1 and newer) | [`cpgen.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen.dmg) | Open it and drag cpgen into Applications. |
@@ -93,7 +93,7 @@ The files are in `Documents/cpgen-Radio` in your home folder, one folder per cod
 tab "Actions".
 
 | Radio | How |
-|---|---|
+| --- | --- |
 | AnyTone | Import into the AnyTone CPS: Tools → Import → Import from File List, pick the `.LST` file. The "Actions" tab lists the steps and the file. |
 | OpenGD77 firmware | Import the CSV files into the OpenGD77 CPS (steps and folder in the "Actions" tab). |
 | Hytera | Use the CPSProgrammer CSVs; on Windows the "Actions" tab can fill the Hytera CPS. |

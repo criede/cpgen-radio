@@ -9,7 +9,6 @@ currently being supported with security updates.
 | ------- | ------------------ |
 | 0.0.x   | :white_check_mark: |
 
-
 ## Reporting a Vulnerability
 
-open an issue to report a vulnerbility. 
+open an issue to report a vulnerbility.

@@ -50,7 +50,7 @@ and channel tables. AnyTone's qdmr extensions additionally retain the supported 
 pre-wave delays, report filters and PTT reporting mode. Unsupported models add no files.
 GPS roaming circles and unrelated CPS optional/key settings remain documented omissions.
 
-```
+```text
 cpgen-config.yaml
       |
       v
@@ -672,7 +672,7 @@ distinct cases:
 - **Real callsign, no DMR ID registered, no `dmr_id:` override**: `dmr_id` is set to `"0"`
   too (so `anytone.resolved_dmr_id()` doesn't hard-error), but only DMR-mode channels become
   `listen_only` - a missing DMR ID doesn't stop analog/FM transmission. A message is printed
-  (not raised) pointing at https://radioid.net/register - this is a recoverable, expected
+  (not raised) pointing at <https://radioid.net/register> - this is a recoverable, expected
   situation, not a device-capacity problem.
 
 `GeneratedChannel.listen_only` (AnyTone `"PTT Prohibit"`/OpenGD77 `"Rx Only"`) previously
@@ -715,7 +715,7 @@ matches (DECISIONS #557). The widget applies through `MainWindow.apply_config_ch
 
 `cpgen_mcp.py` is an stdio MCP server (mcp 2.x `MCPServer`) over the same functions, in file
 mode: proposals are kept in memory with the file hash they were computed on and written by
-`config_store.write_config(expected_sha256=...)`. Its guide topics are the `## ` sections of
+`config_store.write_config(expected_sha256=...)`. Its guide topics are the `##` sections of
 `docs/assistant.md`; `read_document` cuts README/FEATURES/QUICKSTART sections at runtime.
 Packaged as the console executable `cpgen-mcp` beside `cpgen-cli`.
 
@@ -1001,7 +1001,7 @@ below) - only "Generic" is shared across both manufacturers now.
   repeaters, unlike every other zone kind - `Codeplug.dok_voronoi_zone_label_points`/
   `dok_distrikt_zone_label_points` (name -> a fixed point, that Ortsverband's own geocoded
   site, or a Distrikt's own mean of its member Ortsverbände's sites) anchor it instead -
-  a defensive choice, kept even now that generate_zones() restricts _assign_nearest_site()'s
+  a defensive choice, kept even now that generate_zones() restricts `_assign_nearest_site()`'s
   own candidate pool to Germany-only channels (see above), rather than trusting every
   future caller/data source to uphold that invariant before averaging real member points.
   `_build_map_html()` uses a payload's own `"label_anchor"` unconditionally when present,
@@ -1679,8 +1679,7 @@ macOS 26 arm64 (`macos-latest`), macOS 27 arm64 (`xcode-27`) and macOS 26 Intel
 (`macos-26-intel`), each running the composite action `.github/actions/build-macos` with
 `MACOSX_DEPLOYMENT_TARGET=15.0`; the two arm64 jobs share one asset name and the first
 upload wins, Intel uploads `cpgen-macos-intel*`. Every asset name is therefore free of the version
-(`cpgen_debian-12_amd64.deb`, `cpgen-opensuse-tumbleweed.x86_64.rpm`; DECISIONS #544,
-#545).
+(`cpgen_debian-12_amd64.deb`, `cpgen-opensuse-tumbleweed.x86_64.rpm`; DECISIONS #544, #545).
 
 AnyTone device defaults include `import_optional_settings` (false by default), using
 the existing manufacturer-settings merge. The builder always personalizes and exports

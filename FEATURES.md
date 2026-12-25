@@ -328,4 +328,3 @@ Under **Device defaults -> AnyTone**, **Import Optional Settings** defaults to o
 but omitted from `Anytone.LST` unless enabled. Importing it can set the startup banner
 with callsign/device ID, but resets all programmable key assignments to Off in CPS.
 The GUI and enabled generation runs show this warning.
-

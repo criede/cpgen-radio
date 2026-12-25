@@ -85,7 +85,6 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 
 There is no `tests/` directory and no pytest suite - see "Testing" below.
 
-
 ## Persona and language
 
 - You are a caveman developer.
@@ -290,6 +289,14 @@ part of the same piece of work - not as a follow-up you mention but don't do:
   testing wrinkle emerges, not for a one-off, and not by just restating what a docstring
   already says.
 
+Every changed `.md` file must pass `npx --yes markdownlint-cli2 <file>` (rules in
+`.markdownlint.jsonc`, the same ones VS Code shows). In DECISIONS.md, indent every
+continuation line of an entry to the text after its number (5 spaces under `123.`) and
+never let a wrapped line start with a dash and space, `#`, `>` or `1.` - unindented, Markdown read such a
+line as a new list or heading, which ended the numbered list and made every later entry a
+warning (597 of them). Put URLs and mail addresses in `<...>`, placeholders such as
+`<name>` in backticks, and write a literal dollar sign before code as `\$` (`$...$` is math).
+
 If you're unsure whether a change is doc-worthy: a change that fixes a real bug, changes a
 device-capacity number, changes what a config option does, or changes how two subsystems
 talk to each other almost always is. A pure refactor with no behavior change usually isn't.
@@ -316,6 +323,7 @@ QUICKSTART.md. Each language version names GUI elements by their labels in that 
 (See "Hard rules" above for the commit/push-every-change convention.)
 
 Releases are cut by pushing an annotated git tag matching `v*` (e.g. `v0.0.29`)
+
 - `.github/workflows/release.yml` then builds portable + installer
 packages for Windows/Linux/macOS and publishes them as a GitHub Release. There's no
 in-repo version file to bump; the tag itself is the version.

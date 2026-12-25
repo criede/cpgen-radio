@@ -33,6 +33,7 @@ before the tag is pushed, not after.
   backup of the tool's original file and restores it on "Rückgängig"; shows download links,
   what to do in the tool afterwards and example questions. README/QUICKSTART describe it
   and the manual setup.
+
 ## v0.0.37 (2026-12-24)
 
 - Fix: v0.0.36 built no packages (the packaging stopped at the MCP SDK's optional
@@ -689,8 +690,8 @@ before the tag is pushed, not after.
 - Hytera CPS automation: selecting a Scan List/Roam List, Rx Group List or Tx Contact Name entry that sits below the
   dropdown's visible rows works again - the list is scrolled and the row clicked instead of arrowing down and pressing
   Enter, which silently stopped committing (a full run reported "Dropdown did not close" for every channel).
-- Background planner also runs the Last Heard TG determination and the heard-contact collection (Last Heard per repeater/TG
-  + radioid.net resolution) for each codeplug's geo-zone repeaters, filling the caches a real generation reads. Limits kept: one
+- Background planner also runs the Last Heard TG determination and the heard-contact collection (Last Heard per repeater/TG +
+  radioid.net resolution) for each codeplug's geo-zone repeaters, filling the caches a real generation reads. Limits kept: one
   live Last Heard search per query and day, static-TG/radioid.net cache lifetime, radioid.net rate-limit cooldown, at least 5 s
   between repeaters/TGs needing a live request (1 s between radioid.net lookups); stops immediately when foreground work starts.
 - Last Heard steps report progress: a line before each live query (which repeater/TG) and its result; cached steps only on a
@@ -828,6 +829,7 @@ before the tag is pushed, not after.
   by the callsign prefix (no guess when the prefix is unknown). The estimate is used for the Radio
   Horizon calculation and drawn as a square (instead of a circle) on the Leaflet maps and in the
   PDF, with a legend entry.
+
 ## v0.0.23 (2026-09-20)
 
 - Radio Horizon background planner: "Hintergrundberechnung aktiv" and a configurable worker count
@@ -1498,6 +1500,7 @@ pending Python results. No cache deletion or propagation-version change is neede
 running to completion in the background regardless.** Only its Rust subprocess used to be
 killed; the Python thread kept going, silently touching shared cache files a newer build
 also wrote to. It now checks a cancel flag between (and within) zones and stops promptly
+
 - a still-running Rust subprocess gets killed within about a second of cancellation
 instead of finishing its whole job list first.
 
@@ -1906,6 +1909,7 @@ rule; the now-removed spinbox is gone from the zone-coverage settings.
 
 **Localization: `ZonesEditor`'s labels, group-box titles and tooltips now go through
 `tr()`.** The first incremental migration slice past the menu bar/GeneralTab infrastructure
+
 - every checkbox, form-row label and tooltip in the zones-configuration block is now
 translated in English, including the dynamic license-free scan-list count labels. The
 `split_zones_by` dropdown's own stored values ("mode"/"network") are deliberately left
@@ -2222,7 +2226,7 @@ knowing for any future dialog automation in this app.
 
 **Every generated codeplug now also gets a "cpsprogrammer/" subdirectory** alongside its
 native AnyTone/OpenGD77 files, holding the exact same channels/zones/contacts/roaming
-rendered into CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
+rendered into CPSProgrammer's (DL5MCC, <https://dl5mcc.de/cpsprogrammer>) own generic
 Channels/ZoneList/ScanList/RXGroups[/RoamList].csv format - CPSProgrammer isn't a new
 manufacturer here, it's a "programming robot" that drives an already-open vendor CPS window
 from these same CSVs, so this is an alternate rendering of the same already-built codeplug,
@@ -2284,7 +2288,8 @@ that one codeplug (`cpgen.main()`'s new `only` parameter) instead of every confi
 then jumps straight to the embedded viewer showing only that codeplug's own output, same as
 a normal full "Codeplugs generieren" run does for everything.
 
-**Fixed "Unknown Hytera model 'PD755'" for any config saved before the VHF/UHF model split**
+### Fixed "Unknown Hytera model 'PD755'" for any config saved before the VHF/UHF model split
+
 - a bare "PD755" now transparently resolves to "PD755 UHF" (what it always meant when it was
 the only variant), both at generation time and in the GUI's own model combo, which no longer
 silently shows a misleading default when an old model name doesn't match anything.
@@ -2459,7 +2464,7 @@ same file too. The window title bar shows the full path of the open file (or "Ne
 Konfiguration" for an unsaved one).
 
 **A new "Über" menu lists each live data source's own main site** ("Datenquellen" ->
-"Data courtesy of <domain>", not the API endpoint).
+"Data courtesy of `<domain>`", not the API endpoint).
 
 **Every live API request now sends `cpgen-radio/<version> (<Rufzeichen-oder-E-Mail>)`**
 as its User-Agent (the version is this build's own GitHub release tag) - previously each
@@ -2597,7 +2602,8 @@ own member repeaters, in its own distinct color. The "Kanäle anzeigen"/"Kanalna
 anzeigen" filters are now checkboxes instead of a single dropdown choice, so any
 combination of Geo-Zone/Roaming-Zone/OV/Codeplug/Alle can be shown or labeled at once.
 
-**Every geo-zone and OV zone now becomes an AnyTone scan list, and scan lists can overlap**
+### Every geo-zone and OV zone now becomes an AnyTone scan list, and scan lists can overlap
+
 - a channel is allowed to be a real member of more than one at once now (previously, an
 elaborate rule tried to keep scan lists from overlapping at all, which meant some zones
 never became a scan list even though they obviously should have). Since a channel's own
@@ -2820,7 +2826,7 @@ override) used to crash the ENTIRE generation run outright (`AnytoneError`, unca
 skipping just that one codeplug like every other builder error does was the intended
 behavior, but this path never actually hit that handling) - now `dmr_id` defaults to `"0"`
 there too, only its DMR channels become listen-only (analog is unaffected), and a message
-points at https://radioid.net/register instead of a crash. See DECISIONS.md #28-33.
+points at <https://radioid.net/register> instead of a crash. See DECISIONS.md #28-33.
 
 **Roaming zones: map visualization, automatic size-splitting, and a country-first option
 for waypoint geo-zones.** Roaming zones now show on the codeplug map (a hull around each

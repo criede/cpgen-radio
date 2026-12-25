@@ -139,4 +139,3 @@ request on stdin, JSONL events out (`started`, one `plan`/`eval` per candidate, 
   `_evaluate_candidate_inner()`. A missing path loss is reported as `missing`.
 
 Both fall back to the Python implementation when the binary is missing/too old or fails.
-

@@ -21,7 +21,7 @@ Das Paket für das eigene System aus dem
 Python oder anderes braucht man nicht.
 
 | System | Download (neuester Release) | So geht's |
-|---|---|---|
+| --- | --- | --- |
 | Windows | [`cpgen-windows-setup.exe`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-setup.exe) | Ausführen; cpgen steht danach im Startmenü. |
 | Windows, ohne Installation | [`cpgen-windows-portable.zip`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen-windows-portable.zip) | Irgendwohin entpacken und `cpgen.exe` starten. |
 | macOS, Apple Silicon (M1 und neuer) | [`cpgen.dmg`](https://github.com/criede/cpgen-radio/releases/latest/download/cpgen.dmg) | Öffnen und cpgen in „Programme“ ziehen. |
@@ -97,7 +97,7 @@ Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Window
 „Aktionen“.
 
 | Gerät | So geht's |
-|---|---|
+| --- | --- |
 | AnyTone | In die AnyTone-CPS importieren: Tools → Import → Import from File List, die `.LST`-Datei wählen. Der Reiter „Aktionen“ zeigt die Schritte und die Datei. |
 | OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren (Schritte und Ordner im Reiter „Aktionen“). |
 | Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Aktionen“ die Hytera-CPS befüllen. |

@@ -25,7 +25,7 @@ I want to pull out my radio almost anywhere in the world and work the repeaters 
 No radio holds the whole world. What I can have in it depends on the radio:
 
 | Channel memory | Example | Bands | What I can have in it |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where I stay, with automatic DMR roaming; those along my travel routes |
 | Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where I stay, with automatic DMR roaming; those along my travel routes |
 | Medium | GD77 (OpenGD77) | 2 m and 70 cm; FM, DMR | Those around the places where I stay (the radio cannot roam); those along my travel routes |
@@ -47,7 +47,6 @@ and C4FM radios, classic radios and Chinese radios.
 
 Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)** -
 also in the app under Help → Quick Start (F1), next to this manual (Help → Manual).
-
 
 ## How cpgen works
 
@@ -117,7 +116,7 @@ your zones - also from outside the area's border.
 ### Where the data comes from
 
 | Data | Comes from |
-|---|---|
+| --- | --- |
 | Repeaters (frequencies, tones, color codes, modes, location, status) | repeatermap.de, RepeaterBook, BrandMeister, radioid.net; national lists ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net; worldwide lists HearHam, ircDDB, Open Repeater |
 | Networks and online state of a repeater | EchoLink, FM-Funknetz, DF6AX network data, BrandMeister |
 | Your own channels | manual repeaters and simplex channels in the configuration |
@@ -141,7 +140,7 @@ precalculation only reads its fresh cache), and only for the countries that run
 uses - and the cached copy is missing or older than its maximum age:
 
 | Data | Maximum age |
-|---|---|
+| --- | --- |
 | Repeater lists of a country | `max_cache_age_days` (General tab, default 90 days) |
 | RepeaterBook (its terms allow no lasting offline copy) | 30 days, then deleted |
 | EchoLink, FM-Funknetz (online state changes quickly) | 4 hours |
@@ -260,7 +259,7 @@ specification exists, the limit was confirmed by the project owner or live in th
 the model definitions in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`).
 
 | | AnyTone | OpenGD77 firmware | Hytera | VGC |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Models | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (also GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF or UHF) | VR-N76 |
 | Bands / modes | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **or** 70 cm (one per variant) / FM, DMR | 2 m, 70 cm / FM only |
 | Channels | 4000 | 1024 | 1024 | 186 (6 × 31) |
@@ -279,7 +278,7 @@ cpgen builds several independent kinds of zone from the same channel pool. A mar
 front of the name shows the kind on the radio:
 
 | Marker | Zone | Built from | Example (AnyTone, 16 characters) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `#` | Country/prefix zones | All repeaters of a configured country, sorted by callsign and cut into zones that fit the radio (optionally split by mode or network). The name gives the country prefix, the split key and the callsign range. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
 | `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
 | `-` | DOK/Distrikt zones | The area of a German DARC Ortsverband, as the place where you are: every place belongs to the nearest Ortsverband (Voronoi cell, Germany only); the repeaters inside plus those reachable from somewhere in it. A Distrikt zone joins the areas of its Ortsverbände. Plus the OV round-table frequency - see below. | `-B01BAMBERG`, `-DISTRIKT-B` |
@@ -326,7 +325,7 @@ coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel,
 ![The geo-zone dialog: name, mode, radius and points on the left, the zone with the repeaters it finds on the map](assets/readme/gui-geo-zone-dialog.en.png)
 
 | Mode | Shape | Good for |
-|---|---|---|
+| --- | --- | --- |
 | `area`, one point | A circle of the radius around the point. | Home, a holiday place. |
 | `area`, several points | One outline around the circles of all points (convex hull) - a single region that also covers the space between the points. | A region: a county, a group of valleys. |
 | `waypoints`, two or more points | A corridor of the radius along each leg from point to point. A repeater belongs to the zone if any leg reaches it; land far beside the route is not included. | A route: a drive, a tour. |
@@ -348,7 +347,7 @@ the coverage check adds by itself.
 Example Bayreuth → Karlsruhe (A9, A6, A5, about 290 km), radius 25 km:
 
 | Point | Why |
-|---|---|
+| --- | --- |
 | `Bayreuth, Germany` | Start. |
 | `Nürnberg, Germany` | A9 meets A6; the road turns west. |
 | `Heilbronn, Germany` | The A6 bends from west towards north-west. |
@@ -579,7 +578,7 @@ log naming the repeater and the country). The country the repeater itself is in 
 decide; where you are does.
 
 | Zone type | Where you stand | Checked against |
-|---|---|---|
+| --- | --- | --- |
 | Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing is checked: the zone holds only that country's own repeaters, whose input frequencies are legal there. Whether you may use them from a place outside that country - near the border, say - every operator decides for themselves; for country zones cpgen gives no help with that. |
 | DOK/Distrikt zone | In Germany (DARC Ortsverbände). | Germany. The zone's own repeaters are German; a foreign repeater the coverage check adds from across the border must have an input frequency legal in Germany. |
 | Geo-zone, circle or `area` | Anywhere in the area. | Every country the area lies in. An area that reaches over a border (a circle around Flensburg reaching into Denmark) keeps only repeaters whose input frequency is legal in both countries. A repeater the coverage check adds from outside does not bring its country in - you do not stand there. |
@@ -595,7 +594,7 @@ send around 438.6-439.4 MHz and listen around 431.0-431.8 MHz - in Denmark you m
 transmit there.
 
 | Setting | Zones | German 70 cm repeaters |
-|---|---|---|
+| --- | --- | --- |
 | Default | `+COPENHAGEN` (pieces `+COPENHAGEN 1`, `+COPENHAGEN 2`, ... if too big) | Left out of every piece whose part of the route also lies in Denmark - that piece is used on both sides of the border, so it must be legal on both. Pieces only in Germany keep them. |
 | "Split the zone into one zone per country when it covers several countries" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` | Kept in `+COPENHAGEN DL`: each zone is checked against its own country only, because you use it only there. |
 | "For routes, split by country first" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` (then `+COPENHAGEN DL 1`, `+COPENHAGEN DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
@@ -637,7 +636,7 @@ band of that band plan is made receive-only.
 **What to choose when:**
 
 | You want | Choose |
-|---|---|
+| --- | --- |
 | Repeaters around home or a holiday place | `area` with one point and a large radius (e.g. 200 km), "Sort channels by distance to this point" on - the zone fills up with the nearest repeaters until it is full. |
 | Repeaters along a trip | `waypoints` with the stops as points; let cpgen cut the route into pieces. |
 | A trip abroad with one zone set per country | `waypoints` plus "For routes, split by country first". |
@@ -670,7 +669,7 @@ zone you have selected**:
 you are on:
 
 | Channel | Set by cpgen | What happens |
-|---|---|---|
+| --- | --- | --- |
 | DMR channel of a roaming zone | Roam List = that zone, "Auto Start Roam" on, "IP Multi-site Connect" on | Roaming starts by itself: when the repeater gets weak, the radio changes to the strongest one in the list. DMR channels get no scan list. |
 | DMR channel of no roaming zone | none of these | No roaming, no scanning. |
 | Analog channel | Scan List = the scan list of its zone, if that zone is one | No roaming (FM never roams). You start the scan yourself ("Auto Scan" is not set); it scans this channel's list. |
@@ -696,7 +695,7 @@ more. The weaker direction counts. For a zone, the zone is split into small hexa
 **What you can change, and what it does:**
 
 | Setting | Where | Effect | What to expect |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Antenna height above ground (radio) | Device defaults -> Radio Horizon, per codeplug | The most effective setting: a higher antenna sees over nearby obstacles and further over the horizon | From handheld (1.5 m) to roof (8 m) or mast, clearly more repeaters reach the zone, often much further away |
 | Antenna height above ground (repeater) | General -> Radio Horizon | Assumed height of the repeater antenna (default 20 m) | Higher: more distant repeaters count as reachable |
 | Power (ERP, EIRP, or transmitter + cable + antenna) | Both places | More power = more link margin, in dB: double the power gives only 3 dB more | Little effect alone; a hill in the way stays a hill |
@@ -956,7 +955,7 @@ Shipped with cpgen, no download:
 ### Repeater sources without a key
 
 | Source | Covers | Role |
-|---|---|---|
+| --- | --- | --- |
 | radioid.net | DMR repeaters worldwide; DMR IDs and names of contacts, your own DMR ID | Creates channels. |
 | BrandMeister | DMR repeaters worldwide; static talkgroups, Last Heard | Creates channels. |
 | ÖVSV (repeater.oevsv.at, CC BY 4.0) | Austria | Creates channels; ranks first for frequencies, tones and status there. |
@@ -975,7 +974,7 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 ### Repeater sources with a key
 
 | Source | Covers | How to get the key |
-|---|---|---|
+| --- | --- | --- |
 | repeatermap.de | Large European list, many FM and digital repeaters | Apply at <https://repeatermap.de/Imprint.php> and mention that you use cpgen to generate codeplugs. |
 | RepeaterBook | Large list, strong in North America, also Europe | Register at repeaterbook.com, then My Dashboard → API Access → API Apps & Tokens and request a token for the app "cpgen – amateur radio codeplug generator". Direct link: <https://www.repeaterbook.com/user/api_apps.php> |
 | Open Repeater (openrepeater.org) | Further repeaters | Free: register on openrepeater.org. A key allows 30 requests per day; cpgen asks once per country and cache age. |
@@ -1097,7 +1096,7 @@ Every download package also contains the command line `cpgen-cli` (`cpgen-cli.ex
 Windows), next to the GUI program `cpgen` in the installation folder; the Linux packages
 put it on the path as `/usr/bin/cpgen-cli`. Example (Windows, default installation folder):
 
-```
+```text
 "%LOCALAPPDATA%\Programs\cpgen\cpgen-cli.exe" --help
 ```
 
@@ -1109,7 +1108,7 @@ the GUI, then rebuild from a script or a scheduled task, for example to pick up 
 data. Options:
 
 | Option | Effect |
-|---|---|
+| --- | --- |
 | `--config FILE` | Use another configuration file. |
 | `--output-dir DIR` | Write to another folder than `output_dir:`. |
 | `--only CALLSIGN-DEVICE` | Build only this codeplug, e.g. `N0CALL-GD77`. |
@@ -1117,7 +1116,7 @@ data. Options:
 From the source code (Python; the releases are built with 3.12) the same is
 `python python/cpgen.py`:
 
-```
+```text
 git clone https://github.com/criede/cpgen-radio.git
 cd cpgen-radio
 uv sync
@@ -1160,7 +1159,7 @@ example questions to copy. "Assistant may generate codeplugs" off adds `--no-gen
 Files the dialog writes (user scope, valid for every project):
 
 | Tool | File | Entry |
-|---|---|---|
+| --- | --- | --- |
 | Claude Desktop | Windows `%APPDATA%\Claude\claude_desktop_config.json` (Store version: under `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`), macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/` | `mcpServers.cpgen` |
 | Claude Code | `~/.claude.json` | `mcpServers.cpgen` |
 | VS Code | Windows `%APPDATA%\Code\User\mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, Linux `~/.config/Code/User/mcp.json` | `servers.cpgen` with `"type": "stdio"` |
@@ -1170,7 +1169,7 @@ Files the dialog writes (user scope, valid for every project):
 **By hand** - the same entries, for a tool not in the list or a file the dialog leaves alone:
 
 | Installed from | Program path |
-|---|---|
+| --- | --- |
 | Windows installer | `C:\Program Files\cpgen\cpgen-mcp.exe` (per-user install: `%LOCALAPPDATA%\Programs\cpgen\cpgen-mcp.exe`) |
 | Windows portable ZIP | `cpgen-mcp.exe` in the unpacked folder |
 | Linux `.deb`/`.rpm` | `/usr/bin/cpgen-mcp` |
@@ -1196,7 +1195,7 @@ restart Claude Desktop:
 
 **Claude Code** - in a terminal (`--` separates Claude's options from the server's):
 
-```
+```text
 claude mcp add cpgen -- "C:\Program Files\cpgen\cpgen-mcp.exe" --config "C:\Users\me\.config\cpgen\cpgen-config.yaml"
 ```
 
@@ -1255,7 +1254,7 @@ with Cargo before starting.
 First decide where the problem belongs:
 
 | Problem | Where to report it |
-|---|---|
+| --- | --- |
 | A repeater's data is wrong (frequency, offset, tone, QRT) | Not to cpgen: at the source, with "Correct data" in the source comparison - see [How the data is checked and merged](#how-the-data-is-checked-and-merged). Then every user of that source gets it right. |
 | An OV round-table frequency or an Ortsverband's centre is wrong or missing | As a cpgen issue - the DOK list ships with cpgen (see [Built-in data](#built-in-data)). |
 | cpgen does something wrong, crashes, or you miss a feature | As a cpgen issue. |

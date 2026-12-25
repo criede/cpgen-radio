@@ -82,7 +82,6 @@ new ones under the appropriate category, or create a new category when necessary
   talkgroup (a cross-link/patch reference or data artifact) - skips the radioid.net lookup
   for that number entirely, since the repeater's own callsign is already a better name.
 
-
 ## Radio Horizon precomputation
 
 - [x] Phase 1 of the persistent Rust worker: retain file handoffs and add a versioned JSONL
@@ -183,6 +182,7 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
   the timing job, size the 16-shard matrix from it, review and merge its PR.
 
 ## Configuration GUI
+
 - [x] Lazily create embedded QtWebEngine maps when first shown so hidden codeplug tabs do
   not start multiple Chromium helper processes or delay the main window at startup.
 - [x] New Codeplug Wizard (Tools menu, toolbar button, and auto-started on a genuinely
@@ -267,7 +267,6 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
   use a fixed 350 km candidate distance, report progress, and cache per-path terrain attenuation.
 - [x] Fix the external zone-repeater candidate distance at 350 km and remove its global and
   per-codeplug configuration.
-
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,
   with API credentials redacted.
@@ -389,8 +388,8 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 - [ ] Find sourced 2 m APRS frequencies for Mexico, South Korea and India (and calling
   frequencies outside Region 1/US) for `data/bandplans.yaml` - without them, AnyTone/VR-N76
   generation for those callsigns stops until the user adds one under `bandplans:`.
-- [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. 
-- [ ] Refactor the zone model: 
+- [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug.
+- [ ] Refactor the zone model:
   - config zones
     - geo zone
     - ov zone
@@ -1163,7 +1162,7 @@ Findings of the security review (DECISIONS #518):
 - [X] Translations, selected automatically by operating system or manually.
 - [x] Localize the generated PDF documentation (codeplug_pdf.py) the same way as the rest
   of the UI, via i18n.tr(). Closed every other tr()-wrapped-but-uncataloged string an
-  automated audit (every literal tr() call vs. _CATALOG_EN's own keys) found at the time,
+  automated audit (every literal tr() call vs. `_CATALOG_EN`'s own keys) found at the time,
   including gaps this same session's own new checkboxes/tooltips/dialogs had introduced.
 - [x] Enable copy/paste in the generation log.
 - [x] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.

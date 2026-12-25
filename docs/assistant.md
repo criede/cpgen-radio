@@ -1,6 +1,6 @@
 # cpgen for assistants
 
-This file is the knowledge layer of cpgen's MCP server (`cpgen_mcp.py`): each `## ` section
+This file is the knowledge layer of cpgen's MCP server (`cpgen_mcp.py`): each `##` section
 is one topic of the `get_guide(topic)` tool (topic = the heading in lower case, words joined
 by `-`). It is written for a language model helping a radio amateur, not for the user.
 Details of single features live in README.md and FEATURES.md (`read_document`).

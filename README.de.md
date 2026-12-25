@@ -29,7 +29,7 @@ erreichbaren Relais funken:
 Die ganze Welt passt in kein Funkgerät. Was ich darin haben kann, hängt vom Gerät ab:
 
 | Kanalspeicher | Beispiel | Bänder | Was ich darin haben kann |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte (das Gerät kann kein Roaming); die entlang meiner Fahrrouten |
@@ -52,7 +52,6 @@ Analoggeräte, D-Star- und C4FM-Geräte, klassische Geräte und China-Radios.
 Herunterladen, erster Start, ins Funkgerät laden und wie es weitergeht:
 **[QUICKSTART.de.md](QUICKSTART.de.md)** - auch im Programm unter Hilfe → Schnellstart (F1),
 neben diesem Handbuch (Hilfe → Handbuch).
-
 
 ## So arbeitet cpgen
 
@@ -124,7 +123,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 ### Woher die Daten kommen
 
 | Daten | Kommen von |
-|---|---|
+| --- | --- |
 | Relais (Frequenzen, Töne, Color Codes, Betriebsarten, Standort, Status) | repeatermap.de, RepeaterBook, BrandMeister, radioid.net; nationale Listen ÖVSV, USKA, DL3EL/DF6AX, SRAL, ukrepeater.net, przemienniki.net; weltweite Listen HearHam, ircDDB, Open Repeater |
 | Netze und Online-Status eines Relais | EchoLink, FM-Funknetz, DF6AX-Netzdaten, BrandMeister |
 | Eigene Kanäle | manuelle Relais und Simplex-Kanäle in der Konfiguration |
@@ -149,7 +148,7 @@ Cache), und nur für die Länder, die dieser Lauf nutzt - und die
 gespeicherte Kopie fehlt oder älter als ihr Höchstalter ist:
 
 | Daten | Höchstalter |
-|---|---|
+| --- | --- |
 | Relaislisten eines Landes | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
 | RepeaterBook (seine Regeln erlauben keine dauerhafte Offline-Kopie) | 30 Tage, dann gelöscht |
 | EchoLink, FM-Funknetz (Online-Status ändert sich schnell) | 4 Stunden |
@@ -274,7 +273,7 @@ Herstellerangabe gibt, wurde die Grenze vom Projektinhaber oder live im CPS best
 die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`).
 
 | | AnyTone | OpenGD77-Firmware | Hytera | VGC |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Modelle | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (auch GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF oder UHF) | VR-N76 |
 | Bänder / Betriebsarten | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **oder** 70 cm (je Variante) / FM, DMR | 2 m, 70 cm / nur FM |
 | Kanäle | 4000 | 1024 | 1024 | 186 (6 × 31) |
@@ -293,7 +292,7 @@ cpgen bildet aus demselben Kanalbestand mehrere unabhängige Zonenarten. Ein Zei
 Namen zeigt im Gerät die Art:
 
 | Zeichen | Zone | Gebildet aus | Beispiel (AnyTone, 16 Zeichen) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). Der Name nennt Landespräfix, Trennmerkmal und Rufzeichenbereich. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
 | `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
 | `-` | DOK-/Distrikt-Zonen | Das Gebiet eines DARC-Ortsverbands als Ort, an dem man ist: Jeder Ort gehört zum nächsten Ortsverband (Voronoi-Zelle, nur Deutschland); die Relais darin plus die von irgendwo darin erreichbaren. Eine Distrikt-Zone legt die Gebiete ihrer Ortsverbände zusammen. Dazu die OV-Trefffrequenz - siehe unten. | `-B01BAMBERG`, `-DISTRIKT-B` |
@@ -342,7 +341,7 @@ und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, G
 ![Der Geo-Zonen-Dialog: links Name, Modus, Radius und Punkte, rechts die Zone mit den gefundenen Relais auf der Karte](assets/readme/gui-geo-zone-dialog.de.png)
 
 | Modus | Form | Gut für |
-|---|---|---|
+| --- | --- | --- |
 | `area`, ein Punkt | Ein Kreis mit dem Radius um den Punkt. | Zuhause, einen Urlaubsort. |
 | `area`, mehrere Punkte | Ein Umriss um die Kreise aller Punkte (konvexe Hülle) - ein einziges Gebiet, das auch den Raum zwischen den Punkten abdeckt. | Eine Region: einen Landkreis, eine Gruppe von Tälern. |
 | `waypoints`, zwei oder mehr Punkte | Ein Korridor mit dem Radius entlang jeder Teilstrecke von Punkt zu Punkt. Ein Relais gehört zur Zone, wenn irgendeine Teilstrecke es erreicht; Land weit neben der Route gehört nicht dazu. | Eine Route: eine Fahrt, eine Tour. |
@@ -366,7 +365,7 @@ selbst hinzu.
 Beispiel Bayreuth → Karlsruhe (A9, A6, A5, etwa 290 km), Radius 25 km:
 
 | Punkt | Warum |
-|---|---|
+| --- | --- |
 | `Bayreuth, Germany` | Start. |
 | `Nürnberg, Germany` | A9 trifft A6; die Straße biegt nach Westen ab. |
 | `Heilbronn, Germany` | Die A6 knickt von West nach Nordwest. |
@@ -605,7 +604,7 @@ benutzt**, und lässt das Relais aus dieser Zone weg, wo es verboten wäre (mit 
 die Relais und Land nennt). Nicht das Land des Relais entscheidet, sondern wo man selbst ist.
 
 | Zonenart | Wo man steht | Geprüft gegen |
-|---|---|---|
+| --- | --- | --- |
 | Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts wird geprüft: Die Zone enthält nur die Relais dieses Landes, deren Eingabefrequenzen dort erlaubt sind. Ob man sie von einem Standort außerhalb dieses Landes nutzen darf - etwa nahe der Grenze -, muss jeder OM selbst entscheiden; bei Länderzonen hilft cpgen dabei nicht. |
 | DOK-/Distrikt-Zone | In Deutschland (DARC-Ortsverbände). | Deutschland. Die eigenen Relais der Zone sind deutsch; ein ausländisches Relais, das die Abdeckungsprüfung von jenseits der Grenze hinzufügt, braucht eine in Deutschland erlaubte Eingabefrequenz. |
 | Geo-Zone, Kreis oder `area` | Irgendwo im Gebiet. | Jedes Land, in dem das Gebiet liegt. Ein Gebiet über eine Grenze (ein Kreis um Flensburg, der nach Dänemark reicht) behält nur Relais, deren Eingabefrequenz in beiden Ländern erlaubt ist. Ein Relais, das die Abdeckungsprüfung von außen hinzufügt, bringt sein Land nicht mit - dort steht man nicht. |
@@ -621,7 +620,7 @@ Deutsche 70-cm-Relais senden um 438,6-439,4 MHz und hören um 431,0-431,8 MHz - 
 darf man dort nicht senden.
 
 | Einstellung | Zonen | Deutsche 70-cm-Relais |
-|---|---|---|
+| --- | --- | --- |
 | Standard | `+KOPENHAGEN` (Stücke `+KOPENHAGEN 1`, `+KOPENHAGEN 2`, ... wenn zu groß) | Fehlen in jedem Stück, dessen Teil der Route auch in Dänemark liegt - das Stück wird diesseits und jenseits der Grenze benutzt, muss also auf beiden Seiten legal sein. Stücke nur in Deutschland behalten sie. |
 | „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` | Bleiben in `+KOPENHAGEN DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
 | „Bei Routen zuerst nach Ländern aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` (danach `+KOPENHAGEN DL 1`, `+KOPENHAGEN DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
@@ -666,7 +665,7 @@ angelegt.
 **Was wann wählen:**
 
 | Ziel | Wahl |
-|---|---|
+| --- | --- |
 | Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt und großem Radius (z. B. 200 km), „Kanäle nach Abstand zu diesem Punkt sortieren“ an - die Zone füllt sich mit den nächsten Relais, bis sie voll ist. |
 | Relais entlang einer Reise | `waypoints` mit den Stationen als Punkte; cpgen teilt die Route in Stücke. |
 | Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
@@ -700,7 +699,7 @@ Zone**:
 Kanal man steht:
 
 | Kanal | Von cpgen gesetzt | Was passiert |
-|---|---|---|
+| --- | --- | --- |
 | DMR-Kanal einer Roamingzone | Roam List = diese Zone, „Auto Start Roam“ an, „IP Multi-site Connect“ an | Roaming startet von selbst: Wird das Relais schwach, wechselt das Gerät zum stärksten der Liste. DMR-Kanäle bekommen keine Scanliste. |
 | DMR-Kanal ohne Roamingzone | nichts davon | Kein Roaming, kein Scan. |
 | Analoger Kanal | Scan List = die Scanliste seiner Zone, falls diese eine ist | Kein Roaming (FM roamt nie). Den Scan startet man selbst („Auto Scan“ wird nicht gesetzt); gescannt wird die Liste dieses Kanals. |
@@ -727,7 +726,7 @@ wird die Zone in kleine Sechsecke (H3-Zellen) zerlegt und jedes Sechseck geprüf
 **Was man einstellen kann und was es bewirkt:**
 
 | Einstellung | Wo | Wirkung | Was zu erwarten ist |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Antennenhöhe über Grund (Funkgerät) | Geräte-Standardwerte -> Radiohorizont, pro Codeplug | Die wirksamste Einstellung: eine höhere Antenne sieht über nahe Hindernisse und weiter über den Horizont | Vom Handfunkgerät (1,5 m) zu Dach (8 m) oder Mast kommen deutlich mehr Relais in die Zone, oft viel weiter entfernte |
 | Antennenhöhe über Grund (Relais) | Allgemein -> Radiohorizont | Angenommene Höhe der Relaisantenne (Standard 20 m) | Höher: mehr entfernte Relais gelten als erreichbar |
 | Leistung (ERP, EIRP oder Sender + Kabel + Antenne) | An beiden Stellen | Mehr Leistung = mehr Reserve, in dB: doppelte Leistung bringt nur 3 dB | Allein wenig Wirkung; ein Berg im Weg bleibt ein Berg |
@@ -1006,7 +1005,7 @@ Mit cpgen mitgeliefert, ohne Download:
 ### Relaisquellen ohne Schlüssel
 
 | Quelle | Deckt ab | Rolle |
-|---|---|---|
+| --- | --- | --- |
 | radioid.net | DMR-Relais weltweit; DMR-IDs und Namen der Kontakte, eigene DMR-ID | Erzeugt Kanäle. |
 | BrandMeister | DMR-Relais weltweit; statische Talkgroups, Last Heard | Erzeugt Kanäle. |
 | ÖVSV (repeater.oevsv.at, CC BY 4.0) | Österreich | Erzeugt Kanäle; hat dort Vorrang bei Frequenzen, Tönen und Status. |
@@ -1025,7 +1024,7 @@ Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-da
 ### Relaisquellen mit Schlüssel
 
 | Quelle | Deckt ab | So bekommt man den Schlüssel |
-|---|---|---|
+| --- | --- | --- |
 | repeatermap.de | Große europäische Liste, viele FM- und Digitalrelais | Unter <https://repeatermap.de/Imprint.php> beantragen und angeben, dass man cpgen zum Erzeugen von Codeplugs nutzt. |
 | RepeaterBook | Große Liste, stark in Nordamerika, auch Europa | Auf repeaterbook.com registrieren, dann My Dashboard → API Access → API Apps & Tokens und dort ein Token für die App „cpgen – amateur radio codeplug generator“ anfordern. Direkter Link: <https://www.repeaterbook.com/user/api_apps.php> |
 | Open Repeater (openrepeater.org) | Weitere Relais | Kostenlos: auf openrepeater.org registrieren. Ein Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land und Cache-Alter. |
@@ -1157,7 +1156,7 @@ Jedes Download-Paket enthält auch die Kommandozeile `cpgen-cli` (unter Windows
 legen sie als `/usr/bin/cpgen-cli` in den Suchpfad. Beispiel (Windows, Standard-
 Installationsordner):
 
-```
+```text
 "%LOCALAPPDATA%\Programs\cpgen\cpgen-cli.exe" --help
 ```
 
@@ -1169,7 +1168,7 @@ in der GUI ein und baut dann per Skript oder geplanter Aufgabe neu, etwa um neue
 zu übernehmen. Optionen:
 
 | Option | Wirkung |
-|---|---|
+| --- | --- |
 | `--config DATEI` | Eine andere Konfigurationsdatei nehmen. |
 | `--output-dir ORDNER` | In einen anderen Ordner als `output_dir:` schreiben. |
 | `--only RUFZEICHEN-GERÄT` | Nur diesen Codeplug bauen, z. B. `N0CALL-GD77`. |
@@ -1177,7 +1176,7 @@ zu übernehmen. Optionen:
 Aus dem Quellcode (Python; die Releases werden mit 3.12 gebaut) geht dasselbe mit
 `python python/cpgen.py`:
 
-```
+```text
 git clone https://github.com/criede/cpgen-radio.git
 cd cpgen-radio
 uv sync
@@ -1223,7 +1222,7 @@ Beispiel-Fragen zum Kopieren. Ohne Haken bei „Assistent darf Codeplugs generie
 Dateien, die der Dialog schreibt (für den Benutzer, gültig in jedem Projekt):
 
 | Werkzeug | Datei | Eintrag |
-|---|---|---|
+| --- | --- | --- |
 | Claude Desktop | Windows `%APPDATA%\Claude\claude_desktop_config.json` (Store-Version: unter `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`), macOS `~/Library/Application Support/Claude/`, Linux `~/.config/Claude/` | `mcpServers.cpgen` |
 | Claude Code | `~/.claude.json` | `mcpServers.cpgen` |
 | VS Code | Windows `%APPDATA%\Code\User\mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, Linux `~/.config/Code/User/mcp.json` | `servers.cpgen` mit `"type": "stdio"` |
@@ -1234,7 +1233,7 @@ Dateien, die der Dialog schreibt (für den Benutzer, gültig in jedem Projekt):
 Datei, die der Dialog nicht anfasst:
 
 | Installiert aus | Programmpfad |
-|---|---|
+| --- | --- |
 | Windows-Installer | `C:\Program Files\cpgen\cpgen-mcp.exe` (Installation nur für den Benutzer: `%LOCALAPPDATA%\Programs\cpgen\cpgen-mcp.exe`) |
 | Windows-ZIP (portabel) | `cpgen-mcp.exe` im entpackten Ordner |
 | Linux `.deb`/`.rpm` | `/usr/bin/cpgen-mcp` |
@@ -1261,7 +1260,7 @@ und vorschlagen.
 
 **Claude Code** - im Terminal (`--` trennt Claudes Optionen von denen des Servers):
 
-```
+```text
 claude mcp add cpgen -- "C:\Program Files\cpgen\cpgen-mcp.exe" --config "C:\Users\me\.config\cpgen\cpgen-config.yaml"
 ```
 
@@ -1321,7 +1320,7 @@ vor dem Start die Rust-Release mit Cargo.
 Erst klären, wohin das Problem gehört:
 
 | Problem | Wo melden |
-|---|---|
+| --- | --- |
 | Die Daten eines Relais sind falsch (Frequenz, Ablage, Ton, QRT) | Nicht bei cpgen, sondern bei der Quelle, mit „Daten korrigieren“ im Quellenvergleich - siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden). Dann haben es alle Nutzer dieser Quelle richtig. |
 | Eine OV-Trefffrequenz oder der Mittelpunkt eines Ortsverbands ist falsch oder fehlt | Als Issue bei cpgen - die DOK-Liste ist fest in cpgen eingebaut (siehe [Fest eingebaut](#fest-eingebaut)). |
 | cpgen macht etwas falsch, stürzt ab, oder es fehlt eine Funktion | Als Issue bei cpgen. |

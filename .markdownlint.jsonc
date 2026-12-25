@@ -1,0 +1,6 @@
+// markdownlint rules for this repo (VS Code extension and `npx markdownlint-cli2 <file>`).
+// Line length is not checked: the docs wrap prose at ~95 columns, tables and links run longer.
+{
+  "default": true,
+  "MD013": false
+}
