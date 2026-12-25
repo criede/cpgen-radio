@@ -1810,6 +1810,13 @@ APRS_SSID_OPTIONS = [
     ("15", "15 – weitere alternative Station"),
 ]
 
+# radiofoundry.APRS_VIAS with their labels (the radio's own: AFSK, DMR, Both).
+APRS_VIA_OPTIONS = [
+    ("rf", "Analog (FM)"),
+    ("dmr", "DMR (BrandMeister)"),
+    ("both", "Analog und DMR"),
+]
+
 # Every APRS symbol table/code character pair and its description, both tables (primary
 # "/" - mostly stations - and alternate "\" - mostly objects), 94 entries each - the full
 # set defined by the APRS protocol spec. Transcribed from the authoritative source, Bob
@@ -12906,6 +12913,21 @@ class CodeplugWidget(QScrollArea):
         self._aprs_symbol_row_widget = QWidget()
         self._aprs_symbol_row_widget.setLayout(symbol_row)
         identity_form.addRow(self._aprs_symbol_row_widget)
+        # Only for a model with a send-via setting (model.aprs_send_via: RadioFoundry), set
+        # by cpgen's own transfer - see _refresh_model_capabilities().
+        self.aprs_via_combo = NoWheelComboBox()
+        for value, label in APRS_VIA_OPTIONS:
+            self.aprs_via_combo.addItem(tr(label), value)
+        self.aprs_via_combo.setToolTip(tr(
+            "Wie das Funkgerät seine Position sendet: analog auf der APRS-Frequenz, über DMR an das "
+            "APRS-Gateway von BrandMeister (Ziel: APRS-Talkgroup von BrandMeister, Tab APRS-Talkgroups) "
+            "oder beides. Eine Einstellung des Funkgeräts, nicht des Codeplugs: cpgen setzt sie beim "
+            "Übertragen per Kabel (Aktionen)."
+        ))
+        identity_form.addRow(tr("APRS senden über:"), self.aprs_via_combo)
+        self._aprs_via_label = identity_form.labelForField(self.aprs_via_combo)
+        # A value loaded for a model this GUI does not know (kept, never dropped).
+        self._loaded_aprs_via: str | None = None
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
@@ -13268,6 +13290,10 @@ class CodeplugWidget(QScrollArea):
         # Per model, not per manufacturer (see each model class's own analog_aprs field);
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
+        send_via = bool(getattr(device_model, "aprs_send_via", False))
+        if self._aprs_via_label is not None:
+            self._aprs_via_label.setVisible(send_via)
+        self.aprs_via_combo.setVisible(send_via)
         # "APRS-Talkgroups" only for a model with APRS over DMR (model.dmr_aprs). Hidden
         # rather than cleared: switching back to such a model brings a previously-entered
         # override straight back.
@@ -13473,6 +13499,13 @@ class CodeplugWidget(QScrollArea):
             result["aprs_symbol_table"] = self.aprs_symbol_table_edit.text().strip()
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
+        # Written only for a model with the setting: another backend's config would refuse the
+        # key. "rf" is the default and is left out.
+        device_model = _device_model(self.manufacturer_combo.currentText(), self.model_combo.currentText())
+        via = self.aprs_via_combo.currentData() if getattr(device_model, "aprs_send_via", False) else (
+            self._loaded_aprs_via if device_model is None else None)
+        if via and via != "rf":
+            result["aprs_via"] = via
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
         # _refresh_models()) - never written for one, even if a stray override was set before
         # switching manufacturer.
@@ -13600,6 +13633,9 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_table_edit.setText(str(entry.get("aprs_symbol_table", "")))
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
         self._update_aprs_symbol_preview()
+        self._loaded_aprs_via = str(entry["aprs_via"]) if entry.get("aprs_via") else None
+        via_index = self.aprs_via_combo.findData(self._loaded_aprs_via or "rf")
+        self.aprs_via_combo.setCurrentIndex(max(via_index, 0))
         if entry.get("aprs_talkgroups"):
             self.aprs_talkgroups_override.load_local(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
@@ -20479,9 +20515,27 @@ class OpenFirmwareCableWidget(QWidget):
         if not path:
             return
         offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
+        def done(result) -> None:
+            self._append_log(tr("Gesichert: {path}").format(path=result.path))
+            self._log_settings_backup(result.path, result.settings_error, rf)
+
         self._run(lambda progress, cancelled: radiofoundry_cps.backup_radio(port, offset, Path(path), progress,
                                                                             cancelled, rf),
-                  lambda saved: self._append_log(tr("Gesichert: {path}").format(path=saved)), tr("Sichere…"))
+                  done, tr("Sichere…"))
+
+    def _log_settings_backup(self, backup: Path, error: str | None, radiofoundry_firmware: bool) -> None:
+        """RadioFoundry keeps roaming flags and APRS settings outside the codeplug image:
+        say where they went, or that they could not be read."""
+        import radiofoundry_cps
+
+        if not radiofoundry_firmware:
+            return
+        if error:
+            self._append_log(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht gesichert: "
+                                "{message}").format(message=error))
+        else:
+            self._append_log(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}").format(
+                path=radiofoundry_cps.settings_path(backup)))
 
     def _transfer(self) -> None:
         port = self._selected_port()
@@ -20524,6 +20578,8 @@ class OpenFirmwareCableWidget(QWidget):
                 tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors) if result.sectors
                 else tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."),
                 tr("Sicherung des vorherigen Stands: {path}").format(path=result.backup)]
+            if result.aprs_via_changed:
+                lines.append(tr("APRS senden über: im Funkgerät gesetzt."))
             if result.link_error:
                 lines.append(tr("Roaming-Zonen und APRS-Frequenz nicht geprüft: {message} - Roaming im Funkgerät "
                                 "je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen "
@@ -20533,6 +20589,7 @@ class OpenFirmwareCableWidget(QWidget):
                 lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
                     count=count, switched=result.roaming_switched))
             self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
+            self._log_settings_backup(result.backup, result.settings_error, self._firmware == "RadioFoundry")
             radio_hz = result.radio_aprs_hz
             if aprs_hz and radio_hz is not None and radio_hz != aprs_hz:
                 # Asked once this worker is gone: _run() starts no second one meanwhile.
@@ -20583,9 +20640,16 @@ class OpenFirmwareCableWidget(QWidget):
         offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
         self._run(lambda progress, cancelled: radiofoundry_cps.restore(port, offset, Path(path), progress, cancelled,
                                                                        rf),
-                  lambda written: self._report_done(
-                      tr("FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu."),
-                      [tr("{count} geänderte Sektoren geschrieben.").format(count=written)]), tr("Spiele zurück…"))
+                  self._restore_done, tr("Spiele zurück…"))
+
+    def _restore_done(self, result) -> None:
+        lines = [tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors)]
+        if result.settings_restored:
+            lines.append(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS) zurückgespielt."))
+        elif result.settings_restored is False:
+            lines.append(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht zurückgespielt: "
+                            "{message}").format(message=result.settings_error))
+        self._report_done(tr("FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu."), lines)
 
     def _report_done(self, headline: str, lines: list[str]) -> None:
         self._append_log(headline)
@@ -20617,8 +20681,8 @@ class OpenFirmwareCableWidget(QWidget):
 
     def _on_progress(self, done: int, total: int, text: str) -> None:
         if total > 0:
-            label = {"reading": tr("lese"), "writing": tr("schreibe"), "waiting": tr("warte auf Neustart"),
-                     "roaming": tr("setze Roaming-Zonen")}.get(text, text)
+            label = {"reading": tr("lese"), "writing": tr("schreibe"), "waiting": tr("warte auf das Funkgerät"),
+                     "roaming": tr("setze Roaming-Zonen"), "settings": tr("lese Einstellungen")}.get(text, text)
             self.progress_bar.setRange(0, total)
             self.progress_bar.setValue(done)
             self.progress_bar.setFormat(f"%p% - {label}")

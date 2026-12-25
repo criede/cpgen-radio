@@ -9972,3 +9972,20 @@ entry that says so instead (see #11).
      (`exclude_repeaters`, the `include_global_*` keys). A value must match its default's
      type, since a wrong one would only fail inside generation. Every change is still a
      proposal with a diff, applied only after the user agreed.
+
+595. **RadioFoundry's APRS send-via is a codeplug setting, and backups keep the radio
+     settings a transfer changes.** Owner: APRS "senden über" from the codeplug ("Ja,
+     bauen", default analog), and for the device tests "Einstellungen ausserhalb des
+     Codeplugs wie roaming auch sichern und zurücksichern". Send-via and the DMR destination
+     live in the radio's settings (`aprs_misc`, `aprs_dmr_dst`), not in the image, so the
+     transfer sets them over the debug link's APRS SET (fields 9 and 10), only where they
+     differ. The DMR destination is the BrandMeister APRS talkgroup from `aprs_talkgroups`,
+     since the firmware's default (310999) is the US gateway. The setting is a backend field
+     (`RadioFoundryConfig.aprs_via`, a flat codeplug key), shown only for a model with
+     `aprs_send_via`, and written only for one, since another backend's config would refuse
+     the key. A transfer now changes roaming flags, send-via and (on request) the APRS
+     region: radio settings that neither the `.bin` nor its restore bring back. So a backup
+     first reads them (every zone walked as the roaming step does, then put back on the
+     user's zone) into a `.settings.json` next to the `.bin`, and a restore sets them again
+     after its reboot. A firmware without the debug link still gets its image backup, with
+     the reason logged, rather than no backup at all.

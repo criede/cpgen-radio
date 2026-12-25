@@ -41,8 +41,9 @@ other tool see a receive-only DMR channel, as the firmware intends); TRANSFER_FI
 the C4FM channels, and cpgen's transfer writes the tags (radiofoundry_image.encode()). DG-ID
 0 both ways (send 00, hear all): no source gives a repeater's DG-ID. A board whose air
 interface can't run YSF parks such a channel (channel-modes.md 6).
-APRS over DMR exists, but its destination is set with RadioFoundry's own debug tool, not in
-the codeplug - so dmr_aprs stays False. FM APRS is in the codeplug (positioning).
+APRS over DMR exists, but send-via and destination are radio settings, not in the codeplug -
+so dmr_aprs stays False (no APRS-via-talkgroup channels); cpgen's transfer sets both
+(aprs_via, the BrandMeister APRS talkgroup) over the debug link. FM APRS is in the codeplug (positioning).
 
 Radios: every radio RadioFoundry's README and docs/spec/radios.md list, finished or not -
 owner: "nimm alle geräte auf, auch die unfertigen". RadioFoundryModel.status says how far
@@ -79,6 +80,11 @@ YSF_CALLSIGN_LENGTH = 10
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
 APRS_COMMENT_MAX_LENGTH = 23
+# aprs.md 4 "Send via": FM (AFSK on the APRS frequency), DMR (position to the BrandMeister
+# APRS gateway through the current DMR channel) or both. A radio setting, not in the codeplug.
+APRS_VIAS = ("rf", "dmr", "both")
+# The network whose APRS talkgroup is the DMR destination (aprs.md 570: BrandMeister).
+APRS_DMR_NETWORK = "BrandMeister"
 
 
 class RadioFoundryError(opengd77.OpenGD77Error):
@@ -101,6 +107,8 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # mode filter names it (codeplug._build_channels()).
     modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM"})
     opt_in_modes: frozenset[str] = frozenset({"C4FM"})
+    # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
+    aprs_send_via: bool = True
 
 
 STATUS_SUPPORTED = "supported"
@@ -147,7 +155,10 @@ RADIOFOUNDRY_MODELS = {
 
 @dataclass
 class RadioFoundryConfig(opengd77.OpenGD77Config):
-    """Same fields as OpenGD77Config ("radiofoundry:" block, "generic:" layered first)."""
+    """OpenGD77Config's fields ("radiofoundry:" block, "generic:" layered first) plus the
+    APRS send-via (APRS_VIAS), which only cpgen's transfer sets (TRANSFER_FILENAME)."""
+
+    aprs_via: str = "rf"
 
     def resolved_model(self) -> RadioFoundryModel:
         model = RADIOFOUNDRY_MODELS.get(self.model)
@@ -158,6 +169,12 @@ class RadioFoundryConfig(opengd77.OpenGD77Config):
 
     def resolved_aprs_comment(self) -> str:
         return (self.aprs_comment or "cpgen " + self.callsign)[:APRS_COMMENT_MAX_LENGTH]
+
+    def resolved_aprs_via(self) -> str:
+        via = str(self.aprs_via or "rf").lower()
+        if via not in APRS_VIAS:
+            raise RadioFoundryError(f"aprs_via {self.aprs_via!r} is none of {', '.join(APRS_VIAS)}")
+        return via
 
 
 channel_name = opengd77.channel_name
@@ -182,10 +199,11 @@ def _notes(codeplug: Codeplug) -> str:
         "Included: FM/DMR channels, tones, RX-only flags, contacts, radio IDs, RX group lists, "
         "zones and the FM APRS configuration. Not included: scan lists - RadioFoundry scans a "
         "zone itself. Only cpgen's own transfer (Actions tab) writes, from "
-        f"`{TRANSFER_FILENAME}`: the roaming zones (the radio keeps them in its settings) and the "
-        "C4FM channels (in the editor they are receive-only DMR channels, the firmware's stand-in). "
-        "After an editor import, switch roaming on per zone on the radio and set C4FM channels "
-        "with the channel editor's Mode row.\n"
+        f"`{TRANSFER_FILENAME}`: the roaming zones and the APRS send-via (the radio keeps both in "
+        "its settings) and the C4FM channels (in the editor they are receive-only DMR channels, "
+        "the firmware's stand-in). After an editor import, switch roaming on per zone on the radio "
+        "(Tools > Roaming), set APRS Send via there (Tools > APRS) and set C4FM channels with the "
+        "channel editor's Mode row.\n"
     )
 
 
@@ -197,11 +215,12 @@ def ysf_callsign(callsign: str) -> str:
     return text[:YSF_CALLSIGN_LENGTH]
 
 
-def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str) -> dict:
+def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str, aprs_via: str = "rf") -> dict:
     """TRANSFER_FILENAME's content: every zone in image order (the flags follow the zone
     index) with its roaming flag; the channel names that get the Roaming flag (a zone is a
     roaming zone only with a roaming channel among the members the radio keeps); the C4FM
-    channels with whether they may transmit; the YSF callsign."""
+    channels with whether they may transmit; the YSF callsign; the APRS send-via with the
+    BrandMeister APRS talkgroup as DMR destination (None: the radio keeps its own)."""
     zones, sites = [], []
     for zone in codeplug.zones:
         members = [channel for channel in zone.channels[:max_channels_per_zone] if is_roaming_channel(channel)]
@@ -211,7 +230,8 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str)
             sites.extend(channel.name for channel in members if channel.name not in sites)
     ysf = [{"name": channel.name, "tx": not channel.listen_only} for channel in codeplug.channels
            if channel.mode == "C4FM"]
-    return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign)}
+    aprs = {"via": aprs_via, "dmr_destination": codeplug.aprs_network_talkgroups.get(APRS_DMR_NETWORK)}
+    return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign), "aprs": aprs}
 
 
 def _drop_aprs_channels(codeplug: Codeplug) -> None:
@@ -254,7 +274,8 @@ class RadioFoundry:
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),
             README_FILENAME: _notes(codeplug).encode("utf-8"),
             TRANSFER_FILENAME: json.dumps(transfer_plan(codeplug, model.max_channels_per_zone,
-                                                        self.config.resolved_callsign()),
+                                                        self.config.resolved_callsign(),
+                                                        self.config.resolved_aprs_via()),
                                           ensure_ascii=False, indent=1).encode("utf-8"),
         }
         return codeplug

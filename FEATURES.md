@@ -42,8 +42,12 @@ codeplug first, then "Open File" with the YAML, check and write.
   "Actions" tab shows the status.
 - No scan lists: the radio scans a zone. DMR roaming zones are offered (no GPS roaming): the
   radio keeps the roaming flag of each zone in its settings, not in the codeplug, so the YAML
-  import drops it and only cpgen's own transfer sets it (below). APRS over DMR is set with RadioFoundry's
-  own tool, so only FM APRS goes into the file; the MD-380 gets none ("No APRS RX").
+  import drops it and only cpgen's own transfer sets it (below). Only FM APRS goes into the
+  file (the MD-380 gets none, "No APRS RX"); how the radio sends its position is a radio
+  setting: "Send APRS via" in the codeplug's settings (Analog (FM), DMR (BrandMeister) or
+  both, default analog), set by cpgen's transfer. Over DMR the destination is BrandMeister's
+  APRS talkgroup from the APRS talkgroups tab (262999 in Germany; the firmware's own default
+  is the US 310999).
 - C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM when the
   codeplug's mode filter names it (Zones > modes: FM, DMR and C4FM); without a filter there
   is none, so an existing codeplug keeps its size. The open-firmware record knows FM and DMR
@@ -93,7 +97,13 @@ away and came back.
   the zone, channel and VFO it was on. The sites are the zone's BrandMeister DMR channels
   (they get the channel's Roaming flag; the radio takes at most 16, with the talkgroup of the
   channel you are on). `radiofoundry-transfer.json` next to the YAML holds the plan. After an
-  editor import, switch roaming on per zone on the radio (Tools > Roaming).
+  editor import, switch roaming on per zone on the radio (Tools > Roaming). The same step
+  sets "Send APRS via" (and its DMR destination) where the radio differs.
+- Radio settings in the backup (RadioFoundry): a transfer and a restore change settings the
+  radio keeps outside the codeplug image (roaming per zone, APRS region, frequency, send-via,
+  DMR destination). So every backup, the one before a transfer too, first reads them over
+  the debug link into a `.settings.json` next to the `.bin`, and "Restore backup…" sets them
+  again after the restart. An older firmware without the debug link still gets its `.bin`.
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.
 - Offered for radios with a board in the RadioFoundry source (it tells cpgen where the

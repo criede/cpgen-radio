@@ -609,9 +609,12 @@ manual_channels:
 #   Hytera: CPSProgrammer's CSV set at the top level - see vgc.py's own module docstring.
 # - RadioFoundry: model must be one of radiofoundry.RADIOFOUNDRY_MODELS (radios running the
 #   open RadioFoundry firmware, https://radiofoundry.org - e.g. "DM-32UV",
-#   "MD-UV380/MD-UV390/RT3S", "RT10"). Same fields as OpenGD77 ("radiofoundry:" block).
+#   "MD-UV380/MD-UV390/RT3S", "RT10"). Same fields as OpenGD77 ("radiofoundry:" block),
+#   plus "aprs_via: rf | dmr | both" (how the radio sends APRS, default rf = analog FM; DMR
+#   goes to BrandMeister's APRS talkgroup), a radio setting cpgen's cable transfer sets.
 #   Output: radiofoundry-codeplug.yaml (qdmr YAML), opened with "Open File" in the
-#   RadioFoundry Codeplug Editor. No scan lists, no roaming zones (both set on the radio).
+#   RadioFoundry Codeplug Editor, and radiofoundry-transfer.json for cpgen's transfer
+#   (roaming zones, C4FM, APRS send-via). No scan lists.
 #
 # Every Anytone/OpenGD77 codeplug's own output directory/zip also always gets a
 # "cpsprogrammer/" subdirectory - the same channels/zones/contacts/roaming rendered into

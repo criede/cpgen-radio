@@ -3062,8 +3062,10 @@ _CATALOG_EN: dict[str, str] = {
         '{feature}: no',
     'unbekannt':
         'unknown',
-    'warte auf Neustart':
-        'waiting for the restart',
+    'warte auf das Funkgerät':
+        'waiting for the radio',
+    'lese Einstellungen':
+        'reading settings',
     'setze Roaming-Zonen':
         'setting roaming zones',
     'Roaming-Zonen und APRS-Frequenz nicht geprüft: {message} - Roaming im Funkgerät je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen (Tools > APRS > Frequenz).':
@@ -3317,4 +3319,25 @@ _CATALOG_EN: dict[str, str] = {
     "Entfernte Zonen": "Removed zones",
     "Änderungen seit der vorigen Generierung:": "Changes since the previous generation:",
     "Änderungen": "Changes",
+    "Analog (FM)": "Analog (FM)",
+    "DMR (BrandMeister)": "DMR (BrandMeister)",
+    "Analog und DMR": "Analog and DMR",
+    "APRS senden über:": "Send APRS via:",
+    "Wie das Funkgerät seine Position sendet: analog auf der APRS-Frequenz, über DMR an das "
+    "APRS-Gateway von BrandMeister (Ziel: APRS-Talkgroup von BrandMeister, Tab APRS-Talkgroups) "
+    "oder beides. Eine Einstellung des Funkgeräts, nicht des Codeplugs: cpgen setzt sie beim "
+    "Übertragen per Kabel (Aktionen).":
+        "How the radio sends its position: analog on the APRS frequency, over DMR to BrandMeister's "
+        "APRS gateway (destination: BrandMeister's APRS talkgroup, APRS talkgroups tab) or both. A "
+        "setting of the radio, not of the codeplug: cpgen sets it when transferring over the cable "
+        "(Actions).",
+    "Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht gesichert: {message}":
+        "Radio settings (roaming per zone, APRS) not saved: {message}",
+    "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
+        "Radio settings (roaming per zone, APRS): {path}",
+    "APRS senden über: im Funkgerät gesetzt.": "Send APRS via: set on the radio.",
+    "Einstellungen des Funkgeräts (Roaming je Zone, APRS) zurückgespielt.":
+        "Radio settings (roaming per zone, APRS) restored.",
+    "Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht zurückgespielt: {message}":
+        "Radio settings (roaming per zone, APRS) not restored: {message}",
 }

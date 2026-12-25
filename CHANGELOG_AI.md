@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry: new codeplug setting "Send APRS via" (analog, DMR to BrandMeister, or both),
+  set on the radio by cpgen's transfer.
+- RadioFoundry backups also save the radio's own settings (roaming per zone, APRS region,
+  frequency, send-via) next to the image, and "Restore backup…" puts them back.
 - DOK and Distrikt map pickers name the device and whether it has DMR roaming, GPS roaming
   and scan lists.
 - Help menu: "Roadmap" shows the open and done work (TODO.md).

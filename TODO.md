@@ -654,11 +654,16 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
   generation downloads current orbital elements and installs them with the codeplug where
   cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).
-- [ ] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
+- [x] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
   AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
-  keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record (it
-  takes only SSID, path, comment, frequency there), and the debug link's SETTING ids have no
-  APRS field yet - check the source for another way before promising it.
+  keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record.
+  Done for RadioFoundry over the debug link's APRS SET (field 9 via, 10 DMR destination):
+  codeplug setting "APRS senden über", set by the transfer (DECISIONS #595). Test on the
+  GD-88 still open. Interval, SmartBeaconing etc. could follow the same way if wanted.
+- [x] RadioFoundry backups keep the radio settings outside the image (roaming per zone,
+  APRS region/frequency/send-via/DMR destination) in a `.settings.json`; a restore sets them
+  again (DECISIONS #595). Owner: "Einstellungen ausserhalb des Codeplugs wie roaming auch
+  sichern und zurücksichern".
 - [x] Check the APRS frequency on the radio during a transfer; if it differs from the
   codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
   Done for RadioFoundry (DECISIONS #592), offers to set it; test on the GD-88 still open.
