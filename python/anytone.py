@@ -754,10 +754,7 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
         for split_zone in _split_scan_list_zone_by_country(
             GeneratedZone(
                 name=zone.name,
-                channels=(
-                    zone.scan_channels if zone.scan_channels is not None
-                    else [c for c in zone.channels if c.mode == "FM"]
-                ),
+                channels=zone.scan_members(),
                 scan_list=True, scan_list_name=zone.scan_list_name,
             ),
             model,

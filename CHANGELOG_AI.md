@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Scan lists over the device's member limit are now cut by the same rule as a full zone
+  (coverage share, then distance) for geo, DOK and Distrikt zones; the cut channels stay in
+  the zone. The status bar counted every zone channel as a scan-list member (136/31 on a
+  Hytera); it now counts the real members.
+- Hytera (and every model without a GPS roaming table) no longer gets GPS roaming zones from
+  a selection made for another device.
+
 - AnyTone: "Send APRS via" (analog / DMR / both) sets every channel's APRS report type;
   default analog on every channel.
 - Without a configured BrandMeister APRS talkgroup, cpgen takes the gateway of the

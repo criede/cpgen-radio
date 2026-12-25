@@ -499,9 +499,9 @@ happened to fit `max_scan_list_channels` became an automatic scan list) entirely
 had become unreachable for every real manufacturer once AnyTone adopted the opt-in
 mechanism too - both functions were deleted rather than left dead.
 
-An oversized selection is truncated (analog/FM channels only, farthest-first for a
-single-point geo-zone with `sort_by_distance` on) to fit `max_scan_list_channels` instead of
-the whole zone simply not becoming one - same "wie bei DMR-Roamingzonen" treatment an
+An oversized selection is cut (analog/FM channels only) to fit `max_scan_list_channels` by
+the same rule as a full zone - coverage share, then distance (`codeplug._cut_scan_list()`,
+DECISIONS #600) - instead of the whole zone simply not becoming one - same "wie bei DMR-Roamingzonen" treatment an
 oversized DMR-roaming selection already gets (see `GeneratedZone.roaming_channels`) - the
 truncated membership is stored on `GeneratedZone.scan_channels`, consumed by
 `anytone.build_scan_list_rows()`/`cpsprogrammer.scan_zones()` in place of re-deriving it from

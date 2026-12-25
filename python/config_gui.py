@@ -10819,7 +10819,7 @@ def _codeplug_stats(codeplug, model) -> dict[str, Any]:
     zone_sizes = [len(zone.channels) for zone in codeplug.zones]
     largest_zone = max(codeplug.zones, key=lambda zone: len(zone.channels), default=None)
     scan_list_sizes = [
-        len(zone.channels) for zone in codeplug.zones + codeplug.extra_scan_lists if zone.scan_list
+        len(zone.scan_members()) for zone in codeplug.zones + codeplug.extra_scan_lists if zone.scan_list
     ]
     largest_roaming_zone = max(codeplug.roaming_zones, key=lambda rz: len(rz.channel_indexes), default=None)
     return {

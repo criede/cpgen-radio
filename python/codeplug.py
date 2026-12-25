@@ -31,9 +31,9 @@ AnyTone's ScanList.CSV - see anytone.build_scan_list_rows() - or, for Hytera, CP
 own ScanList.csv via cpsprogrammer.scan_zones()), for Hytera and AnyTone only (the two
 manufacturers with a scan-list concept), individually opt-in per zone via "scan_zone_names"
 (see Codeplug.generate_zones()' own docstring) - never automatic. A selection oversized past
-the device's own max_scan_list_channels is truncated to fit (analog/FM channels only,
-farthest-first for a single-point zone with "sort_by_distance" on - see GeneratedZone.
-scan_channels), never simply skipped; country/prefix and hotspot zones can never become scan
+the device's own max_scan_list_channels is cut to fit (analog/FM channels only, by the
+same coverage-share-then-distance rule as a full zone - _cut_scan_list()), never simply
+skipped; country/prefix and hotspot zones can never become scan
 lists at all. Scan lists can freely overlap (a channel can be a member of more than one) -
 AnyTone's Channel.CSV still needs exactly one "Scan List" value per channel row though, so
 Codeplug.duplicate_multi_scan_list_channels() gives an extra physical channel to every scan
@@ -662,6 +662,15 @@ class GeneratedZone:
     # name sort must keep - it overrode it before.
     keep_channel_order: bool = False
 
+    def scan_members(self) -> list[GeneratedChannel]:
+        """The channels this zone's scan list holds: `scan_channels` once set, else its FM
+        channels a radio can transmit on - the one rule every scan-list writer and the live
+        status bar count by (the status bar counted all zone channels and showed a 136-member
+        scan list against a 31 limit)."""
+        if self.scan_channels is not None:
+            return self.scan_channels
+        return [c for c in self.channels if c.mode == "FM" and not c.listen_only]
+
 
 @dataclass
 class GeoZoneSpec:
@@ -857,6 +866,33 @@ def _cut_message(name: str, total: int, limit: int, dropped: int, now: int, meth
     )
 
 
+def _cut_scan_list(
+    name: str, members: list[GeneratedChannel], limit: int | None,
+    request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
+    anchors: Sequence[tuple[float, float]],
+) -> tuple[list[GeneratedChannel], GeoZoneAdjustment | None]:
+    """Cuts a scan list over the device's member limit by the same rule as a full zone
+    (owner: "Scanlisten, wenn zu gross, nach gleichen kriterien wie Kanäle in einer Zone
+    kürzen"): coverage share, then distance. The channels stay in the zone itself."""
+    if not limit or len(members) <= limit:
+        return members, None
+    kept, dropped, method = _cut_to_fit(members, limit, (), request, cut_by, ranking, anchors)
+    if len(kept) > limit:
+        kept = kept[:limit]  # position-less members alone exceed it
+    template = (
+        "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
+        "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone."
+        if method == CUT_BY_COVERAGE else
+        "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} am weitesten "
+        "entfernte Kanäle herausgenommen; sie bleiben in der Zone."
+    )
+    return kept, GeoZoneAdjustment(
+        name=name, new_radius_km=None,
+        message=i18n.message(template, name=name, total=len(members), limit=limit,
+                             count=len(members) - len(kept)),
+    )
+
+
 def _cut_full_area_zones(
     zones: list[GeneratedZone], cells_by_id: dict[int, Any], anchors_by_id: dict[int, tuple[float, float]],
     kind: str, model, protected_ids: Collection[int], cut_by: str, ranking: ZoneRanking | None,
@@ -866,36 +902,53 @@ def _cut_full_area_zones(
     Distrikt-Zonen kürzen statt abbrechen"), by coverage share over the zone's cells or by
     distance from its Ortsverband site; adds the dropped repeaters to `dropped_repeater_ids`
     (they lose their channel only if no other zone keeps it). The roaming and scan subsets
-    keep only what stayed."""
+    keep only what stayed. A scan list still over the device's member limit is then cut by
+    the same rule (_cut_scan_list())."""
     limit = model.max_channels_per_zone
     adjustments: list[GeoZoneAdjustment] = []
-    if not limit:
-        return adjustments
     for zone in zones:
-        total = len(zone.channels)
-        if total <= limit:
-            continue
         cells = cells_by_id.get(id(zone)) or []
         anchor = anchors_by_id.get(id(zone))
-        kept, dropped, method = _cut_to_fit(
-            zone.channels, limit, protected_ids,
-            lambda repeaters, zone=zone, cells=cells: ZoneCutRequest(kind, zone.name, repeaters, parts=(cells,)),
-            cut_by, ranking, [anchor] if anchor else [],
-        )
-        if not dropped:
-            continue
-        kept_ids = {id(channel) for channel in kept}
-        zone.channels = kept
-        if zone.roaming_channels is not None:
-            zone.roaming_channels = [c for c in zone.roaming_channels if id(c) in kept_ids]
-        if zone.scan_channels is not None:
-            zone.scan_channels = [c for c in zone.scan_channels if id(c) in kept_ids]
-        dropped_repeater_ids.update(dropped)
-        adjustments.append(GeoZoneAdjustment(
-            name=zone.name, new_radius_km=None,
-            message=_cut_message(zone.name, total, limit, len(dropped), len(kept), method),
+
+        def request(repeaters, zone=zone, cells=cells):
+            return ZoneCutRequest(kind, zone.name, repeaters, parts=(cells,))
+
+        adjustments.extend(_cut_full_area_zone(
+            zone, limit, protected_ids, request, cut_by, ranking, [anchor] if anchor else [],
+            dropped_repeater_ids,
         ))
+        if zone.scan_list:
+            zone.scan_channels, scan_adjustment = _cut_scan_list(
+                zone.name, zone.scan_members(), getattr(model, "max_scan_list_channels", None),
+                request, cut_by, ranking, [anchor] if anchor else [],
+            )
+            if scan_adjustment is not None:
+                adjustments.append(scan_adjustment)
     return adjustments
+
+
+def _cut_full_area_zone(
+    zone: GeneratedZone, limit: int | None, protected_ids: Collection[int],
+    request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
+    anchors: Sequence[tuple[float, float]], dropped_repeater_ids: set[int],
+) -> list[GeoZoneAdjustment]:
+    total = len(zone.channels)
+    if not limit or total <= limit:
+        return []
+    kept, dropped, method = _cut_to_fit(zone.channels, limit, protected_ids, request, cut_by, ranking, anchors)
+    if not dropped:
+        return []
+    kept_ids = {id(channel) for channel in kept}
+    zone.channels = kept
+    if zone.roaming_channels is not None:
+        zone.roaming_channels = [c for c in zone.roaming_channels if id(c) in kept_ids]
+    if zone.scan_channels is not None:
+        zone.scan_channels = [c for c in zone.scan_channels if id(c) in kept_ids]
+    dropped_repeater_ids.update(dropped)
+    return [GeoZoneAdjustment(
+        name=zone.name, new_radius_km=None,
+        message=_cut_message(zone.name, total, limit, len(dropped), len(kept), method),
+    )]
 
 
 class GeoZoneCapacityError(RuntimeError):
@@ -1514,6 +1567,10 @@ class Codeplug:
             raise CodeplugError(
                 f"Unknown cut_full_zones_by {cut_full_zones_by!r}. Use {' or '.join(CUT_FULL_ZONES_BY_OPTIONS)}."
             )
+        if not hasattr(model, "max_gps_roaming_zones"):
+            # Owner: "Hytera kann kein GPS-Roaming" - a stale selection from another device
+            # must not flag zones (map group, geofence circle) on a model without the table.
+            gps_roaming_zone_names = gps_roaming_dok_zones = gps_roaming_distrikt_zones = None
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
             raise CodeplugError(
@@ -2032,10 +2089,7 @@ class Codeplug:
             return  # a channel needs at least two scan lists to ever collide
         extra_channels = self._duplicate_shared_zone_channels(
             scan_zones,
-            lambda zone: (
-                zone.scan_channels if zone.scan_channels is not None
-                else [c for c in zone.channels if c.mode == "FM"]
-            ),
+            lambda zone: zone.scan_members(),
             lambda zone: zone.scan_channels,
         )
         if not extra_channels:
@@ -4015,8 +4069,13 @@ def _build_geo_zones(
                     scan_channels_override = [
                         c for c in zone_channels + call_channels if c.mode == "FM" and not c.listen_only
                     ]
-                    if max_scan_list_channels is not None and len(scan_channels_override) > max_scan_list_channels:
-                        scan_channels_override = scan_channels_override[:max_scan_list_channels]
+                    scan_channels_override, scan_adjustment = _cut_scan_list(
+                        sub_spec.name, scan_channels_override, max_scan_list_channels,
+                        lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
+                        cut_full_zones_by, zone_ranking, sub_spec.points,
+                    )
+                    if scan_adjustment is not None:
+                        adjustments.append(scan_adjustment)
 
             pieces.append(
                 (sub_spec, zone_channels, spec.name, roaming_channels_override, scan_channels_override,
@@ -4900,9 +4959,8 @@ def _zones_from_groups(
     concept - see Codeplug.generate_zones()'s own docstring on "scan_dok_zones"/
     "scan_distrikt_zones") - a zone built from `key` gets scan_list=True whenever `key in
     scan_keys`, and its own scan-list membership set to `scan_channels` (FM/analog-only,
-    truncated to model.max_scan_list_channels via _project_distance_along_spread_axis() -
-    same "wie bei DMR-Roamingzonen" truncation _build_geo_zones() applies for a single-point
-    geo-zone's own scan selection - rather than left oversized) instead of derived later the
+    cut to model.max_scan_list_channels afterwards by _cut_full_area_zones() with the
+    zone-cut rule) instead of derived later the
     usual way - see GeneratedZone.scan_channels' own docstring. Applied per already-
     `max_channels_per_zone`-chunked GeneratedZone below (a key chunked for capacity gets one
     independent scan-list truncation per chunk, not one shared across all of them), since
@@ -4936,7 +4994,6 @@ def _zones_from_groups(
     silently shipping an oversized zone if some other path (e.g.
     `_split_oversized_distrikt_group()`'s own internal per-mode/network thresholds, not
     adjusted for this) ever left less headroom than expected."""
-    max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
     all_call_channels = call_channels or []
     # Same "prefer AnyTone's own attribute name, fall back to Hytera's" lookup
     # _build_geo_zones() already uses for its own single-point roaming truncation - see
@@ -4947,13 +5004,9 @@ def _zones_from_groups(
     )
 
     def _scan_channels_for(chunk_channels: list[GeneratedChannel]) -> list[GeneratedChannel]:
-        """FM/analog-only, truncated to `max_scan_list_channels` - see this function's own
-        "scan_keys" docstring. Only ever called for a key_scans=True chunk."""
-        candidates = [c for c in chunk_channels if c.mode == "FM" and not c.listen_only]
-        if max_scan_list_channels is not None and len(candidates) > max_scan_list_channels:
-            axis_projection = _project_distance_along_spread_axis([c.repeater for c in candidates])
-            candidates = sorted(candidates, key=lambda c: axis_projection[id(c.repeater)])[:max_scan_list_channels]
-        return candidates
+        """FM/analog-only; _cut_full_area_zones() cuts it to `max_scan_list_channels` by the
+        zone-cut rule. Only ever called for a key_scans=True chunk."""
+        return [c for c in chunk_channels if c.mode == "FM" and not c.listen_only]
 
     def _roaming_channels_for(chunk_channels: list[GeneratedChannel]) -> list[GeneratedChannel] | None:
         """BrandMeister-DMR-only, truncated to `max_roaming_per_zone` - same "wie bei DMR-

@@ -316,10 +316,7 @@ def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
             # against a number build_scan_rows() below will never actually render that many
             # of, risking a false-positive refusal (or worse, a false-negative pass) against
             # max_scan_list_channels.
-            channels=(
-                zone.scan_channels if zone.scan_channels is not None
-                else [c for c in zone.channels if c.mode == "FM" and not c.listen_only]
-            ),
+            channels=zone.scan_members(),
         )
         for zone in codeplug.zones + codeplug.extra_scan_lists
         if zone.scan_list

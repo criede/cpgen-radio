@@ -10046,3 +10046,12 @@ entry that says so instead (see #11).
      is MCC + 999 per BrandMeister's wiki; the MCC comes from the country's own 6-digit
      repeater ids (MCC + 3), not the operator's id (German ids start 262, 263 or 264) and
      not a hand-written MCC table. A configured value always wins.
+
+600. Scan lists over `max_scan_list_channels` are cut by `_cut_to_fit()`, the same
+     coverage-share-then-distance rule as a full zone (owner: "Scanlisten, wenn zu gross,
+     nach gleichen kriterien wie Kanäle in einer Zone kürzen"), replacing the spread-axis
+     order for DOK/Distrikt zones and the first-N cut for single-point geo-zones. The cut
+     only removes scan membership, never zone membership. `GeneratedZone.scan_members()` is
+     the one member rule for every writer and the live status bar. GPS roaming flags are
+     dropped in `generate_zones()` for a model without `max_gps_roaming_zones` (owner:
+     "Hytera kann kein GPS-Roaming").
