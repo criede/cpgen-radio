@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radios without analog APRS (Hytera, RadioFoundry MD-380/RT3) keep the band plan's APRS
+  channel as a listening channel; the PDF notes below the table that the radio itself sends
+  no position reports and decodes no APRS.
+
 - Scan lists over the device's member limit are now cut by the same rule as a full zone
   (coverage share, then distance) for geo, DOK and Distrikt zones; the cut channels stay in
   the zone. The status bar counted every zone channel as a scan-list member (136/31 on a

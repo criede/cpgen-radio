@@ -43,7 +43,8 @@ codeplug first, then "Open File" with the YAML, check and write.
 - No scan lists: the radio scans a zone. DMR roaming zones are offered (no GPS roaming): the
   radio keeps the roaming flag of each zone in its settings, not in the codeplug, so the YAML
   import drops it and only cpgen's own transfer sets it (below). Only FM APRS goes into the
-  file (the MD-380 gets none, "No APRS RX"); how the radio sends its position is a radio
+  file (the MD-380 gets no APRS configuration, "No APRS RX", but keeps the band plan's APRS
+  channel for listening - the PDF says so); how the radio sends its position is a radio
   setting: "Send APRS via" in the codeplug's settings (Analog (FM), DMR (BrandMeister) or
   both, default analog), set by cpgen's transfer. Over DMR the destination is BrandMeister's
   APRS talkgroup from the APRS talkgroups tab, or without an entry the gateway of the

@@ -10055,3 +10055,10 @@ entry that says so instead (see #11).
      the one member rule for every writer and the live status bar. GPS roaming flags are
      dropped in `generate_zones()` for a model without `max_gps_roaming_zones` (owner:
      "Hytera kann kein GPS-Roaming").
+
+601. A radio without analog APRS (`analog_aprs` False: Hytera, RadioFoundry MD-380/RT3)
+     keeps the band plan's "APRS 2M"/"APRS 70CM" channels as listening channels; only the
+     APRS configuration is left out. Owner choice, overturning the earlier "auf Hytera keine
+     APRS-Frequenzen als Kanal anlegen": the PDF listed the channel while the files had none.
+     The PDF now prints a note below every table holding such a channel (snapshot row flag
+     `aprs_listen_only`). The VR-N76 still drops them for its fixed APRS slot.

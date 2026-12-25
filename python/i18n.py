@@ -3375,4 +3375,10 @@ _CATALOG_EN: dict[str, str] = {
     "entfernte Kanäle herausgenommen; sie bleiben in der Zone.":
         "Scan list '{name}' had {total} channels (limit {limit}) - removed the {count} farthest "
         "channels; they stay in the zone.",
+    "Hinweis: Dieses Gerät beherrscht kein analoges APRS. Der APRS-Kanal dient nur "
+    "zum Mithören der APRS-Frequenz - das Gerät selbst sendet keine Positionsmeldungen "
+    "und wertet empfangene APRS-Meldungen nicht aus.":
+        "Note: this radio has no analog APRS. The APRS channel is only for listening to the "
+        "APRS frequency - the radio itself sends no position reports and does not decode "
+        "received APRS messages.",
 }

@@ -6020,7 +6020,7 @@ def _sync_channel_category(
     # name) BEFORE any overwriting/renaming starts, rather than reacting to the collision it
     # would otherwise cause. CONFIRMED LIVE root cause of every Analog Channel collision seen
     # this session: Hytera CPS always keeps a factory-default "APRS 70CM" channel this project
-    # deliberately never generates (see hytera.py's own exclude_aprs_channels), sitting at
+    # then never generated (it does since DECISIONS #601, as a listening channel), sitting at
     # position 0 with no counterpart in `values` at all - which shifts every later position's
     # own name comparison off by one (existing[i+1] == values[i] for every i in the real
     # data), so the overwrite loop below tries to rename position 0 to values[0].name, which
@@ -6096,8 +6096,8 @@ def _sync_channel_category(
                 # CONFIRMED LIVE, explicitly requested: the actual root cause behind almost
                 # every one of these collisions is a pure position-vs-name misalignment, not a
                 # genuine duplicate - e.g. Hytera CPS always keeps a factory-default "APRS
-                # 70CM" Analog Channel this project deliberately never generates (see
-                # hytera.py's own exclude_aprs_channels), sitting at position 0 with no
+                # 70CM" Analog Channel this project then never generated (it does since
+                # DECISIONS #601), sitting at position 0 with no
                 # counterpart in `values` at all, which throws every later position's own
                 # name comparison off by one. `target.name` almost always already exists
                 # verbatim somewhere LATER in the existing list (not yet reached/renamed by

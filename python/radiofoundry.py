@@ -67,7 +67,7 @@ from dataclasses import dataclass
 import codeplug as codeplug_module
 import opengd77
 import qdmr
-from codeplug import Codeplug, is_roaming_channel, is_swl_callsign, is_synthetic_aprs_channel
+from codeplug import Codeplug, is_roaming_channel, is_swl_callsign
 
 # The qdmr YAML file the Codeplug Editor opens ("Open File"), and the import notes next to it.
 CODEPLUG_FILENAME = "radiofoundry-codeplug.yaml"
@@ -235,16 +235,6 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str,
     return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign), "aprs": aprs}
 
 
-def _drop_aprs_channels(codeplug: Codeplug) -> None:
-    """For a radio without FM APRS (model.analog_aprs False): no "APRS 2M"/"APRS 70CM"
-    channels. Done on the codeplug itself, before the tables, the limit check and the PDF,
-    so all of them count what the file really holds."""
-    codeplug.channels = [channel for channel in codeplug.channels if not is_synthetic_aprs_channel(channel)]
-    for zone in codeplug.zones:
-        zone.channels = [channel for channel in zone.channels if not is_synthetic_aprs_channel(channel)]
-    codeplug.zones = [zone for zone in codeplug.zones if zone.channels]
-
-
 def _drop_aprs_configuration(document: dict) -> None:
     document.pop("positioning", None)
     for entry in document.get("channels", []):
@@ -263,9 +253,9 @@ class RadioFoundry:
         model = self.config.resolved_model()
         if model.status != STATUS_SUPPORTED:
             warnings.warn(f"RadioFoundry lists the {model.name} as {model.status}: check the codeplug on the radio.")
+        # Without FM APRS the "APRS 2M"/"APRS 70CM" channels stay as listening channels
+        # (owner, DECISIONS #601); only the APRS configuration goes.
         analog_aprs = model.analog_aprs
-        if not analog_aprs:
-            _drop_aprs_channels(codeplug)
         opengd77.OpenGD77(self.config).build_codeplug(codeplug)
         document = qdmr.build_document(codeplug)
         if not analog_aprs:

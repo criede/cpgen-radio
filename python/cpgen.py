@@ -83,6 +83,7 @@ from codeplug import (
     GeneratedChannel,
     GeneratedZone,
     is_roaming_channel,
+    is_synthetic_aprs_channel,
     is_swl_callsign,
     model_has_dmr,
     sanitize_zone_name,
@@ -622,6 +623,9 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "location_estimated": repeater.location_estimated,
             "roaming_lists": roaming_list_names_by_channel_id.get(id(channel), []),
             "scan_lists": scan_list_names_by_channel_id.get(id(channel), []),
+            # A band-plan APRS channel on a radio without FM APRS: the PDF notes it is only
+            # for listening (DECISIONS #601).
+            "aprs_listen_only": not getattr(model, "analog_aprs", True) and is_synthetic_aprs_channel(channel),
         }
 
     def group_row(name: str, kind: str, channels) -> dict:

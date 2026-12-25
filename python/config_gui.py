@@ -13415,12 +13415,9 @@ class CodeplugWidget(QScrollArea):
         """Hides the analog-APRS identity_form rows (SSID + symbol table/code/picker) for a
         model whose own `analog_aprs` field is False (today: every Hytera model) - explicitly
         requested: "Hytera kann kein analoges APRS". Called from _refresh_model_capabilities()
-        on every model change. Matches the generation pipeline:
-        hytera.py passes exclude_aprs_channels to cpsprogrammer.build_channel_rows(),
-        deliberately dropping the "APRS 2M"/"APRS 70CM" calling channels every other
-        manufacturer's own codeplug keeps (see hytera.py's own module docstring) - these
-        fields configure exactly those channels' own SSID/symbol and would silently do
-        nothing on a Hytera codeplug. Hidden rather than cleared, same reasoning as
+        on every model change. Such a radio keeps the "APRS 2M"/"APRS 70CM" channels only
+        for listening (DECISIONS #601) - these fields configure APRS identity and would
+        silently do nothing on it. Hidden rather than cleared, same reasoning as
         aprs_talkgroups_override right above: switching back to AnyTone/OpenGD77 brings a
         previously-entered value straight back instead of losing it."""
         if self._aprs_ssid_label is not None:

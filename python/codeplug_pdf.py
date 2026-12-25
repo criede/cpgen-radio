@@ -74,6 +74,7 @@ def _combine_frequency_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
             # always looking at that SAME zone's own derived roaming/scan list anyway.
             "roaming": any(row.get("roaming_lists") for row in group),
             "scan": any(row.get("scan_lists") for row in group),
+            "aprs_listen_only": any(row.get("aprs_listen_only") for row in group),
         })
     return combined
 
@@ -564,6 +565,20 @@ def generate_codeplug_pdf(
         lines = (lines[:-1] + [last]) if lines else [last]
         return lines, font_size
 
+    def draw_note(text: str, y: float) -> float:
+        """A small wrapped note right below a table."""
+        lines = simpleSplit(text, "Cpgen", 6.5, sum(c[1] for c in columns) - 4)
+        if y - 9 * len(lines) < 32:
+            finish_page()
+            y = header(tr("Tabellen aller Zonen und Listen"))
+        canvas.setFont("Cpgen", 6.5)
+        canvas.setFillColor(colors.HexColor("#475467"))
+        for line in lines:
+            canvas.drawString(34, y - 8, line)
+            y -= 9
+        canvas.setFillColor(colors.black)
+        return y - 2
+
     def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float, mark_key: str | None = None) -> float:
         table_rows = _combine_frequency_rows(rows)
         index = 0
@@ -626,6 +641,12 @@ def generate_codeplug_pdf(
             if index < len(table_rows):
                 finish_page()
                 y = header(tr("{title} (Fortsetzung)").format(title=title_text))
+        if any(row.get("aprs_listen_only") for row in table_rows):
+            y = draw_note(tr(
+                "Hinweis: Dieses Gerät beherrscht kein analoges APRS. Der APRS-Kanal dient nur "
+                "zum Mithören der APRS-Frequenz - das Gerät selbst sendet keine Positionsmeldungen "
+                "und wertet empfangene APRS-Meldungen nicht aus."
+            ), y)
         # A gap before whatever comes next - without it, a caller chaining several tables
         # onto the same page (see the "Tabellen aller Zonen und Listen" loop below) would
         # draw the next table's own title flush against this one's last row, overlapping it.
