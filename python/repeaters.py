@@ -92,9 +92,11 @@ NETWORK_KEYWORDS = {
 # network instead of its mode when the repeater is part of one. Keys detected via
 # NETWORK_KEYWORDS/BrandMeister-device-presence above come from radioid.net's DMR-only
 # "ipsc_network" field, hence "DMR" - including FM_FUNKNETZ_DMR, matched from that same
-# DMR-specific field. EchoLink/IRLP/AllStar/WIRES-X come from RepeaterBook's analog
-# link-node columns, hence "FM"; "FM-Funknetz" from its own dashboard is an FM network
-# (owner: "FM-Funknetz ist kein DMR-Netz") and goes onto the FM channel.
+# DMR-specific field. EchoLink/IRLP/AllStar come from RepeaterBook's analog link-node
+# columns, hence "FM"; "FM-Funknetz" from its own dashboard is an FM network (owner:
+# "FM-Funknetz ist kein DMR-Netz") and goes onto the FM channel. WIRES-X is C4FM, never FM
+# (owner: "wires-x ist immer c4fm, kein fm", DECISIONS #620): a repeater with a Wires node
+# gets the C4FM mode too (_modes_from_repeaterbook()), and the network sits on that channel.
 NETWORK_MODES = {
     "BrandMeister": "DMR",
     "DMR+": "DMR",
@@ -108,19 +110,10 @@ NETWORK_MODES = {
     "EchoLink": "FM",
     "IRLP": "FM",
     "AllStar": "FM",
-    "WIRES-X": "FM",
+    "WIRES-X": "C4FM",
     # D-Star's callsign-routing network - what EchoLink is for FM (DECISIONS #452).
     "ircDDB": "D-Star",
 }
-
-# A network tagged onto a NETWORK_MODES mode it doesn't actually require real hardware
-# support for - only WIRES-X: it's a Yaesu System Fusion (C4FM) feature, but RepeaterBook's
-# "Wires Node" link-node column (see _networks_from_repeaterbook()) is independent of the
-# repeater's own YSF/C4FM mode flag, so NETWORK_MODES still attaches it to the plain "FM"
-# channel. A device with no C4FM hardware at all can't meaningfully participate in WIRES-X
-# regardless of that "FM" tagging - see codeplug._build_channels(), which excludes it there
-# rather than mislabeling an ordinary FM channel as WIRES-X-specific.
-NETWORK_REQUIRES_MODE = {"WIRES-X": "C4FM"}
 
 # Short forms for an FM repeater's own link-node networks, used only when a single physical
 # FM repeater is a member of MORE than one of them at once - codeplug._build_channels() then
@@ -136,7 +129,6 @@ FM_NETWORK_ABBREVIATIONS = {
     "EchoLink": "EL",
     "IRLP": "IRLP",
     "AllStar": "AS",
-    "WIRES-X": "WX",
     "FM-Funknetz": "FN",
 }
 
@@ -147,6 +139,7 @@ FM_NETWORK_ABBREVIATIONS = {
 CHANNEL_LABEL_ABBREVIATIONS = {
     **FM_NETWORK_ABBREVIATIONS,
     "BrandMeister": "BM",
+    "WIRES-X": "WX",
     FM_FUNKNETZ_DMR: "FN",
     "freeDMR": "FDMR",
     "ircDDB": "IRC",
@@ -2335,8 +2328,8 @@ def _modes_from_repeaterbook(record: dict[str, Any]) -> set[str]:
         modes.add("NXDN")
     if _truthy(record.get(RB_P25)):
         modes.add("P25")
-    if _truthy(record.get(RB_YSF)):
-        modes.add("C4FM")
+    if _truthy(record.get(RB_YSF)) or _has_node(record.get(RB_WIRES)):
+        modes.add("C4FM")  # a Wires node is C4FM even without the YSF flag (DECISIONS #620)
     if _truthy(record.get(RB_M17)):
         modes.add("M17")
     if _truthy(record.get(RB_TETRA)):

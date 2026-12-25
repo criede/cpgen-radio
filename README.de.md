@@ -106,6 +106,8 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
   Farbcode steht: `DB0FHC-70BMDMR+` (das Funkgerät macht zwischen beiden keinen Unterschied).
   Das FM-Funknetz ist ein FM-Netz und kommt an den FM-Kanal; nur ein
   DMR-Relais, dessen DMR-Netzfeld bei radioid.net es nennt, bekommt einen eigenen DMR-Kanal „FN“.
+  WIRES-X ist immer C4FM, nie FM: es kommt an den C4FM-Kanal (`DB0ABC-70WIRES-X`), ein Gerät
+  ohne C4FM bekommt keinen WIRES-X-Kanal.
 - Quelleinträge, die kein Funkgerät nutzen kann, bekommen keinen Kanal (Log-Zeile): ein
   analoger Eintrag auf der 2-m-APRS-Frequenz (ein Digipeater) und ein Eintrag, dessen Ablage
   nicht zum Bandplan passt, wenn dasselbe Rufzeichen einen passenden Eintrag mit gleicher

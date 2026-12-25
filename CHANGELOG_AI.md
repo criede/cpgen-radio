@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- WIRES-X is a C4FM network, never FM: a repeater with a WIRES-X node gets a C4FM channel
+  named after it (`DB0ABC-70WIRES-X`) instead of a WIRES-X label on its FM channel.
 - Every radio now records whether its EU declaration of conformity covers business radio
   (README device table): AnyTone, OpenGD77 and RadioFoundry radios do not, Hytera is taken
   as approved, the VR-N76 is unknown. Groundwork for the business radio transmit warning.

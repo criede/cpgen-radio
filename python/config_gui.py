@@ -1891,7 +1891,7 @@ BAND_SUGGESTIONS = [label for _low, _high, label in repeaters.BANDS]
 MODE_SUGGESTIONS = ["FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA"]
 NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # Only the DMR-mode networks (repeaters.NETWORK_MODES), not FM-mode link systems like
-# EchoLink/IRLP/AllStar/WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
+# EchoLink/IRLP/AllStar or C4FM's WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
 MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]

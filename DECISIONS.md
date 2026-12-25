@@ -10234,3 +10234,12 @@ entry that says so instead (see #11).
      `declared` without a model-specific DoC (none was found for PD755/785/985; the HP78x
      successor's DoC lists EN 300 113/086). This overrides #618's "only with the real DoC
      in hand" for Hytera alone; every other radio still needs its DoC.
+
+620. **WIRES-X is C4FM, never FM (owner).** "wires-x ist immer c4fm, kein fm".
+     `repeaters.NETWORK_MODES["WIRES-X"]` is "C4FM", and a RepeaterBook record with a Wires
+     node gets the C4FM mode even without its YSF flag. This replaces the old workaround
+     (`NETWORK_REQUIRES_MODE`, network on the FM channel, dropped on radios without C4FM):
+     the network now simply lives on the C4FM channel, so an FM/DMR-only radio gets no
+     WIRES-X channel, and its FM channel of the same repeater carries no WIRES-X label.
+     WX leaves the combined FM-network abbreviations (#-joined EL/AS/IRLP/FN only) and
+     stays a channel-name abbreviation.

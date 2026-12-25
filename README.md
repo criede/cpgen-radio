@@ -98,7 +98,9 @@ your zones - also from outside the area's border.
   So does a DMR repeater listed on several networks with the same color code:
   `DB0FHC-70BMDMR+` (the radio makes no difference between the two).
   FM-Funknetz is an FM network and goes onto the FM channel; only a DMR repeater whose
-  radioid.net network field names it gets its own DMR channel "FN".
+  radioid.net network field names it gets its own DMR channel "FN". WIRES-X is always C4FM,
+  never FM: it goes onto the C4FM channel (`DB0ABC-70WIRES-X`), and a radio without C4FM
+  gets no WIRES-X channel.
 - Source entries no radio can use get no channel (log line): an analog entry on the 2 m
   APRS frequency (a digipeater), and an entry whose shift does not match the band plan when
   the same callsign has a matching entry sharing its output or input (a typo).

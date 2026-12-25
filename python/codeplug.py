@@ -133,7 +133,6 @@ from repeaters import (
     CHANNEL_LABEL_ABBREVIATIONS,
     FM_NETWORK_ABBREVIATIONS,
     NETWORK_MODES,
-    NETWORK_REQUIRES_MODE,
     Repeater,
     _fm_network_sort_key,
     channel_bandwidth_khz,
@@ -2332,7 +2331,7 @@ def _build_channels(
     for that mode (per repeaters.NETWORK_MODES), one channel per such network instead of
     a single mode-only channel - so a repeater on several networks gets several channels.
     The one exception: an FM repeater (same frequency) on SEVERAL of its own link-node
-    networks (EchoLink/IRLP/AllStar/WIRES-X) gets a single combined channel instead - unlike
+    networks (EchoLink/IRLP/AllStar) gets a single combined channel instead - unlike
     DMR's own networks (BrandMeister/DMR+/...), which normally differ in color code/talkgroup
     structure and so still need their own channel each, FM's link-node networks are all the
     same plain analog channel underneath, just bridged to a different backend - explicitly
@@ -2343,10 +2342,9 @@ def _build_channels(
     repeaters._fm_network_sort_key().
     A mode is only used if both the caller's own filter (if any) and the device itself
     (model.modes) support it - the device is a hard limit even with no filter configured,
-    since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful. A network
-    whose real hardware requirement the device lacks (repeaters.NETWORK_REQUIRES_MODE - e.g.
-    WIRES-X needs C4FM even though it's tagged onto the "FM" channel) is excluded the same
-    way, falling back to a plain, unlabeled channel for that mode instead. A repeater whose
+    since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful - so a
+    WIRES-X repeater (a C4FM network, DECISIONS #620) gets no channel on such a radio
+    unless it has FM too, and that FM channel carries no WIRES-X label. A repeater whose
     band the device's own RF hardware doesn't cover at all (model.bands, e.g. a 2m/70cm-only
     handheld and a 23cm repeater) is skipped entirely, regardless of any mode/network filter
     - a frequency outside the device's actual RF range isn't just unhelpful like an
@@ -2400,7 +2398,7 @@ def _build_channels(
             mode_networks = sorted(
                 n
                 for n in repeater.networks
-                if NETWORK_MODES.get(n) == mode and NETWORK_REQUIRES_MODE.get(n, mode) in device_modes
+                if NETWORK_MODES.get(n) == mode
             )
             if mode == "FM" and len(mode_networks) > 1:
                 # Fixed order, not alphabetical - explicitly requested: "wenn FM netzwerk im
