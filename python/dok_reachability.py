@@ -56,6 +56,11 @@ class ShippedCell:
     # Every callsign/band the build knew: one not in here was not decided by the build.
     known: frozenset[str]
     as_of: str
+    # Coverage share counts (owner: "den flächenanteil bei der vorberechnung
+    # berücksichtigen", DECISIONS #605): the cell's H3 support cell count and, per reachable
+    # key, (cells reaching it, their mean quality %). Empty in a list built before them.
+    cell_count: int = 0
+    counts: dict[str, tuple[int, float]] | None = None
 
 
 def repeater_band_key(repeater: Any) -> str:
@@ -84,6 +89,9 @@ def _load(path: Path) -> tuple[dict[str, ShippedCell], dict[str, Any]]:
         cells = {
             str(digest): ShippedCell(
                 frozenset(known_list[int(index)] for index in entry["reachable"]), known, as_of,
+                int(entry.get("cell_count", 0)),
+                {known_list[int(index)]: (int(reached), float(mean))
+                 for index, reached, mean in entry.get("counts") or []},
             )
             for digest, entry in dict(data["cells"]).items()
         }
@@ -102,8 +110,10 @@ def shipped_sources(path: Path = DEFAULT_PATH) -> frozenset[str]:
 
 
 def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], known: Iterable[str]) -> None:
-    """`cells`: {digest: {"doks": [...], "reachable": [band keys]}}. Reachable keys are stored
-    as indexes into the sorted `known` list (a few hundred KB instead of several MB)."""
+    """`cells`: {digest: {"doks": [...], "reachable": [band keys], optional "cell_count" and
+    "counts": {band key: [reached cells, mean quality]}}}. Keys are stored as indexes into
+    the sorted `known` list (a few hundred KB instead of several MB). The counts are an
+    addition to FORMAT 1: an older reader ignores them."""
     import source_cache
 
     known_list = sorted(set(known) | {key for cell in cells.values() for key in cell["reachable"]})
@@ -116,6 +126,10 @@ def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], kn
             digest: {
                 "doks": sorted(cell["doks"]),
                 "reachable": sorted(index[key] for key in set(cell["reachable"])),
+                **({"cell_count": int(cell["cell_count"]),
+                    "counts": sorted([index[key], int(value[0]), round(float(value[1]), 1)]
+                                     for key, value in cell["counts"].items() if key in index)}
+                   if cell.get("counts") is not None else {}),
             }
             for digest, cell in sorted(cells.items())
         },
@@ -129,7 +143,12 @@ def read_expanded(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]]
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     known = [str(key) for key in data["known"]]
     cells = {
-        str(digest): {"doks": list(entry["doks"]), "reachable": [known[int(i)] for i in entry["reachable"]]}
+        str(digest): {
+            "doks": list(entry["doks"]), "reachable": [known[int(i)] for i in entry["reachable"]],
+            **({"cell_count": int(entry["cell_count"]),
+                "counts": {known[int(i)]: [int(n), float(m)] for i, n, m in entry["counts"]}}
+               if "counts" in entry else {}),
+        }
         for digest, entry in dict(data["cells"]).items()
     }
     return dict(data.get("meta") or {}), cells, known
@@ -179,6 +198,29 @@ def compute_cell(
         elevations, cache_dir, minimum_quality_percent=quality,
         progress=progress, cancel_event=cancel_event, use_shipped=use_shipped,
     )
+
+
+def cell_coverage_counts(
+    cell: list[tuple[float, float]], reachable: list[Any], assumptions: Any, quality: float,
+    elevations: Any, cache_dir: Path,
+) -> tuple[int, dict[str, list[float]]]:
+    """(support cell count, {band key: [cells reaching it, mean quality]}) of one OV cell,
+    from radiohorizon_zones.coverage_shares() - what a DOK zone's coverage share sums up at
+    runtime instead of computing it (radiohorizon_zones._shipped_coverage_shares())."""
+    import radiohorizon_zones
+
+    shares = radiohorizon_zones.coverage_shares(
+        [[cell]], reachable, assumptions.repeater_station, assumptions.radio_station,
+        assumptions.repeater_height_m, assumptions.radio_height_m, elevations, cache_dir,
+        minimum_quality_percent=quality, use_shipped=False,
+    ) or {}
+    cell_count = radiohorizon_zones.zone_support_cell_count([cell])
+    counts: dict[str, list[float]] = {}
+    for repeater in reachable:
+        share = shares.get(radiohorizon_zones.coverage_share_key(repeater))
+        if share is not None:
+            counts[repeater_band_key(repeater)] = [round(share[0] * cell_count), share[1]]
+    return cell_count, counts
 
 
 def countries_in_reach(ov_sites: list[Any], cache_dir: Path) -> list[str]:
@@ -246,6 +288,8 @@ def build(
     meta = {
         "built": datetime.date.today().isoformat(),
         "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
+        # Lists without coverage counts are rebuilt, not resumed (DECISIONS #605).
+        "coverage_counts": 1,
         "minimum_quality_percent": quality,
         "repeater_height_m": assumptions.repeater_height_m,
         "radio_height_m": assumptions.radio_height_m,
@@ -281,9 +325,13 @@ def build(
             members, cell, repeaters, assumptions, quality, elevations, cfg.cache_dir,
             use_shipped=False, progress=lambda message: print(message, flush=True),
         )
+        reachable = [*result.inside_repeaters, *result.accepted_outside_repeaters]
+        cell_count, counts = cell_coverage_counts(cell, reachable, assumptions, quality, elevations, cfg.cache_dir)
         done[digest] = {
             "doks": members,
-            "reachable": [repeater_band_key(r) for r in (*result.inside_repeaters, *result.accepted_outside_repeaters)],
+            "reachable": [repeater_band_key(r) for r in reachable],
+            "cell_count": cell_count,
+            "counts": counts,
         }
         write(Path(out), meta, done, known)
         if due() or position == len(cells):

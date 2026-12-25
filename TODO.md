@@ -702,6 +702,9 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   callsign landed in the settings area; not yet listened on air. DOK zones are not cut to the
   radio's 80 channels yet (with C4FM three of the owner's went to 84-86): see the zone
   overflow item below.
+- [x] Show which channels a zone cut dropped: the zone list's tooltip under "Zonen im
+  Codeplug" names them, for the zone and for its scan list (owner: "Transparent machen,
+  welche Kanäle weggefallen sind, z.B. bei Mouse-Over").
 - [ ] Firmware update from the codeplug viewer and the menu: RadioFoundry (debug link FOTA
   0x2B, where built) and OpenGD77.
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so
@@ -725,7 +728,9 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     D168UV, VR-N76.
 - [x] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
   zone type (geo, DOK, Distrikt). Done (owner chose "Beides": coverage share default,
-  distance as zone setting; DECISIONS #596). The share is not free after all: the
+  distance as zone setting; DECISIONS #596). Since DECISIONS #604/#605 the share uses the
+  selection's fine cells and path losses, and the shipped DOK list carries per-cell counts
+  (filled by the next build on main). Before that the share was not free: the
   precomputation never evaluates inside repeaters and stops at the first reaching cell, so
   `coverage_shares()` computes the full grid for a full zone once and caches it. A zone is an area with varying quality: proposals needed
   (best / worst / mean quality over the zone's hexagons, the count of hexagons reaching the
@@ -761,6 +766,11 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     board can (`AM_RX` on DM-32UV, DM-1801 Pro, D578UV, DM-36; GD-88 unfinished; not on
     RT3S/MD-380/DM-1701/MD-9600; untested on a radio). OpenGD77: no AM (AT1846S). VR-N76:
     AM 108-136 receive; per-channel AM over Bluetooth to check in `vgc_bluetooth.py`.
+  - D578 versions (second pass): only the D578UV Plus / III Plus with the D578UVII firmware
+    V2.xx have the airband bank (100 channels, no zones; V2.02 raised the AM upper limit to
+    145 MHz). D578UV Pro / III Pro and the plain D578UV: none (BridgeCom comparison table).
+    D890UV: up to 16 AM zones of 31 members (dmr-tools); channel count 100 or 256, unclear.
+    So a capability per model, never per manufacturer; the D578 CSV export format is unknown.
   - The owner's assumption is wrong for the D890UV: the real `AMZone.CSV` has 7 AM zones,
     members may repeat across zones. D578UV: one flat list.
   - Data: openAIP exports (`s3.openaip.net/openaip-system-exports/de_apt.json`, no key,

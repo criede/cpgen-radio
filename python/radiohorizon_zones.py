@@ -582,8 +582,11 @@ class _CandidatePlanCache:
     def __init__(
         self, cache_dir: Path, support_cells: Sequence[_SupportCell],
         support_elevation_array: np.ndarray, repeater_height_mm: int, radio_height_mm: int,
-        maximum_path_loss_db: float,
+        maximum_path_loss_db: float, keep_unused: bool = False,
     ):
+        # coverage_shares() touches a different repeater set than the selection of the same
+        # zone (same file): it must not drop the selection's entries on flush.
+        self._keep_unused = keep_unused
         payload = {
             "cache_version": CANDIDATE_PLAN_CACHE_VERSION,
             "algorithm_version": ALGORITHM_VERSION,
@@ -696,8 +699,9 @@ class _CandidatePlanCache:
         with self._lock:
             if not self._dirty and set(self._used) == set(self._loaded):
                 return
-            data = {"cache_version": CANDIDATE_PLAN_CACHE_VERSION, "entries": dict(self._used)}
-            self._loaded = dict(self._used)
+            entries = {**self._loaded, **self._used} if self._keep_unused else dict(self._used)
+            data = {"cache_version": CANDIDATE_PLAN_CACHE_VERSION, "entries": entries}
+            self._loaded = dict(entries)
             self._dirty = False
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -2065,8 +2069,88 @@ def prewarm_repeater_cells_via_rust(
     )
 
 
+@dataclass
+class _ZoneLinkGrid:
+    """A zone's fixed H3 support cells with their terrain heights, the link budget and the
+    plan cache - the one setup select_repeaters_for_zone() and coverage_shares() share, so
+    the coverage share reuses the selection's plans and path losses (same cells, same plan
+    cache digest, DECISIONS #604)."""
+
+    cells: list[_SupportCell]
+    lats: np.ndarray
+    lons: np.ndarray
+    elevations: np.ndarray
+    lowest_elevation_m: float
+    highest_elevation_m: float
+    repeater_height_mm: int
+    radio_height_mm: int
+    repeater_tx_eirp_dbm: float
+    radio_rx_gain_db: float
+    radio_rx_sensitivity_dbm: float
+    radio_tx_eirp_dbm: float
+    repeater_rx_gain_db: float
+    repeater_rx_sensitivity_dbm: float
+    maximum_path_loss_db: float
+    plan_cache: "_CandidatePlanCache"
+
+    @classmethod
+    def build(
+        cls, support_cells: list[_SupportCell], elevations: Any,
+        repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+        repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
+        cache_dir: Path, keep_unused_plans: bool = False,
+    ) -> "_ZoneLinkGrid":
+        lats = np.array([cell.lat for cell in support_cells])
+        lons = np.array([cell.lon for cell in support_cells])
+        points = list(zip(lats.tolist(), lons.tolist()))
+        batch_elevation = getattr(elevations, "elevation_profile", None)
+        heights = (
+            list(batch_elevation(points)) if batch_elevation is not None
+            else [elevations.elevation(lat, lon) for lat, lon in points]
+        )
+        available = [value for value in heights if value is not None]
+        if not available:
+            raise ValueError("No terrain elevation is available for any zone support point")
+        elevation_array = np.array([float(value) if value is not None else np.nan for value in heights])
+        repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
+        radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+        # Fixed for the whole zone (stations never vary per cell or candidate) - computed
+        # once instead of for every one of possibly millions of quality cells.
+        repeater_tx_eirp_dbm = repeater_station.eirp_dbm()
+        radio_rx_gain_db = radio_station.receive_system_gain_db()
+        radio_rx_sensitivity_dbm = radio_station.receiver_sensitivity_dbm
+        radio_tx_eirp_dbm = radio_station.eirp_dbm()
+        repeater_rx_gain_db = repeater_station.receive_system_gain_db()
+        repeater_rx_sensitivity_dbm = repeater_station.receiver_sensitivity_dbm
+        # The link-budget-vs-free-space-loss "conservative upper bound" of gate 2
+        # (_plan_candidate_cells()).
+        maximum_path_loss_db = min(
+            repeater_tx_eirp_dbm + radio_rx_gain_db - radio_rx_sensitivity_dbm
+            - minimum_quality_percent / 5.0,
+            radio_tx_eirp_dbm + repeater_rx_gain_db - repeater_rx_sensitivity_dbm
+            - minimum_quality_percent / 5.0,
+        )
+        return cls(
+            support_cells, lats, lons, elevation_array, min(available), max(available),
+            repeater_height_mm, radio_height_mm, repeater_tx_eirp_dbm, radio_rx_gain_db,
+            radio_rx_sensitivity_dbm, radio_tx_eirp_dbm, repeater_rx_gain_db,
+            repeater_rx_sensitivity_dbm, maximum_path_loss_db,
+            _CandidatePlanCache(cache_dir, support_cells, elevation_array, repeater_height_mm,
+                                radio_height_mm, maximum_path_loss_db, keep_unused_plans),
+        )
+
+    def quality(self, path_losses: np.ndarray) -> np.ndarray:
+        """Worse of both directions' quality (%) per path loss."""
+        return np.minimum(
+            _direction_quality_percent_batch(path_losses, self.repeater_tx_eirp_dbm, self.radio_rx_gain_db,
+                                             self.radio_rx_sensitivity_dbm),
+            _direction_quality_percent_batch(path_losses, self.radio_tx_eirp_dbm, self.repeater_rx_gain_db,
+                                             self.repeater_rx_sensitivity_dbm),
+        )
+
+
 # Bump when coverage_shares()' result changes meaning for the same inputs.
-COVERAGE_SHARE_CACHE_VERSION = 1
+COVERAGE_SHARE_CACHE_VERSION = 2
 
 
 def coverage_shares(
@@ -2082,6 +2166,7 @@ def coverage_shares(
     minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
     progress: Callable[[str], None] | None = None,
     cancel_event: threading.Event | None = None,
+    use_shipped: bool = True,
 ) -> dict[str, tuple[float, float]] | None:
     """Per repeater (_repeater_key()): (coverage share, mean quality) over the zone - the
     share of the zone's hexagons that reach it at `minimum_quality_percent` both ways, and
@@ -2089,30 +2174,29 @@ def coverage_shares(
     cut_full_zones_by "coverage", DECISIONS #596): owner, "Die, die von am wenigsten
     Sechsecken erreicht werden in der zone?".
 
-    Not a by-product of select_repeaters_for_zone(): that stops at the first reaching cell
-    and never evaluates inside repeaters at all. So this runs every repeater against every
-    cell, once per zone, and caches the result (geometry, repeaters, stations, heights,
-    quality). The grid is adaptive_hex_grid_resolution() of the whole zone's area, as the
-    hex-grid display uses, so a large zone costs about as many cells as a small one. Missing
-    links go to Rust in one run; a repeater whose links stay missing (no Rust binary, no
-    elevation) has no entry. None: nothing to rank by (cached_only() and no cached result,
+    The same fixed H3_RESOLUTION cells, plans and path-loss cache as
+    select_repeaters_for_zone() (_ZoneLinkGrid, DECISIONS #604): an outside repeater's
+    links are mostly there already; inside repeaters, which the selection never evaluates,
+    get theirs in the same Rust run. Cells gate 2 excludes count as not reached. Cached per
+    zone (geometry, repeaters, stations, heights, quality); a repeater whose links stay
+    missing (no Rust binary, no elevation) has no entry. None: nothing to rank by (cached_only() and no cached result,
     or no cell at all) - the caller falls back to distance."""
-    resolution = adaptive_hex_grid_resolution(sum(zone_area_km2(list(p)) for p in parts))
-    cells: dict[str, _SupportCell] = {}
-    for polygons in parts:
-        for cell in support_cells_for_polygons(list(polygons), resolution=resolution):
-            cells.setdefault(cell.cell_id, cell)
+    polygons = _normalized_polygons([list(polygon) for part in parts for polygon in part])
     usable = [
         repeater for repeater in repeaters
         if getattr(repeater, "latitude", None) is not None and getattr(repeater, "longitude", None) is not None
         and float(getattr(repeater, "rx_frequency", 0.0) or 0.0) > 0
     ]
-    if not cells or not usable:
+    if not polygons or not usable:
         return None
-    cell_list = [cells[key] for key in sorted(cells)]
+    _area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
+    support_cells = _support_cells(area, normalized, origin_lat, origin_lon)
+    if not support_cells:
+        return None
     payload = {
         "cache_version": COVERAGE_SHARE_CACHE_VERSION, "algorithm_version": ALGORITHM_VERSION,
-        "cells": [cell.cell_id for cell in cell_list],
+        "h3_resolution": H3_RESOLUTION,
+        "cells": hashlib.sha256(",".join(cell.cell_id for cell in support_cells).encode("utf-8")).hexdigest(),
         "repeater_keys": sorted({_repeater_key(repeater) for repeater in usable}),
         "repeater_station": _station_cache_payload(repeater_station),
         "radio_station": _station_cache_payload(radio_station),
@@ -2128,64 +2212,66 @@ def coverage_shares(
             return {key: (float(value[0]), float(value[1])) for key, value in cached["shares"].items()}
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    if use_shipped:
+        shipped = _shipped_coverage_shares(
+            polygons, usable, repeater_station, radio_station, repeater_height_m, radio_height_m,
+            minimum_quality_percent,
+        )
+        if shipped is not None:
+            return shipped
     if getattr(_cached_only_context, "active", False):
         return None
     report = progress or (lambda _message: None)
-    evaluators: list[RepeaterPathLossEvaluator] = []
-    for repeater in usable:
-        try:
-            evaluators.append(RepeaterPathLossEvaluator(
-                repeater, repeater_height_m, radio_height_m, elevations, Path(cache_dir)))
-        except ValueError:
-            continue  # no terrain at the repeater: unranked
-    jobs = []
-    for evaluator in evaluators:
-        missing = [cell for cell in cell_list if not _is_cell_path_loss_cached(evaluator.cache, cell.cell_id)]
-        if missing:
-            jobs.append(_rust_prewarm_job(
-                evaluator.repeater, evaluator.repeater_cell_id, evaluator.repeater_lat, evaluator.repeater_lon,
-                repeater_height_m, radio_height_m, missing, evaluator.repeater_ground_elevation_m,
-            ))
-    dem_config = getattr(elevations, "config", None)
-    if jobs and dem_config is not None:
-        import radiohorizon_precompute
-
-        if radiohorizon_precompute.rust_binary_available():
-            report(f"Coverage share: {sum(len(job['cells']) for job in jobs)} links for "
-                   f"{len(jobs)} repeaters over {len(cell_list)} cells.")
-            radiohorizon_precompute.run_rust_jobs_managed(
-                jobs, None, Path(cache_dir), dem_config.cache_dir, dem_config.user_agent(),
-                progress=lambda line: report(f"Coverage share: {line}"), cancel_event=cancel_event,
-            )  # it imports or refreshes the retained caches itself
+    grid = _ZoneLinkGrid.build(
+        support_cells, elevations, repeater_station, radio_station, repeater_height_m,
+        radio_height_m, minimum_quality_percent, cache_dir, keep_unused_plans=True,
+    )
+    report(f"Coverage share: {len(usable)} repeaters over {len(support_cells)} cells.")
+    # Plans and missing links in one Rust run, exactly as the selection does it - for the
+    # zone's repeaters outside, these are the selection's own plans and path losses.
+    _prewarm_via_rust(
+        "coverage share", usable, grid.cells, grid.lats, grid.lons, grid.elevations,
+        grid.lowest_elevation_m, grid.highest_elevation_m, repeater_height_m, radio_height_m,
+        grid.repeater_height_mm, grid.radio_height_mm, grid.maximum_path_loss_db,
+        elevations, Path(cache_dir), report, cancel_event, None, None, grid.plan_cache,
+    )
     if cancel_event is not None and cancel_event.is_set():
         raise ZoneCheckCancelled("cancelled")
-    repeater_tx_eirp_dbm = repeater_station.eirp_dbm()
-    radio_rx_gain_db = radio_station.receive_system_gain_db()
-    radio_tx_eirp_dbm = radio_station.eirp_dbm()
-    repeater_rx_gain_db = repeater_station.receive_system_gain_db()
     shares: dict[str, tuple[float, float]] = {}
     complete = True
-    for evaluator in evaluators:
+    for repeater in usable:
+        stored = grid.plan_cache.get(repeater)
+        if stored is None:
+            complete = False
+            continue  # no terrain at the repeater or a failed plan: unranked
+        plan = stored[4]
+        if plan.kind != "full":
+            # Gate 1 or 2 proved that no cell can reach the quality.
+            shares[_repeater_key(repeater)] = (0.0, 0.0)
+            continue
+        try:
+            evaluator = RepeaterPathLossEvaluator(
+                repeater, repeater_height_m, radio_height_m, elevations, Path(cache_dir))
+        except ValueError:
+            complete = False
+            continue
         losses = []
-        for cell in cell_list:
+        for cell in plan.fine_cells:
             try:
                 losses.append(evaluator.path_loss_db(cell)[0])
             except MissingPathLossCacheError:
-                losses.append(None)
-        known = np.array([loss for loss in losses if loss is not None], dtype=float)
-        if len(known) < len(cell_list):
+                pass
+        known = np.array(losses, dtype=float)
+        if len(known) < len(plan.fine_cells):
             complete = False
-        if len(known) * 2 < len(cell_list):
+        if len(known) * 2 < len(plan.fine_cells):
             continue  # most links unknown: unranked rather than ranked on a corner
-        quality = np.minimum(
-            _direction_quality_percent_batch(known, repeater_tx_eirp_dbm, radio_rx_gain_db,
-                                             radio_station.receiver_sensitivity_dbm),
-            _direction_quality_percent_batch(known, radio_tx_eirp_dbm, repeater_rx_gain_db,
-                                             repeater_station.receiver_sensitivity_dbm),
-        )
+        quality = grid.quality(known)
         reaching = quality[quality >= minimum_quality_percent]
-        shares[_repeater_key(evaluator.repeater)] = (
-            float(len(reaching)) / len(cell_list), float(reaching.mean()) if len(reaching) else 0.0)
+        # Cells outside the plan (gate 2) cannot reach the quality: they count as not reached.
+        shares[_repeater_key(repeater)] = (
+            float(len(reaching)) / len(support_cells), float(reaching.mean()) if len(reaching) else 0.0)
+    grid.plan_cache.flush()
     if complete and len(shares) == len(usable):
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(f".{threading.get_ident()}.tmp")
@@ -2193,6 +2279,53 @@ def coverage_shares(
                                          "shares": {k: list(v) for k, v in shares.items()}}), encoding="utf-8")
         os.replace(temporary, path)
     return shares
+
+
+def _shipped_coverage_shares(
+    polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Sequence[Any],
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
+) -> dict[str, tuple[float, float]] | None:
+    """Coverage shares summed from the shipped DOK list's per-cell counts when every polygon
+    is an OV cell in it (with counts) and every repeater is known there - a DOK or Distrikt
+    zone is a union of those cells (DECISIONS #605). An H3 cell on a border between two OV
+    cells counts in both: close enough for ranking a cut. None: compute instead."""
+    import dok_reachability
+
+    cells = []
+    for polygon in polygons:
+        cell = dok_reachability.shipped_cell(zone_verdict_digest(
+            [list(polygon)], repeater_station, radio_station, repeater_height_m, radio_height_m,
+            minimum_quality_percent,
+        ))
+        if cell is None or not cell.cell_count or cell.counts is None or not cell.counts:
+            return None
+        cells.append(cell)
+    total_cells = sum(cell.cell_count for cell in cells)
+    shares: dict[str, tuple[float, float]] = {}
+    for repeater in repeaters:
+        key = dok_reachability.repeater_band_key(repeater)
+        reached = 0
+        quality_sum = 0.0
+        for cell in cells:
+            if key not in cell.known:
+                return None
+            assert cell.counts is not None  # checked above
+            if key in cell.reachable:
+                if key not in cell.counts:
+                    return None
+                count, mean = cell.counts[key]
+                reached += count
+                quality_sum += count * mean
+        shares[_repeater_key(repeater)] = (reached / total_cells, quality_sum / reached if reached else 0.0)
+    return shares
+
+
+def zone_support_cell_count(polygons: Sequence[Sequence[tuple[float, float]]]) -> int:
+    """How many fixed-resolution H3 support cells cover `polygons` - the denominator of
+    coverage_shares()."""
+    _area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
+    return len(_support_cells(area, normalized, origin_lat, origin_lon))
 
 
 def coverage_share_key(repeater: Any) -> str:
@@ -2829,25 +2962,16 @@ def select_repeaters_for_zone(
     # repeater" below can hand numpy the coordinates directly instead of rebuilding them -
     # see radiohorizon.distance_m_batch()'s own docstring for why that sort mattered enough
     # to vectorize at all.
-    support_lats = np.array([cell.lat for cell in support_cells])
-    support_lons = np.array([cell.lon for cell in support_cells])
-    support_points = list(zip(support_lats.tolist(), support_lons.tolist()))
-    batch_elevation = getattr(elevations, "elevation_profile", None)
     support_dem_started_ns = time.perf_counter_ns()
-    support_elevations = (
-        list(batch_elevation(support_points))
-        if batch_elevation is not None
-        else [elevations.elevation(lat, lon) for lat, lon in support_points]
+    grid = _ZoneLinkGrid.build(
+        support_cells, elevations, repeater_station, radio_station, repeater_height_m,
+        radio_height_m, minimum_quality_percent, cache_dir,
     )
     support_dem_ns = time.perf_counter_ns() - support_dem_started_ns
-    available_support_elevations = [value for value in support_elevations if value is not None]
-    if not available_support_elevations:
-        raise ValueError("No terrain elevation is available for any zone support point")
-    lowest_support_elevation_m = min(available_support_elevations)
-    highest_support_elevation_m = max(available_support_elevations)
-    support_elevation_array = np.array(
-        [float(value) if value is not None else np.nan for value in support_elevations]
-    )
+    support_lats, support_lons = grid.lats, grid.lons
+    support_elevation_array = grid.elevations
+    lowest_support_elevation_m = grid.lowest_elevation_m
+    highest_support_elevation_m = grid.highest_elevation_m
     report(
         f"Zone {zone_name}: {len(support_cells)} H3 support cells cover the borders; "
         f"terrain heights {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
@@ -2858,31 +2982,15 @@ def select_repeaters_for_zone(
     cached_link_count = 0
     calculated_link_count = 0
     assumed_unreachable_link_count = 0
-    repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
-    radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
-    # Fixed for the whole zone check (repeater_station/radio_station never vary per cell
-    # or per candidate) - computed once here instead of redoing it for every one of
-    # possibly millions of _direction_quality_percent_batch() cells across every candidate.
-    repeater_tx_eirp_dbm = repeater_station.eirp_dbm()
-    radio_rx_gain_db = radio_station.receive_system_gain_db()
-    radio_rx_sensitivity_dbm = radio_station.receiver_sensitivity_dbm
-    radio_tx_eirp_dbm = radio_station.eirp_dbm()
-    repeater_rx_gain_db = repeater_station.receive_system_gain_db()
-    repeater_rx_sensitivity_dbm = repeater_station.receiver_sensitivity_dbm
-    # Same link-budget-vs-free-space-loss "conservative upper bound" every candidate is
-    # cheaply rejected against below (see _evaluate_candidate_inner()) - constant for the
-    # whole zone check, so computed once here instead of once per candidate down there too.
-    maximum_path_loss_db = min(
-        repeater_tx_eirp_dbm + radio_rx_gain_db - radio_rx_sensitivity_dbm
-        - minimum_quality_percent / 5.0,
-        radio_tx_eirp_dbm + repeater_rx_gain_db - repeater_rx_sensitivity_dbm
-        - minimum_quality_percent / 5.0,
-    )
-
-    plan_cache = _CandidatePlanCache(
-        cache_dir, support_cells, support_elevation_array, repeater_height_mm, radio_height_mm,
-        maximum_path_loss_db,
-    )
+    repeater_height_mm, radio_height_mm = grid.repeater_height_mm, grid.radio_height_mm
+    repeater_tx_eirp_dbm = grid.repeater_tx_eirp_dbm
+    radio_rx_gain_db = grid.radio_rx_gain_db
+    radio_rx_sensitivity_dbm = grid.radio_rx_sensitivity_dbm
+    radio_tx_eirp_dbm = grid.radio_tx_eirp_dbm
+    repeater_rx_gain_db = grid.repeater_rx_gain_db
+    repeater_rx_sensitivity_dbm = grid.repeater_rx_sensitivity_dbm
+    maximum_path_loss_db = grid.maximum_path_loss_db
+    plan_cache = grid.plan_cache
     # Best-effort: fills radiohorizon-path-loss with every link the evaluation loop below
     # is about to need, via the (much faster) Rust radiohorizon_precompute binary if one
     # happens to be built - see _prewarm_via_rust()'s own docstring for why this is always

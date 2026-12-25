@@ -664,6 +664,11 @@ class GeneratedZone:
     # distance order (_zone_channel_sort_key()), which generate_zones()' final per-zone
     # name sort must keep - it overrode it before.
     keep_channel_order: bool = False
+    # Channel names a cut to the device limit took out of this zone / out of its scan list
+    # (they stay in the zone) - shown on mouse-over (owner: "Transparent machen, welche
+    # Kanäle weggefallen sind, z.B. bei Mouse-Over").
+    dropped_channels: list[str] = field(default_factory=list)
+    scan_dropped_channels: list[str] = field(default_factory=list)
 
     def scan_members(self) -> list[GeneratedChannel]:
         """The channels this zone's scan list holds: `scan_channels` once set, else its FM
@@ -869,6 +874,11 @@ def _cut_message(name: str, total: int, limit: int, dropped: int, now: int, meth
     )
 
 
+def _dropped_names(before: Sequence[GeneratedChannel], after: Sequence[GeneratedChannel]) -> list[str]:
+    kept = {id(channel) for channel in after}
+    return [channel.name for channel in before if id(channel) not in kept]
+
+
 def _cut_scan_list(
     name: str, members: list[GeneratedChannel], limit: int | None,
     request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
@@ -921,10 +931,12 @@ def _cut_full_area_zones(
             dropped_repeater_ids,
         ))
         if zone.scan_list:
+            members = zone.scan_members()
             zone.scan_channels, scan_adjustment = _cut_scan_list(
-                zone.name, zone.scan_members(), getattr(model, "max_scan_list_channels", None),
+                zone.name, members, getattr(model, "max_scan_list_channels", None),
                 request, cut_by, ranking, [anchor] if anchor else [],
             )
+            zone.scan_dropped_channels = _dropped_names(members, zone.scan_channels)
             if scan_adjustment is not None:
                 adjustments.append(scan_adjustment)
     return adjustments
@@ -942,6 +954,7 @@ def _cut_full_area_zone(
     if not dropped:
         return []
     kept_ids = {id(channel) for channel in kept}
+    zone.dropped_channels = [channel.name for channel in zone.channels if id(channel) not in kept_ids]
     zone.channels = kept
     if zone.roaming_channels is not None:
         zone.roaming_channels = [c for c in zone.roaming_channels if id(c) in kept_ids]
@@ -3895,6 +3908,9 @@ def _build_geo_zones(
             list[GeneratedChannel] | None, list[str],
         ]
     ] = []
+    # Per piece (sub_spec.name): channels a cut took out of the zone / its scan list.
+    dropped_by_piece: dict[str, list[str]] = {}
+    scan_dropped_by_piece: dict[str, list[str]] = {}
     for entry in geo_zone_entries:
         spec = _parse_geo_zone(entry, roaming_zone_name_set, gps_roaming_zone_name_set, scan_zone_name_set)
         if not spec.enabled:
@@ -4001,11 +4017,13 @@ def _build_geo_zones(
             limit = model.max_channels_per_zone
             total = len(zone_channels) + len(call_channels)
             if cut_full_zones_by == CUT_BY_COVERAGE and limit and total > limit:
+                before = zone_channels
                 zone_channels, dropped, method = _cut_to_fit(
                     zone_channels, max(0, limit - len(call_channels)), (),
                     lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
                     cut_full_zones_by, zone_ranking, sub_spec.points,
                 )
+                dropped_by_piece.setdefault(sub_spec.name, []).extend(_dropped_names(before, zone_channels))
                 geo_zone_dropped_repeater_ids.update(dropped)
                 adjustments.append(GeoZoneAdjustment(
                     name=sub_spec.name, new_radius_km=None,
@@ -4021,6 +4039,8 @@ def _build_geo_zones(
                             geo_zone_dropped_repeater_ids.update(
                                 id(c.repeater) for c in zone_channels[keep:]
                             )
+                            dropped_by_piece.setdefault(sub_spec.name, []).extend(
+                                c.name for c in zone_channels[keep:])
                             zone_channels = zone_channels[:keep]
                         else:
                             raise GeoZoneCapacityError(
@@ -4070,11 +4090,13 @@ def _build_geo_zones(
                     scan_channels_override = [
                         c for c in zone_channels + call_channels if c.mode == "FM" and not c.listen_only
                     ]
+                    scan_candidates = scan_channels_override
                     scan_channels_override, scan_adjustment = _cut_scan_list(
                         sub_spec.name, scan_channels_override, max_scan_list_channels,
                         lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
                         cut_full_zones_by, zone_ranking, sub_spec.points,
                     )
+                    scan_dropped_by_piece[sub_spec.name] = _dropped_names(scan_candidates, scan_channels_override)
                     if scan_adjustment is not None:
                         adjustments.append(scan_adjustment)
 
@@ -4265,6 +4287,8 @@ def _build_geo_zones(
                     route_points=sub_spec.points if sub_spec.mode == "waypoints" and len(sub_spec.points) >= 2 else None,
                     roaming_channels=zone_roaming_channels,
                     scan_channels=zone_scan_channels,
+                    dropped_channels=list(dropped_by_piece.get(sub_spec.name, [])),
+                    scan_dropped_channels=list(scan_dropped_by_piece.get(sub_spec.name, [])),
                     roaming_list_name=roaming_list_name,
                     keep_channel_order=sub_spec.sort_by_distance and len(sub_spec.points) == 1,
                 )

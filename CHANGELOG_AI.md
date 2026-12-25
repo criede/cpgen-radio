@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Cutting a full zone by coverage share uses the same fine cells and path losses as the
+  reachability check; the shipped DOK list carries per-cell coverage counts, so OV and
+  Distrikt zones usually need no computation for it.
+- The zone list's tooltip names the channels a cut took out of a zone or its scan list.
+
 - C4FM channels are named with "C4" (`DB0BT-70C4`), not "C4FM".
 
 - RadioFoundry codeplugs get C4FM channels by default; a full zone is cut by coverage share

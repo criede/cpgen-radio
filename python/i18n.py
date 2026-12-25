@@ -3375,4 +3375,6 @@ _CATALOG_EN: dict[str, str] = {
         "Note: this radio has no analog APRS. The APRS channel is only for listening to the "
         "APRS frequency - the radio itself sends no position reports and does not decode "
         "received APRS messages.",
+    "Wegen des Kanallimits weggefallen ({count}):": "Dropped for the channel limit ({count}):",
+    "Nicht in der Scanliste, aber in der Zone ({count}):": "Not in the scan list, but in the zone ({count}):",
 }

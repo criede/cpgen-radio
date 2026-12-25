@@ -10082,3 +10082,20 @@ entry that says so instead (see #11).
      user) is gone. It existed because C4FM pushed the owner's GD-88 DOK zones past 80
      channels, which refused the generation; full DOK zones are cut by coverage share since
      #596, so that reason is gone (owner chose "Standard an").
+
+604. `coverage_shares()` uses the selection's own fixed H3-8 support cells, plans and
+     path-loss cache (`_ZoneLinkGrid`, shared with `select_repeaters_for_zone()`) instead of
+     an adaptive grid (owner: "Flächenanteil nutzt dasselbe feine Raster"). Cells gate 2
+     excludes count as not reached, so only plan cells need links, and an outside
+     repeater's links are mostly cached by the selection already. The plan cache gets a
+     merge mode (`keep_unused`): the coverage share touches other repeaters than the
+     selection of the same zone and must not drop its entries on flush.
+
+605. The shipped DOK list stores, per OV cell, its support cell count and per reachable
+     callsign/band the cells reaching it with their mean quality (owner: "den flächenanteil
+     bei der vorberechnung berücksichtigen"). Additive to FORMAT 1 (old readers ignore it);
+     the build meta gains `coverage_counts`, so the next build recomputes instead of resuming
+     a list without counts. `coverage_shares()` sums them for a zone whose polygons are all
+     shipped cells with counts and whose repeaters are all known there; a border H3 cell
+     counts in both neighbouring OV cells, close enough for ranking a cut. A test on B06
+     gave the same shares summed as computed.

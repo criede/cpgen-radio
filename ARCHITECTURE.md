@@ -393,9 +393,15 @@ A geo, OV or Distrikt zone over the device's `max_channels_per_zone` loses repea
 zone setting `cut_full_zones_by` says (#596). `"coverage"` (default): `cpgen` passes
 `generate_zones()` a `zone_ranking` callback, which calls
 `radiohorizon_zones.coverage_shares()` for that one zone - every repeater of the zone
-against every hexagon of its area (adaptive resolution, missing links in one Rust run),
-giving each repeater its coverage share (hexagons reaching it at the zone's minimum quality)
-and the mean quality over those, cached under `radiohorizon-zone-shares/`.
+against the zone's fixed H3-8 support cells, with the selection's own grid, plans and
+path losses (`_ZoneLinkGrid`, #604; cells gate 2 excludes count as not reached, missing
+links in one Rust run), giving each repeater its coverage share (cells reaching it at the
+zone's minimum quality) and the mean quality over those, cached under
+`radiohorizon-zone-shares/`. For a DOK or Distrikt zone whose OV cells are all in the
+shipped list with counts, the shares are summed from those counts instead (#605). A cut
+records the channels it took out (`GeneratedZone.dropped_channels` /
+`scan_dropped_channels`); `map_zone_details()` passes them to the zone list's tooltip.
+Scan lists over the member limit are cut by the same rule.
 `codeplug._cut_to_fit()` keeps the best repeaters (share, then mean, then distance) while
 they fit; a repeater's channels go together, calling and OV round-table channels always
 stay. Without Radio Horizon, or under `cached_only()` with nothing cached, the ranking is

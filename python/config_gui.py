@@ -12469,6 +12469,7 @@ class CodeplugChannelsMapPanel(QWidget):
             if zone.get("coverage_note"):
                 # Owner: the shipped DOK list's share shows here and in the log only (#561).
                 tooltip += "\n" + i18n.render(zone["coverage_note"])
+            tooltip += _dropped_channels_text(zone)
             item.setToolTip(_wrapped_tooltip(tooltip))
             self.codeplug_zone_list.addItem(item)
         self.codeplug_zone_list.blockSignals(False)
@@ -23547,6 +23548,24 @@ def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
     """Installs a _TabBarWheelBlocker on tabs' own tab bar - parented to tabs, so its
     lifetime is tied to it without needing a separate reference kept on self."""
     tabs.tabBar().installEventFilter(_TabBarWheelBlocker(tabs))
+
+
+def _dropped_channels_text(zone: dict[str, Any], limit: int = 40) -> str:
+    """Tooltip lines naming the channels a cut to the device limit took out of a zone or its
+    scan list (cpgen.map_zone_details() "dropped"/"scan_dropped") - owner: "Transparent
+    machen, welche Kanäle weggefallen sind, z.B. bei Mouse-Over"."""
+    def names(values: list[str]) -> str:
+        shown = ", ".join(values[:limit])
+        return shown + (", …" if len(values) > limit else "")
+
+    text = ""
+    if zone.get("dropped"):
+        text += "\n\n" + tr("Wegen des Kanallimits weggefallen ({count}):").format(
+            count=len(zone["dropped"])) + "\n" + names(zone["dropped"])
+    if zone.get("scan_dropped"):
+        text += "\n\n" + tr("Nicht in der Scanliste, aber in der Zone ({count}):").format(
+            count=len(zone["scan_dropped"])) + "\n" + names(zone["scan_dropped"])
+    return text
 
 
 def _snapshot_zone_tables(map_data: dict[str, Any]) -> tuple[QTableWidget, QTableWidget]:

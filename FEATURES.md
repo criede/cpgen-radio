@@ -196,8 +196,11 @@ proposals arise:
   (default) it drops the repeaters the fewest of the zone's hexagons reach, then those with
   the lower mean quality, then the farthest; by **distance** it drops the farthest, as
   before. Coverage share needs Radio Horizon: it computes every repeater of that zone
-  against every hexagon once (cached), otherwise the cut goes by distance. Calling and OV
-  channels always stay; the log and the map note say how many repeaters went.
+  against every hexagon once (cached; for OV and Distrikt zones the shipped DOK list
+  usually has the counts already), otherwise the cut goes by distance. Calling and OV
+  channels always stay; the log and the map note say how many repeaters went, and the
+  zone's tooltip under "Zonen im Codeplug" names the dropped channels. A scan list over
+  the device's limit is cut the same way; its channels stay in the zone.
 - When the channel memory already cut the countries (only the repeaters of geo/OV/district
   zones kept), "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind" is
   greyed in the codeplug's zone settings, with a note naming the countries.
@@ -305,7 +308,8 @@ in the codeplug viewer's channel files ("All sources / correct data…") opens t
 ## Radio Horizon
 
 **Shipped DOK list.** `data/dok-reachable.json` holds, per OV cell, the callsign/band pairs a
-new user's default settings reach (keyless sources, DE and every country within 350 km,
+new user's default settings reach, and for each how many of the cell's hexagons reach it
+(the coverage share for cutting full zones) (keyless sources, DE and every country within 350 km,
 rebuilt monthly). It applies only while the cell outline, station values, antenna heights,
 minimum quality and algorithm are exactly the defaults it was built with; then OV and
 Distrikt zones compute only repeaters the list does not know. Own results always win. The
