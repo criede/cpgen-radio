@@ -40,8 +40,9 @@ codeplug first, then "Open File" with the YAML, check and write.
   (GD-77S with 16 channels per zone), AT-D890UV, AT-D168UV and MD-2017 ports (in progress),
   DB40-D, AT-D868UV and DMR-6X2 (planned). For those the generation log warns, and the
   "Actions" tab shows the status.
-- No scan lists and no roaming zones: the radio scans a zone, and roaming is switched on per
-  zone on the radio (the YAML import drops both). APRS over DMR is set with RadioFoundry's
+- No scan lists: the radio scans a zone. DMR roaming zones are offered (no GPS roaming): the
+  radio keeps the roaming flag of each zone in its settings, not in the codeplug, so the YAML
+  import drops it and only cpgen's own transfer sets it (below). APRS over DMR is set with RadioFoundry's
   own tool, so only FM APRS goes into the file; the MD-380 gets none ("No APRS RX").
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
@@ -74,6 +75,14 @@ away and came back.
   America, 144.390 MHz) on purpose (RadioFoundry `docs/spec/aprs.md`). If the radio still
   shows North America after a transfer, pick the region once under Tools > APRS > Frequency;
   the radio then writes it to the codeplug and keeps it.
+- Roaming zones (RadioFoundry): after the write and the restart, cpgen selects each zone over
+  RadioFoundry's debug link on the same port, checks its name against the codeplug, and
+  switches "Roaming in this zone" on or off as the codeplug says - every zone, since the
+  flags follow the zone index and a new codeplug moves zones. Then the radio is put back on
+  the zone, channel and VFO it was on. The sites are the zone's BrandMeister DMR channels
+  (they get the channel's Roaming flag; the radio takes at most 16, with the talkgroup of the
+  channel you are on). `radiofoundry-roaming.json` next to the YAML holds the plan. After an
+  editor import, switch roaming on per zone on the radio (Tools > Roaming).
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.
 - Offered for radios with a board in the RadioFoundry source (it tells cpgen where the

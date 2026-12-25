@@ -23,8 +23,15 @@ configuration name holds 8 and its comment 23 characters (qdmr-yaml.html 3.6) - 
 since the editor would cut them anyway.
 
 What the YAML import drops (qdmr-yaml.html): scanLists, roaming, commercial, sms. Scanning
-is per zone on the radio (no scan-list object), roaming is switched on per zone on the radio
-(Tools > Roaming) - so cpgen offers neither scan lists nor roaming zones for RadioFoundry.
+is per zone on the radio (no scan-list object), so cpgen offers no scan lists. Roaming is a
+per-zone flag in the radio's settings, not in the codeplug (docs/spec/dmr-roaming.md 5.1:
+roam_zones, one bit per zone index): ROAMING_FILENAME lists each zone with its cpgen roaming
+flag, and cpgen's own transfer (radiofoundry_cps.py) sets the flags over the debug link
+after writing. The editor import can't. Sites: the firmware takes every DMR repeater channel
+of the zone with the same talk target, unless a channel of the zone has the open-firmware
+Roaming flag (channel record 0x26 bit 0, 5.2) - then only those. cpgen flags exactly the
+is_roaming_channel() ones (BrandMeister), the rule every renderer follows; a roaming zone
+without one is no roaming zone here, since the firmware would roam over DMR+ channels then.
 APRS over DMR exists, but its destination is set with RadioFoundry's own debug tool, not in
 the codeplug - so dmr_aprs stays False. FM APRS is in the codeplug (positioning).
 
@@ -43,16 +50,19 @@ no firmware exists to talk to.
 
 from __future__ import annotations
 
+import json
 import warnings
 from dataclasses import dataclass
 
 import opengd77
 import qdmr
-from codeplug import Codeplug, is_synthetic_aprs_channel
+from codeplug import Codeplug, is_roaming_channel, is_synthetic_aprs_channel
 
 # The qdmr YAML file the Codeplug Editor opens ("Open File"), and the import notes next to it.
 CODEPLUG_FILENAME = "radiofoundry-codeplug.yaml"
 README_FILENAME = "README.md"
+# The zones' roaming flags and the roaming sites, for cpgen's own transfer (module docstring).
+ROAMING_FILENAME = "radiofoundry-roaming.json"
 
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
@@ -154,9 +164,25 @@ def _notes(codeplug: Codeplug) -> str:
         f"3. Open File: `{CODEPLUG_FILENAME}` (qdmr YAML).\n"
         "4. Check channels and zones in the editor, then write the codeplug to the radio.\n\n"
         "Included: FM/DMR channels, tones, RX-only flags, contacts, radio IDs, RX group lists, "
-        "zones and the FM APRS configuration. Not included: scan lists and roaming - "
-        "RadioFoundry scans a zone and switches roaming on per zone on the radio itself.\n"
+        "zones and the FM APRS configuration. Not included: scan lists - RadioFoundry scans a "
+        "zone itself. Roaming zones: the radio keeps them in its settings, so only cpgen's own "
+        f"transfer (Actions tab) switches them on (`{ROAMING_FILENAME}`); after an editor import, "
+        "switch roaming on per zone on the radio.\n"
     )
+
+
+def roaming_plan(codeplug: Codeplug, max_channels_per_zone: int) -> dict:
+    """ROAMING_FILENAME's content: every zone in image order (the flags follow the zone
+    index) with its roaming flag, and the channel names that get the Roaming flag. A zone is
+    a roaming zone only with a roaming channel among the members the radio keeps."""
+    zones, sites = [], []
+    for zone in codeplug.zones:
+        members = [channel for channel in zone.channels[:max_channels_per_zone] if is_roaming_channel(channel)]
+        roaming = zone.roaming_zone and bool(members)
+        zones.append({"name": zone.name, "roaming": roaming})
+        if roaming:
+            sites.extend(channel.name for channel in members if channel.name not in sites)
+    return {"zones": zones, "sites": sites}
 
 
 def _drop_aprs_channels(codeplug: Codeplug) -> None:
@@ -198,5 +224,7 @@ class RadioFoundry:
         codeplug.files = {
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),
             README_FILENAME: _notes(codeplug).encode("utf-8"),
+            ROAMING_FILENAME: json.dumps(roaming_plan(codeplug, model.max_channels_per_zone), ensure_ascii=False,
+                                         indent=1).encode("utf-8"),
         }
         return codeplug

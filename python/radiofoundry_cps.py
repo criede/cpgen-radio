@@ -16,10 +16,20 @@ A transfer always reads the radio first and saves that image as a backup (.bin, 
 image file cps_client.py and the web editor open), then writes only the sectors that
 differ, reading every sector back. A write cut short leaves a mixed codeplug; the backup
 restores the previous state.
+
+RadioFoundry keeps the zones' roaming flags in its settings, not the codeplug, and the shim
+refuses writes to the settings area. So after the write, set_zone_roaming() sets them the
+way the radio's own menu does (Tools > Roaming, "Roaming in this zone"), over RadioFoundry's
+debug link on the same port (docs/spec/debuglink.md 1-2: frames A5 5A, which the host link
+tells from CPS by the first byte): select each zone (RADIO op 3), read its flag (view
+section 12, roam.zone_on), switch it only where it differs (RADIO op 26, stored by the
+radio), then put the user's zone, channel and VFO back. Each zone's name is checked against
+the codeplug first, so a flag never lands on another zone.
 """
 
 from __future__ import annotations
 
+import binascii
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -47,6 +57,22 @@ BACKUP_SUFFIX = ".bin"
 # Type 6 is also what every HR_C7000 board reports (GD-88, DB25-D, ...), open-firmware-cps.md 4.
 RADIO_TYPES = {5: "MD-9600", 6: "UV380 layout", 7: "MD-380", 8: "DM-1701", 9: "MD-2017", 10: "DM-1701",
                11: "HR_C7000"}
+
+
+# The debug link (RadioFoundry docs/spec/debuglink.md 2-3, tools/rfoundry_debug.py).
+DEBUG_SOF = b"\xa5\x5a"
+DEBUG_HEADER = 6
+DEBUG_PING, DEBUG_GET_VIEW, DEBUG_RADIO, DEBUG_ERROR = 0x01, 0x09, 0x0A, 0xFF
+DEBUG_OK, DEBUG_BUSY = 0, 3
+VIEW_CORE, VIEW_ROAM = 0, 12
+OP_ZONE_POS, OP_ZONE, OP_VFO, OP_ROAM = 2, 3, 4, 26
+ROAM_ZONE_OFF, ROAM_ZONE_ON = 0, 1
+# A radio request is refused busy within 20 ms of the last (debuglink.md 3.8): retried.
+DEBUG_BUSY_WAIT_S = 2.0
+# Up after the save-and-reboot: the USB port comes back and the codeplug is read again.
+REBOOT_WAIT_S = 40.0
+# The radio core takes a queued request within a few ticks; the view shows it after that.
+SETTLE_WAIT_S = 3.0
 
 
 class RadioFoundryCpsError(RuntimeError):
@@ -286,6 +312,195 @@ class CpsLink:
         self._ack(3, f"commit sector {sector:#x}")
 
 
+def _debug_frame(command: int, sequence: int, payload: bytes) -> bytes:
+    body = bytes([command, sequence]) + len(payload).to_bytes(2, "little") + payload
+    return DEBUG_SOF + body + binascii.crc_hqx(body, 0xFFFF).to_bytes(2, "little")  # CRC-16/CCITT-FALSE
+
+
+class DebugLink:
+    """RadioFoundry's debug link on the CPS port: requests, views and radio requests - only
+    what set_zone_roaming() needs."""
+
+    def __init__(self, device: str):
+        import serial
+
+        try:
+            self._port = serial.Serial(device, BAUD, timeout=0.05)
+        except serial.SerialException as exc:
+            raise RadioFoundryCpsError(f"cannot open {device}: {exc}") from exc
+        self._port.reset_input_buffer()
+        self._buffer = bytearray()
+        self._sequence = 0
+
+    def close(self) -> None:
+        self._port.close()
+
+    def __enter__(self) -> DebugLink:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+    def _frame(self, deadline: float) -> tuple[int, int, bytes] | None:
+        while time.monotonic() < deadline:
+            self._buffer += self._port.read(max(1, self._port.in_waiting))
+            while True:
+                start = self._buffer.find(DEBUG_SOF)
+                if start < 0:
+                    del self._buffer[:-1]
+                    break
+                del self._buffer[:start]
+                if len(self._buffer) < DEBUG_HEADER:
+                    break
+                length = int.from_bytes(self._buffer[4:6], "little")
+                if length > 1024:  # not a reply of ours: resync past this start
+                    del self._buffer[:1]
+                    continue
+                end = DEBUG_HEADER + length + 2
+                if len(self._buffer) < end:
+                    break
+                frame = bytes(self._buffer[:end])
+                if binascii.crc_hqx(frame[2:end - 2], 0xFFFF) != int.from_bytes(frame[end - 2:end], "little"):
+                    del self._buffer[:1]
+                    continue
+                del self._buffer[:end]
+                return frame[2], frame[3], frame[DEBUG_HEADER:end - 2]
+        return None
+
+    def request(self, command: int, payload: bytes = b"", timeout: float = TIMEOUT_S) -> bytes:
+        """The reply's data after its status byte; a busy answer is retried."""
+        busy_until = time.monotonic() + DEBUG_BUSY_WAIT_S
+        while True:
+            self._sequence = (self._sequence + 1) & 0xFF
+            sequence = self._sequence
+            self._port.write(_debug_frame(command, sequence, payload))
+            deadline = time.monotonic() + timeout
+            while True:
+                reply = self._frame(deadline)
+                if reply is None:
+                    raise RadioFoundryCpsError(f"no debug-link answer to command {command:#04x}")
+                reply_command, reply_sequence, data = reply
+                if reply_sequence == sequence and reply_command in (command | 0x80, DEBUG_ERROR):
+                    break
+            status = data[0] if data else None
+            if status == DEBUG_BUSY and time.monotonic() < busy_until:
+                time.sleep(0.03)
+                continue
+            if status != DEBUG_OK or reply_command == DEBUG_ERROR:
+                raise RadioFoundryCpsError(f"debug-link command {command:#04x} refused (status {status})")
+            return data[1:]
+
+    def ping(self) -> None:
+        if self.request(DEBUG_PING, b"cpgen", 0.5) != b"cpgen":
+            raise RadioFoundryCpsError("debug-link ping echo differs")
+
+    def view(self, section: int) -> dict[str, str]:
+        data = self.request(DEBUG_GET_VIEW, bytes([section]))
+        values = {}
+        for line in data[5:].decode("latin-1").splitlines():  # firmware ms u32, next section u8
+            key, sep, value = line.partition("=")
+            if sep:
+                values[key.strip()] = value
+        return values
+
+    def radio(self, op: int, args: bytes) -> None:
+        self.request(DEBUG_RADIO, bytes([op]) + args)
+
+    def wait_view(self, section: int, ready: Callable[[dict[str, str]], bool], what: str,
+                  timeout: float = SETTLE_WAIT_S) -> dict[str, str]:
+        deadline = time.monotonic() + timeout
+        while True:
+            values = self.view(section)
+            if ready(values):
+                return values
+            if time.monotonic() > deadline:
+                raise RadioFoundryCpsError(f"radio did not {what} within {timeout:.0f} s")
+            time.sleep(0.05)
+
+
+def _number(values: dict[str, str], key: str) -> int:
+    try:
+        return int(values.get(key, ""), 0)
+    except ValueError:
+        return -1
+
+
+def _radio_name(name: str) -> str:
+    """A zone name as the radio shows it: cut to the record's 16 characters, as encoded."""
+    return str(name).encode("latin-1", "replace")[:16].decode("latin-1").rstrip()
+
+
+def _same_zone_name(shown: str, name: str) -> bool:
+    """The radio's zone name is the codeplug's: a character outside ASCII matches anything
+    (the view may show a name byte its own way)."""
+    shown, expected = shown.rstrip(), _radio_name(name)
+    return len(shown) == len(expected) and all(
+        a == b or not a.isascii() or not b.isascii() or "?" in (a, b) for a, b in zip(shown, expected))
+
+
+def _open_debug_link(device: str, progress: Progress) -> DebugLink:
+    """The debug link once the radio answers again: after the save-and-reboot its USB port
+    goes away for a while, a cable's stays but nothing answers."""
+    start = time.monotonic()
+    while True:
+        elapsed = time.monotonic() - start
+        try:
+            link = DebugLink(device)
+        except RadioFoundryCpsError:
+            link = None
+        if link is not None:
+            try:
+                link.ping()
+                return link
+            except (RadioFoundryCpsError, OSError):
+                link.close()
+        if elapsed > REBOOT_WAIT_S:
+            raise RadioFoundryCpsError(f"radio not back on {device} within {REBOOT_WAIT_S:.0f} s after the reboot")
+        progress(int(elapsed), int(REBOOT_WAIT_S), "waiting")
+        time.sleep(0.5)
+
+
+def set_zone_roaming(device: str, zones: list[dict], progress: Progress) -> int:
+    """Sets every zone's roaming flag as `zones` says ([{"name", "roaming"}], image order,
+    radiofoundry.roaming_plan()). Returns the number of flags switched. A firmware built
+    without roaming is an error only when a zone should roam."""
+    with _open_debug_link(device, progress) as link:
+        if link.view(VIEW_ROAM).get("roam.built") != "1":
+            if any(zone.get("roaming") for zone in zones):
+                raise RadioFoundryCpsError("this RadioFoundry build has no DMR roaming (CONFIG_DMR_ROAMING)")
+            return 0
+        core = link.wait_view(VIEW_CORE, lambda values: _number(values, "zone_count") == len(zones),
+                              f"show the {len(zones)} zones", REBOOT_WAIT_S)
+        saved_zone, saved_pos, saved_vfo = _number(core, "zone_index"), _number(core, "zone_pos"), core.get("vfo")
+        switched = 0
+        try:
+            if saved_vfo == "1":
+                link.radio(OP_VFO, b"\0")
+                link.wait_view(VIEW_CORE, lambda values: values.get("vfo") == "0", "leave the VFO")
+            for index, zone in enumerate(zones):
+                link.radio(OP_ZONE, index.to_bytes(2, "little"))
+                core = link.wait_view(VIEW_CORE, lambda values, i=index: _number(values, "zone_index") == i,
+                                      f"select zone {index}")
+                if not _same_zone_name(core.get("zone_name", ""), zone["name"]):
+                    raise RadioFoundryCpsError(f"zone {index} is {core.get('zone_name')!r} on the radio, "
+                                               f"{zone['name']!r} in the codeplug")
+                wanted = "1" if zone.get("roaming") else "0"
+                if link.view(VIEW_ROAM).get("roam.zone_on") != wanted:
+                    link.radio(OP_ROAM, bytes([ROAM_ZONE_ON if wanted == "1" else ROAM_ZONE_OFF]))
+                    link.wait_view(VIEW_ROAM, lambda values: values.get("roam.zone_on") == wanted,
+                                   f"switch roaming in zone {index}")
+                    switched += 1
+                progress(index + 1, len(zones), "roaming")
+        finally:
+            if 0 <= saved_zone < len(zones):
+                link.radio(OP_ZONE, saved_zone.to_bytes(2, "little"))
+                if saved_pos >= 0:
+                    link.radio(OP_ZONE_POS, saved_pos.to_bytes(2, "little"))
+            if saved_vfo == "1":
+                link.radio(OP_VFO, b"\1")
+        return switched
+
+
 def _block(address: int, end: int) -> int:
     """The next read size at `address` (CpsLink.read_range())."""
     low, high = SMALL_BLOCK_WINDOW
@@ -358,18 +573,36 @@ def _write(link: CpsLink, image: bytes | bytearray, base: bytes | bytearray, pro
     return len(jobs)
 
 
+@dataclass(frozen=True)
+class TransferResult:
+    backup: Path
+    sectors: int
+    # Roaming flags switched (set_zone_roaming()), None without a roaming plan.
+    roaming_switched: int | None = None
+    # Why the flags could not be set; the codeplug itself is written and verified then.
+    roaming_error: str | None = None
+
+
 def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_frequency_hz: int,
-             progress: Progress, cancelled: Cancelled) -> tuple[Path, int]:
-    """Back up, encode, write. Returns (backup path, sectors written). The YAML is encoded
-    before anything is written, so a broken file never reaches the radio."""
+             progress: Progress, cancelled: Cancelled, roaming: dict | None = None) -> TransferResult:
+    """Back up, encode, write, then the zones' roaming flags (`roaming`:
+    radiofoundry.roaming_plan(), RadioFoundry only). The YAML is encoded before anything is
+    written, so a broken file never reaches the radio."""
     with CpsLink(device, offset) as link:
         link.info()
         base = _read_regions(link, progress, cancelled)
         backup = backup_dir / backup_filename()
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup.write_bytes(bytes(base))
-        image = rfimage.encode(document, base, aprs_frequency_hz)
-        return backup, _write(link, image, base, progress)
+        image = rfimage.encode(document, base, aprs_frequency_hz, (roaming or {}).get("sites") or ())
+        sectors = _write(link, image, base, progress)
+    if roaming is None:
+        return TransferResult(backup, sectors)
+    try:
+        switched = set_zone_roaming(device, list(roaming.get("zones") or []), progress)
+    except (RadioFoundryCpsError, OSError) as exc:
+        return TransferResult(backup, sectors, roaming_error=str(exc))
+    return TransferResult(backup, sectors, switched)
 
 
 def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled) -> int:

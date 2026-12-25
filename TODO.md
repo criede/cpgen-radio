@@ -644,11 +644,12 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 
 ## Owner requests 2026-12-25 (radio features)
 
-- [ ] RadioFoundry DMR roaming per zone: a cpgen roaming zone switches roaming on for that
+- [x] RadioFoundry DMR roaming per zone: a cpgen roaming zone switches roaming on for that
   zone on the radio after a USB transfer (the zone flag lives in the radio's settings, not in
   the codeplug: debug link RADIO op 3 select zone, op 26 zone on/off, then back to the
   user's zone; RadioFoundry `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
-  follow the zone index, so every zone must be set, on or off. In progress.
+  follow the zone index, so every zone must be set, on or off. Done (DECISIONS #591);
+  still to test on the owner's GD-88 (ask first).
 - [ ] SAT mode as a device capability: a new codeplug tab picks satellites (ISS included);
   generation downloads current orbital elements and installs them with the codeplug where
   cpgen can install (RadioFoundry `docs/spec/satellite.md`, debug link SATELLITE 0x26).

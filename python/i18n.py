@@ -3038,6 +3038,14 @@ _CATALOG_EN: dict[str, str] = {
         'reading',
     'schreibe':
         'writing',
+    'warte auf Neustart':
+        'waiting for the restart',
+    'setze Roaming-Zonen':
+        'setting roaming zones',
+    'Roaming-Zonen nicht gesetzt: {message} - Roaming im Funkgerät je Zone einschalten (Tools > Roaming).':
+        'Roaming zones not set: {message} - switch roaming on per zone on the radio (Tools > Roaming).',
+    'Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.':
+        'Roaming: {count} roaming zones, {switched} zones switched.',
     'Breche ab - nur beim Lesen möglich, Schreiben läuft zu Ende…':
         'Cancelling - only possible while reading, a write runs to its end…',
     '📂 Ordner öffnen':

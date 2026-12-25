@@ -1780,8 +1780,12 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
 MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]
 MANUAL_CHANNEL_MODES = ["FM", "DMR"]
-# No scan-list and no roaming-zone concept in the generated codeplug (see _refresh_models()).
-_NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
+# No scan-list concept in the generated codeplug (see _refresh_models()).
+_NO_SCAN_LIST_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
+# No DMR roaming zones. RadioFoundry has them: its zone flags are set by cpgen's own transfer
+# (radiofoundry_cps.set_zone_roaming()); it has no GPS roaming.
+_NO_ROAMING_MANUFACTURERS = frozenset({"OpenGD77", "VGC"})
+_NO_GPS_ROAMING_MANUFACTURERS = frozenset({"Hytera", "RadioFoundry"})
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
 # for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
@@ -13186,21 +13190,22 @@ class CodeplugWidget(QScrollArea):
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
         self.zones_override.defer(
-            lambda zones_editor, supported=manufacturer not in _NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS:
+            lambda zones_editor, supported=manufacturer not in _NO_SCAN_LIST_MANUFACTURERS:
             zones_editor.set_scan_lists_supported(supported)
         )
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
         # picker that would silently do nothing for this manufacturer.
-        # VGC (FM-only) has no roaming either; RadioFoundry switches roaming on per zone on
-        # the radio, and its YAML import drops roaming (radiofoundry.py).
-        self._roaming_supported = manufacturer not in _NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS
+        # VGC (FM-only) has no roaming either. RadioFoundry keeps DMR roaming per zone in its
+        # settings; cpgen's transfer sets it (radiofoundry.py).
+        self._roaming_supported = manufacturer not in _NO_ROAMING_MANUFACTURERS
         self._update_local_zone_boxes()
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
-        self.roaming_zones_editor.set_gps_roaming_supported(self._roaming_supported and manufacturer != "Hytera")
+        self.roaming_zones_editor.set_gps_roaming_supported(
+            self._roaming_supported and manufacturer not in _NO_GPS_ROAMING_MANUFACTURERS)
         self.roaming_zones_editor.set_dmr_roaming_supported(self._roaming_supported)
         # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own opt-in mechanism, shared
         # by Hytera and AnyTone (the only two manufacturers with a scan-list concept) - see
@@ -20315,6 +20320,8 @@ class OpenFirmwareCableWidget(QWidget):
         self._firmware = manufacturer
         document_file = radiofoundry_cps.DOCUMENT_FILES[manufacturer]
         self._yaml_path = codeplug_dir / document_file
+        # RadioFoundry only: the zones' roaming flags, set after the write (radiofoundry_cps).
+        self._roaming_path = codeplug_dir / radiofoundry.ROAMING_FILENAME if manufacturer == "RadioFoundry" else None
         self._backup_dir = codeplug_dir.parent / VgcBluetoothWidget.BACKUP_DIRNAME
         self._worker: _BluetoothWorker | None = None
 
@@ -20472,6 +20479,13 @@ class OpenFirmwareCableWidget(QWidget):
         except (OSError, ValueError, yaml.YAMLError) as exc:
             self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
             return
+        roaming = None
+        if self._roaming_path is not None and self._roaming_path.is_file():
+            try:
+                roaming = json.loads(self._roaming_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
+                return
         answer = QMessageBox.question(
             self, tr("Codeplug übertragen"),
             tr(
@@ -20489,14 +20503,21 @@ class OpenFirmwareCableWidget(QWidget):
         aprs_hz = radiofoundry_cps.aprs_frequency_hz(document)
 
         def done(result) -> None:
-            backup, written = result
-            self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), [
-                tr("{count} geänderte Sektoren geschrieben.").format(count=written) if written
+            lines = [
+                tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors) if result.sectors
                 else tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."),
-                tr("Sicherung des vorherigen Stands: {path}").format(path=backup)])
+                tr("Sicherung des vorherigen Stands: {path}").format(path=result.backup)]
+            if result.roaming_error:
+                lines.append(tr("Roaming-Zonen nicht gesetzt: {message} - Roaming im Funkgerät je Zone "
+                                "einschalten (Tools > Roaming).").format(message=result.roaming_error))
+            elif result.roaming_switched is not None:
+                count = sum(1 for zone in (roaming or {}).get("zones") or [] if zone.get("roaming"))
+                lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
+                    count=count, switched=result.roaming_switched))
+            self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
 
         self._run(lambda progress, cancelled: radiofoundry_cps.transfer(
-            port, offset, document, backup_dir, aprs_hz, progress, cancelled), done, tr("Übertrage…"))
+            port, offset, document, backup_dir, aprs_hz, progress, cancelled, roaming), done, tr("Übertrage…"))
 
     def _restore(self) -> None:
         port = self._selected_port()
@@ -20548,7 +20569,8 @@ class OpenFirmwareCableWidget(QWidget):
 
     def _on_progress(self, done: int, total: int, text: str) -> None:
         if total > 0:
-            label = {"reading": tr("lese"), "writing": tr("schreibe")}.get(text, text)
+            label = {"reading": tr("lese"), "writing": tr("schreibe"), "waiting": tr("warte auf Neustart"),
+                     "roaming": tr("setze Roaming-Zonen")}.get(text, text)
             self.progress_bar.setRange(0, total)
             self.progress_bar.setValue(done)
             self.progress_bar.setFormat(f"%p% - {label}")

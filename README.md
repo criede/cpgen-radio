@@ -276,7 +276,7 @@ ports included (marked).
 | Contacts | 10000 | 1024 | 1024 | – | 1024 (RX group lists: 76 × 32) |
 | Name length | 16 | 16 | 16 | 10 | 16 |
 | Scan lists | 250 × 50 channels (868: 32, 890: 100; 890 currently off) | – | 32 × 31 channels | – | – (the radio scans a zone) |
-| DMR roaming | separate roaming zones: 64 zones × 64 channels, 250 roaming channels | – | roaming on normal zones (Roam List), 31 channels each, no simplex repeaters | – | – (switched on per zone on the radio) |
+| DMR roaming | separate roaming zones: 64 zones × 64 channels, 250 roaming channels | – | roaming on normal zones (Roam List), 31 channels each, no simplex repeaters | – | roaming on normal zones, up to 16 sites (BrandMeister channels) each; set by cpgen's own transfer |
 | GPS roaming | 32 zones | – | – | – | – |
 | APRS | analog and DMR | analog | DMR | analog (identity, path, channel set over Bluetooth) | analog (not MD-380) |
 | Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |

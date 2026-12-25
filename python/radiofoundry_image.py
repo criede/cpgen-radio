@@ -22,6 +22,7 @@ elsewhere in its data flash adds its offset on the wire only (radiofoundry_cps.p
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from typing import Any
 
 IMAGE_SIZE = 0x120000
@@ -159,10 +160,12 @@ def _aprs_symbol(icon: str) -> tuple[int, int] | None:
     return ord("/"), ord("!") + qdmr.APRS_ICONS.index(icon)
 
 
-def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0) -> bytearray:
+def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0,
+           roaming_sites: Collection[str] = ()) -> bytearray:
     """`base` (the radio's image as read) with cpgen's records from the qdmr `document`.
     `aprs_frequency_hz`: the band plan's APRS frequency for the APRS record (0 = none, the
-    radio keeps its own region)."""
+    radio keeps its own region). `roaming_sites`: channel names that get RadioFoundry's
+    Roaming flag (0x26 bit 0, radiofoundry.roaming_plan())."""
     image = bytearray(base)
     if len(image) < IMAGE_SIZE:
         image.extend(b"\xff" * (IMAGE_SIZE - len(image)))
@@ -210,6 +213,7 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
             record[0x20:0x22] = _tone_word(body.get("rxTone")).to_bytes(2, "little")
             record[0x22:0x24] = _tone_word(body.get("txTone")).to_bytes(2, "little")
         record[0x33] = flag4
+        record[0x26] |= 0x01 if body.get("name") in roaming_sites else 0
         record[0x2D] = aprs_ids.get(str(body.get("aprs", "")), 0)
         bitmap, address = channel_address(number)
         image[address:address + CHANNEL_SIZE] = record

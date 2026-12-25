@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry radios get DMR roaming zones: the codeplug viewer's transfer switches
+  roaming on for every cpgen roaming zone on the radio (and off for the others), with the
+  zone's BrandMeister channels as sites.
 - After cutting countries for the radio's capacity, each cut country is tried again whole:
   a small country after a big one in the list is no longer lost (RT3S: Austria, Switzerland
   and Czech Republic back, 986 of 1024 channels).

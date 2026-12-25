@@ -291,7 +291,7 @@ Portierungen eingeschlossen (gekennzeichnet).
 | Kontakte | 10000 | 1024 | 1024 | – | 1024 (RX-Gruppenlisten: 76 × 32) |
 | Namenslänge | 16 | 16 | 16 | 10 | 16 |
 | Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – | – (das Gerät scannt eine Zone) |
-| DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – | – (wird am Gerät je Zone eingeschaltet) |
+| DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – | Roaming an normalen Zonen, je bis zu 16 Standorte (BrandMeister-Kanäle); gesetzt von cpgens eigener Übertragung |
 | GPS-Roaming | 32 Zonen | – | – | – | – |
 | APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) | analog (nicht MD-380) |
 | Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |

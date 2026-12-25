@@ -9925,3 +9925,17 @@ entry that says so instead (see #11).
      printed nor reported). RT3S: Austria, Switzerland and Czech Republic back (986
      channels, 51 zones); GD-88: Austria and Switzerland (895, 43). Costs one zone build per
      cut country, about 35 s for the RT3S's whole run.
+
+591. **RadioFoundry roaming zones are set over the debug link after the transfer.** Owner:
+     "kannst du per usb das roaming in einer zone anschalten, wenn sie in cpgen eine
+     roamingzone ist". The flag is `roam_zones` in the radio's settings (bit per zone index,
+     RadioFoundry `dmr-roaming.md` 5.1), which the CPS shim refuses to write; the radio's
+     own menu path is RADIO op 3 (select zone) plus op 26 (zone on/off, stored), so cpgen
+     does exactly that over the debug link (`set_zone_roaming()`), then restores the user's
+     zone, channel and VFO. Every zone is visited, on or off, because a new codeplug moves
+     zones under the old index bits; a flag is written only where it differs, and each
+     zone's name is checked first so a bit never lands on another zone. Sites: the firmware
+     would take every DMR repeater channel with the same talk target, DMR+ included; cpgen
+     sets the per-channel Roaming flag (0x26 bit 0) on the `is_roaming_channel()` ones, the
+     rule every renderer follows, and a roaming zone without one is written as no roaming
+     zone. A failed roaming step after a verified write is reported, not a failed transfer.
