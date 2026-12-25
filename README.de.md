@@ -1072,18 +1072,18 @@ Mehrheit, siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-da
 | Open Repeater (openrepeater.org) | Weitere Relais | Kostenlos: auf openrepeater.org registrieren. Ein Schlüssel erlaubt 30 Abfragen am Tag; cpgen fragt einmal je Land und Cache-Alter und wartet nach einer Ablehnung (Kontingent verbraucht) einen Tag. |
 
 **Was ohne Schlüssel fehlt (Stand Ende 2026).** Gemessen an den zusammengeführten
-Relaislisten von 11 europäischen Ländern (7.080 Relais): 23 % davon (1.644) kommen nur aus
-einer Quelle mit Schlüssel - 1.494 nur aus RepeaterBook, 61 nur aus repeatermap.de, 89 aus
-beiden. Es fehlen vor allem:
+Relaislisten von 11 europäischen Ländern (7.040 Relais in Betriebsarten, die cpgen
+unterstützt): 23 % davon (1.614) kommen nur aus einer Quelle mit Schlüssel - 1.464 nur aus
+RepeaterBook, 61 nur aus repeatermap.de, 89 aus beiden. Es fehlen vor allem:
 
 | Anteil ohne Schlüssel fehlend | Nach Netz | Nach Betriebsart | Nach Band |
 | --- | --- | --- | --- |
-| Am höchsten | ohne Netz 33 % | TETRA 48 %, D-Star 29 %, FM 27 % | 23 cm 39 %, 2 m 31 % |
+| Am höchsten | ohne Netz 33 % | D-Star 29 %, FM 27 % | 10 m 40 % (von 43), 23 cm 39 %, 6 m 37 % (von 52), 2 m 31 % |
 | Am niedrigsten | in einem Netz 10 % | C4FM 23 %, DMR 5 % | 70 cm 19 % |
 
 DMR-Relais stehen fast alle in den Quellen ohne Schlüssel (BrandMeister und andere),
 Relais ohne Netz nicht. Nach Land: Belgien 53 %, Rumänien 54 %, Italien 34 %, Frankreich
-24 %, Dänemark 23 %, Deutschland 19 %, Niederlande 16 %, Schweiz 10 %, Tschechien 8 %,
+24 %, Dänemark 23 %, Deutschland 18 %, Niederlande 15 %, Schweiz 10 %, Tschechien 8 %,
 Österreich 2 %, Polen 2 % - Länder mit einer vollständigen eigenen Landesliste (ÖVSV,
 przemienniki.net) verlieren fast nichts. Die Zahlen ändern sich mit den Quellen.
 

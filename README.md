@@ -1018,18 +1018,18 @@ Repeaters a national list reports as QRT or planned get no channel - by majority
 | Open Repeater (openrepeater.org) | Further repeaters | Free: register on openrepeater.org. A key allows 30 requests per day; cpgen asks once per country and cache age, and after a refusal (quota used up) waits a day. |
 
 **What is missing without a key (as of end of 2026).** Measured on the merged repeater
-lists of 11 European countries (7,080 repeaters): 23 % of them (1,644) come only from a
-source with a key - 1,494 only from RepeaterBook, 61 only from repeatermap.de, 89 from
-both. What is missing is mostly:
+lists of 11 European countries (7,040 repeaters in modes cpgen supports): 23 % of them
+(1,614) come only from a source with a key - 1,464 only from RepeaterBook, 61 only from
+repeatermap.de, 89 from both. What is missing is mostly:
 
 | Share missing without a key | By network | By mode | By band |
 | --- | --- | --- | --- |
-| Highest | no network 33 % | TETRA 48 %, D-Star 29 %, FM 27 % | 23 cm 39 %, 2 m 31 % |
+| Highest | no network 33 % | D-Star 29 %, FM 27 % | 10 m 40 % (of 43), 23 cm 39 %, 6 m 37 % (of 52), 2 m 31 % |
 | Lowest | in a network 10 % | C4FM 23 %, DMR 5 % | 70 cm 19 % |
 
 DMR repeaters are nearly all in the keyless sources (BrandMeister and others), repeaters in
 no network are not. By country: Belgium 53 %, Romania 54 %, Italy 34 %, France 24 %,
-Denmark 23 %, Germany 19 %, Netherlands 16 %, Switzerland 10 %, Czech Republic 8 %,
+Denmark 23 %, Germany 18 %, Netherlands 15 %, Switzerland 10 %, Czech Republic 8 %,
 Austria 2 %, Poland 2 % - countries with a complete national list of their own (ÖVSV,
 przemienniki.net) lose almost nothing. The numbers change as the sources change.
 
