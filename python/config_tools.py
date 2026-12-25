@@ -404,6 +404,107 @@ def remove_geo_zone(data, codeplug, zone_name: str) -> ConfigChange:
                           i18n.message("Geo-Zone {zone} entfernen", zone=zone_name), ["geo_zone", "shrink"])
 
 
+def set_geo_zone_enabled(data, codeplug, zone_name: str, on: bool) -> ConfigChange:
+    """Switch one geo zone on/off and keep it (its "enabled", as the GUI's check box)."""
+    zones = copy.deepcopy(effective_zone_value(data, codeplug, "geo_zones", []) or [])
+    for zone in zones:
+        if isinstance(zone, dict) and zone.get("name") == zone_name:
+            zone["enabled"] = bool(on)
+            break
+    else:
+        raise KeyError(f"no geo zone named {zone_name!r}")
+    return set_zone_value(
+        data, codeplug, "geo_zones", zones,
+        i18n.message("Geo-Zone {zone} an", zone=zone_name) if on else i18n.message("Geo-Zone {zone} aus", zone=zone_name),
+        ["geo_zone", "grow" if on else "shrink"],
+    )
+
+
+# Codeplug identity and per-radio settings a tool may set, with their type. Others (zones,
+# talkgroups, contacts, business radio) have their own operations or none.
+CODEPLUG_FIELDS: dict[str, type] = {
+    "dmr_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
+}
+APRS_VIAS = ("rf", "dmr", "both")
+
+
+def set_codeplug_field(data, codeplug, key: str, value: Any) -> ConfigChange:
+    """One per-codeplug setting of CODEPLUG_FIELDS; None removes it (the default applies)."""
+    kind = CODEPLUG_FIELDS.get(key)
+    if kind is None:
+        raise KeyError(f"unknown codeplug setting {key!r}; known: {', '.join(CODEPLUG_FIELDS)}")
+    if value is not None and kind is int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 16_777_215:
+            raise ValueError(f"{key} takes a DMR ID (1-16777215)")
+    elif value is not None:
+        text = str(value).strip()
+        if key == "aprs_via" and text not in APRS_VIAS:
+            raise ValueError(f"aprs_via takes one of {', '.join(APRS_VIAS)}")
+        if key == "aprs_ssid" and not (text.isdigit() and 0 <= int(text) <= 15):
+            raise ValueError("aprs_ssid takes 0-15")
+        if key in ("aprs_symbol_table", "aprs_symbol_code") and len(text) != 1:
+            raise ValueError(f"{key} takes one character")
+        value = text
+    new = copy.deepcopy(data)
+    entry = new["codeplugs"][find_codeplug(new, codeplug)]
+    if value is None:
+        entry.pop(key, None)
+    else:
+        entry[key] = value
+    return ConfigChange(
+        summary=i18n.message("{codeplug}: {key} = {value}", codeplug=codeplug, key=key,
+                             value="-" if value is None else str(value)),
+        data=new, target=codeplug, key=key, value=value, tags=["codeplug_field"],
+    )
+
+
+def _new_codeplug_entry(data: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+    name = codeplug_name(entry)
+    if any(codeplug_module.same_codeplug_name(name, other) for other in codeplug_names(data)):
+        raise ValueError(f"a codeplug named {name!r} exists already")
+    new = copy.deepcopy(data)
+    new.setdefault("codeplugs", []).append(entry)
+    return new
+
+
+def add_codeplug(data, _codeplug, callsign: str, device_id: str, manufacturer: str, model: str) -> ConfigChange:
+    """A new codeplug with the same fields as NewCodeplugWizard's add mode: identity only,
+    so it uses the global zones. (`_codeplug` keeps the operations' common signature.)"""
+    callsign, device_id = str(callsign).strip().upper(), str(device_id).strip()
+    if not callsign or not device_id:
+        raise ValueError("add_codeplug needs callsign and device_id")
+    entry = {"callsign": callsign, "device_id": device_id, "manufacturer": str(manufacturer), "model": str(model)}
+    name = codeplug_name(entry)
+    return ConfigChange(summary=i18n.message("Neuer Codeplug {name}", name=name),
+                        data=_new_codeplug_entry(data, entry), target=name, tags=["codeplug", "grow"])
+
+
+def copy_codeplug(data, codeplug, device_id: str) -> ConfigChange:
+    """A copy of `codeplug` under a new device ID (as "Codeplug klonen"). Without its own
+    business radio block: a tool never configures business radio (DECISIONS #627), and a
+    copied block would be a new one."""
+    entry = copy.deepcopy(data["codeplugs"][find_codeplug(data, codeplug)])
+    entry["device_id"] = str(device_id).strip()
+    if not entry["device_id"]:
+        raise ValueError("copy_codeplug needs a device_id")
+    entry.pop("business_radio", None)
+    name = codeplug_name(entry)
+    return ConfigChange(summary=i18n.message("Codeplug {source} kopiert als {name}", source=codeplug, name=name),
+                        data=_new_codeplug_entry(data, entry), target=name, tags=["codeplug", "grow"])
+
+
+def remove_codeplug(data, codeplug) -> ConfigChange:
+    new = copy.deepcopy(data)
+    del new["codeplugs"][find_codeplug(new, codeplug)]
+    return ConfigChange(summary=i18n.message("Codeplug {name} entfernen", name=codeplug),
+                        data=new, target=codeplug, tags=["codeplug", "shrink"])
+
+
+# Settings that switch a radio to transmit outside amateur radio: the GUI asks first
+# (license-free bands, "Senden erlauben (in DL verboten)"), so a tool may only switch them off.
+TRANSMIT_CONFIRM_ZONE_OPTIONS = frozenset({"pmr_tx", "freenet_tx", "lpd_tx"})
+
+
 def set_business_radio_enabled(data, enabled: bool) -> ConfigChange:
     """The global business radio switch (expert mode only in the GUI). Off keeps the rows
     saved; generation ignores them."""

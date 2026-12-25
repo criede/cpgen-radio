@@ -10381,3 +10381,13 @@ entry that says so instead (see #11).
      legal frame in short and the table's network column replaced by "Senden" (receive only
      or allowed; a combined frequency row is "allowed" only if every channel on it is). The
      access column shows DCS as `D023N`.
+
+636. **MCP reach: geo zone on/off, codeplug fields, add/copy/remove codeplug; license-free TX
+     refused.** `config_tools` gains `set_geo_zone_enabled`, `set_codeplug_field` (DMR ID,
+     APRS SSID, symbol, send-via - a closed list with value checks), `add_codeplug` (the
+     wizard's add mode: identity only, global zones), `copy_codeplug` and
+     `remove_codeplug`. A copy drops the source's own business radio block, since the guard
+     of #627 refuses a new codeplug that brings one. `pmr_tx`/`freenet_tx`/`lpd_tx` on are
+     refused over MCP: the GUI asks the user before transmitting on a license-free band
+     ("in DL verboten"), and MCP has no such confirmation yet; switching them off is
+     allowed.

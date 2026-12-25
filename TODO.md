@@ -1172,21 +1172,22 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
     Checked against `cpgen_mcp.py`/`config_tools.py` on 2026-12-25:
     - Geo, DOK and Distrikt zones new, geo zones removed or switched on/off: reachable
       (`set_geo_zone`, `remove_geo_zone`, `add_dok_zone`, `add_distrikt_zone`,
-      `remove_dok_zone`, `remove_distrikt_zone`); missing: switching one geo zone on/off
-      without removing it (`set_geo_zone_enabled`).
+      `remove_dok_zone`, `remove_distrikt_zone`, `set_geo_zone_enabled` since 2026-12-25).
     - Roaming, GPS roaming, scan lists: `set_zone_flag` covers the per-zone flags; missing:
       roaming clusters and the GPS-roaming radius as named operations (today only raw
       `set_zone_option`).
     - Marine, PMR, Freenet, LPD (incl. `<band>_tx`), country zones, band/mode/network
-      filters: `set_zone_option` takes every `generate_zones()` argument; missing: a guard
-      so `<band>_tx` through MCP needs the same explicit confirmation as the GUI popup
-      (MCP elicitation, else refuse), and a check that expert-only keys say so.
+      filters: `set_zone_option` takes every `generate_zones()` argument. `<band>_tx` on is
+      refused over MCP (2026-12-25; MCP elicitation could ask instead, later); open: a check
+      that expert-only keys say so.
     - Radio Horizon (stations, heights, antenna gain, cable loss, quality), APRS (via,
       path, comment, talkgroups per network/repeater), DMR ID, talkgroups, contacts,
       repeater sources (on/off, API keys never readable, only "set"/"not set"): new
-      operations, each with a schema from the config's own keys and value checks.
-    - New codeplugs: `add_codeplug` (callsign, manufacturer, model, device id; same
-      defaults as the wizard), `copy_codeplug`, `remove_codeplug` (asks first).
+      operations, each with a schema from the config's own keys and value checks. Done
+      2026-12-25: DMR ID and APRS SSID/symbol/send-via (`set_codeplug_field`); open: Radio
+      Horizon, APRS path/comment/talkgroups, talkgroups, contacts, sources.
+    - New codeplugs: done 2026-12-25 - `add_codeplug` (as the wizard's add mode),
+      `copy_codeplug` (without business radio), `remove_codeplug`.
     - Each new operation: listed in `docs/assistant.md`, simulated before apply, in the
       change log, and undoable in the GUI.
   - [ ] Advisor candidates beyond zones: per-zone channel caps (e.g. a "Max. Kanäle in einer

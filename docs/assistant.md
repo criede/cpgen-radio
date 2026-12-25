@@ -28,7 +28,14 @@ To change any zone setting: `zone_options` lists every key of a `zones:` block w
 default and current value, `propose_change(..., "set_zone_option", {"key", "value"})` sets
 one (null removes it); `set_zone_flag` switches DMR roaming, GPS roaming or the scan list for
 one geo, OV or Distrikt zone; `set_geo_zone` / `remove_geo_zone`, `add_dok_zone` /
-`add_distrikt_zone` add and remove zones.
+`add_distrikt_zone` add and remove zones; `set_geo_zone_enabled` switches a geo zone off and
+keeps it.
+
+Per codeplug: `set_codeplug_field` sets the DMR ID and the APRS SSID, symbol and send-via
+(rf, dmr, both); `add_codeplug` (callsign, device ID, manufacturer, model - like the GUI's
+wizard, it uses the global zones), `copy_codeplug` (new device ID, without business radio)
+and `remove_codeplug` (ask the user first). Transmitting on a license-free band (`pmr_tx`,
+`freenet_tx`, `lpd_tx`) is never switched on from here: the GUI asks the user first.
 
 ## Zones
 

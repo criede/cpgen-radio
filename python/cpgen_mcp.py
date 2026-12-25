@@ -168,6 +168,11 @@ class CpgenMcp:
         "set_zone_flag": ("flag", "kind", "zone", "on"),
         "set_geo_zone": ("zone",),
         "remove_geo_zone": ("zone_name",),
+        "set_geo_zone_enabled": ("zone_name", "on"),
+        "set_codeplug_field": ("key", "value"),
+        "add_codeplug": ("callsign", "device_id", "manufacturer", "model"),
+        "copy_codeplug": ("device_id",),
+        "remove_codeplug": (),
     }
 
     def _built(self, codeplug: str):
@@ -199,13 +204,21 @@ class CpgenMcp:
         missing = [name for name in self.OPERATIONS[operation] if name not in arguments]
         if missing:
             raise ValueError(f"{operation} needs {', '.join(missing)}")
+        if (operation == "set_zone_option" and arguments.get("key") in config_tools.TRANSMIT_CONFIRM_ZONE_OPTIONS
+                and arguments.get("value")):
+            raise ValueError(
+                f"{arguments['key']} lets the radio transmit on a license-free band (forbidden in Germany): "
+                "only the user can switch it on, in the cpgen GUI, after its confirmation"
+            )
         data, sha = self.read()
         function = getattr(config_tools, operation)
         change = function(data, codeplug, *(arguments[name] for name in self.OPERATIONS[operation]))
         proposal_id = self._store(change, data, sha, codeplug)
         result = {"proposal_id": proposal_id, **change.as_dict(data)}
-        if simulate:
-            simulation = self.advisor(data, sha).simulate(change.data, codeplug)
+        # A new or copied codeplug is simulated under its own name; a removed one not at all.
+        target = change.target if operation in ("add_codeplug", "copy_codeplug") else codeplug
+        if simulate and operation != "remove_codeplug":
+            simulation = self.advisor(data, sha).simulate(change.data, target)
             result["simulation"] = simulation.as_dict()
         return result
 
@@ -410,7 +423,12 @@ def build_server(state: CpgenMcp):
         add_dok_zone{dok}, add_distrikt_zone{distrikt}, set_dok_neighbor_degree{degree}, exclude_repeater{callsign},
         set_zone_option{key, value} (any key of zone_options; null removes it), set_zone_flag{flag: roaming|gps_roaming|
         scan_list, kind: geo|dok|distrikt, zone, on}, set_geo_zone{zone: a geo_zones entry, replaces the one with its
-        name}, remove_geo_zone{zone_name}. Returns proposal_id, diff and (simulate) the result."""
+        name}, remove_geo_zone{zone_name}, set_geo_zone_enabled{zone_name, on}, set_codeplug_field{key: dmr_id|
+        aprs_ssid|aprs_symbol_table|aprs_symbol_code|aprs_via (rf|dmr|both), value; null removes it},
+        add_codeplug{callsign, device_id, manufacturer, model} (codeplug ignored), copy_codeplug{device_id} (a copy
+        of codeplug, without business radio), remove_codeplug{} (confirm with the user first). License-free
+        transmitting (pmr_tx/freenet_tx/lpd_tx true) is refused: only the GUI switches it on. Returns proposal_id,
+        diff and (simulate) the result."""
         return state.propose_change(codeplug, operation, arguments, simulate)
 
     @server.tool()

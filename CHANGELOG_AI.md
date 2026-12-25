@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- MCP: switch a geo zone on/off, set DMR ID and APRS settings, add, copy and remove
+  codeplugs; transmitting on license-free bands cannot be switched on from there.
 - PDF: business radio zone on a page of its own with the legal frame and "receive only"/
   "allowed" per channel; DCS tones shown.
 - "+ Neuer Codeplug" is now a "+" right behind the last codeplug tab, no row of its own.

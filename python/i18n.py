@@ -3567,4 +3567,10 @@ _CATALOG_EN: dict[str, str] = {
     "Mithören (§ 5 TDDDG): nur Nachrichten, die für einen selbst, für Funkamateure, die Allgemeinheit oder einen unbestimmten Personenkreis bestimmt sind. Den Inhalt anderer Nachrichten und die Tatsache ihres Empfangs nie weitergeben.": "Listening (§ 5 TDDDG): only messages meant for you, for radio amateurs, for the general public or an indefinite group of people. Never pass on the content of other messages, nor the fact that you received them.",
     "Diese Kanäle sind in keiner Scanliste. „nur Empfang“: das Gerät sendet auf dem Kanal nicht. „erlaubt“: Senden ist eingestellt - mit der kleinsten Leistung des Geräts; die zulässige Strahlungsleistung (ERP) der Zuteilung prüfen.": "These channels are in no scan list. \"receive only\": the radio does not transmit on the channel. \"allowed\": transmitting is set - at the radio's lowest power; check the radiated power (ERP) the assignment allows.",
     "Keine Rechtsberatung; es gelten die aktuellen Texte der Bundesnetzagentur.": "Not legal advice; the current texts of the Bundesnetzagentur count.",
+    "Geo-Zone {zone} an": "Geo zone {zone} on",
+    "Geo-Zone {zone} aus": "Geo zone {zone} off",
+    "{codeplug}: {key} = {value}": "{codeplug}: {key} = {value}",
+    "Neuer Codeplug {name}": "New codeplug {name}",
+    "Codeplug {source} kopiert als {name}": "Codeplug {source} copied as {name}",
+    "Codeplug {name} entfernen": "Remove codeplug {name}",
 }
