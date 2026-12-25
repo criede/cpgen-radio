@@ -111,6 +111,7 @@ cpgen-config.yaml
       |                  reduces files_dir to just generate.log instead of deleting it outright)
       v
   output_dir/<callsign>-<device_id>/*.csv, <callsign>-<device_id>.zip, generate.log, view-snapshot.json
+  (folder name via codeplug.output_folder_name(): "/" and other unsafe characters -> "-")
 ```
 
 `config_gui.py`'s own live preview (`CodeplugChannelsMapPanel`/`CodeplugChannelsWorker`)

@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import codeplug as codeplug_module
 import config
 import config_store
 import config_tools
@@ -208,7 +209,7 @@ class CpgenMcp:
         logs = {}
         names = [codeplug] if codeplug else [entry["name"] for entry in self.list_codeplugs()]
         for name in names:
-            log_path = cpgen_config.output_dir / name / cpgen.LOG_FILENAME
+            log_path = cpgen_config.output_dir / codeplug_module.output_folder_name(name) / cpgen.LOG_FILENAME
             try:
                 lines = log_path.read_text(encoding="utf-8").splitlines()
             except OSError:

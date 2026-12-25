@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 import yaml
 
+import codeplug as codeplug_module
 import config
 import i18n
 
@@ -68,7 +69,7 @@ def codeplug_names(data: dict[str, Any]) -> list[str]:
 
 def find_codeplug(data: dict[str, Any], name: str) -> int:
     for index, entry in enumerate(data.get("codeplugs") or []):
-        if isinstance(entry, dict) and codeplug_name(entry) == name:
+        if isinstance(entry, dict) and codeplug_module.same_codeplug_name(codeplug_name(entry), name):
             return index
     raise KeyError(f"no codeplug named {name!r}")
 

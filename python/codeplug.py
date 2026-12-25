@@ -366,6 +366,24 @@ def _simplex_channel_name(label: str, band: str, frequency: float, model, freque
     return sanitize_channel_name(label, allowed, max_length - len(digits)).rstrip() + digits
 
 
+_OUTPUT_FOLDER_UNSAFE = re.compile(r"[^\w .+\-]+")
+
+
+def output_folder_name(name: str) -> str:
+    """A codeplug name ("<callsign>-<device_id>") as its folder, zip and PDF name under
+    output_dir. Owner: a slash in the device name is allowed ("GD77/RT3S"); it and every other
+    character a folder name may not hold become "-" (DB9CR-GD77-RT3S) - before, such a
+    codeplug was skipped and its old files stayed on screen as if generated. cpgen's
+    is_safe_output_name() still guards the result (no "..", DECISIONS #518)."""
+    return _OUTPUT_FOLDER_UNSAFE.sub("-", name).strip(" .")
+
+
+def same_codeplug_name(a: str, b: str) -> bool:
+    """`a` and `b` name the same codeplug - one may be a folder name (output_folder_name()),
+    as the codeplug viewer and recommendations pass it."""
+    return a == b or output_folder_name(a) == output_folder_name(b)
+
+
 def sanitize_zone_name(name: str, model) -> str:
     """A zone/zone-list name for `model`: zone names share the channel-name character and
     length limits (the device docs give no separate figure), but keep both ends."""
@@ -1026,6 +1044,10 @@ class Codeplug:
     @property
     def name(self) -> str:
         return f"{self.callsign}-{self.device_id}"
+
+    @property
+    def folder_name(self) -> str:
+        return output_folder_name(self.name)
 
     @property
     def resolved_bandplan(self) -> "bandplan_module.Bandplan":

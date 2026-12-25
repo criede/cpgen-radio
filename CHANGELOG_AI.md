@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A slash (or another character no folder name may hold) in the device name no longer
+  skips the codeplug: it is generated into a folder with "-" instead (GD77/RT3S ->
+  DB9CR-GD77-RT3S). Before, the old files stayed on screen as if just generated.
 - OpenGD77 on the RT3S, MD-9600, DM-1701 and MD-2017: the "Actions" tab writes the
   codeplug into the radio over USB, like RadioFoundry (same protocol). Tested on an RT3S.
 - Recommendations: an OV zone too big for the device's zone can become a geo-zone around its

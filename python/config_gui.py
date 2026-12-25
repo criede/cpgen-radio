@@ -142,6 +142,8 @@ import license_free
 import ov_frequenzen
 from codeplug import (
     enabled_geo_zone_entries,
+    output_folder_name,
+    same_codeplug_name,
     DEFAULT_ZONE_CONTENT,
     GEO_ZONE_NAME_MARKER,
     ZONE_CONTENTS,
@@ -10542,7 +10544,7 @@ def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
             raise ValueError(tr("Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert)."))
         backend_config, codeplug = entries[match]
     else:
-        found = next((entry for entry in entries if entry[1].name == match), None)
+        found = next((entry for entry in entries if same_codeplug_name(entry[1].name, match)), None)
         if found is None:
             raise ValueError(tr("Codeplug {name!r} in der aktuellen Konfiguration nicht gefunden.").format(name=match))
         backend_config, codeplug = found
@@ -11837,7 +11839,7 @@ class CodeplugChannelsMapPanel(QWidget):
         Owner: then the channels are known - the preview shows the generation's own result
         instead of computing it again. A refused generation is left to the live build."""
         assert self._config_provider is not None
-        codeplug_dir = Path(cpgen_config.output_dir) / codeplug.name
+        codeplug_dir = Path(cpgen_config.output_dir) / codeplug.folder_name
         fingerprint = _codeplug_fingerprints(self._config_provider()).get(codeplug.name)
         if not fingerprint or _generated_from(codeplug_dir) != fingerprint:
             return None
@@ -13865,7 +13867,7 @@ class CodeplugsEditor(QWidget):
         the note is there before any preview is computed."""
         config = self.full_config_provider() if self.full_config_provider else {}
         output_dir = Path(str(config.get("output_dir") or DEFAULT_OUTPUT_DIR)).expanduser()
-        stats = _load_view_snapshot_stats(output_dir / self._tab_title(widget.values()))
+        stats = _load_view_snapshot_stats(output_dir / output_folder_name(self._tab_title(widget.values())))
         if stats is not None:
             widget.set_capacity_stats(stats)
 
@@ -14226,8 +14228,8 @@ class CodeplugsEditor(QWidget):
         values = self._values_at(index)
         name = self._tab_title(values)
         output_dir = default_output_dir()
-        files_dir = output_dir / name
-        zip_path = output_dir / f"{name}.zip"
+        files_dir = output_dir / output_folder_name(name)
+        zip_path = output_dir / f"{output_folder_name(name)}.zip"
         existing_paths = [path for path in (files_dir, zip_path) if path.exists()]
 
         box = QMessageBox(self)
@@ -19171,7 +19173,8 @@ def _prune_orphaned_codeplug_dirs(
     "Behalten" (Keep); returns `codeplug_dirs` with only the actually-deleted orphans
     removed - a kept orphan is still shown in the viewer, same as before this check
     existed."""
-    orphans = [path for path in codeplug_dirs if path.name not in known_names]
+    known_folders = {output_folder_name(name) for name in known_names}
+    orphans = [path for path in codeplug_dirs if path.name not in known_folders]
     if not orphans:
         return codeplug_dirs
     box = QMessageBox(parent)
@@ -21081,7 +21084,7 @@ def _record_generated(
 
     marked = []
     for name in names:
-        codeplug_dir = output_dir / name
+        codeplug_dir = output_dir / output_folder_name(name)
         fingerprint = fingerprints.get(name)
         try:
             written = (codeplug_dir / cpgen_module.LOG_FILENAME).stat().st_mtime >= started - 1
@@ -21199,7 +21202,7 @@ class _BackgroundGenerator(QObject):
             return
         pending = [
             name for name in sorted(names)
-            if _generated_from(output_dir / name) != fingerprints[name]
+            if _generated_from(output_dir / output_folder_name(name)) != fingerprints[name]
         ]
         if not pending:
             self._idle_signature = signature
@@ -21271,7 +21274,7 @@ class _BackgroundGenerator(QObject):
             return
         del exit_code  # a refused codeplug is a result too (its log + snapshot)
         _record_generated(job.output_dir, {job.name: job.fingerprint}, [job.name], job.started)
-        codeplug_dir = job.output_dir / job.name
+        codeplug_dir = job.output_dir / output_folder_name(job.name)
         if (
             not job.adopted and _codeplug_generation_failed(codeplug_dir)
             and _load_view_snapshot(codeplug_dir) is not None
@@ -22354,7 +22357,7 @@ class GenerationDialog(QDialog):
             # Scoped to just the one codeplug this run actually targeted (see this class's
             # own docstring) - not _find_codeplug_dirs()'s full sweep of everything ever
             # generated under output_dir, most of which this run never touched at all.
-            only_dir = self.output_dir / self.only
+            only_dir = self.output_dir / output_folder_name(self.only)
             codeplug_dirs = [only_dir] if only_dir.is_dir() else []
         else:
             codeplug_dirs = _find_codeplug_dirs(self.output_dir)
@@ -25591,7 +25594,7 @@ class MainWindow(QMainWindow):
         even consider here."""
         import cpgen as cpgen_module
 
-        codeplug_dir = default_output_dir() / name
+        codeplug_dir = default_output_dir() / output_folder_name(name)
         has_output = codeplug_dir.is_dir() and any(
             f.suffix.lower() == ".csv" or f.name == cpgen_module.LOG_FILENAME for f in codeplug_dir.iterdir()
         )
@@ -25614,7 +25617,7 @@ class MainWindow(QMainWindow):
         LST files - cpgen.main() now always renders it as part of normal generation (see
         cpgen.pdf_documentation_filename()), so there is nothing left for this action to
         generate on demand any more; it only shows what's already on disk."""
-        codeplug_dir = self.general_tab.output_dir() / name
+        codeplug_dir = self.general_tab.output_dir() / output_folder_name(name)
         import cpgen as cpgen_module
 
         pdf_path = codeplug_dir / cpgen_module.pdf_documentation_filename(codeplug_dir.name)

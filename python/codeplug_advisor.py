@@ -155,7 +155,7 @@ class Advisor:
     def _codeplug_pair(cpgen_config: config.CpgenConfig, name: str):
         """(backend_config, codeplug) of codeplug `name`, or None."""
         for backend_config, codeplug in cpgen_config.codeplugs(ignore_overrides=not cpgen_config.expert_mode):
-            if f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}" == name:
+            if codeplug_module.same_codeplug_name(f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}", name):
                 return backend_config, codeplug
         return None
 

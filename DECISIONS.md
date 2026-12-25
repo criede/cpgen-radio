@@ -9864,3 +9864,14 @@ entry that says so instead (see #11).
      extras included), an OV zone cannot be cut. The advisor offers, for each OV zone over
      `channels_per_zone`, a geo-zone at the mean of its cells' vertices with the radius to
      the farthest vertex (`codeplug.enclosing_circle()`), replacing the OV zone.
+
+586. **A codeplug's folder name maps unsafe characters to "-" instead of skipping it.**
+     Owner: "slash im devicenamen ist erlaubt. sinnvoll auf dateinamen abbilden". The
+     path check of #518 skipped "DB9CR-GD77/RT3S" with only a log line, and the GUI kept
+     showing the September output as if freshly generated. `codeplug.output_folder_name()`
+     (one function, used for folder, zip, PDF name and every GUI and MCP lookup) turns
+     each run of characters outside letters, digits, space and `_ . + -` into "-"
+     (DB9CR-GD77-RT3S); `is_safe_output_name()` still refuses "..". Name lookups accept
+     either form (`same_codeplug_name()`), because the viewer and recommendations know only
+     the folder. Two codeplugs whose names map to one folder: the later one is refused, as
+     it would overwrite the first.

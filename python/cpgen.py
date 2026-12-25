@@ -44,6 +44,7 @@ import anytone
 import bandplan
 import brandmeister
 import cept_frequencies
+import codeplug as codeplug_module
 import codeplug_analysis
 import codeplug_pdf
 import config
@@ -386,7 +387,7 @@ def pdf_documentation_filename(name: str) -> str:
     "DB9CR-HT1-Dokumentation.pdf") - shared by main() (which now always generates it) and
     config_gui.py (whose Actions-tab/viewer button just displays that same already-generated
     file), so the two can never disagree on where to look for it."""
-    return f"{name}-Dokumentation.pdf"
+    return f"{codeplug_module.output_folder_name(name)}-Dokumentation.pdf"
 
 
 def config_file_sha256(path: Path) -> str:
@@ -806,6 +807,7 @@ def _write_failure_log(
     _load_log_into_view() can find and highlight exactly that, instead of guessing which
     part of the free-text log is the real failure. None only for a caller that genuinely has
     no single message to point to (there is currently none - every real failure path has one)."""
+    name = codeplug_module.output_folder_name(name)
     files_dir = base_dir / name
     if not is_safe_output_name(name) or files_dir.resolve().parent != base_dir.resolve():
         raise ValueError(f"refusing to clean {files_dir}: not a direct child of {base_dir}")
@@ -2489,6 +2491,7 @@ def _generate_all(
     ctx = generation_context(cpgen_config)
 
     exit_code = 0
+    written_folders: dict[str, str] = {}
     for backend_config, codeplug in codeplugs:
         # `cancel_event`: the GUI's generation window was closed. Stop before the next
         # codeplug; build_codeplug_channels() itself raises ZoneCheckCancelled mid-codeplug.
@@ -2496,16 +2499,27 @@ def _generate_all(
             return 1
         codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
         label = f"FOREGROUND | {codeplug_label}"
-        if not is_safe_output_name(codeplug.name):
+        if not is_safe_output_name(codeplug.folder_name):
             # Checked before anything is written or deleted: a shared config with a callsign
             # like "x" and device ID "/../.." would otherwise empty a folder outside output_dir.
             print(
                 f"[{label}] callsign/device ID {codeplug.name!r} cannot be a folder name "
-                f"(only letters, digits, space, _ . + -; no '..'); codeplug skipped.",
+                f"(no '..', not only dots or spaces); codeplug skipped.",
                 file=sys.stderr,
             )
             exit_code = 1
             continue
+        if codeplug.folder_name in written_folders:
+            # "A/B" and "A-B" share one folder (output_folder_name()): the later one would
+            # silently overwrite the first one's files.
+            print(
+                f"[{label}] callsign/device ID {codeplug.name!r} gives the same folder name "
+                f"{codeplug.folder_name!r} as {written_folders[codeplug.folder_name]!r}; codeplug skipped.",
+                file=sys.stderr,
+            )
+            exit_code = 1
+            continue
+        written_folders[codeplug.folder_name] = codeplug.name
 
         # Captures everything printed/warned while generating THIS codeplug (via _TeeStream,
         # which also still forwards to the real stdout/stderr - a CLI run keeps seeing output
@@ -2516,8 +2530,8 @@ def _generate_all(
         original_stdout, original_stderr = sys.stdout, sys.stderr
         sys.stdout = _TeeStream(original_stdout, log_buffer)
         sys.stderr = _TeeStream(original_stderr, log_buffer)
-        files_dir = base_dir / codeplug.name
-        output_path = base_dir / f"{codeplug.name}.zip"
+        files_dir = base_dir / codeplug.folder_name
+        output_path = base_dir / f"{codeplug.folder_name}.zip"
         success = False
         # Set only when a failure happens AFTER build_codeplug() has already populated
         # codeplug.zones/.channels/.device_type (currently just the CodeplugLimitError
