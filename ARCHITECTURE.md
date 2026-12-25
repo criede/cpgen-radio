@@ -1444,7 +1444,12 @@ and drains the worker before process-manager shutdown.
 
 `radiohorizon_background` is the idle planner. A saved configuration load or save
 cancels the preceding plan and starts a pass over `CpgenConfig.codeplugs()`, using the
-same `cpgen.build_codeplug_channels()` pipeline as real generation. The pass runs in its own
+same `cpgen.build_codeplug_channels()` pipeline as real generation. With
+`radiohorizon_background_scope: all_doks` (the default, toolbar switch) a second pass then
+computes every OV cell (`dok_reachability.host_cells()`/`compute_cell()`, the same call the
+shipped list's build makes) for each Radio Horizon parameter set the codeplugs use, with
+the user's own sources and the shipped verdicts, so only repeaters from API-key sources are
+computed. The pass runs in its own
 below-normal-priority process (`multiprocessing` spawn, `_child_main()`), never in a GUI
 thread: its Python work would hold the GIL and stall every Qt callback (DECISIONS #456). A
 daemon supervisor thread in the GUI process blocks on the process's event pipe and relays

@@ -152,6 +152,35 @@ def host_cells(ov_sites: list[Any]) -> list[tuple[list[str], list[tuple[float, f
     return list(by_identity.values())
 
 
+def cell_digest(cell: list[tuple[float, float]], assumptions: Any, quality: float) -> str:
+    """The key a cell's entry is stored under (radiohorizon_zones.zone_verdict_digest())."""
+    import radiohorizon_zones
+
+    return radiohorizon_zones.zone_verdict_digest(
+        [cell], assumptions.repeater_station, assumptions.radio_station,
+        assumptions.repeater_height_m, assumptions.radio_height_m, quality,
+    )
+
+
+def compute_cell(
+    members: list[str], cell: list[tuple[float, float]], repeaters: list[Any], assumptions: Any,
+    quality: float, elevations: Any, cache_dir: Path, *, use_shipped: bool,
+    progress: Any = None, cancel_event: Any = None,
+) -> Any:
+    """One OV cell's repeater selection - the build of this list and the GUI's local
+    precomputation of all DOKs (radiohorizon_background) compute a cell the same way, so the
+    local run fills exactly the cache entries a DOK zone's part looks up later."""
+    import radiohorizon_zones
+
+    return radiohorizon_zones.select_repeaters_for_zone(
+        f"DOK {'/'.join(members)}", [cell], repeaters,
+        assumptions.repeater_station, assumptions.radio_station,
+        assumptions.repeater_height_m, assumptions.radio_height_m,
+        elevations, cache_dir, minimum_quality_percent=quality,
+        progress=progress, cancel_event=cancel_event, use_shipped=use_shipped,
+    )
+
+
 def countries_in_reach(ov_sites: list[Any], cache_dir: Path) -> list[str]:
     """Every known country within the candidate radius of a German OV site (owner: "alle
     Länder, die von irgendeiner deutschen OV-Zelle aus innerhalb von 350 km liegen")."""
@@ -243,20 +272,14 @@ def build(
     due = radiohorizon_zones._time_gated()
     started = time.monotonic()
     for position, (members, cell) in enumerate(cells, start=1):
-        digest = radiohorizon_zones.zone_verdict_digest(
-            [cell], assumptions.repeater_station, assumptions.radio_station,
-            assumptions.repeater_height_m, assumptions.radio_height_m, quality,
-        )
+        digest = cell_digest(cell, assumptions, quality)
         if digest in done or digest in finished_elsewhere:
             continue
         if queue is not None and not _claim(Path(queue) / "claims" / digest):
             continue
-        result = radiohorizon_zones.select_repeaters_for_zone(
-            f"DOK {'/'.join(members)}", [cell], repeaters,
-            assumptions.repeater_station, assumptions.radio_station,
-            assumptions.repeater_height_m, assumptions.radio_height_m,
-            elevations, cfg.cache_dir, minimum_quality_percent=quality,
-            progress=lambda message: print(message, flush=True), use_shipped=False,
+        result = compute_cell(
+            members, cell, repeaters, assumptions, quality, elevations, cfg.cache_dir,
+            use_shipped=False, progress=lambda message: print(message, flush=True),
         )
         done[digest] = {
             "doks": members,

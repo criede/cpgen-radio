@@ -9832,3 +9832,16 @@ entry that says so instead (see #11).
      are offered with a `status`, a generation warning and a note in the "Actions" tab.
      First tested on a GD-88 on a programming cable: 121 KB read in 12 s, 16 sectors written
      in 13 s, the codeplug shown after the restart.
+
+583. **The background precomputes every OV cell by default, with the user's own sources.**
+     Owner: "Lokale Vorberechnung aller DOKs / nur Zonen in den aktuellen Codeplugs ...
+     vorhandene Daten ergänzen mit Relais, die durch lokal vorhandene API-Keys hinzukommen.
+     Das soll der Default sein." The shipped list is built without API keys, so every DOK
+     zone computed RepeaterBook/repeatermap.de candidates live. After the codeplugs, the
+     planner now computes each OV cell through `dok_reachability.compute_cell()` (shared
+     with the list's build) with `use_shipped=True`: shipped verdicts stay, only the
+     unknown repeaters are computed, and their verdicts land in the cache every DOK zone
+     part reads. One pass per Radio Horizon parameter set the codeplugs use, at the
+     default quality. The setting lives in the config file
+     (`radiohorizon_background_scope`) like the other planner settings, so the planner
+     process reads it with the plan source.

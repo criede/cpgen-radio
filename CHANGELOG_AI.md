@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Toolbar switch "Precompute all DOKs" (default) / "Precompute codeplug zones only": the
+  background then computes every DARC OV cell too and adds the repeaters from your
+  API-key sources (RepeaterBook, repeatermap.de) to the shipped DOK list, so DOK zones of
+  any neighbour degree come from the cache.
 - RadioFoundry: every radio RadioFoundry lists is offered, unfinished ports included (GD-88,
   DM-36, AT-D878UV, GD-77/GD-77S, AT-D890UV, AT-D168UV, MD-2017, DB40-D, AT-D868UV,
   DMR-6X2), with a warning. The "Actions" tab writes the codeplug into the radio by USB or

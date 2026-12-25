@@ -866,6 +866,12 @@ der Werkzeugleiste, „Start/Pause“):
 - Es geht alle Codeplugs der aktuellen Konfiguration durch, auch ungespeicherte Änderungen,
   und berechnet die Abdeckung jeder Geo-, DOK- und Distrikt-Zone in den Cache. Eine spätere
   Erzeugung oder Kartenvorschau findet das Ergebnis dann fertig vor.
+- Der Schalter rechts in der Werkzeugleiste legt fest, wie viel: „Alle DOKs vorberechnen“
+  (Standard) berechnet danach auch jede DARC-OV-Zelle. Es nimmt die mitgelieferte DOK-Liste
+  und ergänzt die Relais, die nur Ihre Quellen mit API-Schlüssel kennen (RepeaterBook,
+  repeatermap.de); jede DOK-Zone mit jeder Nachbarschaftstiefe kommt später aus dem Cache.
+  Der erste Lauf lastet die CPU lange aus. „Nur Codeplug-Zonen vorberechnen“ hört nach den
+  Codeplugs auf.
 - Ergebnisse werden nach Inhalt gecacht (Zonenform, Relaiskandidaten, Geräteparameter):
   Dieselbe Zone mit denselben Einstellungen in zwei Codeplugs wird einmal berechnet. Heute
   schon fertige Codeplugs werden beim nächsten Durchlauf übersprungen.

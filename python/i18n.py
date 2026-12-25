@@ -2135,6 +2135,19 @@ _CATALOG_EN: dict[str, str] = {
         "Right-click a channel: shows the repeater at every source. If something there is "
         "wrong (e.g. the location), report it to the source with \"Correct data\".",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
+    "Alle DOKs vorberechnen": "Precompute all DOKs",
+    "Nur Codeplug-Zonen vorberechnen": "Precompute codeplug zones only",
+    "Alle DOKs": "All DOKs",
+    "Alle DOKs: berechnet jede OV-Zelle vor und ergänzt die mitgelieferte Liste um Relais "
+    "aus Quellen mit eigenem API-Schlüssel (RepeaterBook, repeatermap.de). Danach kommen "
+    "DOK-Zonen jeder Nachbarschaftstiefe aus dem Cache. Der erste Lauf lastet die CPU "
+    "lange aus - Geduld.\nNur Codeplug-Zonen: berechnet nur die Zonen der vorhandenen "
+    "Codeplugs.":
+        "All DOKs: precomputes every OV cell and adds repeaters from sources with your own "
+        "API key (RepeaterBook, repeatermap.de) to the shipped list. DOK zones of any "
+        "neighbour degree then come from the cache. The first run keeps the CPU busy for a "
+        "long time - be patient.\nCodeplug zones only: computes only the zones of the "
+        "existing codeplugs.",
     "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
     "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "
     "Lüfter kann anlaufen, das ist normal. Erzeugen und Karten gehen danach schneller.":

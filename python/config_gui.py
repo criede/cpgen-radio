@@ -394,6 +394,11 @@ class _BackgroundControlsWidget(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
+        self.scope_combo = _background_scope_combo()
+        self.scope_combo.currentIndexChanged.connect(
+            lambda _index: main_window.set_background_scope(str(self.scope_combo.currentData()))
+        )
+        layout.addWidget(self.scope_combo)
         self.cpu_label = QLabel("CPU …")
         self.cpu_label.setToolTip(tr("Gesamt-Systemlast (CPU)"))
         self.cpu_label.setMinimumWidth(64)
@@ -466,9 +471,36 @@ class _BackgroundControlsWidget(QWidget):
             self.workers_spin.blockSignals(True)
             self.workers_spin.setValue(workers)
             self.workers_spin.blockSignals(False)
+        _set_scope_combo(self.scope_combo, str(self._main_window.general_tab.background_scope_combo.currentData()))
         background = radiohorizon_background.status()
         self.status.update_from_status(background)
         _style_background_toggle(self.toggle_button, background)
+
+
+def _background_scope_combo() -> QComboBox:
+    """The "what to precompute" switch (config key radiohorizon_background_scope), in the
+    toolbar strip and in the Allgemein tab - one look, one tooltip."""
+    import radiohorizon_background
+
+    combo = QComboBox()
+    combo.addItem(tr("Alle DOKs vorberechnen"), radiohorizon_background.SCOPE_ALL_DOKS)
+    combo.addItem(tr("Nur Codeplug-Zonen vorberechnen"), radiohorizon_background.SCOPE_CODEPLUGS)
+    combo.setToolTip(tr(
+        "Alle DOKs: berechnet jede OV-Zelle vor und ergänzt die mitgelieferte Liste um Relais "
+        "aus Quellen mit eigenem API-Schlüssel (RepeaterBook, repeatermap.de). Danach kommen "
+        "DOK-Zonen jeder Nachbarschaftstiefe aus dem Cache. Der erste Lauf lastet die CPU "
+        "lange aus - Geduld.\nNur Codeplug-Zonen: berechnet nur die Zonen der vorhandenen "
+        "Codeplugs."
+    ))
+    return combo
+
+
+def _set_scope_combo(combo: QComboBox, scope: str) -> None:
+    index = combo.findData(scope)
+    if index >= 0 and combo.currentIndex() != index:
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
 
 
 def _radiohorizon_background_is_active(background: dict[str, Any]) -> bool:
@@ -2102,7 +2134,8 @@ KNOWN_TOP_LEVEL_KEYS = {
     # Konfigurationsbereiche" prompt - _populate()/set_values() already migrate it into
     # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
-    "radiohorizon_background_enabled", "radiohorizon_background_workers", "repeater_sources",
+    "radiohorizon_background_enabled", "radiohorizon_background_workers",
+    "radiohorizon_background_scope", "repeater_sources",
     "auto_save",
     # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
     # _populate()/collect() and _warn_bandplan_overrides().
@@ -17034,6 +17067,8 @@ class GeneralTab(QWidget):
         background_outer = QVBoxLayout(background_box)
         background_layout = QHBoxLayout()
         background_layout.addWidget(self.background_enabled_check)
+        self.background_scope_combo = _background_scope_combo()
+        background_layout.addWidget(self.background_scope_combo)
         background_layout.addStretch(1)
         self._background_workers_label = QLabel(tr("Worker:"))
         background_layout.addWidget(self._background_workers_label)
@@ -17328,6 +17363,7 @@ class GeneralTab(QWidget):
             "expert_mode": self.expert_mode_check.isChecked(),
             "radiohorizon_background_enabled": self.background_enabled_check.isChecked(),
             "radiohorizon_background_workers": self.background_workers_spin.value(),
+            "radiohorizon_background_scope": str(self.background_scope_combo.currentData()),
             "auto_save": self.auto_save_check.isChecked(),
             "log_level": self.log_level_combo.currentText(),
             "radiohorizon": self._radiohorizon_values(),
@@ -17396,6 +17432,8 @@ class GeneralTab(QWidget):
             int(data.get("radiohorizon_background_workers") or radiohorizon_background.default_workers())
         )
         self.background_workers_spin.blockSignals(False)
+        _set_scope_combo(self.background_scope_combo, str(
+            data.get("radiohorizon_background_scope") or radiohorizon_background.SCOPE_ALL_DOKS))
         import log_levels
         # "verbose_generation_log: true" was this field's own old, boolean-only shape -
         # honored as a fallback only for a config saved before "log_level" existed at all,
@@ -24717,6 +24755,9 @@ class MainWindow(QMainWindow):
         self.general_tab.background_enabled_check.toggled.connect(self.set_background_enabled)
         self.general_tab.save_requested.connect(self.save_file)
         self.general_tab.background_workers_spin.valueChanged.connect(self.set_background_workers)
+        self.general_tab.background_scope_combo.currentIndexChanged.connect(
+            lambda _index: self.set_background_scope(str(self.general_tab.background_scope_combo.currentData()))
+        )
         self.general_tab.background_toggle_button.clicked.connect(
             self._toggle_radiohorizon_background_from_toolbar
         )
@@ -25741,6 +25782,20 @@ class MainWindow(QMainWindow):
             self._request_background_replan()
         self._persist_background_setting("radiohorizon_background_enabled", enabled)
         self._refresh_radiohorizon_toolbar()
+
+    def set_background_scope(self, scope: str) -> None:
+        """Toolbar or Allgemein switch: all DOKs or only the codeplugs' zones. Saved in the
+        config file like the other planner settings; the planner reads it from there (or
+        from the form) at its next plan, so plan again now."""
+        import radiohorizon_background
+
+        _set_scope_combo(self.general_tab.background_scope_combo, scope)
+        controls = getattr(self, "_background_controls", None)
+        if controls is not None:
+            _set_scope_combo(controls.scope_combo, scope)
+        self._persist_background_setting("radiohorizon_background_scope", scope)
+        if radiohorizon_background.status()["enabled"]:
+            self._request_background_replan()
 
     #: A worker-count change is applied only after the value has stopped changing for this
     #: long: every spin-box click otherwise cancelled and restarted the whole background

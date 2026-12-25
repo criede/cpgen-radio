@@ -826,6 +826,11 @@ right of the toolbar, "Start/Pause"):
 - It goes through all codeplugs of the current configuration, including unsaved edits, and
   computes the coverage of every geo-, DOK- and Distrikt zone into the cache. A later
   generation or map preview then finds the result ready.
+- The switch at the right of the toolbar sets how much: "Precompute all DOKs" (default)
+  then computes every DARC OV cell as well. It takes the shipped DOK list and adds the
+  repeaters that only your sources with an API key know (RepeaterBook, repeatermap.de), so
+  any DOK zone with any neighbour degree comes from the cache later. The first run keeps the
+  CPU busy for a long time. "Precompute codeplug zones only" stops after the codeplugs.
 - Results are cached by content (zone shape, repeater candidates, radio parameters): the same
   zone with the same settings in two codeplugs is computed once. Codeplugs finished today are
   skipped on the next run.

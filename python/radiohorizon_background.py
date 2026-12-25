@@ -47,6 +47,13 @@ _log_sequence = 0
 _log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
 
 
+# Toolbar switch (config key radiohorizon_background_scope). Owner: "Lokale Vorberechnung
+# aller DOKs / nur Zonen in den aktuellen Codeplugs ... alle DOKs soll der Default sein".
+SCOPE_ALL_DOKS = "all_doks"
+SCOPE_CODEPLUGS = "codeplugs"
+SCOPES = (SCOPE_ALL_DOKS, SCOPE_CODEPLUGS)
+
+
 def _state_path(cache_dir: Path) -> Path:
     return Path(cache_dir) / "radiohorizon-background-state.json"
 
@@ -525,6 +532,13 @@ def _run_plan(
             log(f"Progress scope not determinable: {exc}", "WARNING")
             codeplug_units = {}
         all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
+        dok_jobs: list[tuple[tuple[str, str], list[str], Any, Any]] = []
+        if getattr(cpgen_config, "radiohorizon_background_scope", SCOPE_ALL_DOKS) == SCOPE_ALL_DOKS:
+            try:
+                dok_jobs = _all_dok_jobs(cpgen_config, definitions, ov_sites)
+            except Exception as exc:  # noqa: BLE001 - the codeplugs' own zones still run
+                log(f"All-DOK precomputation not plannable: {type(exc).__name__}: {exc}", "WARNING")
+            all_units |= {unit for unit, _members, _cell, _assumptions in dok_jobs}
         data_stamp = _repeater_data_stamp(cpgen_config, definitions)
         done_today = _completed_units_today(cpgen_config.cache_dir, data_stamp)
         completed_units: set[tuple[str, str]] = done_today & all_units
@@ -563,6 +577,8 @@ def _run_plan(
                     codeplug_units, completed_units, mark_units, warm_queue, cancel, report, log,
                     config_path, fingerprint,
                 )
+                if dok_jobs and not cancel.is_set():
+                    _run_all_doks_pass(cpgen_config, ov_sites, dok_jobs, completed_units, mark_units, cancel, report, log)
             finally:
                 warm_queue.put(None)
                 if not cancel.is_set():
@@ -578,6 +594,86 @@ def _run_plan(
             return
         report(state="error", error=f"{type(exc).__name__}: {exc}", message="", zone="")
         log(f"{type(exc).__name__}: {exc}", "ERROR")
+
+
+def _all_dok_jobs(cpgen_config: Any, definitions: list, ov_sites: Any) -> list[tuple[tuple[str, str], list[str], Any, Any]]:
+    """(unit, DOKs, cell, assumptions) for every OV cell and every Radio Horizon parameter
+    set the codeplugs use (the global one if there is no codeplug) - the parts a DOK or
+    Distrikt zone of any neighbour degree is made of (codeplug.dok_zone_cell_parts()), so
+    every such zone later reads its parts from the cache."""
+    import dok_reachability
+    import radiohorizon_zones
+
+    quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
+    parameter_sets: dict[str, Any] = {}
+    for backend, codeplug in definitions:
+        if backend is not None:
+            assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, codeplug)
+            parameter_sets.setdefault(repr(assumptions), assumptions)
+    if not parameter_sets:
+        assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, None)
+        parameter_sets[repr(assumptions)] = assumptions
+    return [
+        ((f"DOK: {'/'.join(members)}", f"{key}|{quality}|cell"), members, cell, assumptions)
+        for key, assumptions in parameter_sets.items()
+        for members, cell in dok_reachability.host_cells(ov_sites)
+    ]
+
+
+def _run_all_doks_pass(
+    cpgen_config: Any, ov_sites: Any, jobs: "list[tuple[tuple[str, str], list[str], Any, Any]]",
+    completed_units: "set[tuple[str, str]]", mark_units: Callable[[set[tuple[str, str]]], None],
+    cancel: threading.Event, report: Report, log: Log,
+) -> None:
+    """Computes every OV cell not done today with the user's sources, API-key ones
+    included. The shipped list is built from keyless sources only (dok_reachability); its
+    verdicts are taken and only the repeaters it does not know are computed, so this adds
+    RepeaterBook/repeatermap.de repeaters to what is already there."""
+    import copernicus_dem
+    import dok_reachability
+    import radiohorizon_zones
+    import repeater_sources
+    import repeaters as repeaters_module
+
+    pending = [job for job in jobs if job[0] not in completed_units]
+    if not pending:
+        log(f"All DOKs: {len(jobs)} OV cell(s) already computed today.")
+        return
+    label = i18n.message("Alle DOKs")
+    report(state="running", message=label, zone="", zones_done=0, zones_total=len(pending))
+    sources = repeater_sources.unattended_sources(cpgen_config.repeater_sources())
+    countries = dok_reachability.countries_in_reach(ov_sites, cpgen_config.cache_dir)
+    repeaters: list[Any] = []
+    for country in countries:
+        if cancel.is_set():
+            return
+        repeaters.extend(repeaters_module.cached_country_repeaters(country, sources))
+    log(f"All DOKs: {len(pending)} of {len(jobs)} OV cell(s) to compute, "
+        f"{len(repeaters)} repeaters from {len(countries)} countries.")
+    elevations = copernicus_dem.CopernicusDem(cpgen_config.copernicus_dem_config())
+    quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
+    due = radiohorizon_zones._time_gated()
+    for position, (unit, members, cell, assumptions) in enumerate(pending, start=1):
+        if cancel.is_set():
+            log("All DOKs: cancelled.")
+            return
+        report(state="running", message=label, zone=unit[0], zones_done=position - 1, zones_total=len(pending))
+        try:
+            dok_reachability.compute_cell(
+                members, cell, repeaters, assumptions, quality, elevations, cpgen_config.cache_dir,
+                use_shipped=True, progress=lambda message: log(f"BACKGROUND | {message}"),
+                cancel_event=cancel,
+            )
+        except Exception as exc:  # noqa: BLE001 - one cell must not stop the others
+            if cancel.is_set():
+                return
+            log(f"All DOKs: {unit[0]} skipped ({type(exc).__name__}: {exc}).", "WARNING")
+            continue
+        mark_units({unit})
+        if due():
+            log(f"All DOKs: {position}/{len(pending)} OV cell(s) computed.")
+    report(state="running", message=label, zone="", zones_done=len(pending), zones_total=len(pending))
+    log(f"All DOKs: {len(pending)} OV cell(s) computed.")
 
 
 def _run_main_pass(
