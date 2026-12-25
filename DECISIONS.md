@@ -10202,3 +10202,16 @@ entry that says so instead (see #11).
      "Master": its power values are not verified. The link goes to the Bundesnetzagentur's
      overview page, not the PDFs, whose URLs carry a changing version. The popup uses a link
      in its text, because every QMessageBox button closes the box.
+
+616. **RadioFoundry transmit ranges from the board sources.** Owner: band limits on the
+     radio, so every programmed channel is usable. `RadioFoundryModel.tx_ranges_mhz` holds
+     the `band_t` rows with tx=true from boards/<board>/board.c or bands.h (commit
+     1ba084bd): 136-174/400-480 MHz on most boards, 400-470 on the DM-1801 Pro, one band per
+     MD-380 image, 902-928 on the RT10; nothing for a radio without a board. A TX outside
+     becomes RX only with a warning (`codeplug.transmit_supported_by_model()`), as the core
+     refuses it anyway. No numbers for AnyTone or Hytera until a datasheet gives them.
+
+617. **Business radio channels never go into a scan list.** Owner, stated as unchangeable:
+     "Betriebsfunkkanäle kommen niemals in Scanlisten. Unter keinen Umständen." No zone scan
+     list, no combined list, no automatic `$` list, and no setting that turns it on. Do not
+     add one later "for convenience".

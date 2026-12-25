@@ -2379,7 +2379,16 @@ def _build_channels(
         out_of_band = not plan.in_amateur_band(
             repeater.tx_frequency, bandwidth_khz=channel_bandwidth_khz(repeater),
         )
-        if out_of_band:
+        if not out_of_band and not transmit_supported_by_model(model, repeater.tx_frequency):
+            # Owner: band limits on the radio - the radio refuses TX outside its board's
+            # ranges anyway; an RX-only channel says so instead of failing at the PTT.
+            warnings.warn(
+                f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "
+                f"outside the transmit ranges of {getattr(model, 'name', 'the radio')}; "
+                f"setting this channel to RX-only."
+            )
+            out_of_band = True
+        elif out_of_band:
             warnings.warn(
                 f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "
                 f"outside every amateur band of the band plan ({plan.description}); "
@@ -2490,6 +2499,14 @@ def _combined_fm_network_label(networks: list[str]) -> str:
     Repeater.networks' own (unordered) set iteration AND consistent across every repeater
     with the same network combination."""
     return "".join(FM_NETWORK_ABBREVIATIONS.get(network, network) for network in networks)
+
+
+def transmit_supported_by_model(model, tx_frequency: float) -> bool:
+    """Whether the radio transmits on `tx_frequency`: inside one of its declared
+    `tx_ranges_mhz` (a capability only RadioFoundry boards declare so far), True when
+    none are declared."""
+    ranges = getattr(model, "tx_ranges_mhz", ())
+    return not ranges or any(low <= tx_frequency <= high for low, high in ranges)
 
 
 def repeater_supported_by_model(model, repeater: Repeater) -> bool:
@@ -4564,7 +4581,8 @@ def _build_license_free_zones(
                 repeater.callsign, model.channel_name_allowed_chars, model.channel_name_max_length
             )
             channels.append(GeneratedChannel(
-                name=name, repeater=repeater, mode="FM", listen_only=not transmit, non_amateur=True,
+                name=name, repeater=repeater, mode="FM", non_amateur=True,
+                listen_only=not (transmit and transmit_supported_by_model(model, frequency)),
             ))
         if not channels:
             continue

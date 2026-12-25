@@ -114,6 +114,11 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # satellite flash area (boards/*/flash_*.c satellite_addr). Off: AT-D578UV (RAM,
     # boards/d578uv/config.mk), RT10 (no display); 0 too for a radio with no board yet.
     satellite_capacity: int = 10
+    # MHz ranges the board transmits in: the `band_t` rows with tx=true in RadioFoundry's
+    # boards/<board>/board.c or bands.h (read at commit 1ba084bd, 2026-12-25). The core
+    # refuses TX outside them, so cpgen makes such a channel RX only instead of a channel
+    # that silently cannot send. Empty: no board in the source yet, nothing checked.
+    tx_ranges_mhz: tuple[tuple[float, float], ...] = ()
 
     @property
     def firmware_update(self) -> str:
@@ -134,24 +139,32 @@ STATUS_PLANNED = "planned, no firmware yet"
 # Single band per firmware image (MD-380: "UHF 400-480 or VHF 136-174") - one model each,
 # so a codeplug never holds channels the flashed image cannot tune. A GD-77S, like OpenGD77's,
 # reaches only 16 channels of a zone with its 16-position knob, as does the display-less RT10.
+# TX ranges of the boards (RadioFoundryModel.tx_ranges_mhz): VHF 136-174 and UHF 400-480 on
+# most, 400-470 on the DM-1801 Pro (boards/dm1801pro/bands.h), one band per MD-380 image.
+_TX_VU = ((136.0, 174.0), (400.0, 480.0))
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
-        RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000),
-        RadioFoundryModel("DM-1701/RT84"),
-        RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000),
-        RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True),
+        RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("DM-1701/RT84", tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0))),
+        RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True, tx_ranges_mhz=_TX_VU),
         # "No APRS RX" on this radio, and APRS sending is not confirmed either.
-        RadioFoundryModel("MD-380 UHF/MD-390/RT3", bands=("70cm",), analog_aprs=False),
-        RadioFoundryModel("MD-380 VHF/MD-390/RT3", bands=("2m",), analog_aprs=False),
-        RadioFoundryModel("MD-UV380/MD-UV390/RT3S"),
-        RadioFoundryModel("MD-9600/RT90"),
+        RadioFoundryModel("MD-380 UHF/MD-390/RT3", bands=("70cm",), analog_aprs=False,
+                          tx_ranges_mhz=((400.0, 480.0),)),
+        RadioFoundryModel("MD-380 VHF/MD-390/RT3", bands=("2m",), analog_aprs=False,
+                          tx_ranges_mhz=((136.0, 174.0),)),
+        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("MD-9600/RT90", tx_ranges_mhz=_TX_VU),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
-        RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0),
+        # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
+        RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0,
+                          tx_ranges_mhz=_TX_VU),
         RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,
-                          satellite_capacity=0),
-        RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT),
-        RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000),
+                          satellite_capacity=0, tx_ranges_mhz=((902.0, 928.0),)),
+        # GD88_TX=1 in boards/gd88/config.mk (a GD88_TX=0 build is receive only).
+        RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT, tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000, tx_ranges_mhz=_TX_VU),
         RadioFoundryModel("AT-D878UV/878UV Plus/878UVII Plus", supports_gps=True, status=STATUS_IN_PROGRESS,
                           cps_offset=None, satellite_capacity=0),
         RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS,

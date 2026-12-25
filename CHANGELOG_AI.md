@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry: a channel whose TX lies outside the board's transmit ranges (from the
+  RadioFoundry board sources) becomes RX only, with a warning.
 - Satellites tab: a status dot per satellite (AMSAT, latest day) and "Alle an"/"Alle aus".
 - License-free zones: "ⓘ" with the key points of the general assignment (Freenet
   Vfg. 45/2025, PMR446/LPD433 Vfg. 91/2025) and an opt-in "Senden erlauben (in DL verboten)"

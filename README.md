@@ -280,6 +280,7 @@ ports included (marked).
 | GPS roaming | 32 zones | – | – | – | – |
 | APRS | analog and DMR | analog | DMR | analog (identity, path, channel set over Bluetooth) | analog (not MD-380) |
 | Satellites | AT-D890UV, AT-D168UV: 25 (not installed by cpgen yet); others – | 25 (GD77s –), installed by cpgen on the STM32 radios | – | – | 10 (AT-D578UV, RT10 –), installed by cpgen |
+| Transmit ranges of the radio | – | – | – | – | yes, from the board source (e.g. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX outside becomes RX only |
 | Firmware update check | – | yes: version read (STM32 radios), download of firmware and donor file for the CPS loader | – | – | yes (radios with a release build): version read, web flasher's Update |
 | Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
 

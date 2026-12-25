@@ -730,6 +730,12 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     transfer read `board.bands_tx` (debug link view 28) and warn on channels outside it.
   - Unverified (retailers disagree, not to be used as limits): D890UV, D578UV III Pro,
     D168UV, VR-N76.
+  - Done 2026-12-25 (DECISIONS #616): `RadioFoundryModel.tx_ranges_mhz` from the board
+    sources (`band_t` rows with tx=true, commit 1ba084bd) and
+    `codeplug.transmit_supported_by_model()`: TX outside -> RX only with a warning, also for
+    license-free channels allowed to transmit. Open: AnyTone/Hytera ranges (need a
+    datasheet each), RX ranges (drop the channel), the band plan of the channel's own
+    country instead of the callsign's, and reading `board.bands_tx` on a transfer.
 - [x] Zone overflow: drop the worst-reachable repeaters instead of the farthest, for every
   zone type (geo, DOK, Distrikt). Done (owner chose "Beides": coverage share default,
   distance as zone setting; DECISIONS #596). Since DECISIONS #604/#605 the share uses the
@@ -953,6 +959,12 @@ Owner request 2026-12-25, plan only, nothing built.
   - Never in the list: BOS and every section meant for authorities' security work.
   - Open: extract the tables completely and check the 1.8/1.14/1.22 sections; read the
     Green List PDF (frequencies usable without a separate assignment).
+- [ ] Never in a scan list (owner, unchangeable decision 2026-12-25, DECISIONS #617): no
+  business radio channel goes into any scan list - not the zone's own, not a combined
+  one, not an automatic `$` list, no option to change it.
+- [ ] The GUI names the source of the known frequencies with its edition and the date it was
+  read (owner): "VVnömL, Stand April 2025, abgerufen 25.12.2026", stored with
+  `data/betriebsfunk-de.yaml` (`source`, `edition`, `retrieved`) and shown on both tabs.
 - [ ] Generation: the active entries become one zone "Betriebsfunk" with one channel per
   (frequency, mode) under the given names. Reuse, no copy:
   - `license_free.py` / `codeplug._build_license_free_zones()` for fixed channel plans;
