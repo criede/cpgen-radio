@@ -495,7 +495,8 @@ Ground work:
 - [x] Attribution/terms per source in the About dialog and in the generated docs (12db
   requires "Relaisdaten bereitgestellt von 12db.de"; ÖVSV data is CC BY 4.0). About dialog,
   "Datenquellen" menu and a `SOURCES.txt` in every generated codeplug.
-- [ ] Source attribution also in the codeplug PDF documentation (codeplug_pdf.py).
+- [x] Source attribution also in the codeplug PDF documentation (codeplug_pdf.py): already
+  there, every page's footer names the sources behind the codeplug's channels.
 - [ ] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
   and Finland, so one original can count twice in frequency and status majorities. Mark
   such sources per country as non-voting copies.
