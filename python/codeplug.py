@@ -129,6 +129,7 @@ import log_levels  # noqa: F401
 import cept_frequencies
 import ov_frequenzen
 from repeaters import (
+    ALWAYS_SHORT_CHANNEL_LABELS,
     CHANNEL_LABEL_ABBREVIATIONS,
     FM_NETWORK_ABBREVIATIONS,
     NETWORK_MODES,
@@ -167,6 +168,8 @@ def default_channel_name(repeater: Repeater, mode: str, network: str | None, mod
     `model`'s naming limits. The one naming convention every manufacturer module's own
     channel_name() hook (see _channel_name_builder()) delegates to."""
     label = network or mode
+    if label in ALWAYS_SHORT_CHANNEL_LABELS:
+        label = CHANNEL_LABEL_ABBREVIATIONS[label]
     callsign = repeater.callsign or "REPEATER"
     band = band_digits(repeater.band)
     short_label = CHANNEL_LABEL_ABBREVIATIONS.get(label, label)

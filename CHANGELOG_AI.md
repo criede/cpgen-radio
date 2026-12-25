@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- C4FM channels are named with "C4" (`DB0BT-70C4`), not "C4FM".
+
 - RadioFoundry codeplugs get C4FM channels by default; a full zone is cut by coverage share
   instead of needing C4FM named in the mode filter.
 

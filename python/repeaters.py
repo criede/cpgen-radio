@@ -154,6 +154,10 @@ CHANNEL_LABEL_ABBREVIATIONS = {
     "C4FM": "C4",
 }
 
+# Labels written short in every channel name, not only when the full one does not fit -
+# owner: "nimm als Abkürzung nicht c4fm, sondern c4" ("DB0BT-70C4").
+ALWAYS_SHORT_CHANNEL_LABELS = frozenset({"C4FM"})
+
 # Fixed concatenation order for a combined FM channel's own multiple networks - explicitly
 # requested: "wenn FM netzwerk im kanalbnamen zusammengefasst werden, dann sortierung immer
 # echolink, allstar, irlp" - NOT alphabetical (which would put AllStar before EchoLink).
