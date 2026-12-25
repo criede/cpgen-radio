@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Business radio GUI: "Betriebsfunk aktivieren" (expert mode, with a notice), tabs "Betriebsfunk
+  (global)" and per codeplug with every known frequency, own channels, CTCSS and colour code;
+  ticking "Senden" warns by the radio's conformity. Marine VHF moved from the license-free
+  zones into it (old configs migrate by themselves). FEATURES: "Business radio: the legal frame".
+- Satellites: each line shows the age of its orbital data, marked past 14 days and "too old"
+  past 30; the list uses the tab's width in columns; an install always downloads data at most
+  10 minutes old; the install button is bold and the dialog's log uses its height.
+- Serial port (and VR-N76 Bluetooth radio) remembered per codeplug.
 - Business radio (Germany, backend): known VVnömL frequencies in `data/betriebsfunk-de.yaml`,
   config `business_radio:` (global, per codeplug override), zone `/BETRIEBSFUNK`, never in a
   scan list, lowest power with a warning on the allowed maximum. GUI follows.

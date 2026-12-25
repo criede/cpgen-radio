@@ -38,6 +38,10 @@ TLE_MAX_CACHE_HOURS = 12.0
 CATALOG_MAX_CACHE_DAYS = 7.0
 # RadioFoundry warns at 14 days (satellite.md 5), its PC tool refuses past 30 (6).
 TLE_STALE_DAYS = 14.0
+TLE_UNUSABLE_DAYS = 30.0
+# Owner: "Upload der Satelliten auf das Funkgerät immer mit aktuellen Daten, Download max
+# 10 min alt" - an install downloads unless the cache is younger, and never falls back.
+INSTALL_TLE_MAX_AGE_HOURS = 10 / 60
 TLE_FILENAME = "amsat-dailytle.txt"
 CATALOG_FILENAME = "satnogs-fm.json"
 CATALOG_VERSION = 2  # 2: APRS only with a known path (APRS_PATHS)
@@ -252,14 +256,17 @@ def cache_directory(cache_dir: Path) -> Path:
     return Path(cache_dir) / "satellites"
 
 
-def load_tles(cache_dir: Path, refresh: bool = False, timeout: float = 30.0, offline: bool = False) -> dict[int, Tle]:
+def load_tles(cache_dir: Path, refresh: bool = False, timeout: float = 30.0, offline: bool = False,
+              for_install: bool = False) -> dict[int, Tle]:
     """AMSAT's TLEs, from the cache while younger than TLE_MAX_CACHE_HOURS; `refresh` downloads
     anyway, `offline` never (the GUI's list on opening a codeplug). A failed download falls
-    back to an older cache."""
+    back to an older cache - except `for_install` (writing them into a radio): then the cache
+    counts only while younger than INSTALL_TLE_MAX_AGE_HOURS, and a failed download fails."""
     path = cache_directory(cache_dir) / TLE_FILENAME
     if offline and not path.is_file():
         raise SatelliteError("no satellite list downloaded yet")
-    if not offline and (refresh or not source_cache.is_cache_fresh(path, TLE_MAX_CACHE_HOURS / 24)):
+    max_age_hours = INSTALL_TLE_MAX_AGE_HOURS if for_install else TLE_MAX_CACHE_HOURS
+    if not offline and (refresh or not source_cache.is_cache_fresh(path, max_age_hours / 24)):
         try:
             data = _download(AMSAT_TLE_URL, _user_agent(), timeout)
             tles = parse_tles(data.decode("ascii", errors="replace"))
@@ -268,7 +275,7 @@ def load_tles(cache_dir: Path, refresh: bool = False, timeout: float = 30.0, off
             source_cache.write_atomic(path, data)
             return tles
         except SatelliteError:
-            if not path.is_file():
+            if for_install or not path.is_file():
                 raise
     return parse_tles(path.read_text(encoding="ascii", errors="replace"))
 
@@ -299,10 +306,12 @@ def _catalog_from_json(data: bytes) -> list[Satellite] | None:
         return None
 
 
-def load_catalog(cache_dir: Path, refresh: bool = False, timeout: float = 60.0, offline: bool = False) -> Catalog:
+def load_catalog(cache_dir: Path, refresh: bool = False, timeout: float = 60.0, offline: bool = False,
+                 for_install: bool = False) -> Catalog:
     """TLEs and the FM satellites among them. The SatNOGS part is cached already reduced to
-    those (CATALOG_FILENAME); it is rebuilt weekly, or with `refresh`; `offline`: cache only."""
-    tles = load_tles(cache_dir, refresh, timeout, offline)
+    those (CATALOG_FILENAME); it is rebuilt weekly, or with `refresh`; `offline`: cache only;
+    `for_install`: TLEs at most INSTALL_TLE_MAX_AGE_HOURS old (load_tles())."""
+    tles = load_tles(cache_dir, refresh, timeout, offline, for_install)
     path = cache_directory(cache_dir) / CATALOG_FILENAME
     cached = _catalog_from_json(path.read_bytes()) if path.is_file() else None
     if offline:

@@ -89,7 +89,8 @@ your zones - also from outside the area's border.
   - the calling frequencies of the band plan (`.` zones) and analog APRS;
   - the DARC Ortsverband round-table frequencies (DOK zones);
   - your own simplex channels in the configuration;
-  - the PMR446/Freenet/LPD433 and marine VHF channel plans (listen only);
+  - the PMR446/Freenet/LPD433 channel plans (listen only) and, opt-in, business radio and
+    marine VHF (Germany);
   - simplex repeaters and hotspots from the databases - they work on one frequency;
   - as a fallback, a repeater whose input frequency no source knows (shown as a conflict,
     see [How the data is checked and merged](#how-the-data-is-checked-and-merged)).
@@ -135,7 +136,8 @@ your zones - also from outside the area's border.
 | Calling and APRS frequencies, repeater shifts | band plans per ITU region and country (shipped) |
 | DOK/Distrikt zones and OV round-table frequencies | DARC DOK list with Ortsverband locators (shipped) |
 | Frequencies allowed per country | [DARC CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (shipped, as of 2026-08-30) |
-| License-free and marine channels | PMR446, Freenet, LPD433 (license-free) and marine VHF channel plans (shipped) |
+| License-free channels | PMR446, Freenet, LPD433 channel plans (shipped) |
+| Business radio and marine channels | Germany: VVnömL (Bundesnetzagentur, April 2025) and the marine VHF channel plan (shipped) |
 | Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
 | DMR IDs and names of contacts, your own DMR ID | radioid.net |
 | Coordinates of place names in geo-zones | geoapi.world |
@@ -302,7 +304,8 @@ front of the name shows the kind on the radio:
 | `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
 | `-` | DOK/Distrikt zones | The area of a German DARC Ortsverband, as the place where you are: every place belongs to the nearest Ortsverband (Voronoi cell, Germany only); the repeaters inside plus those reachable from somewhere in it. A Distrikt zone joins the areas of its Ortsverbände. Plus the OV round-table frequency - see below. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
-| `_` | License-free and marine zones | PMR446, Freenet, LPD433 (license-free) and marine VHF - fixed channel plans, **listen only** by default: the radio cannot transmit on them (license-free: see below; marine VHF never). | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | License-free zones | PMR446, Freenet, LPD433 - fixed channel plans, **listen only** by default: the radio cannot transmit on them (see below). | `_PMR446`, `_FREENET` |
+| `/` | Business radio zone | Opt-in (expert mode): the business radio and marine channels you switch on - receive only unless you allow transmitting; never in a scan list (see below). | `/BETRIEBSFUNK` |
 | `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Repeaters and calls/OV separate (2 zones)". | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
 
@@ -320,10 +323,23 @@ channels then transmit at the radio's lowest power. In Germany the general assig
 only radios approved for that service - an amateur radio is not - so transmitting with it is
 forbidden there. This is not legal advice.
 
+**Business radio (Germany) is opt-in.** In expert mode, "General" > "Enable business radio
+(not amateur radio)" asks first and then shows the "Business radio" tabs (global and per
+codeplug): every known frequency of the Bundesnetzagentur's VVnömL for shared use (small
+handheld nets, digital nets, cranes, property radio, demonstration) and the marine VHF
+channels, each off until you tick it, plus your own channels. Use cases: listening to the
+frequencies a rally organizer publishes for spectators; a company's or club's own net with
+its own assignment and approved radios; event helpers on the organizer's radios. Transmitting
+needs your own frequency assignment and a radio declared for business radio - an amateur
+radio is not. Ticking "Transmit" warns, more strongly for a radio cpgen knows is not
+declared; cpgen then sets the lowest power and names the maximum allowed power. Business
+radio channels never go into a scan list. Details: [FEATURES.md](FEATURES.md#business-radio-the-legal-frame).
+This is not legal advice.
+
 **Marine VHF is not license-free.** Transmitting needs a marine radio operator certificate
 (in Germany SRC for the sea, UBI for inland waterways) and a licensed ship station. A ham
-radio may not transmit there, so cpgen sets the marine channels to listen only (GUI box
-"Marine (VHF) (listen-only)"). Listening is limited too: in Germany § 5 TDDDG allows
+radio may not transmit there, so cpgen offers the marine channels in the business radio
+list, receive only (an older configuration's marine zone moves there by itself). Listening is limited too: in Germany § 5 TDDDG allows
 receiving only messages meant for you, the general public or an unspecified group of people -
 e.g. calls to all stations, weather and safety reports. Do not deliberately listen to
 conversations between particular stations, and never pass on what you heard from them.
@@ -996,7 +1012,9 @@ Shipped with cpgen, no download:
   one licence class of that country may use it. It is DARC's compilation, not checked
   against each country's own law; a country missing from the list blocks nothing. Used for
   [Zones across borders](#zones-across-borders).
-- **PMR446, Freenet, LPD433 and marine VHF channel plans** for the listen-only zones.
+- **PMR446, Freenet, LPD433 channel plans** for the listen-only zones.
+- **Business radio frequencies (Germany)** from the VVnömL (Bundesnetzagentur, edition April
+  2025, retrieved 2026-12-25) and the **marine VHF channel plan** - `data/betriebsfunk-de.yaml`.
 
 ### Repeater sources without a key
 

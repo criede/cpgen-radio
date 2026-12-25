@@ -125,12 +125,18 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   (RadioFoundry 10, OpenGD77 25; README device table). Each line shows the AMSAT status
   reports of the latest day (active, beacon only, not heard), the tooltip every day of the
   last week. A dot colours it by that day's best report: green heard, yellow telemetry only,
-  red not heard, blue crew active, grey no report. "All on" ticks the list from the top
+  red not heard, blue crew active, grey no report. Each line also shows the age of its
+  orbital data: "⚠" past 14 days (pass times become inaccurate), "⛔ too old" past 30 days
+  (RadioFoundry's PC tool refuses those). AMSAT's own daily list carries such old TLEs for
+  satellites nobody updates any more (2026-12-25: IO-86 160 days, LILIUM-4 270 days), so a
+  new download does not help. The list fills the tab's width in columns. "All on" ticks the list from the top
   until the radio is full, "All off" clears it. "Load list" downloads the list again.
 - Install with "🛰 Into the radio now…" there, "🛰 Install satellites" in the codeplug
   viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu. The
-  orbital data is downloaded at that moment (AMSAT daily list, at most 12 hours old); renew it
-  every one or two weeks - the radios warn at 14 days.
+  orbital data is downloaded at that moment: the cache counts only while at most 10 minutes
+  old, and a failed download stops the install instead of writing older data (owner). Renew
+  it every one or two weeks - the radios warn at 14 days. The install dialog and the Actions
+  tab remember the serial port (and the VR-N76 its Bluetooth radio) per codeplug.
 - RadioFoundry: the radio's satellite store (debug link) takes the TLEs and a frequency
   profile each (downlink, uplink, CTCSS) in one step and is read back. It cannot be emptied
   again, only replaced; the backup next to the install lists what was there (catalog numbers,
@@ -366,7 +372,48 @@ and a link to the Bundesnetzagentur's list of general assignments, and "Senden e
 verboten)". Off (default) the channels are receive only. On - after a warning - they may
 transmit, at the radio's lowest power where cpgen sets one (AnyTone "Low", Hytera "Low",
 qdmr and RadioFoundry "Min"; OpenGD77's CSV keeps its master power), never with APRS and never
-in roaming. Marine VHF never transmits.
+in roaming. Marine VHF is in the business radio list, receive only.
+
+## Business radio: the legal frame
+
+Not legal advice; the current texts of the Bundesnetzagentur count. Researched 2026-12-25.
+
+- **Not amateur radio.** Business radio ("nichtöffentlicher mobiler Landfunk") transmits only
+  with an individual frequency assignment of the Bundesnetzagentur and a radio that conforms
+  for that use: its EU declaration of conformity must cover the land mobile standards (VVnömL
+  1.1.9: EN 300 113/086/219/296/341/390/471, EN 301 166). An amateur radio unlocked for
+  transmitting does not, and no declaration covers third-party firmware (OpenGD77,
+  RadioFoundry).
+- **The known frequencies** come from the VVnömL (edition April 2025, retrieved 2026-12-25,
+  `data/betriebsfunk-de.yaml`): frequencies the Bundesnetzagentur assigns to many users for
+  shared use - 1.4 analog small handheld nets (20 kHz grid until 2028-12-31), 1.24 digital
+  nets, 1.4.3 crane guidance, 1.24.5 retail (Vfg. 42/2022), 6.3 property radio (50 mW), 1.22
+  demonstration. Sections for authorities (BOS, waterway and shipping administrations, road
+  services) are never in the list. Marine VHF is in the list for listening only.
+- **Listening:** § 5 (1) TDDDG allows receiving only messages meant for you, for radio
+  amateurs, for the general public or an indefinite group of people; the sender's intention
+  counts. A rally's spectator frequencies are fine where the organizer publishes them for
+  spectators; its internal safety and organisation traffic is not. § 5 (2) TDDDG: never pass
+  on the content of other messages, not even the fact that you received them.
+- **Events and rallies** get short-term assignments per event and site (VVnömL 6.2), so there
+  is no fixed rally list: enter the organizer's frequencies as your own channels.
+
+How cpgen applies it:
+
+- "Allgemein" > "Betriebsfunk aktivieren (kein Amateurfunk)" (expert mode) asks first; then
+  the tabs "Betriebsfunk (global)" and "Betriebsfunk" per codeplug appear. Off keeps the
+  rows saved and generation ignores them.
+- Every row starts off and receive only. "Senden" warns by the radio's business radio
+  conformity: strongly for AnyTone and OpenGD77/RadioFoundry radios (not declared), milder
+  for the VR-N76 (no declaration found); Hytera radios count as declared (owner decision).
+  Generation warns again for a transmitting channel on a radio that is not declared.
+- Power: no radio has verified power levels in watts, so a transmitting channel gets the
+  radio's lowest power, and the log names the maximum transmit power at the radio from the
+  frequency's max ERP, the antenna gain and the cable loss of the codeplug's station
+  (`P = ERP x 10^((2.15 - gain + loss) / 10)`).
+- The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
+  not a combined or automatic one; OpenGD77 marks them "Zone Skip"/"All Skip".
+- A frequency or mode the radio cannot receive is dropped with a warning.
 
 ## Map
 

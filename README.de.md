@@ -96,7 +96,8 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
   - den Anruffrequenzen des Bandplans (`.`-Zonen) und analogem APRS;
   - den Trefffrequenzen der DARC-Ortsverbände (DOK-Zonen);
   - eigenen Simplex-Kanälen in der Konfiguration;
-  - den Kanalplänen PMR446/Freenet/LPD433 und Seefunk UKW (nur Empfang);
+  - den Kanalplänen PMR446/Freenet/LPD433 (nur Empfang) und, wenn eingeschaltet, Betriebsfunk
+    und Seefunk UKW (Deutschland);
   - Simplex-Relais und Hotspots aus den Datenbanken - sie arbeiten auf einer Frequenz;
   - notfalls einem Relais, dessen Eingabefrequenz keine Quelle kennt (als Konflikt angezeigt,
     siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden)).
@@ -143,7 +144,8 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Anruf- und APRS-Frequenzen, Relaisablagen | Bandpläne je ITU-Region und Land (mitgeliefert) |
 | DOK-/Distrikt-Zonen und OV-Trefffrequenzen | DARC-DOK-Liste mit Locatoren der Ortsverbände (mitgeliefert) |
 | Je Land erlaubte Frequenzen | [CEPT-Länderliste des DARC](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (mitgeliefert, Stand 30.08.2026) |
-| Jedermannfunk- und Seefunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW (mitgeliefert) |
+| Jedermannfunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433 (mitgeliefert) |
+| Betriebsfunk- und Seefunk-Kanäle | Deutschland: VVnömL (Bundesnetzagentur, April 2025) und der Seefunk-Kanalplan UKW (mitgeliefert) |
 | Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
 | DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
 | Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
@@ -317,7 +319,8 @@ Namen zeigt im Gerät die Art:
 | `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
 | `-` | DOK-/Distrikt-Zonen | Das Gebiet eines DARC-Ortsverbands als Ort, an dem man ist: Jeder Ort gehört zum nächsten Ortsverband (Voronoi-Zelle, nur Deutschland); die Relais darin plus die von irgendwo darin erreichbaren. Eine Distrikt-Zone legt die Gebiete ihrer Ortsverbände zusammen. Dazu die OV-Trefffrequenz - siehe unten. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
-| `_` | Jedermannfunk- und Seefunk-Zonen | PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW - feste Kanalpläne, standardmäßig **nur Empfang**: Das Gerät kann darauf nicht senden (Jedermannfunk: siehe unten; Seefunk nie). | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433 - feste Kanalpläne, standardmäßig **nur Empfang**: Das Gerät kann darauf nicht senden (siehe unten). | `_PMR446`, `_FREENET` |
+| `/` | Betriebsfunk-Zone | Nur wenn eingeschaltet (Expertenmodus): die eingeschalteten Betriebsfunk- und Seefunkkanäle - nur Empfang, außer Senden ist erlaubt; nie in einer Scanliste (siehe unten). | `/BETRIEBSFUNK` |
 | `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manuelle Kanäle | Optional: alle eigenen Kanäle aus der Konfiguration in einer Zone. | `!MANUELLE KANALE` |
 
@@ -336,10 +339,26 @@ Deutschland gelten die Allgemeinzuteilungen nur für Geräte, die für diesen Fu
 zugelassen sind - ein Amateurfunkgerät ist das nicht -, Senden damit ist dort also verboten.
 Das ist keine Rechtsberatung.
 
+**Betriebsfunk (Deutschland) muss man einschalten.** Im Expertenmodus fragt „Allgemein“ >
+„Betriebsfunk aktivieren (kein Amateurfunk)“ erst nach und zeigt dann die Tabs
+„Betriebsfunk“ (global und je Codeplug): jede bekannte Frequenz der VVnömL der
+Bundesnetzagentur für die gemeinsame Nutzung (Kleinsprechfunk, Digitalfunk, Kranfunk,
+Grundstücksfunk, Vorführung) und die Seefunkkanäle, jede aus, bis man sie ankreuzt, dazu
+eigene Kanäle. Anwendungen: Mithören der Frequenzen, die ein Rallye-Veranstalter für
+Zuschauer veröffentlicht; das eigene Netz einer Firma oder eines Vereins mit eigener
+Zuteilung und zugelassenen Geräten; Helfer einer Veranstaltung mit den Geräten des
+Veranstalters. Senden braucht eine eigene Frequenzzuteilung und ein für Betriebsfunk
+erklärtes Gerät - ein Amateurfunkgerät ist das nicht. „Senden“ ankreuzen warnt, stärker bei
+einem Gerät, von dem cpgen weiß, dass es nicht erklärt ist; cpgen stellt dann die kleinste
+Leistung ein und nennt die zulässige Höchstleistung. Betriebsfunkkanäle kommen nie in eine
+Scanliste. Einzelheiten (englisch): [FEATURES.md](FEATURES.md#business-radio-the-legal-frame).
+Das ist keine Rechtsberatung.
+
 **Seefunk ist kein Jedermannfunk.** Senden darf nur, wer ein Seefunkzeugnis hat (in
 Deutschland SRC für die See, UBI für Binnengewässer) und eine zugeteilte Schiffsfunkstelle
-betreibt. Ein Amateurfunkgerät darf dort nicht senden; cpgen legt die Seefunkkanäle deshalb
-nur zum Empfang an (Kasten „Marine (VHF) (Listen-Only)“ in der GUI). Auch das Mithören ist
+betreibt. Ein Amateurfunkgerät darf dort nicht senden; cpgen bietet die Seefunkkanäle deshalb
+in der Betriebsfunk-Liste an, nur zum Empfang (die Seefunk-Zone einer älteren Konfiguration
+zieht von selbst dorthin um). Auch das Mithören ist
 begrenzt: In Deutschland erlaubt § 5 TDDDG nur das Abhören von Nachrichten, die für einen
 selbst, die Allgemeinheit oder einen unbestimmten Personenkreis bestimmt sind - etwa Anrufe
 an alle, Wetter- und Sicherheitsmeldungen. Gespräche zwischen bestimmten Stationen nicht
@@ -1050,7 +1069,9 @@ Mit cpgen mitgeliefert, ohne Download:
   mindestens eine Lizenzklasse des Landes ihn nutzen darf. Es ist die Zusammenstellung des
   DARC, nicht gegen das Recht jedes Landes geprüft; ein Land, das in der Liste fehlt, sperrt
   nichts. Genutzt für [Zonen über Grenzen](#zonen-über-grenzen).
-- **Kanalpläne PMR446, Freenet, LPD433 und Seefunk UKW** für die Zonen nur zum Empfang.
+- **Kanalpläne PMR446, Freenet, LPD433** für die Zonen nur zum Empfang.
+- **Betriebsfunkfrequenzen (Deutschland)** aus der VVnömL (Bundesnetzagentur, Stand April
+  2025, abgerufen 25.12.2026) und der **Seefunk-Kanalplan UKW** - `data/betriebsfunk-de.yaml`.
 
 ### Relaisquellen ohne Schlüssel
 

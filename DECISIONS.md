@@ -10277,3 +10277,23 @@ entry that says so instead (see #11).
      `GeneratedZone.scan_members()` leaves business channels out for every writer, a zone of
      only business channels gets no scan list, OpenGD77 rows get Zone/All Skip (also in its
      qdmr YAML) - DECISIONS #617. The RadioFoundry image has no skip field yet.
+
+625. **Marine VHF moves into business radio; the switch is GUI expert mode only.** Owner
+     2026-12-25. `business_radio.migrate_marine_config()` turns every `zones: marine:` flag
+     (global or per codeplug) into active, receive-only marine rows and enables business
+     radio, so nothing an old config showed disappears. It is pure: the config loader applies
+     it in memory (CLI), the GUI applies it on load and the next save writes it
+     (`config_tools.migrate_marine_to_business_radio()` for the assistant). The license-free
+     zone box no longer offers marine; a new config gets no business radio. The tabs show
+     only while the switch is on and expert mode is on; generation follows the switch alone,
+     so turning expert mode off does not silently drop channels the user chose.
+
+626. **Satellites go into a radio only with orbital data at most 10 minutes old (owner).**
+     `satellites.load_catalog(for_install=True)` downloads unless the cache is younger than
+     `INSTALL_TLE_MAX_AGE_HOURS` and does not fall back to an older cache on a failed
+     download: the install stops with the error. The list still opens from the cache. Each
+     line shows its TLE age; past 14 days it is marked, past 30 days "too old" - the
+     RadioFoundry thresholds (satellite.md 5 and 6). AMSAT's daily list itself carries such
+     old TLEs for satellites no longer updated, so the mark names the satellite, not the
+     download. The last serial port and Bluetooth radio are remembered per codeplug
+     (`_last_connection()`), falling back to the last one of any codeplug.

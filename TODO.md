@@ -884,14 +884,17 @@ they fall under, and transmitting becomes possible on the user's explicit choice
   the power set to the radio's lowest level). Done (DECISIONS #615): `<band>_tx`,
   `GeneratedChannel.non_amateur` (lowest power on AnyTone/Hytera/qdmr/RadioFoundry, no APRS,
   no roaming); OpenGD77's CSV keeps "Master" power (its CSV power values are not verified).
-- [ ] Where the legal frame is shown: one FEATURES section "Rechtslage" (German and English
+- [x] Where the legal frame is shown: one FEATURES section "Rechtslage" (German and English
   in the GUI via `i18n`), linked from the license-free plans, the business radio tabs and
   the PDF. Every notice ends with "Keine Rechtsberatung".
 
 ## Business radio (Betriebsfunk, Germany) - plan
 
-Owner request 2026-12-25. Backend built (DECISIONS #624): catalog, config, zone, scan
-exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
+Owner request 2026-12-25. Built (DECISIONS #624, #625): catalog, config, zone, scan
+exclusion, GUI tabs with TX warning, config_tools operations, marine migration, FEATURES
+legal frame, README use cases. Open: MCP tools for it, the PDF section, DCS and DMR
+slot/contact/RX group per row (the table has CTCSS and colour code only), and a real DoC for
+the VR-N76 before marking it declared.
 
 - [ ] Goal: non-amateur business radio channels as an opt-in zone. Settings work like zones:
   a global list that a codeplug can override.
@@ -914,13 +917,13 @@ exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
     added as known frequencies.
   - Every user must make sure themselves that they may use a frequency and that their radio
     is approved for it. cpgen says so when the feature is enabled and on the tab.
-- [ ] Switch: global "Betriebsfunk aktivieren", default off, shown and changeable in expert
+- [x] Switch: global "Betriebsfunk aktivieren", default off, shown and changeable in expert
   mode only. Enabling shows the notice above and needs a confirmation. Off: the tabs are hidden
   and generation ignores the lists, which stay saved.
 - [ ] Config: global `business_radio: {enabled: false, frequencies: [...]}`, per codeplug an
   override like `zones` (OverridableSection, "globale Einstellungen übernommen"). Written only
   through `config_tools` and `config_store`; MCP gets the same operations.
-- [ ] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while
+- [x] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while
   enabled. A table of every known frequency, with one row per mode: the device's modes
   (`model.modes`) in the codeplug tab, all modes in the global tab. Columns: active,
   transmit allowed, name, frequency, mode, plus the mode details per row (owner: set at the
@@ -976,7 +979,7 @@ exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
 - [x] Never in a scan list (owner, unchangeable decision 2026-12-25, DECISIONS #617): no
   business radio channel goes into any scan list - not the zone's own, not a combined
   one, not an automatic `$` list, no option to change it.
-- [ ] Warning when "Senden erlauben" is ticked for a business radio channel on a radio
+- [x] Warning when "Senden erlauben" is ticked for a business radio channel on a radio
   without business radio conformity (owner, 2026-12-25). Device property, done:
   `codeplug.business_radio_conformity(model)` - `not_declared` for every AnyTone (EU
   manuals: amateur use only, EU TX 144-146/430-440 MHz; D890UV DoC lists no land-mobile
@@ -987,7 +990,7 @@ exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
   Rechtsberatung", the check again before generating; a real DoC for the VR-N76 (ask VGC)
   before marking it `declared`. Basis:
   VVnömL 1.1.9 (assumed standards EN 300 113/086/219/296/341/390/471, EN 301 166).
-- [ ] The GUI names the source of the known frequencies with its edition and the date it was
+- [x] The GUI names the source of the known frequencies with its edition and the date it was
   read (owner): "VVnömL, Stand April 2025, abgerufen 25.12.2026", stored with
   `data/betriebsfunk-de.yaml` (`source`, `edition`, `retrieved`) and shown on both tabs.
 - [ ] Generation: the active entries become one zone "Betriebsfunk" with one channel per
@@ -1016,7 +1019,7 @@ exclusion. GUI, config_tools/MCP operations, PDF and docs still open.
   RX coverage dropped with a warning. Open: per-model power levels in watts (vendor spec),
   DMR slot/contact/RX group per channel, the RadioFoundry image's scan skip, VVnömL 1.14.
 - [ ] PDF: the zone with the legal notice, marked RX only or TX per channel.
-- [ ] README/README.de use cases, once built:
+- [x] README/README.de use cases, once built:
   - rally spectators listening to frequencies the organizer published for them (RX only);
   - a company's or club's own business radio net with its own assignment and approved
     radios (TX);

@@ -234,8 +234,15 @@ repeater-data fetch or channel build.
   `_repeaters_in_geo_zone()`, so this applies uniformly without a separate check in each one.
 - **Hotspot zones** (`*`) - explicit `hotspot_zones:` entries, matched by callsign against
   live BrandMeister hotspot devices, never mixed with shared-repeater zones.
-- **License-free zones** (`_`) - fixed, non-amateur channel plans (Marine/PMR446/
-  Freenet/LPD433), not derived from any repeater data at all. Their individual PMR446,
+- **Business radio zone** (`/BETRIEBSFUNK`) - opt-in (`business_radio: {enabled,
+  frequencies}`, global with a per-codeplug override). `business_radio.py` holds the known
+  frequencies of `data/betriebsfunk-de.yaml` (VVnömL) plus marine VHF; a config row refers to
+  one by id, so the catalog decides frequency, bandwidth and ERP (`resolve_rows()`).
+  `codeplug._build_business_radio_zone()` builds it with the license-free zones; its channels
+  carry `business_radio=True`, which `GeneratedZone.scan_members()` drops for every scan-list
+  writer (DECISIONS #617, #624, #625). GUI: `BusinessRadioEditor`.
+- **License-free zones** (`_`) - fixed, non-amateur channel plans (PMR446/
+  Freenet/LPD433; marine moved into business radio), not derived from any repeater data at all. Their individual PMR446,
   Freenet and LPD433 scan lists can additionally be summarized in one named-after-sources
   scan list; only the individually selected lists contribute to that summary. Every one of
   these ScanList.CSV names includes its member count, while the editor warns using the

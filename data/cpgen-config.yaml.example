@@ -358,26 +358,24 @@ opengd77: {}
 #     If neither here nor a codeplug's own "zones:" sets hotspot_zones, it defaults to a
 #     single "My Hotspots" entry for that codeplug's own callsign - see the DB9CR-Mobile/
 #     DL1ABC-HT1/DB9CR-RT3S entries below, none of which override it.
-#   marine/pmr/freenet/lpd: booleans (all default false) each adding one more "listen-only"
+#   pmr/freenet/lpd: booleans (all default false) each adding one more "listen-only"
 #     zone from a fixed, non-amateur channel plan - not derived from any repeater data, so
 #     no "countries:" is needed to use these. Every channel in these zones is
 #     transmit-prohibited in the generated CSV, since none of these are amateur-radio
 #     allocations:
-#       marine:  international Marine VHF, channels 1-28/60-88 (57 channels) - NOT actually
-#                license-free in most jurisdictions (needs a marine-radio operator's
-#                certificate), kept here only because it shares the same zone-building code
 #       pmr:     PMR446 (European license-free UHF), 16 channels
 #       freenet: Freenet/"Jedermannfunk" (German-only license-free VHF), 6 channels
 #       lpd:     LPD433 (European license-free UHF), 69 channels
-#   marine_scan_list/pmr_scan_list/freenet_scan_list/lpd_scan_list: booleans (all default
+#     Marine VHF is no longer here: it is part of "business_radio:" (below); an old
+#     "marine: true" is moved there on load, receive only.
+#   pmr_scan_list/freenet_scan_list/lpd_scan_list: booleans (all default
 #     false) - additionally build an AnyTone ScanList.CSV scan list from that band's own
 #     zone, if enabled above (a no-op if the matching band itself is off).
 #   license_free_scan_list: boolean (default false) - additionally combine the channels from
 #     the selected pmr_scan_list/freenet_scan_list/lpd_scan_list entries into one scan list.
 #     Its name is generated from the selected zone names; it is a no-op unless at least two
 #     individual lists are selected. Individual and combined ScanList.CSV names end with
-#     their respective member count. Marine is deliberately never included, since it isn't
-#     actually license-free (see above).
+#     their respective member count.
 #   dok_zones: list of DOK codes (default empty) - German DARC "Ortsverband" round-table/
 #     "Vereinsfrequenz" channels and real repeaters are read from DARC-DOK.yaml, if present
 #     (unrelated to "countries:"). Every real repeater is always assigned to its
@@ -436,6 +434,22 @@ zones:
 #   - a {"dmr_id", "name"} dict for a contact with no callsign lookup at all
 #     (a commercial/talkgroup-style private ID, or a reflector like an XLX
 #     module) - used exactly as given, e.g. {"dmr_id": 262997, "name": "*ECHO"}.
+# business_radio: German business radio (Betriebsfunk) and marine VHF, opt-in (GUI:
+#   expert mode, "Betriebsfunk aktivieren"). NOT amateur radio: transmitting needs your own
+#   frequency assignment from the Bundesnetzagentur and a radio declared for that use. Not
+#   legal advice.
+#   enabled: boolean (default false) - off keeps the rows but generates nothing.
+#   frequencies: rows; a known frequency of data/betriebsfunk-de.yaml by "id" (group|rx|tx|
+#     mode), or your own channel with rx/tx/mode/bandwidth_khz. Per row: active, transmit
+#     (default false; marine never), name, ctcss_rx, ctcss_tx, color_code. The channels go
+#     into one zone "/BETRIEBSFUNK" and never into a scan list. A codeplug's own
+#     "business_radio: {frequencies: [...]}" replaces the global rows.
+# business_radio:
+#   enabled: true
+#   frequencies:
+#     - {id: "marine|156.80000|156.80000|FM", active: true}
+#     - {active: true, name: RALLYE, rx: 151.0, tx: 151.0, mode: FM}
+
 contacts: []
 
 # Global default list of talkgroup IDs pinned at the very start of every codeplug's

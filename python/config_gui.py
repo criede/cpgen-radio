@@ -2270,6 +2270,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
     # _populate()/collect() and _warn_bandplan_overrides().
     "bandplans",
+    "business_radio",
 }
 
 
@@ -2285,6 +2286,34 @@ def _wrapped_tooltip(text: str) -> str:
     import html
 
     return "<p>" + html.escape(text).replace("\n", "<br>") + "</p>"
+
+
+def _last_connection(key: str, codeplug: str) -> str:
+    """The radio connection (serial port, Bluetooth address) last used for this codeplug -
+    owner: "zuletzt genutzte USB-Serial pro Funkgerät/Codeplug" - else the last one of any."""
+    settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+    own = str(settings.value(f"{key}/{_settings_name(codeplug)}", "", type=str)) if codeplug else ""
+    return own or str(settings.value(key, "", type=str))
+
+
+def _remember_connection(key: str, codeplug: str, value: str) -> None:
+    settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+    settings.setValue(key, value)
+    if codeplug:
+        settings.setValue(f"{key}/{_settings_name(codeplug)}", value)
+
+
+def _settings_name(name: str) -> str:
+    # QSettings reads "/" and "\\" as groups.
+    return re.sub(r"[\\/]", "_", name)
+
+
+def _fit_list_grid(list_widget: QListWidget, texts: list[str], extra: int, default: int) -> None:
+    """One grid cell for every item of a wrapping list: the widest text plus `extra` (check
+    box, icon) - so the columns line up and no long entry is clipped."""
+    metrics = QFontMetrics(list_widget.font())
+    widest = max((metrics.horizontalAdvance(text) for text in texts), default=default)
+    list_widget.setGridSize(QSize(widest + extra, metrics.height() + 10))
 
 
 def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
@@ -2720,10 +2749,8 @@ class MultiColumnStringListEditor(QWidget):
         both, so the width doesn't jump around as entries are added/removed) rather than
         Qt's own default grid, which can be too narrow and clip long entries (e.g. "Bosnia
         and Herzegovina") - fewer, wider columns fit as a result, which is the point."""
-        metrics = QFontMetrics(self.list_widget.font())
         texts = self._suggestions + [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
-        widest = max((metrics.horizontalAdvance(text) for text in texts), default=80)
-        self.list_widget.setGridSize(QSize(widest + 32, metrics.height() + 10))
+        _fit_list_grid(self.list_widget, texts, 32, 80)
 
     def _update_list_height(self) -> None:
         """Fits self.list_widget's own height to however many wrapped rows its current
@@ -8456,7 +8483,7 @@ class RoamingZonesEditor(QWidget):
         self._dmr_roaming_supported = True
         # Cached by set_manual_scan_zones_supported() - see its own docstring/
         # manual_scan_zones_supported(). Named distinctly from ZonesEditor's own, unrelated
-        # set_scan_lists_supported() (the marine/pmr/freenet/lpd license-free scan checkboxes,
+        # set_scan_lists_supported() (the pmr/freenet/lpd license-free scan checkboxes,
         # hidden only for OpenGD77) - this is an entirely different mechanism, shared by
         # Hytera and AnyTone (the only two manufacturers with a scan-list concept at all).
         # Opposite default sense from GPS-Roaming above: False until a Hytera/AnyTone
@@ -8947,7 +8974,7 @@ class RoamingZonesEditor(QWidget):
         and is only enabled for a Hytera or AnyTone codeplug - OpenGD77 has no scan-list
         concept whatsoever and has no use for this checklist. Named distinctly from
         ZonesEditor's own, unrelated set_scan_lists_supported() (the license-free
-        marine/pmr/freenet/lpd scan checkboxes, hidden only for OpenGD77)."""
+        pmr/freenet/lpd scan checkboxes, hidden only for OpenGD77)."""
         self._scan_geo_zones_box.setEnabled(supported)
         self._scan_dok_zones_box.setEnabled(supported)
         self._scan_distrikt_zones_box.setEnabled(supported)
@@ -9769,15 +9796,6 @@ class ZonesEditor(QWidget):
             "wenn es (global bzw. für dieses Codeplug) tatsächlich manuelle Kanäle gibt."
         ))
 
-        self.marine_check = QCheckBox(tr("Marine (VHF) Zone generieren"))
-        self.marine_scan_list_check = QCheckBox(tr("Scanlist Marine (VHF)"))
-        self.marine_scan_list_check.setToolTip(tr(
-            "Nur wählbar, wenn die Marine-Zone oben aktiviert ist. Erzeugt eine eigene "
-            "ScanList.CSV-Scanliste mit den Marine-Kanälen."
-        ))
-        self.marine_check.toggled.connect(self.marine_scan_list_check.setEnabled)
-        self.marine_scan_list_check.setEnabled(self.marine_check.isChecked())
-
         self._license_free_scan_list_counts = {
             "pmr": len(license_free.PMR446_CHANNELS),
             "freenet": len(license_free.FREENET_CHANNELS),
@@ -9992,16 +10010,6 @@ class ZonesEditor(QWidget):
         # Kept short/inline (not _wrapped_label()) since each sits in a QHBoxLayout meant
         # for compact same-row controls, not a multi-line paragraph.
         _SCAN_LIST_NOTE_TEXT = tr("OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)")
-        self._marine_scan_list_note = QLabel(_SCAN_LIST_NOTE_TEXT)
-        self._marine_scan_list_note.setVisible(False)
-
-        marine_box = _CollapsibleGroupBox(tr("Marine (VHF) (Listen-Only)"))
-        marine_layout = QHBoxLayout(marine_box.body)
-        marine_layout.addWidget(self.marine_check)
-        marine_layout.addWidget(self.marine_scan_list_check)
-        marine_layout.addWidget(self._marine_scan_list_note)
-        marine_layout.addStretch(1)
-
         license_free_box = _CollapsibleGroupBox(tr("Lizenzfreie Zonen (Listen-only)"))
         license_free_layout = QGridLayout(license_free_box.body)
         zones_header = QLabel(tr("Zonen erzeugen"))
@@ -10067,7 +10075,6 @@ class ZonesEditor(QWidget):
         layout.addWidget(countries_box)
         layout.addWidget(filter_box)
         layout.addWidget(split_box)
-        layout.addWidget(marine_box)
         layout.addWidget(license_free_box)
         layout.addWidget(dok_box)
         layout.addWidget(geo_zones_box)
@@ -10088,8 +10095,7 @@ class ZonesEditor(QWidget):
         layout.addStretch(1)
 
     def set_scan_lists_supported(self, supported: bool) -> None:
-        """Every scan-list checkbox in this block - marine/pmr/freenet/lpd/license-free -
-        is hidden (or, for the standalone marine checkbox, replaced by an explanatory note)
+        """Every scan-list checkbox in this block - pmr/freenet/lpd/license-free - is hidden
         when `supported` is False, since OpenGD77 has no scan-list concept at all: its own
         firmware deliberately omits it in favor of zone-based scanning instead (scanning
         the current zone's own channels - confirmed via the OpenGD77 forums, "Scan list,
@@ -10104,8 +10110,6 @@ class ZonesEditor(QWidget):
         manufacturer-agnostic, since an AnyTone codeplug could still be inheriting it even
         if others in the same config are OpenGD77)."""
         self._scan_lists_supported = supported
-        self.marine_scan_list_check.setVisible(supported)
-        self._marine_scan_list_note.setVisible(not supported)
         for widget in (
             self.pmr_scan_list_check, self.freenet_scan_list_check,
             self.lpd_scan_list_check, self.license_free_scan_list_check,
@@ -10200,9 +10204,9 @@ class ZonesEditor(QWidget):
 
     # Boolean zones fields that only take effect in expert mode - see set_expert_mode()/
     # values(). restrict_country_zones_to_other_zones/manual_channels_zone belong to the
-    # "Aufteilung der Zonen" box; the rest belong to "Lizenzfreie Zonen" (marine/
-    # marine_scan_list are a separate box, NOT gated here - only license-free zones were
-    # requested to fall back to "none generated" while expert mode is off).
+    # "Aufteilung der Zonen" box; the rest belong to "Lizenzfreie Zonen" (only license-free
+    # zones were requested to fall back to "none generated" while expert mode is off).
+    # Marine VHF moved into business radio (business_radio.migrate_marine_config()).
     _EXPERT_ONLY_BOOL_KEYS = frozenset({
         "restrict_country_zones_to_other_zones", "manual_channels_zone",
         "pmr", "pmr_scan_list", "freenet", "freenet_scan_list",
@@ -10279,8 +10283,6 @@ class ZonesEditor(QWidget):
         boolean_controls = {
             "restrict_country_zones_to_other_zones": self.restrict_country_zones_check,
             "manual_channels_zone": self.manual_channels_zone_check,
-            "marine": self.marine_check,
-            "marine_scan_list": self.marine_scan_list_check,
             "pmr": self.pmr_check,
             "pmr_scan_list": self.pmr_scan_list_check,
             "freenet": self.freenet_check,
@@ -10416,8 +10418,6 @@ class ZonesEditor(QWidget):
         self.manual_channels_zone_check.setChecked(bool(data.get("manual_channels_zone", False)))
         self.max_channels_per_zone.set_value(data.get("max_channels_per_zone"))
         self.min_channels_to_split.set_value(data.get("min_channels_to_split"))
-        self.marine_check.setChecked(bool(data.get("marine", False)))
-        self.marine_scan_list_check.setChecked(bool(data.get("marine_scan_list", False)))
         self.pmr_check.setChecked(bool(data.get("pmr", False)))
         self.pmr_scan_list_check.setChecked(bool(data.get("pmr_scan_list", False)))
         self.freenet_check.setChecked(bool(data.get("freenet", False)))
@@ -13239,6 +13239,8 @@ class CodeplugWidget(QScrollArea):
         # (satellites.py). Owner: its own tab, shown for an installable model only
         # (_refresh_model_capabilities()).
         self.satellite_editor = SatelliteSelectionEditor()
+        self.satellite_editor.codeplug_name_provider = lambda: (
+            f"{self.callsign_edit.text().strip() or '?'}-{self.device_id_edit.text().strip() or '?'}")
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
@@ -13310,6 +13312,11 @@ class CodeplugWidget(QScrollArea):
         self.manual_channels_override = OverridableSection(
             tr("Eigene manuelle Kanäle (statt der globalen)"), ManualChannelsEditor(),
         )
+        # Lazy (a table of ~190 rows per codeplug); hidden unless business radio is on.
+        self.business_radio_override = OverridableSection(
+            tr("Eigene Betriebsfunk-Liste (statt der globalen)"), lambda: BusinessRadioEditor(),
+        )
+        self._business_radio_visible = False
         # Greys/enables zones_override's own "Zone für alle manuellen Kanäle generieren"
         # checkbox from this section's effective values (local override or global) - see
         # OverridableSection.effective_values() and ZonesEditor.set_manual_channels_available().
@@ -13377,6 +13384,7 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs.addTab(self.talkgroups_override, tr("Talkgroups"))
         self.section_tabs.addTab(self.aprs_talkgroups_override, tr("APRS-Talkgroups"))
         self.section_tabs.addTab(self.manual_channels_override, tr("Manuelle Kanäle"))
+        self.section_tabs.addTab(self.business_radio_override, tr("Betriebsfunk"))
         self.section_tabs.addTab(self.satellite_editor, tr("Satelliten"))
         # "Zonen" as the default shown sub-tab (not index 0's "Geräte-Standardwerte") -
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
@@ -13560,7 +13568,7 @@ class CodeplugWidget(QScrollArea):
         # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own opt-in mechanism, shared
         # by Hytera and AnyTone (the only two manufacturers with a scan-list concept) - see
         # RoamingZonesEditor.set_manual_scan_zones_supported()'s own docstring for why this is
-        # distinct from ZonesEditor's own set_scan_lists_supported() (the marine/pmr/freenet/
+        # distinct from ZonesEditor's own set_scan_lists_supported() (the pmr/freenet/
         # lpd license-free checkboxes) called just above.
         self.roaming_zones_editor.set_manual_scan_zones_supported(manufacturer in ("Hytera", "Anytone"))
         self._refresh_model_capabilities(self.model_combo.currentText())
@@ -13595,6 +13603,11 @@ class CodeplugWidget(QScrollArea):
         self.zone_content_box.setVisible(local)
         self.roaming_zones_box.setVisible(local and self._roaming_supported)
 
+    def set_business_radio_visible(self, visible: bool) -> None:
+        """Global switch "Betriebsfunk aktivieren" and expert mode (MainWindow)."""
+        self._business_radio_visible = visible
+        self._set_section_tab_visible(self.business_radio_override, visible and self._expert_mode)
+
     def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
         # Per model, not per manufacturer (see each model class's own analog_aprs field);
@@ -13605,6 +13618,7 @@ class CodeplugWidget(QScrollArea):
             self.satellite_editor,
             self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText()),
         )
+        self.business_radio_override.defer(lambda editor, m=device_model: editor.set_model(m))
         if self._aprs_via_label is not None:
             self._aprs_via_label.setVisible(send_via)
         self.aprs_via_combo.setVisible(send_via)
@@ -13683,6 +13697,7 @@ class CodeplugWidget(QScrollArea):
             self.manual_channels_override,
         ):
             self._set_section_tab_visible(section, enabled)
+        self._set_section_tab_visible(self.business_radio_override, enabled and self._business_radio_visible)
         # The tab bar itself stays: "Codeplug-Einstellungen" (callsign, device, model) is
         # always needed. Hiding the whole bar - from before that page became a tab - left
         # a codeplug without expert mode with nothing but its map. The default talkgroup is a
@@ -13823,6 +13838,8 @@ class CodeplugWidget(QScrollArea):
         satellite_ids = self.satellite_editor.values()
         if satellite_ids:
             result["satellites"] = satellite_ids
+        if self.business_radio_override.enabled():
+            result["business_radio"] = {"frequencies": self.business_radio_override.inner.values()}
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
         # _refresh_models()) - never written for one, even if a stray override was set before
         # switching manufacturer.
@@ -13956,6 +13973,9 @@ class CodeplugWidget(QScrollArea):
         import satellites
 
         self.satellite_editor.set_values(satellites.configured_ids(entry))
+        business = entry.get("business_radio") if isinstance(entry.get("business_radio"), dict) else {}
+        if business.get("frequencies") is not None:
+            self.business_radio_override.load_local(list(business.get("frequencies") or []))
         if entry.get("aprs_talkgroups"):
             self.aprs_talkgroups_override.load_local(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
@@ -14326,6 +14346,8 @@ class CodeplugsEditor(QWidget):
             self._radio_height_presets
         )
         widget.set_expert_mode(self._expert_mode)
+        widget.set_business_radio_visible(getattr(self, "_business_radio_visible", False))
+        widget.business_radio_override.configure(lambda: self._global_section_values("business_radio"))
         widget.channels_map_panel.configure(
             config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
             match_provider=lambda p=page: self.tabs.indexOf(p),
@@ -14719,6 +14741,13 @@ class CodeplugsEditor(QWidget):
             page = cast(_LazyCodeplugPage, self.tabs.widget(i))
             if page.widget is not None:  # unbuilt pages apply it when built
                 page.widget.set_expert_mode(enabled)
+
+    def set_business_radio_visible(self, visible: bool) -> None:
+        self._business_radio_visible = visible
+        for i in range(self.tabs.count()):
+            page = cast(_LazyCodeplugPage, self.tabs.widget(i))
+            if page.widget is not None:  # unbuilt pages apply it when built
+                page.widget.set_business_radio_visible(visible)
 
 
 # --------------------------------------------------------------------------------------
@@ -17649,6 +17678,11 @@ class GeneralTab(QWidget):
         self.auto_save_check = QCheckBox(tr("Automatisch speichern (1 Minute nach der letzten Änderung)"))
         self.auto_save_check.setChecked(True)
         self._form.addRow(self.auto_save_check)
+        # Owner: business radio is off by default and switched on in expert mode only, after
+        # a notice (BusinessRadioEditor). clicked, not toggled: loading a file sets it silently.
+        self.business_radio_check = QCheckBox(tr("Betriebsfunk aktivieren (kein Amateurfunk)"))
+        self.business_radio_check.clicked.connect(self._on_business_radio_clicked)
+        self._form.addRow(self.business_radio_check)
 
         # cache_dir_row/max_cache_age_spin/request_timeout_spin/user_agent_override_edit/
         # _radioid_token_row/_geoapi_key_row/_radiohorizon_header/_geoapi_header hiding is
@@ -17729,8 +17763,25 @@ class GeneralTab(QWidget):
         self._log_level_label.setVisible(enabled)
         self.log_level_combo.setVisible(enabled)
         self.auto_save_check.setVisible(enabled)
+        self.business_radio_check.setVisible(enabled)
         if not enabled:
             self.log_level_combo.setCurrentText(log_levels.DEFAULT_LOG_LEVEL)
+
+    def _on_business_radio_clicked(self, checked: bool) -> None:
+        if not checked:
+            return
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("Betriebsfunk aktivieren"), tr(
+            "Betriebsfunk ist kein Amateurfunk. Senden nur mit eigener Frequenzzuteilung der "
+            "Bundesnetzagentur und einem für diesen Einsatz konformen Funkgerät; hören nur, was "
+            "für die Allgemeinheit bestimmt ist (§ 5 TDDDG). Alle Kanäle sind zunächst aus und nur "
+            "Empfang; sie kommen nie in eine Scanliste. Keine Rechtsberatung.\n\n"
+            "Die Tabs „Betriebsfunk“ erscheinen danach global und in jedem Codeplug."), parent=self)
+        enable = box.addButton(tr("Aktivieren"), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        if box.clickedButton() is not enable:
+            self.business_radio_check.setChecked(False)
 
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
@@ -20285,6 +20336,7 @@ class VgcBluetoothWidget(QWidget):
         import vgc
 
         self._model = model
+        self._codeplug_name = codeplug_dir.name
         self._image_path = codeplug_dir / vgc.RADIO_IMAGE_FILENAME
         self._backup_dir = codeplug_dir.parent / self.BACKUP_DIRNAME
         self._worker: _BluetoothWorker | None = None
@@ -20358,8 +20410,7 @@ class VgcBluetoothWidget(QWidget):
         self._run(job, self._fill_devices, busy_text=None)
 
     def _fill_devices(self, radios) -> None:
-        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-        last = settings.value(self._SETTINGS_KEY, "", type=str)
+        last = _last_connection(self._SETTINGS_KEY, self._codeplug_name)
         self.device_combo.clear()
         for radio in radios:
             # A radio known only as a classic-Bluetooth device is reached over SPP.
@@ -20374,8 +20425,7 @@ class VgcBluetoothWidget(QWidget):
     def _remember_device(self) -> None:
         address = self._selected_address()
         if address:
-            settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-            settings.setValue(self._SETTINGS_KEY, address)
+            _remember_connection(self._SETTINGS_KEY, self._codeplug_name, address)
 
     def _pair_new(self) -> None:
         answer = QMessageBox.information(
@@ -20422,8 +20472,7 @@ class VgcBluetoothWidget(QWidget):
     def _paired(self, radio) -> None:
         self._append_log(tr("Gekoppelt: {name} ({address}). Pairing am Funkgerät kann wieder aus.").format(
             name=radio.name, address=radio.address))
-        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-        settings.setValue(self._SETTINGS_KEY, radio.address)
+        _remember_connection(self._SETTINGS_KEY, self._codeplug_name, radio.address)
         self.refresh_devices()
 
     # -- radio actions --------------------------------------------------------------------
@@ -20775,6 +20824,10 @@ class OpenFirmwareCableWidget(QWidget):
         if satellites_only:
             for button in (self.backup_btn, self.transfer_btn, self.restore_btn):
                 button.setVisible(False)
+            # Owner: "Knopf Satelliten installieren fett" - the dialog's one action.
+            bold = self.satellite_btn.font()
+            bold.setBold(True)
+            self.satellite_btn.setFont(bold)
         if firmware_only:
             for button in (self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
                            self.firmware_btn):
@@ -20833,8 +20886,7 @@ class OpenFirmwareCableWidget(QWidget):
         except ImportError as exc:  # pyserial missing in a development install
             self._append_log(tr("Fehler: {message}").format(message=exc))
             ports = []
-        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-        last = str(settings.value(self._SETTINGS_KEY, "", type=str))
+        last = _last_connection(self._SETTINGS_KEY, self._codeplug_name)
         self.port_combo.clear()
         for port in ports:
             suffix = " - " + tr("Funkgerät-USB") if port.radio_usb else ""
@@ -20867,7 +20919,7 @@ class OpenFirmwareCableWidget(QWidget):
     def _remember_port(self) -> None:
         port = self._selected_port()
         if port:
-            QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(self._SETTINGS_KEY, port)
+            _remember_connection(self._SETTINGS_KEY, self._codeplug_name, port)
 
     # -- radio actions ----------------------------------------------------------------------
 
@@ -21025,7 +21077,7 @@ class OpenFirmwareCableWidget(QWidget):
         cache_dir = _satellite_cache_dir(self._config_path)
 
         def job(progress, cancelled):
-            catalog = satellites.load_catalog(cache_dir)
+            catalog = satellites.load_catalog(cache_dir, for_install=True)
             choices = satellites.selected(catalog, model, ids)
             if not choices:
                 raise satellites.SatelliteError(tr("Keiner der gewählten Satelliten passt zu Bändern und "
@@ -21047,9 +21099,13 @@ class OpenFirmwareCableWidget(QWidget):
             if skipped > 0:
                 lines.append(tr("{count} gewählte Satelliten übersprungen (Band oder Betriebsart des Funkgeräts, "
                                 "Kapazität oder keine Bahndaten).").format(count=skipped))
-            oldest = max((catalog.tles[c.catalog_id].age_days() for c in choices), default=0.0)
-            if oldest > satellites.TLE_STALE_DAYS:
-                lines.append(tr("Achtung: die ältesten Bahndaten sind {days:.0f} Tage alt.").format(days=oldest))
+            stale = sorted(((catalog.tles[c.catalog_id].age_days(), c.name) for c in choices
+                            if c.catalog_id in result.installed
+                            and catalog.tles[c.catalog_id].age_days() > satellites.TLE_STALE_DAYS), reverse=True)
+            if stale:
+                lines.append(tr("Achtung: alte Bahndaten bei AMSAT (keine neueren): {names}").format(
+                    names=", ".join(tr("{name} {days:.0f} Tage").format(name=name, days=days)
+                                    for days, name in stale)))
             if result.clock_set is False:
                 lines.append(tr("Uhr des Funkgeräts nicht gestellt: {message} - Datum und Uhrzeit (UTC) am "
                                 "Funkgerät prüfen, sonst stimmen die Überflüge nicht.").format(
@@ -21289,6 +21345,257 @@ def _satellite_cache_dir(config_path: Path | None) -> Path:
     return _satellite_paths(config_path)[0]
 
 
+class BusinessRadioEditor(QWidget):
+    """The "Betriebsfunk" table (config "business_radio: frequencies:", business_radio.py,
+    DECISIONS #624): one row per known frequency of data/betriebsfunk-de.yaml and mode, plus
+    the user's own rows. A known row stores only its id and the user's choices, so the
+    catalog decides frequency, bandwidth and max ERP. Global (MainWindow) or per codeplug
+    (OverridableSection); the codeplug tab shows the radio's modes only and warns by its
+    business radio conformity when "Senden" is ticked (owner, DECISIONS #618/#619). Rows of
+    a hidden mode and rows of a frequency dropped from the catalog stay saved."""
+
+    changed = Signal()
+
+    COLUMNS = ("Aktiv", "Senden", "Name", "Abschnitt", "RX (MHz)", "TX (MHz)", "Modus", "Bandbreite (kHz)",
+               "max. ERP (W)", "CTCSS RX (Hz)", "CTCSS TX (Hz)", "Farbcode")
+    _ACTIVE, _TRANSMIT, _NAME, _SECTION, _RX, _TX, _MODE, _BANDWIDTH, _ERP, _CTCSS_RX, _CTCSS_TX, _CC = range(12)
+    _OWN_EDITABLE = (_RX, _TX, _MODE, _BANDWIDTH, _ERP)
+    _EDITABLE = (_NAME, _CTCSS_RX, _CTCSS_TX, _CC)
+
+    def __init__(self, global_mode: bool = False, parent=None):
+        super().__init__(parent)
+        import business_radio
+
+        self._global_mode = global_mode
+        self._catalog = business_radio.load_catalog()
+        self._known: list[Any] = []  # per table row: the KnownFrequency, or None for an own row
+        self._orphans: list[dict[str, Any]] = []
+        self._modes: set[str] | None = None
+        self._conformity: str | None = None
+        self._radio_name = ""
+        self._filling = False
+        source, edition, retrieved = self._catalog.source_line()
+        self.table = QTableWidget(0, len(self.COLUMNS), self)
+        self.table.setHorizontalHeaderLabels([tr(column) for column in self.COLUMNS])
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
+                                   | QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.table.itemChanged.connect(self._on_item_changed)
+        add_btn = QPushButton(tr("+ Eigener Kanal"))
+        add_btn.clicked.connect(self._add_own)
+        remove_btn = QPushButton(tr("Eigenen Kanal entfernen"))
+        remove_btn.clicked.connect(self._remove_own)
+        legal_btn = QPushButton(tr("Rechtslage…"))
+        legal_btn.clicked.connect(self._show_legal_frame)
+        buttons = QHBoxLayout()
+        for button in (add_btn, remove_btn):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        buttons.addWidget(legal_btn)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(_wrapped_label(tr(
+            "Betriebsfunk ist kein Amateurfunk. Senden nur mit eigener Frequenzzuteilung der "
+            "Bundesnetzagentur und einem für diesen Einsatz konformen Funkgerät "
+            "(EU-Konformitätserklärung) - ein zum Senden freigeschaltetes Amateurfunkgerät genügt "
+            "nicht. Hören nur, wo die Aussendung für die Allgemeinheit bestimmt ist (§ 5 TDDDG), etwa "
+            "vom Veranstalter für Zuschauer veröffentlichte Frequenzen; Inhalt und Tatsache des "
+            "Empfangs anderer Nachrichten nie weitergeben. Betriebsfunkkanäle kommen nie in eine "
+            "Scanliste. Keine Rechtsberatung - jede Nutzung selbst prüfen.")))
+        layout.addWidget(QLabel(tr("Quelle: {source}, Stand {edition}, abgerufen {retrieved}").format(
+            source=source, edition=edition, retrieved=retrieved)))
+        layout.addWidget(self.table)
+        layout.addLayout(buttons)
+        self.set_values([])
+
+    def set_model(self, model) -> None:
+        """The codeplug's radio: only its modes are shown, its conformity decides the warning."""
+        import codeplug as codeplug_module
+
+        self._modes = set(getattr(model, "modes", ()) or ()) or None if model is not None else None
+        self._conformity = codeplug_module.business_radio_conformity(model) if model is not None else None
+        self._radio_name = str(getattr(model, "name", "") or "")
+        self._apply_mode_filter()
+
+    def _apply_mode_filter(self) -> None:
+        for row in range(self.table.rowCount()):
+            mode = (self.table.item(row, self._MODE) or QTableWidgetItem()).text()
+            self.table.setRowHidden(row, self._modes is not None and mode not in self._modes)
+
+    @staticmethod
+    def _number(value: Any) -> str:
+        return "" if value is None or value == "" else f"{value:g}" if isinstance(value, (int, float)) else str(value)
+
+    def _set_row(self, row: int, known: Any, values: dict[str, Any]) -> None:
+        def cell(column: int, text: str, editable: bool) -> None:
+            item = QTableWidgetItem(text)
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            item.setFlags(flags | Qt.ItemFlag.ItemIsEditable if editable else flags)
+            self.table.setItem(row, column, item)
+
+        def check(column: int, checked: bool, enabled: bool) -> None:
+            item = QTableWidgetItem()
+            flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
+            item.setFlags(flags | Qt.ItemFlag.ItemIsEnabled if enabled else flags)
+            item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+            self.table.setItem(row, column, item)
+
+        own = known is None
+        check(self._ACTIVE, bool(values.get("active")), True)
+        check(self._TRANSMIT, bool(values.get("transmit")) and (own or known.transmit_possible),
+              own or known.transmit_possible)
+        cell(self._NAME, str(values.get("name") or (known.default_name if known else "")), True)
+        section = tr("eigener Kanal") if own else f"{known.section} {known.title}".strip()
+        cell(self._SECTION, section, False)
+        if known is not None and (known.until or known.note):
+            self.table.item(row, self._SECTION).setToolTip(" - ".join(filter(None, (
+                tr("bis {date}").format(date=known.until) if known.until else "", known.note))))
+        cell(self._RX, self._number(values.get("rx") if own else known.rx), own)
+        cell(self._TX, self._number(values.get("tx") if own else known.tx), own)
+        cell(self._MODE, str(values.get("mode") or "FM") if own else known.mode, own)
+        cell(self._BANDWIDTH, self._number(values.get("bandwidth_khz", 12.5) if own else known.bandwidth_khz), own)
+        cell(self._ERP, self._number(values.get("max_erp_w") if own else known.max_erp_w), own)
+        cell(self._CTCSS_RX, self._number(values.get("ctcss_rx")), True)
+        cell(self._CTCSS_TX, self._number(values.get("ctcss_tx")), True)
+        cell(self._CC, self._number(values.get("color_code")), True)
+
+    def set_values(self, rows: list[dict[str, Any]]) -> None:
+        by_id = {str(row.get("id")): row for row in rows or [] if isinstance(row, dict) and row.get("id")}
+        known_ids = {frequency.id for frequency in self._catalog.frequencies}
+        self._orphans = [dict(row) for key, row in by_id.items() if key not in known_ids]
+        own_rows = [dict(row) for row in rows or [] if isinstance(row, dict) and not row.get("id")]
+        self._filling = True
+        try:
+            self.table.setRowCount(0)
+            self._known = list(self._catalog.frequencies) + [None] * len(own_rows)
+            self.table.setRowCount(len(self._known))
+            for row, known in enumerate(self._catalog.frequencies):
+                self._set_row(row, known, by_id.get(known.id, {}))
+            for offset, values in enumerate(own_rows):
+                self._set_row(len(self._catalog.frequencies) + offset, None, values)
+        finally:
+            self._filling = False
+        self.table.resizeColumnsToContents()
+        self._apply_mode_filter()
+        self.changed.emit()
+
+    def _float(self, row: int, column: int) -> float | None:
+        text = (self.table.item(row, column) or QTableWidgetItem()).text().strip().replace(",", ".")
+        try:
+            return float(text) if text else None
+        except ValueError:
+            return None
+
+    def values(self) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for row, known in enumerate(self._known):
+            def checked(column: int, r: int = row) -> bool:
+                item = self.table.item(r, column)
+                return item is not None and item.checkState() == Qt.CheckState.Checked
+
+            name = (self.table.item(row, self._NAME) or QTableWidgetItem()).text().strip()
+            extra: dict[str, Any] = {}
+            for key, column in (("ctcss_rx", self._CTCSS_RX), ("ctcss_tx", self._CTCSS_TX)):
+                value = self._float(row, column)
+                if value is not None:
+                    extra[key] = value
+            color_code = self._float(row, self._CC)
+            if color_code is not None:
+                extra["color_code"] = int(color_code)
+            entry: dict[str, Any] = {"active": checked(self._ACTIVE), "transmit": checked(self._TRANSMIT)}
+            if known is None:
+                mode = (self.table.item(row, self._MODE) or QTableWidgetItem()).text().strip().upper() or "FM"
+                entry.update({"name": name, "rx": self._float(row, self._RX), "tx": self._float(row, self._TX),
+                              "mode": mode, "bandwidth_khz": self._float(row, self._BANDWIDTH) or 12.5})
+                erp = self._float(row, self._ERP)
+                if erp is not None:
+                    entry["max_erp_w"] = erp
+                result.append({**entry, **extra})
+                continue
+            if name and name != known.default_name:
+                extra["name"] = name
+            if entry["active"] or entry["transmit"] or extra:
+                result.append({"id": known.id, **entry, **extra})
+        return result + [dict(row) for row in self._orphans]
+
+    def _add_own(self) -> None:
+        row = self.table.rowCount()
+        self._filling = True
+        try:
+            self.table.insertRow(row)
+            self._known.append(None)
+            self._set_row(row, None, {"active": True, "name": tr("Eigener Kanal"), "mode": "FM"})
+        finally:
+            self._filling = False
+        name_item, rx_item = self.table.item(row, self._NAME), self.table.item(row, self._RX)
+        if name_item is not None and rx_item is not None:
+            self.table.scrollToItem(name_item)
+            self.table.editItem(rx_item)
+        self.changed.emit()
+
+    def _remove_own(self) -> None:
+        row = self.table.currentRow()
+        if row < 0 or self._known[row] is not None:
+            return
+        self.table.removeRow(row)
+        del self._known[row]
+        self.changed.emit()
+
+    def _show_legal_frame(self) -> None:
+        show = getattr(self.window(), "_show_document", None)
+        if callable(show):
+            show("FEATURES.md", _heading_slug("Business radio: the legal frame"))
+
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._filling:
+            return
+        if (item.column() == self._TRANSMIT and item.checkState() == Qt.CheckState.Checked
+                and not self._confirm_transmit()):
+            self._filling = True
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self._filling = False
+            return
+        if item.column() == self._MODE:
+            self._apply_mode_filter()
+        self.changed.emit()
+
+    def _confirm_transmit(self) -> bool:
+        """Owner: a warning when "Senden" is ticked, stronger for a radio not declared for
+        business radio. Generation warns again (codeplug._build_business_radio_zone())."""
+        import codeplug as codeplug_module
+
+        common = tr(
+            "Senden auf Betriebsfunkfrequenzen ist nur mit einer eigenen Frequenzzuteilung der "
+            "Bundesnetzagentur und einem für diesen Einsatz konformen Funkgerät erlaubt. "
+            "cpgen stellt die kleinste Leistung ein und nennt die zulässige Höchstleistung. "
+            "Keine Rechtsberatung.")
+        if self._conformity == codeplug_module.BUSINESS_RADIO_NOT_DECLARED:
+            icon, text = QMessageBox.Icon.Critical, tr(
+                "{radio} ist nicht für Betriebsfunk erklärt: die Konformitätserklärung deckt nur "
+                "Amateurfunk, oder die Firmware ist nicht die des Herstellers. Mit diesem Gerät "
+                "darf auf Betriebsfunk nicht gesendet werden.").format(radio=self._radio_name or tr("Dieses Funkgerät"))
+        elif self._conformity == codeplug_module.BUSINESS_RADIO_UNKNOWN:
+            icon, text = QMessageBox.Icon.Warning, tr(
+                "Für {radio} ist keine Konformitätserklärung für Betriebsfunk bekannt. "
+                "Konformitätserklärung prüfen.").format(radio=self._radio_name or tr("dieses Funkgerät"))
+        elif self._conformity == codeplug_module.BUSINESS_RADIO_DECLARED:
+            icon, text = QMessageBox.Icon.Warning, tr(
+                "{radio} gilt als Betriebsfunkgerät (angenommen, nicht geprüft).").format(
+                    radio=self._radio_name or tr("Dieses Funkgerät"))
+        else:
+            icon, text = QMessageBox.Icon.Warning, tr(
+                "Gilt für jedes Codeplug ohne eigene Betriebsfunk-Liste - auch für Funkgeräte, die "
+                "nicht für Betriebsfunk erklärt sind.")
+        box = QMessageBox(icon, tr("Senden auf Betriebsfunk"), text + "\n\n" + common, parent=self)
+        allow = box.addButton(tr("Trotzdem erlauben"), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        return box.clickedButton() is allow
+
+
 class SatelliteSelectionEditor(QGroupBox):
     """The codeplug's "Satelliten" section: which satellites cpgen installs on the radio
     (config key "satellites:", catalog numbers). Owner: "Liste der Satelliten von SatNOGS,
@@ -21310,8 +21617,15 @@ class SatelliteSelectionEditor(QGroupBox):
         self._ids: list[int] = []
         self._worker: _BluetoothWorker | None = None
         self._filling = False
+        # The codeplug's name (CodeplugWidget) - the install dialog remembers its port per codeplug.
+        self.codeplug_name_provider: Callable[[], str] | None = None
         self.list_widget = QListWidget()
         self.list_widget.setMinimumHeight(160)
+        # Owner: "gigantische Platzverschwendung" - one long column left most of a wide tab
+        # empty. Rows flow left to right in columns of one grid width (_fit_grid()).
+        self.list_widget.setFlow(QListView.Flow.LeftToRight)
+        self.list_widget.setWrapping(True)
+        self.list_widget.setResizeMode(QListView.ResizeMode.Adjust)
         self.list_widget.itemChanged.connect(self._on_item_changed)
         self.count_label = QLabel()
         self.load_btn = QPushButton(tr("Liste laden"))
@@ -21462,6 +21776,29 @@ class SatelliteSelectionEditor(QGroupBox):
         lines += [f"{day}: {self._status_text(days[day])}" for day in sorted(days, reverse=True)]
         return f"{newest[5:]}: {self._status_text(days[newest])}", "\n".join(lines)
 
+    def _tle_age_parts(self, catalog_id: int) -> tuple[str, str]:
+        """(the orbit data's age for the list line, its explanation for the tooltip). Owner:
+        "Alter der Bahndaten kennzeichnen, wenn zu alt für sinnvolle Nutzung, markieren".
+        AMSAT's daily file itself carries TLEs months old for satellites nobody updates any
+        more (2026-12-25: IO-86 160 days, LILIUM-4 270), so a fresh download does not help."""
+        import satellites
+
+        tle = self._catalog.tles.get(catalog_id) if self._catalog is not None else None
+        if tle is None:
+            return tr("keine Bahndaten"), ""
+        days = tle.age_days()
+        age = (tr("{hours:.0f} h").format(hours=days * 24) if days < 2
+               else tr("{days:.0f} Tage").format(days=days))
+        if days > satellites.TLE_UNUSABLE_DAYS:
+            return (tr("⛔ Bahndaten {age} alt - zu alt").format(age=age), tr(
+                "Bahndaten älter als {days:.0f} Tage: Überflüge und Doppler stimmen nicht mehr. "
+                "AMSAT liefert für diesen Satelliten keine neueren.").format(days=satellites.TLE_UNUSABLE_DAYS))
+        if days > satellites.TLE_STALE_DAYS:
+            return (tr("⚠ Bahndaten {age} alt").format(age=age), tr(
+                "Bahndaten älter als {days:.0f} Tage: Überflugzeiten werden ungenau.").format(
+                    days=satellites.TLE_STALE_DAYS))
+        return tr("Bahndaten {age} alt").format(age=age), ""
+
     def _on_load_failed(self, message: str, refresh: bool) -> None:
         self._fill()
         if refresh:
@@ -21480,11 +21817,13 @@ class SatelliteSelectionEditor(QGroupBox):
                 tone = f", CTCSS {pair.tone_tenths / 10:.1f} Hz" if pair.tone_tenths else ""
                 aprs = ", APRS" if choice.aprs_hz else ""
                 status_line, status_tooltip = self._status_parts(choice.catalog_id)
+                age_line, age_tooltip = self._tle_age_parts(choice.catalog_id)
                 text = (f"{choice.name} ({choice.catalog_id}) - "
                         + tr("auf {up:.3f} / ab {down:.3f} MHz").format(up=pair.uplink_hz / 1e6,
                                                                         down=pair.downlink_hz / 1e6)
-                        + tone + aprs + (f" - {status_line}" if status_line else ""))
-                self._add_item(text, choice.catalog_id, "\n\n".join(filter(None, (pair.description, status_tooltip))))
+                        + tone + aprs + f" - {age_line}" + (f" - {status_line}" if status_line else ""))
+                self._add_item(text, choice.catalog_id,
+                               "\n\n".join(filter(None, (pair.description, age_tooltip, status_tooltip))))
                 self.list_widget.item(self.list_widget.count() - 1).setIcon(self._status_icon(choice.catalog_id))
                 shown.add(choice.catalog_id)
             for catalog_id in self._ids:
@@ -21493,7 +21832,14 @@ class SatelliteSelectionEditor(QGroupBox):
                                    catalog_id, "")
         finally:
             self._filling = False
+        self._fit_grid()
         self._update_count()
+
+    def _fit_grid(self) -> None:
+        """One cell size for every row: the longest line plus check box and dot, one text
+        line high - so the columns line up and no row takes more than its line."""
+        texts = [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
+        _fit_list_grid(self.list_widget, texts, 64, 200)
 
     def _add_item(self, text: str, catalog_id: int, tooltip: str) -> None:
         item = QListWidgetItem(text)
@@ -21528,9 +21874,10 @@ class SatelliteSelectionEditor(QGroupBox):
 
         text = tr("{count} von {capacity} gewählt").format(count=len(self._ids), capacity=self._capacity())
         if self._catalog is not None:
-            ages = [tle.age_days() for catalog_id, tle in self._catalog.tles.items() if catalog_id in self._ids]
-            if ages and max(ages) > satellites.TLE_STALE_DAYS:
-                text += " - " + tr("Bahndaten im Cache älter als {days:.0f} Tage").format(days=max(ages))
+            stale = sum(1 for catalog_id, tle in self._catalog.tles.items()
+                        if catalog_id in self._ids and tle.age_days() > satellites.TLE_STALE_DAYS)
+            if stale:
+                text += " - " + tr("{count} davon mit alten Bahndaten (⚠/⛔)").format(count=stale)
         elif self._model is not None:
             text += " - " + tr("Liste noch nicht geladen")
         self.count_label.setText(text)
@@ -21539,7 +21886,8 @@ class SatelliteSelectionEditor(QGroupBox):
     def _open_install_dialog(self) -> None:
         if self._model is None:
             return
-        SatelliteInstallDialog(self._model, self._manufacturer, self._config_path, None, list(self._ids),
+        name = self.codeplug_name_provider() if self.codeplug_name_provider is not None else None
+        SatelliteInstallDialog(self._model, self._manufacturer, self._config_path, name, list(self._ids),
                                self).exec()
 
     def cancel_running_action(self) -> None:
@@ -21563,6 +21911,9 @@ class SatelliteInstallDialog(QDialog):
             backup_dir.parent / (codeplug_name or "satellites"), model, manufacturer, self,
             config_path=config_path, codeplug_name=codeplug_name, satellite_ids=satellite_ids,
             satellites_only=True)
+        # The log is the only part that can use the dialog's height; capped at six lines (as
+        # in the Actions tab) the spare height went around the description text instead.
+        self.widget.log_view.setMaximumHeight(16777215)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -25017,8 +25368,6 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
             "generate_country_zones": True,
             "restrict_country_zones_to_other_zones": False,
             "min_channels_to_split": 50,
-            "marine": True,
-            "marine_scan_list": True,
             "pmr": True,
             "pmr_scan_list": True,
             "freenet": True,
@@ -26063,6 +26412,7 @@ class MainWindow(QMainWindow):
         self.talkgroups_tab = TalkgroupsTab()
         self.aprs_talkgroups_tab = AprsTalkgroupsTab()
         self.manual_channels_tab = ManualChannelsEditor()
+        self.business_radio_tab = BusinessRadioEditor(global_mode=True)
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
@@ -26082,7 +26432,10 @@ class MainWindow(QMainWindow):
             "contacts": self.contacts_tab.contacts_editor,
             "talkgroups": self.talkgroups_tab.talkgroups_editor,
             "manual_channels": self.manual_channels_tab,
+            "business_radio": self.business_radio_tab,
         }
+        self.general_tab.business_radio_check.toggled.connect(lambda _checked: self._update_business_radio_tabs())
+        self.general_tab.expert_mode_check.toggled.connect(lambda _checked: self._update_business_radio_tabs())
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
         self.device_defaults_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
@@ -26132,6 +26485,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.contacts_tab, tr("Kontakte (global)"))
         tabs.addTab(self.talkgroups_tab, tr("Talkgroups (global)"))
         tabs.addTab(self.aprs_talkgroups_tab, tr("APRS-Talkgroups (global)"))
+        tabs.addTab(self.business_radio_tab, tr("Betriebsfunk (global)"))
         # Owner: "(global)" only means something next to per-codeplug overrides, which exist
         # only in expert mode - without it the tabs are just "Zonen", "Kontakte", ...
         self._global_tab_labels = [
@@ -26161,6 +26515,7 @@ class MainWindow(QMainWindow):
         # while still editing.
         self.setCentralWidget(tabs)
         self._main_tabs = tabs
+        self._update_business_radio_tabs()
         self._update_global_tab_labels(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self._update_global_tab_labels)
         self.general_tab.expert_mode_check.toggled.connect(self._on_expert_mode_background)
@@ -27602,7 +27957,23 @@ class MainWindow(QMainWindow):
         backup_existing(path)
         return {key: value for key, value in data.items() if key in KNOWN_TOP_LEVEL_KEYS}
 
+    def _update_business_radio_tabs(self) -> None:
+        """The "Betriebsfunk" tabs exist only while business radio is on and expert mode
+        shows its switch (owner). Off keeps the rows saved."""
+        enabled = self.general_tab.business_radio_check.isChecked()
+        visible = enabled and self.general_tab.expert_mode_check.isChecked()
+        main_tabs = getattr(self, "_main_tabs", None)  # a toggle while __init__ still builds
+        index = main_tabs.indexOf(self.business_radio_tab) if main_tabs is not None else -1
+        if main_tabs is not None and index >= 0:
+            main_tabs.setTabVisible(index, visible)
+        self.codeplugs_tab.set_business_radio_visible(visible)
+
     def _populate(self, data: dict[str, Any]) -> None:
+        import business_radio
+
+        # An old file's license-free marine zone moves into business radio (owner
+        # 2026-12-25); the form then differs from the file, and the next save writes it.
+        data = business_radio.migrate_marine_config(data) or data
         # A different config file may have its own, different geoapi_world.api_key (or
         # none at all) - see _reset_geoapi_world_client()'s own docstring on why the cached
         # client can't just keep using whatever the FIRST-ever geocoding call this process
@@ -27630,6 +28001,10 @@ class MainWindow(QMainWindow):
             _normalize_aprs_talkgroups(data.get("aprs_talkgroups"))
         )
         self.manual_channels_tab.set_values(data.get("manual_channels") or [])
+        business = data.get("business_radio") if isinstance(data.get("business_radio"), dict) else {}
+        self.general_tab.business_radio_check.setChecked(bool(business.get("enabled")))
+        self.business_radio_tab.set_values(list(business.get("frequencies") or []))
+        self._update_business_radio_tabs()
         self.codeplugs_tab.set_radio_height_presets(height_presets)
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
 
@@ -27702,6 +28077,10 @@ class MainWindow(QMainWindow):
         codeplugs = self.codeplugs_tab.values()
         if codeplugs:
             data["codeplugs"] = codeplugs
+        business_rows = self.business_radio_tab.values()
+        if business_rows or self.general_tab.business_radio_check.isChecked():
+            data["business_radio"] = {"enabled": self.general_tab.business_radio_check.isChecked(),
+                                      "frequencies": business_rows}
         import bandplan
 
         # Owner: the band plans in use are written into the file where missing, so they
