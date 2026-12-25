@@ -10322,3 +10322,12 @@ entry that says so instead (see #11).
      non-amateur channels kept "Turbo" power; `_restrict_channel()` now applies the
      lowest power to analog and digital alike. Hytera automation takes the most frequent
      Tx contact as the codeplug default, no longer the first.
+
+629. **OpenGD77 satellite install sets the clock again after the save-and-reboot.** The
+     clock was set only inside the write session, which ends with a save-and-reboot; the
+     OpenGD77 user guide says the clock keeps time only while the radio runs, so on the
+     GD-77 family a clock set before the reboot may be gone. `install_opengd77_satellites()`
+     now also waits for the radio to answer again (`_after_reboot()`, shared with the
+     RadioFoundry debug-link wait) and sets it once more; the result reports that second
+     attempt. Do not drop the second set as redundant: the RT3S keeps its clock through the
+     reboot, other radios may not.

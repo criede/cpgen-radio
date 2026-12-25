@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Satellites on OpenGD77: the radio's clock is set again once the radio is back from the
+  save-and-reboot after the install, so it survives on radios that lose time in a reboot.
 - Business radio: DCS (OpenGD77, RadioFoundry) and DMR timeslot and contact per channel; the
   contact is added to the contact list within the radio's limit. Fix: AnyTone digital
   non-amateur channels transmitted at "Turbo" instead of the lowest power.

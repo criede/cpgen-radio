@@ -144,7 +144,10 @@ satellites' frequencies, which cpgen installs over the same port, without the co
 - OpenGD77 (MD-UV380/RT3S, MD-9600, DM-1701, MD-2017): the satellite block of the radio's
   custom data area, in the official CPS's format (CTCSS, SO-50's arming tone, APRS digipeater
   and path); the area as read is saved as `opengd77-...satellites.bin` first. cpgen also sets
-  the radio's clock to UTC - the passes need it. Tested on an RT3S. On the satellite screen
+  the radio's clock to UTC - the passes need it - before writing and again once the radio
+  is back from its save-and-reboot (the GD-77 family keeps time only while it runs). A
+  radio without GPS needs its position entered under Radio info > Location; cpgen does not
+  set it. Tested on an RT3S. On the satellite screen
   the radio sends its own APRS position beacon (PTT sends one at once): no PC or phone
   needed. The path is the satellite's alias only (ISS and IO-86 ARISS, NO-44 W3ADO-1,
   SONATE-2 DP0SNX), never WIDE; a digipeater without a known path gets no APRS frequency.

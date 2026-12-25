@@ -48,6 +48,7 @@ import binascii
 import json
 import time
 from collections.abc import Callable
+from typing import TypeVar
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -463,19 +464,23 @@ def _same_zone_name(shown: str, name: str) -> bool:
         a == b or not a.isascii() or not b.isascii() or "?" in (a, b) for a, b in zip(shown, expected))
 
 
-def _open_debug_link(device: str, progress: Progress) -> DebugLink:
-    """The debug link once the radio answers again: after the save-and-reboot its USB port
-    goes away for a while, a cable's stays but nothing answers."""
+_Link = TypeVar("_Link", DebugLink, CpsLink)
+
+
+def _after_reboot(device: str, progress: Progress, open_link: Callable[[], _Link],
+                  check: Callable[[_Link], object]) -> _Link:
+    """A link once the radio answers again: after the save-and-reboot its USB port goes
+    away for a while, a cable's stays but nothing answers."""
     start = time.monotonic()
     while True:
         elapsed = time.monotonic() - start
         try:
-            link = DebugLink(device)
+            link = open_link()
         except RadioFoundryCpsError:
             link = None
         if link is not None:
             try:
-                link.ping()
+                check(link)
                 return link
             except (RadioFoundryCpsError, OSError):
                 link.close()
@@ -483,6 +488,10 @@ def _open_debug_link(device: str, progress: Progress) -> DebugLink:
             raise RadioFoundryCpsError(f"radio not back on {device} within {REBOOT_WAIT_S:.0f} s after the reboot")
         progress(int(elapsed), int(REBOOT_WAIT_S), "waiting")
         time.sleep(0.5)
+
+
+def _open_debug_link(device: str, progress: Progress) -> DebugLink:
+    return _after_reboot(device, progress, lambda: DebugLink(device), DebugLink.ping)
 
 
 def _wait_codeplug(link: DebugLink, zone_count: int) -> dict[str, str]:
@@ -1125,6 +1134,24 @@ def _set_opengd77_clock(link: CpsLink) -> None:
     link.control(6, bytes([OPENGD77_SET_CLOCK]) + struct.pack("<I", int(time.time())) + bytes(16))
 
 
+# The save-and-reboot is acknowledged before the radio resets: a link opened at once could
+# still reach the old session (a cable's port never goes away).
+OPENGD77_RESET_GRACE_S = 2.0
+
+
+def _set_opengd77_clock_after_reboot(device: str, offset: int, progress: Progress) -> str | None:
+    """Sets the clock again once the radio is back: the GD-77 family keeps time only while
+    it runs (OpenGD77 user guide, Time clock), so a clock set before the save-and-reboot
+    may be gone. None when it was set, else why not."""
+    time.sleep(OPENGD77_RESET_GRACE_S)
+    try:
+        with _after_reboot(device, progress, lambda: CpsLink(device, offset), CpsLink.info) as link:
+            _set_opengd77_clock(link)
+    except RadioFoundryCpsError as exc:
+        return str(exc)
+    return None
+
+
 def install_opengd77_satellites(device: str, offset: int, choices: list, tles: dict, backup_dir: Path,
                                 progress: Progress, cancelled: Cancelled) -> SatelliteResult:
     """Writes the satellites into an OpenGD77 radio's custom data area and sets its clock;
@@ -1146,7 +1173,9 @@ def install_opengd77_satellites(device: str, offset: int, choices: list, tles: d
             clock_error = str(exc)
         image = bytearray(base)
         image[start:end] = opengd77_custom_data(base[start:end], choices, tles)
-        _write(link, image, base, progress, (OPENGD77_CUSTOM_DATA,))
+        written = _write(link, image, base, progress, (OPENGD77_CUSTOM_DATA,))
+    if written:
+        clock_error = _set_opengd77_clock_after_reboot(device, offset, progress)
     return SatelliteResult([c.catalog_id for c in choices[:OPENGD77_SATELLITES]], backup,
                            clock_error is None, clock_error)
 
