@@ -825,7 +825,7 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 ## License-free channels: legal notes and optional TX - plan
 
 Owner request 2026-12-25, plan only, nothing built. The codeplug editor's license-free zones
-(PMR446, Freenet, LPD433, Marine; `license_free.py`, today always RX only) get the rules
+(PMR446, Freenet, LPD433; `license_free.py`, today always RX only) get the rules
 they fall under, and transmitting becomes possible on the user's explicit choice.
 
 - [ ] Per plan an info line (button or tooltip) with the key points and a link to the
@@ -845,7 +845,8 @@ they fall under, and transmitting becomes possible on the user's explicit choice
     ERP with duty-cycle limits. Check the exact row (bands 44a/44b) before showing it.
   - Each general assignment: only with radios that conform to the FuAG (§ 99 (6) TKG).
     An amateur radio, with its detachable antenna and more power, does not.
-  - Marine VHF: no general assignment. Transmitting needs a ship station licence (Ship
+  - Marine VHF moves to the business radio block (owner 2026-12-25, see there): it is
+    no license-free service. The notes below go with it. No general assignment. Transmitting needs a ship station licence (Ship
     Station Licence with call sign/MMSI, Bundesnetzagentur) and an operator certificate
     (SRC/LRC, inland waters UBI). Owning a radio or a receiver needs no licence.
   - Listening to marine VHF (research 2026-12-25, no official statement found; not legal
@@ -927,6 +928,12 @@ Owner request 2026-12-25, plan only, nothing built.
     6 W ERP fixed and vehicle, 2.5 W handheld; no new nets, extendable until 2028-12-31.
     These are not marine VHF channels (156.025-157.425 / 160.625-162.025 MHz), so the
     marine plan in `license_free.py` does not cover them: they go into this list.
+  - Marine VHF (owner 2026-12-25): the marine plan leaves the license-free zones and becomes
+    a group of this list (`license_free.py`'s marine plan as its source, no copy), off by
+    default like every entry, with the marine legal notes from the license-free plan
+    (ship station licence, SRC/LRC/UBI, listening under § 5 TDDDG). Existing configs that
+    had the marine license-free zone on get it as active business radio entries, RX only
+    (migration through `config_tools`).
   - 1.22 demonstration use (manufacturers, dealers): 68-87.5 MHz (4 m) and more.
   - Left out (owner 2026-12-25): 1.5 digital simulcast systems, 1.9 airports, 1.10 DLRG,
     1.11 cash transport and justice.
