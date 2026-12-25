@@ -10013,3 +10013,13 @@ entry that says so instead (see #11).
      (cut only with `sort_by_distance`, else refuse), so that setting is the previous
      behaviour; with `"coverage"` and no ranking (no Radio Horizon, cached-only preview) it
      cuts the farthest rather than refuse.
+
+597. **The map pickers' zone fill rebuilds the preview quietly.** Owner: under the DOK map,
+     the fill of every zone, red past the maximum, "calculating" until known. The fill is
+     read from the map data the preview shows (zone payloads plus `zone_channels`), not
+     from the worker's codeplug, because a result seeded from a generation snapshot or the
+     preview cache has no codeplug; only the "(cut)" mark needs a live build. A click
+     starts `start_build(show_log=False)` after 1.5 s: the picker is modal, so the usual
+     log window would open behind an input block and could not even be cancelled; the
+     line itself says "calculating…". A 1 s timer reads the panel's state, since the panel
+     has no signal for "result dropped" and the read is a cached dict.

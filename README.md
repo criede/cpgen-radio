@@ -410,6 +410,11 @@ zone's colour, lighter and with a dashed border; a cell that is selected itself 
 normal colour even if it is also another zone's neighbour. cpgen works out these
 neighbourhoods once from the DOK list and ships them (`data/dok-neighbors.json`).
 
+Under the DOK and Distrikt maps, "Channels per zone" lists every OV/Distrikt zone with its
+channel count against the radio's limit (red past it, "(cut)" when cpgen had to cut it).
+After a click the preview is recalculated in the background; until then the line reads
+"calculating…".
+
 When are two areas neighbours? When they share a border, or when they come within 1 km of
 each other without touching. An island Ortsverband counts its nearest area across the water.
 

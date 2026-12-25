@@ -6769,6 +6769,83 @@ def _make_limits_label(provider: "Callable[[], list[tuple[str, int, int | None]]
     return label
 
 
+def _dok_zone_fill(
+    zones: list[dict[str, Any]], zone_channels: list[dict[str, Any]], cut_names: set[str], maximum: int | None,
+) -> dict[str, Any]:
+    """Channels per generated OV/Distrikt zone of the result on the map, for the map
+    pickers' fill line (owner: "Füllstand der Zonen ... rot markieren, wenn max Größe
+    überschritten"). Read from the map data (zone payloads + cpgen.map_zone_details()'s
+    zone_channels), not the codeplug: a result seeded from a generation snapshot or the
+    preview cache has no codeplug. A cut zone (coverage/distance, DECISIONS #596; known
+    only after a live build) is flagged so a full 80/80 reads as "cut to fit"."""
+    counts = {str(entry.get("name", "")): len(entry.get("channels") or []) for entry in zone_channels}
+
+    def rows(flag: str) -> list[tuple[str, int, bool]]:
+        names = sorted({str(zone.get("name", "")) for zone in zones if zone.get(flag)})
+        return [(name, counts.get(name, 0), name in cut_names) for name in names]
+
+    return {"dok": rows("is_dok_voronoi"), "distrikt": rows("is_dok_distrikt"), "max": maximum}
+
+
+def _zone_fill_html(fill: "dict[str, Any] | None", kind: str, building: bool) -> str:
+    """The pickers' line "Kanäle je Zone: A06 Bayreuth 78/80 | ..." - red past the device
+    limit; "wird berechnet…" while the preview rebuilds."""
+    head = html.escape(tr("Kanäle je Zone:"))
+    if building:
+        return f"{head} {html.escape(tr('wird berechnet…'))}"
+    if fill is None:
+        return f"{head} {html.escape(tr('noch nicht berechnet'))}"
+    rows = fill.get(kind) or []
+    if not rows:
+        return f"{head} {html.escape(tr('keine Zonen'))}"
+    maximum = fill.get("max")
+    parts = []
+    for name, count, cut in rows:
+        counted = f"{count}/{maximum}" if maximum else str(count)
+        if cut:
+            counted += " " + tr("(gekürzt)")
+        parts.append(f"{html.escape(name)} {_limit_count_html(counted, bool(maximum) and count > maximum)}")
+    return f"{head} " + " &nbsp;|&nbsp; ".join(parts)
+
+
+def _make_zone_fill_label(source, kind: str, parent: QWidget) -> QLabel:
+    """Fill line under a map picker. `source` is the codeplug's CodeplugChannelsMapPanel (or
+    None: hidden). Opening without a result starts a build; a selection change restarts one
+    after a short pause (`.selection_changed()`). Both builds run without the log window -
+    the picker is modal, so that window could not even be closed - and the line itself says
+    "wird berechnet…". A 1 s timer reads the panel's state: the panel has no signal for a
+    stale result, and the read is a dict lookup."""
+    label = QLabel(parent)
+    label.setTextFormat(Qt.TextFormat.RichText)
+    label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+    if source is None:
+        label.setVisible(False)
+        label.selection_changed = lambda: None
+        return label
+    debounce = QTimer(label)
+    debounce.setSingleShot(True)
+    debounce.setInterval(1500)
+    debounce.timeout.connect(lambda: source.start_build(show_log=False))
+
+    def refresh() -> None:
+        label.setText(_zone_fill_html(source.dok_zone_fill(), kind, source.is_building() or debounce.isActive()))
+
+    def selection_changed() -> None:
+        debounce.start()
+        refresh()
+
+    poll = QTimer(label)
+    poll.setInterval(1000)
+    poll.timeout.connect(refresh)
+    poll.start()
+    label.selection_changed = selection_changed
+    if source.dok_zone_fill() is None and not source.is_building():
+        source.start_build(show_log=False)
+    refresh()
+    return label
+
+
 def _apply_roaming_bulk(
     dialog: QDialog, kind: str, value: bool, keys: list[str],
     on_roaming_bulk: "Callable[[str, list[str], bool], None] | None",
@@ -6892,6 +6969,7 @@ class DokMapPickerDialog(QDialog):
         neighbor_degree_spin: "QSpinBox | None" = None,
         dmr_roaming_supported: bool = True,
         device_name: str = "",
+        zone_fill_source=None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -6925,6 +7003,8 @@ class DokMapPickerDialog(QDialog):
         layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported,
                                                       device_name))
         layout.addWidget(self._limits_label)
+        self._zone_fill_label = _make_zone_fill_label(zone_fill_source, "dok", self)
+        layout.addWidget(self._zone_fill_label)
         # The same setting as the DOK editor's own field (owner: settable in both places) -
         # this one writes through to the editor's spin box, which is the one saved.
         self._editor_degree_spin = neighbor_degree_spin
@@ -6947,6 +7027,7 @@ class DokMapPickerDialog(QDialog):
     def _on_neighbor_degree_changed(self, degree: int) -> None:
         if self._editor_degree_spin is not None:
             self._editor_degree_spin.setValue(degree)
+        self._zone_fill_label.selection_changed()  # neighbours change the zones' members
         if self.map_view is not None:
             self.map_view.page().runJavaScript(f"setNeighborDegree({int(degree)});")
 
@@ -6966,6 +7047,7 @@ class DokMapPickerDialog(QDialog):
                 selected_js = "true" if check.isChecked() else "false"
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
             self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
+            self._zone_fill_label.selection_changed()
         elif title.startswith("cpgen-dok-roaming:"):
             _prefix, kind, dok, flag, _timestamp = title.split(":", 4)
             if ((kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported)
@@ -7104,6 +7186,7 @@ class DistriktMapPickerDialog(QDialog):
         limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
         dmr_roaming_supported: bool = True,
         device_name: str = "",
+        zone_fill_source=None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
@@ -7135,6 +7218,8 @@ class DistriktMapPickerDialog(QDialog):
         layout.addWidget(_unsupported_features_label(dmr_roaming_supported, gps_roaming_supported, scan_supported,
                                                       device_name))
         layout.addWidget(self._limits_label)
+        self._zone_fill_label = _make_zone_fill_label(zone_fill_source, "distrikt", self)
+        layout.addWidget(self._zone_fill_label)
         _add_roaming_bulk_buttons(
             self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported, dmr_roaming_supported,
         )
@@ -7158,6 +7243,7 @@ class DistriktMapPickerDialog(QDialog):
                 selected_js = "true" if check.isChecked() else "false"
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
             self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
+            self._zone_fill_label.selection_changed()
         elif title.startswith("cpgen-distrikt-roaming:"):
             _prefix, kind, distrikt, flag, _timestamp = title.split(":", 4)
             if ((kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported)
@@ -7514,6 +7600,9 @@ class DokZonesEditor(QWidget):
         # standalone DokZonesEditor never wired up) just means the map pickers show every
         # zone as un-roaming-flagged and their context menu can't actually change anything.
         self._roaming_zones_editor: "RoamingZonesEditor | None" = None
+        # Set by set_zone_fill_source(): the codeplug's preview panel, for the pickers' zone
+        # fill line. None (the global zones editor, no device): no fill line.
+        self._zone_fill_source = None
         # The ~1000 per-Ortsverband entries are built only when this editor is first shown
         # (_ensure_dok_lists()) - most codeplug tabs never open their DOK section, and building
         # them was the largest single part of preparing a tab. Until then the individual DOK
@@ -7736,6 +7825,11 @@ class DokZonesEditor(QWidget):
         anything - see DokMapPickerDialog/DistriktMapPickerDialog's own docstrings."""
         self._roaming_zones_editor = roaming_zones_editor
 
+    def set_zone_fill_source(self, source) -> None:
+        """`source`: the codeplug's CodeplugChannelsMapPanel (dok_zone_fill(), is_building(),
+        start_build()) - see _make_zone_fill_label()."""
+        self._zone_fill_source = source
+
     def _open_dok_map_picker(self) -> None:
         self._ensure_dok_lists()  # the picker toggles the list entries themselves
         if self._dok_picker_cells is None:
@@ -7797,6 +7891,7 @@ class DokZonesEditor(QWidget):
             self._dok_picker_graph, getattr(self, "neighbor_degree_spin", None),
             roaming_editor.dmr_roaming_supported() if roaming_editor else True,
             roaming_editor.device_model_name() if roaming_editor else "",
+            self._zone_fill_source,
         )
         dialog.exec()
 
@@ -7867,6 +7962,7 @@ class DokZonesEditor(QWidget):
             roaming_editor.selection_limits if roaming_editor else None,
             roaming_editor.dmr_roaming_supported() if roaming_editor else True,
             roaming_editor.device_model_name() if roaming_editor else "",
+            zone_fill_source=self._zone_fill_source,
         )
         dialog.exec()
 
@@ -11572,6 +11668,12 @@ class CodeplugChannelsMapPanel(QWidget):
         # {raw geo_zones entry name -> channel count} for this codeplug's own device - see
         # geo_zone_counts()/_on_built()'s own docstring.
         self._geo_zone_counts: dict[str, tuple[list[int], list[int]]] = {}
+        # Channels per OV/Distrikt zone of the result shown - see dok_zone_fill(); None
+        # until first read after a result arrives. Cut zone names come from a live build.
+        self._dok_zone_fill: dict[str, Any] | None = None
+        self._cut_zone_names: set[str] = set()
+        # False only for a start_build(show_log=False) (the map pickers' quiet rebuild).
+        self._show_build_log = True
         self._alphabetical_zone_names: list[str] = []
         # Every generated zone with its channel rows (cpgen.map_zone_details()) - listed
         # in codeplug_zone_list; clicking one fills zone_table.
@@ -12011,18 +12113,19 @@ class CodeplugChannelsMapPanel(QWidget):
         )
         self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
         self._worker.finished.connect(lambda gen=generation: self._on_worker_ended(gen))
-        log_dialog = _ChannelCalculationLogDialog(
-            tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
-        )
-        log_dialog.show_radio_warning(
-            _radio_mismatch_entries(cpgen_config, [codeplug]), _expensive_zone_entries([codeplug]),
-        )
-        log_dialog.show()
-        self._progress_dialog = log_dialog
-        self._worker.progress.connect(log_dialog.append_text)
-        self._worker.finished_build.connect(lambda *_args, dlg=log_dialog: self._finish_log_dialog(dlg))
-        self._worker.failed.connect(lambda _message, dlg=log_dialog: self._close_progress_dialog(dlg))
-        log_dialog.cancelled.connect(lambda gen=generation: self._on_build_cancelled(gen))
+        if self._show_build_log:
+            log_dialog = _ChannelCalculationLogDialog(
+                tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
+            )
+            log_dialog.show_radio_warning(
+                _radio_mismatch_entries(cpgen_config, [codeplug]), _expensive_zone_entries([codeplug]),
+            )
+            log_dialog.show()
+            self._progress_dialog = log_dialog
+            self._worker.progress.connect(log_dialog.append_text)
+            self._worker.finished_build.connect(lambda *_args, dlg=log_dialog: self._finish_log_dialog(dlg))
+            self._worker.failed.connect(lambda _message, dlg=log_dialog: self._close_progress_dialog(dlg))
+            log_dialog.cancelled.connect(lambda gen=generation: self._on_build_cancelled(gen))
         self._worker.start()
 
     def _finish_log_dialog(self, dialog: "_ChannelCalculationLogDialog") -> None:
@@ -12084,6 +12187,11 @@ class CodeplugChannelsMapPanel(QWidget):
         self._set_zone_details(zone_details)
         self._zones = zones
         self._geo_zone_counts = geo_zone_counts
+        self._dok_zone_fill = None
+        self._cut_zone_names = (
+            {adjustment.name for adjustment in self._worker.codeplug.geo_zone_adjustments}
+            if self._worker is not None else set()
+        )
         self._unused_repeaters = unused_repeaters
         self._alphabetical_zone_names = alphabetical_zone_names
         self._geo_zone_channel_map = geo_zone_channel_map
@@ -12114,9 +12222,32 @@ class CodeplugChannelsMapPanel(QWidget):
         actually run at least once."""
         return self._full_channels
 
-    def start_build(self) -> None:
-        """The "🛰️ Kanäle berechnen" button's action, for other widgets (GeoZonesEditor)."""
-        self._build()
+    def start_build(self, show_log: bool = True) -> None:
+        """The "🛰️ Kanäle berechnen" button's action, for other widgets (GeoZonesEditor);
+        `show_log=False` without the log window (the map pickers' fill line)."""
+        self._show_build_log = show_log
+        try:
+            self._build()
+        finally:
+            self._show_build_log = True
+
+    def dok_zone_fill(self) -> "dict[str, Any] | None":
+        """Channels per OV/Distrikt zone of the result shown (_dok_zone_fill()), None while
+        the map is empty (nothing computed, or the inputs changed)."""
+        if not self._zones:
+            return None
+        if self._dok_zone_fill is None:
+            try:
+                model = self._resolve()[1]
+            except ValueError:
+                model = None
+            self._dok_zone_fill = _dok_zone_fill(
+                self._zones, self._zone_channels, self._cut_zone_names, getattr(model, "max_channels_per_zone", None),
+            )
+        return self._dok_zone_fill
+
+    def is_building(self) -> bool:
+        return self._worker is not None and self._worker.isRunning() and not self.build_btn.isEnabled()
 
     def geo_zone_counts(self) -> dict[str, tuple[list[int], list[int]]]:
         """{raw geo_zones entry name -> channel count} for this codeplug's own device, from
@@ -12582,6 +12713,8 @@ class CodeplugChannelsMapPanel(QWidget):
         self._geo_zone_channel_names = geo_zone_channel_names
         self._set_zone_details(zone_details or {})
         self._zones = zones
+        self._dok_zone_fill = None
+        self._cut_zone_names = set()
         self._unused_repeaters = unused_repeaters or []
         self._alphabetical_zone_names = alphabetical_zone_names or []
         self._geo_zone_channel_map = geo_zone_channel_map or {}
@@ -12635,6 +12768,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._set_zone_details({})
         self._zones = []
         self._geo_zone_counts = {}
+        self._dok_zone_fill = None
         self._unused_repeaters = []
         self._alphabetical_zone_names = []
         self._geo_zone_channel_map = {}
@@ -13007,6 +13141,7 @@ class CodeplugWidget(QScrollArea):
             # own always-enabled instance, not nested inside zones_override - see its own
             # construction comment).
             zones_editor.dok_zones_editor.set_roaming_zones_editor(self.roaming_zones_editor)
+            zones_editor.dok_zones_editor.set_zone_fill_source(self.channels_map_panel)
 
         # The zones editor is built lazily (see OverridableSection), so its wiring is deferred
         # until it exists.

@@ -429,7 +429,11 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 - [x] Show every mode/network channel combination in a distinct colour and update the legend.
 - [x] Apply repeater point colours to their labels too.
 - [x] In der DOK-Auswahl-Karte unten Zeile ergänzen: Gerätetyp, DMR-Roaming Supported/Unsuported, GPS-Roaming supported/unsupported, Scanlists supported/Unsupported
-- [ ] In der DOK-Auswahl-Karte unten Füllstand der Zonen, Roaming-Lists, GPS Roaming Lists, Scanlists, angeben und rot markieren, wenn max Größe überschritten. Wenn keine Relaisdaten zu einer Zone bekannt sind, dann vorberechnung starten und unten "calculating" bis erledigt.
+- [x] DOK/Distrikt map pickers: show the fill of the zones, roaming lists, GPS roaming lists
+  and scan lists, red past the device maximum; without a result start the calculation and
+  show "calculating" until done. Done: the list counts were there already; "Kanäle je Zone"
+  added (channels per OV/Distrikt zone against `max_channels_per_zone`, cut zones marked),
+  a quiet preview rebuild after each click (DECISIONS #597).
 
 ## Codeplug PDF Documentation
 

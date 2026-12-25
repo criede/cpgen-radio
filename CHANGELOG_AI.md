@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK and Distrikt maps show the channels per zone against the radio's limit, recalculated
+  in the background after each click.
 - Full geo, OV and Distrikt zones are cut instead of refused: by default the repeaters the
   fewest of the zone's hexagons reach go first (Radio Horizon), or the farthest (zone
   setting "Cut full zones by").

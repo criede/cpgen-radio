@@ -433,6 +433,11 @@ gefärbt, auch wenn sie zugleich Nachbar einer anderen Zone ist. Zwei Gebiete si
 Nachbarn, wenn sie eine gemeinsame Grenze haben oder sich, ohne sich zu berühren, bis auf
 1 km nahekommen. Ein Insel-Ortsverband zählt das nächste Gebiet jenseits des Wassers.
 
+Unter der DOK- und der Distrikt-Karte nennt „Kanäle je Zone:" jede OV-/Distrikt-Zone mit
+ihrer Kanalzahl gegen die Grenze des Funkgeräts (rot darüber, „(gekürzt)", wenn cpgen sie
+kürzen musste). Nach einem Klick rechnet die Vorschau im Hintergrund neu; bis dahin steht
+dort „wird berechnet…".
+
 Die zweite Regel braucht eine Erklärung, denn sie ist nicht, wonach sie aussieht. Auf der
 Karte scheinen sich B01 Fürth und B16 Neustadt an der Aisch an einer Ecke zu berühren. Das
 tun sie nicht: Zwischen ihren beiden Ecken verläuft eine 0,65 km lange Grenze zwischen B02

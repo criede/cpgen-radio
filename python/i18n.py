@@ -3360,4 +3360,8 @@ _CATALOG_EN: dict[str, str] = {
         "Radio settings (roaming per zone, APRS) restored.",
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht zurückgespielt: {message}":
         "Radio settings (roaming per zone, APRS) not restored: {message}",
+    "wird berechnet…": "calculating…",
+    "noch nicht berechnet": "not calculated yet",
+    "keine Zonen": "no zones",
+    "(gekürzt)": "(cut)",
 }
