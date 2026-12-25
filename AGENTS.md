@@ -137,6 +137,11 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   intentionally tracked and committed in this repository** - it's source data, not a secret,
   and is meant to be hardcoded here like any other checked-in file. Read/edit/commit it like
   any other repo file when the task calls for it.
+- **Business radio is never configured through MCP or the assistant (owner, unchangeable,
+  DECISIONS #627).** `config_tools.ensure_business_radio_untouched()` refuses every MCP
+  proposal that changes `business_radio` (global or per codeplug, including via the old
+  `marine` flag); never add an MCP tool or recommendation for it. Companion rule: business
+  radio channels never go into a scan list (DECISIONS #617).
 - **Never fabricate a device capacity number.** Every `max_*` limit in `anytone.py`/
   `opengd77.py`/`hytera.py` is either from a vendor spec sheet or explicitly marked
   "user-confirmed, not independently verified" in its own docstring - if you don't have a

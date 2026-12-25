@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- MCP/assistant: business radio is never configured from there - every proposal touching it
+  (also via the old marine flag) is refused.
 - Business radio GUI: "Betriebsfunk aktivieren" (expert mode, with a notice), tabs "Betriebsfunk
   (global)" and per codeplug with every known frequency, own channels, CTCSS and colour code;
   ticking "Senden" warns by the radio's conformity. Marine VHF moved from the license-free

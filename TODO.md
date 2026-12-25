@@ -892,7 +892,7 @@ they fall under, and transmitting becomes possible on the user's explicit choice
 
 Owner request 2026-12-25. Built (DECISIONS #624, #625): catalog, config, zone, scan
 exclusion, GUI tabs with TX warning, config_tools operations, marine migration, FEATURES
-legal frame, README use cases. Open: MCP tools for it, the PDF section, DCS and DMR
+legal frame, README use cases. Never over MCP (owner, unchangeable, DECISIONS #627). Open: the PDF section, DCS and DMR
 slot/contact/RX group per row (the table has CTCSS and colour code only), and a real DoC for
 the VR-N76 before marking it declared.
 
@@ -922,7 +922,8 @@ the VR-N76 before marking it declared.
   and generation ignores the lists, which stay saved.
 - [ ] Config: global `business_radio: {enabled: false, frequencies: [...]}`, per codeplug an
   override like `zones` (OverridableSection, "globale Einstellungen übernommen"). Written only
-  through `config_tools` and `config_store`; MCP gets the same operations.
+  through `config_tools` and `config_store`. Never through MCP (owner 2026-12-25,
+  unchangeable, DECISIONS #627): every MCP proposal touching it is refused.
 - [x] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while
   enabled. A table of every known frequency, with one row per mode: the device's modes
   (`model.modes`) in the codeplug tab, all modes in the global tab. Columns: active,

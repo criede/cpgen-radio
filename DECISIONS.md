@@ -10297,3 +10297,12 @@ entry that says so instead (see #11).
      old TLEs for satellites no longer updated, so the mark names the satellite, not the
      download. The last serial port and Bluetooth radio are remembered per codeplug
      (`_last_connection()`), falling back to the last one of any codeplug.
+
+627. **Business radio is never configured over MCP (owner, unchangeable).** "Der
+     Betriebsfunk wird niemals per MCP konfiguriert. Diese Regel ist unumstößlich."
+     `config_tools.ensure_business_radio_untouched()` compares what generation would use
+     (global block and each codeplug's own, after the marine migration) before and after a
+     proposal; `cpgen_mcp` calls it when a proposal is stored and again before it is
+     written. A new codeplug may not bring a block of its own. The server instructions and
+     `docs/assistant.md` say so. Reading stays allowed. This replaces #625's note that
+     `migrate_marine_to_business_radio()` serves the assistant: it is for the GUI only.

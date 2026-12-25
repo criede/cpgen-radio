@@ -66,6 +66,11 @@ all zones), `geo_zones` (list of {name, mode, radius_km, points}), `dok_zones`,
 `coverage_for_geo_zones`/`coverage_for_dok_zones` and `coverage_min_quality_percent` (Radio
 Horizon coverage).
 
+Business radio (`business_radio:`, Betriebsfunk, and the old `marine` zone flag that moves
+into it) is never configured from here: no operation changes it and every proposal that
+would is refused (owner rule). You may read and explain it; the user sets it in the cpgen
+GUI.
+
 ## Limits
 
 Every model has hard limits from its vendor (channels, zones, channels per zone, contacts,

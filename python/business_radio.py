@@ -202,7 +202,7 @@ def migrate_marine_config(data: dict[str, Any]) -> dict[str, Any] | None:
     flag fills the global rows; a codeplug's own flag fills its own override (a copy of the
     global rows when it had none). Enables business radio: marine rows never transmit, so
     the switch only keeps showing what the user already had. Pure: the config loader applies
-    it in memory, config_tools.migrate_marine_to_business_radio() writes it."""
+    it in memory, the GUI writes it on the next save (never MCP, DECISIONS #627)."""
     def has_marine(zones: Any) -> bool:
         return isinstance(zones, dict) and ("marine" in zones or "marine_scan_list" in zones)
 

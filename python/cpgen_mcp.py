@@ -59,6 +59,8 @@ Rules:
 - If the cpgen GUI is open on the same file, ask the user to close it or reload the file after
   a change (it does not see writes from here yet).
 - Secrets are masked ("***"); never ask the user to paste tokens into the chat.
+- Business radio (Betriebsfunk, "business_radio") is never configured from here - no tool
+  changes it, every proposal touching it is refused. Point the user to the cpgen GUI.
 """
 
 
@@ -99,6 +101,8 @@ class CpgenMcp:
         return self._advisor
 
     def _store(self, change: config_tools.ConfigChange, base: dict[str, Any], sha: str, codeplug: str) -> str:
+        # Every proposal passes here: none may touch business radio (DECISIONS #627).
+        config_tools.ensure_business_radio_untouched(base, change.data)
         proposal_id = f"p{next(self._ids)}"
         self.proposals[proposal_id] = _Proposal(change, base, sha, codeplug)
         return proposal_id
@@ -209,6 +213,7 @@ class CpgenMcp:
         proposal = self.proposals.get(proposal_id)
         if proposal is None:
             raise ValueError(f"unknown proposal {proposal_id!r}")
+        config_tools.ensure_business_radio_untouched(proposal.base, proposal.change.data)
         try:
             new_sha = config_store.write_config(
                 self.config_path, proposal.change.data, expected_sha256=proposal.base_sha,

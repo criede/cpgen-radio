@@ -440,6 +440,38 @@ def set_business_radio_rows(data, codeplug: str | None, rows: list[dict[str, Any
     )
 
 
+class BusinessRadioLockedError(ValueError):
+    """A change from the MCP server/assistant would configure business radio."""
+
+
+def _business_radio_view(data: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """What business radio generation would use: the global block and each codeplug's own,
+    after the marine migration - so setting an old `marine:` zone flag counts as well."""
+    import business_radio
+
+    effective = business_radio.migrate_marine_config(data) or data
+    own = {codeplug_name(entry): entry.get("business_radio")
+           for entry in effective.get("codeplugs") or [] if isinstance(entry, dict)}
+    return effective.get("business_radio"), own
+
+
+def ensure_business_radio_untouched(before: dict[str, Any], after: dict[str, Any]) -> None:
+    """Owner, unchangeable (DECISIONS #627): business radio is never configured over MCP.
+    Raises when `after` changes the global block, a kept codeplug's own block, or gives a new
+    codeplug one. Reading it stays allowed; only the GUI (and the user's own editor) set it."""
+    global_before, own_before = _business_radio_view(before)
+    global_after, own_after = _business_radio_view(after)
+    changed = global_before != global_after or any(
+        own_before.get(name) != block if name in own_before else block is not None
+        for name, block in own_after.items()
+    )
+    if changed:
+        raise BusinessRadioLockedError(
+            "business radio (Betriebsfunk) is never configured through the assistant or MCP - "
+            "only by the user in the cpgen GUI (owner rule, DECISIONS #627)"
+        )
+
+
 def migrate_marine_to_business_radio(data) -> ConfigChange | None:
     """The license-free marine zone moved into business radio (business_radio.
     migrate_marine_config()); None when the config has no marine flag left."""
