@@ -123,9 +123,18 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 - **Konflikte prüfen** zwischen den Quellen und eine Korrektur melden, wo man sicher weiß,
   was stimmt („Daten korrigieren“):
   [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).
-- **Mehr Relais**: später API-Schlüssel im Tab „Allgemein“ nachtragen und bei der Quelle
-  „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen aus (was ein
-  API-Schlüssel ist: [README](README.de.md#informationsquellen)).
+- **Viel mehr Relais mit API-Schlüsseln**: RepeaterBook und repeatermap.de kennen viele
+  Relais, die keine andere Quelle hat. In einer Stichprobe aus 11 europäischen Ländern
+  (25.12.2026) kam fast ein Viertel aller Relais nur aus diesen beiden, fast alle aus
+  RepeaterBook: etwa die Hälfte in Belgien und Rumänien, ein Drittel in Italien, ein Fünftel
+  in Deutschland, wenige in Österreich, Polen und Tschechien (dort decken die Landeslisten
+  sie ab). Meist sind es Relais ohne Netz (ein Drittel davon), vor allem FM, D-Star und C4FM,
+  auf 2 m, 23 cm und 6 m mehr als auf 70 cm; DMR-Relais haben die Quellen ohne Schlüssel
+  schon fast alle. So geht's: Schlüssel anfordern (RepeaterBook: registrieren und einen Token
+  beantragen; repeatermap.de: per Mail beantragen - siehe
+  [README](README.de.md#relaisquellen-mit-schlüssel)), in das Feld der Quelle im Tab
+  „Allgemein“ einfügen und „Aktiv“ anhaken - in einer neuen Konfiguration sind diese Quellen
+  aus. Was ein API-Schlüssel ist: [README](README.de.md#api-schlüssel).
 - **Weitere Geräte** mit gleichen Einstellungen und Zonen: „+ Neuer Codeplug“ im Tab
   „Codeplugs“ - ohne Expert-Modus; jeder Codeplug nutzt die globalen Zonen. Ein Gerät, das
   nur FM oder nur DMR kann, bekommt automatisch nur die Kanäle, die es nutzen kann. Ein

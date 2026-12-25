@@ -119,9 +119,17 @@ Details: [FEATURES.md](FEATURES.md).
 - **Check the conflicts** between the sources and report a correction where you know for
   sure what is right ("Correct data"):
   [README](README.md#how-the-data-is-checked-and-merged).
-- **More repeaters**: later add API keys in the "General" tab and tick "Active" for that
-  source - in a new configuration these sources are off (what an API key is:
-  [README](README.md#information-sources)).
+- **Many more repeaters with API keys**: RepeaterBook and repeatermap.de know many repeaters
+  no other source lists. In a sample of 11 European countries (2026-12-25) almost a quarter
+  of all repeaters came only from these two, nearly all from RepeaterBook: about half in
+  Belgium and Romania, a third in Italy, a fifth in Germany, few in Austria, Poland and the
+  Czech Republic (their national lists cover them). Most of them are repeaters in no network
+  (a third of those), above all FM, D-Star and C4FM, on 2 m, 23 cm and 6 m more than on
+  70 cm; DMR repeaters are almost all in the keyless sources already. How: request the
+  key (RepeaterBook: register and ask for a token; repeatermap.de: apply by mail - see
+  [README](README.md#repeater-sources-with-a-key)), paste it into the source's field in the
+  "General" tab and tick "Active" - in a new configuration these sources are off. What an
+  API key is: [README](README.md#api-keys).
 - **More radios** with the same settings and zones: "+ New codeplug" in the "Codeplugs"
   tab - no expert mode needed; every codeplug uses the global zones. An FM-only or DMR-only
   radio automatically gets only the channels it can use. A different callsign (e.g. a club
