@@ -85,6 +85,47 @@ def list_ports() -> list[SerialPort]:
     return sorted(ports, key=lambda port: (not port.radio_usb, not port.usb, port.device))
 
 
+class PortFinder:
+    """Finds the radio's port by watching it go and come back: the user unplugs the cable,
+    then plugs it in again. Owner: "Kabel aus- und einstecken, dann schauen, welches Gerät
+    verschwindet und neu kommt" - a port name or description alone does not tell a
+    programming cable from any other USB serial adapter. Qt-free; the GUI feeds it the
+    current port names on a timer."""
+
+    UNPLUG = "unplug"
+    PLUG = "plug"
+    FOUND = "found"
+
+    def __init__(self, devices: list[str]):
+        self.phase = self.UNPLUG
+        self._present = set(devices)
+        self._gone: set[str] = set()
+        self.found: str | None = None
+
+    def already_unplugged(self, devices: list[str]) -> None:
+        """The cable was out before the search started: wait for it to come in."""
+        self.phase = self.PLUG
+        self._present = set(devices)
+
+    def step(self, devices: list[str]) -> str:
+        now = set(devices)
+        if self.phase == self.UNPLUG:
+            gone = self._present - now
+            if gone:
+                self._gone = gone
+                self.phase = self.PLUG
+            # A port that came in meanwhile is not the one unplugged: count it as present.
+            self._present = now
+        elif self.phase == self.PLUG:
+            new = now - self._present
+            if new:
+                # Several new ports (a hub plugged in): the one that went away first.
+                self.found = sorted(new & self._gone or new)[0]
+                self.phase = self.FOUND
+            self._present &= now
+        return self.phase
+
+
 class CpsLink:
     """One open serial port to the radio's CPS shim."""
 

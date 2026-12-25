@@ -54,7 +54,9 @@ The codeplug viewer's "Actions" tab writes the codeplug straight into the radio:
 port (the radio's own USB port, or the programming cable's USB-serial adapter - radios
 without USB such as the GD-88, DM-32UV, DB25-D and RT10 use the cable), then
 "📡 Transfer codeplug". "Check device" shows the firmware version, "Back up…" saves the
-radio's codeplug, "Restore backup…" writes one back.
+radio's codeplug, "Restore backup…" writes one back. Not sure which port is the radio?
+"Find port…" asks you to unplug the cable and plug it in again, and picks the port that went
+away and came back.
 
 - It speaks RadioFoundry's open-firmware CPS protocol (the one its own `cps_client.py` uses,
   115200 baud on a cable). The radio is read first and that image is saved as a `.bin`

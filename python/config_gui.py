@@ -20115,6 +20115,60 @@ class VgcBluetoothWidget(QWidget):
         worker.wait()
 
 
+class _PortFinderDialog(QDialog):
+    """Asks to unplug and replug the cable and watches which serial port goes and comes
+    back (radiofoundry_cps.PortFinder). Polls on a GUI timer: listing ports takes a few
+    milliseconds, no worker needed."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        import radiofoundry_cps
+
+        self.setWindowTitle(tr("Anschluss suchen"))
+        self._finder = radiofoundry_cps.PortFinder(self._devices())
+        self.found: str | None = None
+        self._label = _wrapped_label(tr("Kabel oder USB-Leitung jetzt vom Computer abziehen."))
+        self._unplugged_btn = QPushButton(tr("Ist schon abgezogen"))
+        self._unplugged_btn.clicked.connect(self._already_unplugged)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton(self._unplugged_btn, QDialogButtonBox.ButtonRole.ActionRole)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self._label)
+        layout.addWidget(buttons)
+        self.setMinimumWidth(380)
+        self._timer = QTimer(self)
+        self._timer.setInterval(400)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start()
+
+    @staticmethod
+    def _devices() -> list[str]:
+        import radiofoundry_cps
+
+        return [port.device for port in radiofoundry_cps.list_ports()]
+
+    def _already_unplugged(self) -> None:
+        self._finder.already_unplugged(self._devices())
+        self._show_plug()
+
+    def _show_plug(self) -> None:
+        self._unplugged_btn.setEnabled(False)
+        self._label.setText(tr("Jetzt wieder einstecken."))
+
+    def _poll(self) -> None:
+        import radiofoundry_cps
+
+        phase_before = self._finder.phase
+        phase = self._finder.step(self._devices())
+        if phase == radiofoundry_cps.PortFinder.FOUND:
+            self._timer.stop()
+            self.found = self._finder.found
+            self.accept()
+        elif phase != phase_before:
+            self._show_plug()
+
+
 class RadioFoundryCableWidget(QWidget):
     """Actions-tab block that writes a generated RadioFoundry codeplug into the radio over its
     serial CPS port - the radio's own USB port or the programming cable (radiofoundry_cps.py).
@@ -20139,10 +20193,14 @@ class RadioFoundryCableWidget(QWidget):
         self.port_combo.setMinimumWidth(260)
         self.refresh_btn = QPushButton(tr("Aktualisieren"))
         self.refresh_btn.clicked.connect(self.refresh_ports)
+        self.find_btn = QPushButton(tr("Anschluss suchen…"))
+        self.find_btn.setToolTip(tr("Findet den Anschluss, indem das Kabel kurz ab- und wieder angesteckt wird."))
+        self.find_btn.clicked.connect(self._find_port)
         port_row = QHBoxLayout()
         port_row.addWidget(QLabel(tr("Anschluss:")))
         port_row.addWidget(self.port_combo, 1)
         port_row.addWidget(self.refresh_btn)
+        port_row.addWidget(self.find_btn)
 
         self.check_btn = QPushButton(tr("Gerät prüfen"))
         self.check_btn.clicked.connect(self._check)
@@ -20214,6 +20272,21 @@ class RadioFoundryCableWidget(QWidget):
 
     def _selected_port(self) -> str | None:
         return self.port_combo.currentData()
+
+    def _find_port(self) -> None:
+        try:
+            dialog = _PortFinderDialog(self)
+        except ImportError as exc:  # pyserial missing in a development install
+            self._append_log(tr("Fehler: {message}").format(message=exc))
+            return
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.found is None:
+            return
+        self.refresh_ports()
+        index = self.port_combo.findData(dialog.found)
+        if index >= 0:
+            self.port_combo.setCurrentIndex(index)
+            self._remember_port()
+            self._append_log(tr("Anschluss gefunden: {port}").format(port=dialog.found))
 
     def _remember_port(self) -> None:
         port = self._selected_port()
@@ -20360,6 +20433,7 @@ class RadioFoundryCableWidget(QWidget):
             button.setEnabled(not busy and has_port)
         self.transfer_btn.setEnabled(not busy and has_port and self._yaml_path.is_file())
         self.refresh_btn.setEnabled(not busy)
+        self.find_btn.setEnabled(not busy)
         self.port_combo.setEnabled(not busy)
         self.cancel_btn.setEnabled(busy)
 

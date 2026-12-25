@@ -98,7 +98,7 @@ tab "Actions".
 | OpenGD77 firmware | Import the CSV files into the OpenGD77 CPS (steps and folder in the "Actions" tab). |
 | Hytera | Use the CPSProgrammer CSVs; on Windows the "Actions" tab can fill the Hytera CPS. |
 | VGC VR-N76 | Send it over Bluetooth from the "Actions" tab. |
-| RadioFoundry firmware | Connect the radio by USB or programming cable and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the RadioFoundry Codeplug Editor (radiofoundry.org, Chrome or Edge). |
+| RadioFoundry firmware | Connect the radio by USB or programming cable ("Find port…" finds the right port by unplugging and replugging it) and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the RadioFoundry Codeplug Editor (radiofoundry.org, Chrome or Edge). |
 | qdmr users | `qdmr/codeplug.yaml` for the supported AnyTone and OpenGD77 models. |
 
 Details: [FEATURES.md](FEATURES.md).

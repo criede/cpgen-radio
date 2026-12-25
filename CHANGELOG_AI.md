@@ -14,7 +14,8 @@ before the tag is pushed, not after.
   DM-36, AT-D878UV, GD-77/GD-77S, AT-D890UV, AT-D168UV, MD-2017, DB40-D, AT-D868UV,
   DMR-6X2), with a warning. The "Actions" tab writes the codeplug into the radio by USB or
   programming cable at the push of a button, with a backup first and a read-back check;
-  backups can be restored. Tested on a GD-88.
+  backups can be restored. Tested on a GD-88. "Find port…" identifies the radio's port by
+  asking to unplug and replug the cable.
 - New manufacturer RadioFoundry (open firmware, radiofoundry.org): DM-32UV, DM-1701/RT84,
   DM-1801 Pro, DB25-D PRO, MD-380 (UHF or VHF image), MD-UV380/RT3S, MD-9600/RT90,
   AT-D578UV and RT10, with the firmware's own limits (1024 channels, 68 zones of 80,

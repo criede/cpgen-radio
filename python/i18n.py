@@ -2973,6 +2973,20 @@ _CATALOG_EN: dict[str, str] = {
         'radio USB',
     'Kein serieller Anschluss gefunden - Kabel oder Funkgerät angeschlossen?':
         'No serial port found - is the cable or the radio connected?',
+    'Anschluss suchen…':
+        'Find port…',
+    'Anschluss suchen':
+        'Find port',
+    'Findet den Anschluss, indem das Kabel kurz ab- und wieder angesteckt wird.':
+        'Finds the port by unplugging the cable briefly and plugging it in again.',
+    'Kabel oder USB-Leitung jetzt vom Computer abziehen.':
+        'Unplug the cable or USB lead from the computer now.',
+    'Ist schon abgezogen':
+        'Already unplugged',
+    'Jetzt wieder einstecken.':
+        'Now plug it in again.',
+    'Anschluss gefunden: {port}':
+        'Port found: {port}',
     'Verbunden: RadioFoundry {git} vom {build}, Gerätetyp {kind}.':
         'Connected: RadioFoundry {git} of {build}, radio type {kind}.',
     'Codeplug nicht lesbar: {error}':
