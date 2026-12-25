@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.39 (2026-12-25)
+
 - Satellites: a RadioFoundry radio gets the fixed position from the Satellites tab with the install; the altitude field is gone.
 - Business radio table: parameters a row's mode does not use (tones on DMR, colour code/slot/contact on FM) are grey and locked.
 - Satellite position picker: the clicked point shows as a red circle instead of a broken marker image.
