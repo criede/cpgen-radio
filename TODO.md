@@ -818,9 +818,9 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   wheels); every other platform has 51.0.1. cpgen uses only AESGCM (`secret_store.py`); the
   alerts are about X.509 path building and PKCS#7 decryption, which cpgen never calls.
   Decide: dismiss them as not affected, or drop Intel Mac support (or build that wheel).
-- [ ] Shipped DOK reachability list with per-cell counts: cloud build started on `main`
-  2026-12-25 (run 51835531834); check its result and the committed
-  `data/dok-reachable.json`.
+- [x] Shipped DOK reachability list with per-cell counts: cloud build on `main` 2026-12-25
+  (run 51835531834, all shards green), merged as PR #4. 953 cells as before, now with
+  counts; 7486 known callsigns (was 7915, fewer after the network fix).
 
 ## License-free channels: legal notes and optional TX - plan
 
