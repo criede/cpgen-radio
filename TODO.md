@@ -845,8 +845,18 @@ they fall under, and transmitting becomes possible on the user's explicit choice
     ERP with duty-cycle limits. Check the exact row (bands 44a/44b) before showing it.
   - Each general assignment: only with radios that conform to the FuAG (§ 99 (6) TKG).
     An amateur radio, with its detachable antenna and more power, does not.
-  - Marine VHF: no general assignment. Transmitting needs a ship station licence and an
-    operator certificate. Whether listening is allowed under § 5 TDDDG is still open.
+  - Marine VHF: no general assignment. Transmitting needs a ship station licence (Ship
+    Station Licence with call sign/MMSI, Bundesnetzagentur) and an operator certificate
+    (SRC/LRC, inland waters UBI). Owning a radio or a receiver needs no licence.
+  - Listening to marine VHF (research 2026-12-25, no official statement found; not legal
+    advice): no special rule, only § 5 TDDDG, like every radio service. Allowed: traffic
+    meant for all stations or an indefinite group - distress, urgency and safety calls on
+    channel 16/70, navigational and weather warnings, traffic-centre (VTS, Revierzentrale)
+    broadcasts, calls to "all ships". Not allowed: a call meant for one station
+    (ship-to-ship or ship-to-shore working traffic, harbour or pilot traffic addressed to one
+    ship). The listener cannot tell in advance, so § 5 (2) matters most: never pass on what
+    was heard, nor that it was received. ITU Radio Regulations Art. 17 (secrecy) says the
+    same. The info line says so, with "Keine Rechtsberatung".
 - [ ] Per plan a checkbox "Senden erlauben (in DL verboten)" (owner's label), off by
   default. Switching it on shows a warning popup: in Germany only with a radio approved
   for that service, which an amateur radio is not; link to the legal frame; "Keine
@@ -910,8 +920,19 @@ Owner request 2026-12-25, plan only, nothing built.
   - 6.3 "Grundstückssprechfunk" (on one property): 456.49-456.65 / 466.49-466.65 MHz,
     50 mW, 500 mW inside buildings.
   - 1.8 road services, municipal and breakdown services of nationwide automobile clubs (the
-    ADAC's breakdown service is such a user): 34.75-34.95 MHz (4 m, beyond the radios) and a
-    146-174 MHz table. 1.9 airports, 1.10 DLRG, 1.14 farm machinery rings: own tables.
+    ADAC's breakdown service is such a user): 34.75-34.95 MHz (low VHF, beyond today's
+    radios) and a 146-174 MHz table. 1.14 farm machinery rings: own table.
+  - 1.17 waterway and shipping administrations, river and port authorities, pilots:
+    159.450-159.810 / 164.050-164.410 MHz, 20 kHz, duplex spacing 4.6 MHz (semi-duplex),
+    6 W ERP fixed and vehicle, 2.5 W handheld; no new nets, extendable until 2028-12-31.
+    These are not marine VHF channels (156.025-157.425 / 160.625-162.025 MHz), so the
+    marine plan in `license_free.py` does not cover them: they go into this list.
+  - 1.22 demonstration use (manufacturers, dealers): 68-87.5 MHz (4 m) and more.
+  - Left out (owner 2026-12-25): 1.5 digital simulcast systems, 1.9 airports, 1.10 DLRG,
+    1.11 cash transport and justice.
+  - 4 m and low VHF (owner: plan for it, radios may come): 34.75-34.95 and 68-87.5 MHz
+    entries stay in the list. A band label "4m" in the model bands; a radio without it drops
+    them like every other out-of-range frequency (see "Band limits on the radio").
   - Events and motorsport (rallies) get short-term assignments (VVnömL 6.2, VVKuNz). They
     are per event and site, at most 30 days, 6.25/12.5 kHz, and the Bundesnetzagentur may
     pick the frequencies itself. So there is no fixed rally list.
@@ -921,16 +942,22 @@ Owner request 2026-12-25, plan only, nothing built.
     tender only names the deadline for the frequency application. A rally's spectator
     frequencies are therefore entered per event from the organizer's own publication.
   - Never in the list: BOS and every section meant for authorities' security work.
-  - Open: extract the tables completely and check the 1.8/1.9/1.10 sections; read the
+  - Open: extract the tables completely and check the 1.8/1.14/1.22 sections; read the
     Green List PDF (frequencies usable without a separate assignment).
 - [ ] Generation: the active entries become one zone "Betriebsfunk" with one channel per
   (frequency, mode) under the given names. Reuse, no copy:
   - `license_free.py` / `codeplug._build_license_free_zones()` for fixed channel plans;
   - `manual_channels` for rows the user adds;
   - `GeneratedChannel.listen_only` for "transmit allowed" off (RX only).
-  - Name marker: a new character (owner). `codeplug.DEFAULT_NAME_CHARS` leaves only `/` unused
-    (`+ * # _ . $ ~ ! -` are taken): use `/`, or check per model which other character
-    its name charset takes.
+  - Name marker `/` (owner decision 2026-12-25): the one character of
+    `codeplug.DEFAULT_NAME_CHARS` still unused (`+ * # _ . $ ~ ! -` are taken). Check each
+    model's name charset takes it.
+  - Power (owner): a TX channel never exceeds the entry's max ERP. With the codeplug's
+    configured antenna gain and cable loss (the Radio Horizon station, `radiohorizon.Station`
+    `antenna_gain_dbi`/`cable_loss_db`, GUI "Antennengewinn"): needed TX power = max ERP -
+    antenna gain + cable loss (ERP from EIRP: minus 2.15 dB). Pick the highest power level of
+    the model at or below it; none low enough: RX only with a warning. Needs each model's
+    power levels in watts (vendor spec only, never guessed).
   - Device limits as for every zone: `_check_device_limits()` refuses, never cuts silently.
   - A radio that cannot receive a frequency: drop it with a warning. Needs the model's
     RX/TX ranges, see "Band limits on the radio" above.
