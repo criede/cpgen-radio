@@ -11,6 +11,22 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
+
+# Windows CreateProcess flags (winbase.h).
+_CREATE_NO_WINDOW = 0x08000000
+_BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+
+
+def child_process_flags(background: bool = False) -> int:
+    """creationflags for a native worker process. CREATE_NO_WINDOW: a GUI without a console
+    of its own (the packaged --windowed app, a debug run in VS Code's internal console)
+    otherwise gets a black console window per worker start - owner saw one on every
+    "Konfiguration neu laden". Background work also runs below normal priority."""
+    import sys
+
+    if sys.platform != "win32":
+        return 0
+    return _CREATE_NO_WINDOW | (_BELOW_NORMAL_PRIORITY_CLASS if background else 0)
 from typing import Any, Callable
 
 
@@ -202,6 +218,7 @@ class RadioHorizonWorkerManager:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            creationflags=child_process_flags(),
         )
         assert process.stdout is not None
         assert process.stderr is not None

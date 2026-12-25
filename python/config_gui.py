@@ -11099,6 +11099,69 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             sys.stdout, sys.stderr = original_stdout, original_stderr
 
 
+def _radio_mismatch_entries(cpgen_config, codeplugs) -> list[tuple[str, list]]:
+    """(codeplug name, radiohorizon_zones.shipped_list_mismatches()) per codeplug with any."""
+    import radiohorizon_zones
+
+    entries = []
+    for codeplug in codeplugs:
+        found = radiohorizon_zones.shipped_list_mismatches(cpgen_config, codeplug)
+        if found:
+            entries.append((f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}", found))
+    return entries
+
+
+class _NonstandardRadioBanner(QFrame):
+    """Owner: in the calculation and generation windows, not only in the log, a warning when
+    a codeplug's Radio Horizon parameters keep the shipped DOK list from being used, and a
+    button resetting them (config_tools.reset_radio_parameters()) - into the form, unsaved
+    and undoable like a recommendation (DECISIONS #571)."""
+
+    def __init__(self, entries: list[tuple[str, list]], parent=None):
+        super().__init__(parent)
+        self._names = [name for name, _found in entries]
+        self.setStyleSheet(
+            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
+            "QLabel { border: none; color: #3b2f00; }"
+        )
+        lines = [
+            tr("⚠️ Nicht-Standard-Funkparameter bei {codeplug}: {details}.").format(
+                codeplug=name, details=i18n.render(found, separator="; "),
+            )
+            for name, found in entries
+        ]
+        lines.append(tr(
+            "Die mitgelieferte DOK-Vorberechnung wird dafür nicht genutzt, die Berechnung "
+            "dauert deutlich länger."
+        ))
+        self.label = QLabel("\n".join(lines))
+        self.label.setWordWrap(True)
+        self.reset_button = QPushButton(tr("Auf Standard zurücksetzen"))
+        self.reset_button.clicked.connect(self._reset)
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label, 1)
+        layout.addWidget(self.reset_button, 0, Qt.AlignmentFlag.AlignTop)
+
+    def _reset(self) -> None:
+        import config_tools
+
+        main_window = _find_main_window()
+        if main_window is None:
+            return
+        data = main_window.collect()
+        summaries = []
+        for name in self._names:
+            if name in config_tools.codeplug_names(data):
+                change = config_tools.reset_radio_parameters(data, name)
+                data = change.data
+                summaries.append(change.summary)
+        if not summaries:
+            return
+        main_window.apply_config_change(data, summaries, actor="user")
+        self.reset_button.setEnabled(False)
+        self.label.setText(tr("Zurückgesetzt (noch nicht gespeichert). Speichern und neu berechnen, damit es wirkt."))
+
+
 class _ChannelCalculationLogDialog(QDialog):
     """Live scrollable/copyable log view for one CodeplugChannelsWorker run, replacing a
     bare indeterminate QProgressDialog spinner - explicitly requested, same reasoning as
@@ -11138,6 +11201,11 @@ class _ChannelCalculationLogDialog(QDialog):
         bottom.addStretch(1)
         bottom.addWidget(self.close_btn)
         layout.addLayout(bottom)
+
+    def show_radio_warning(self, entries: list[tuple[str, list]]) -> None:
+        layout = self.layout()
+        if entries and isinstance(layout, QVBoxLayout):
+            layout.insertWidget(0, _NonstandardRadioBanner(entries, self))
 
     def append_text(self, text: str) -> None:
         # Same detached-cursor pattern as GenerationDialog._append_text() - preserves an
@@ -11773,6 +11841,7 @@ class CodeplugChannelsMapPanel(QWidget):
         log_dialog = _ChannelCalculationLogDialog(
             tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
         )
+        log_dialog.show_radio_warning(_radio_mismatch_entries(cpgen_config, [codeplug]))
         log_dialog.show()
         self._progress_dialog = log_dialog
         self._worker.progress.connect(log_dialog.append_text)
@@ -21505,6 +21574,21 @@ class GenerationDialog(QDialog):
     diesen Codeplug erzeugen") passes this; MainWindow._generate_codeplugs()'s own "Codeplugs
     generieren" menu/toolbar action leaves it at the default."""
 
+    @staticmethod
+    def _radio_warning_entries(config_path: Path | None, ignore_overrides: bool, only: str | None) -> list:
+        """From the saved config this run generates from - a broken file is the run's own error."""
+        import config as config_module
+
+        try:
+            cpgen_config = config_module.CpgenConfig.load(config_path or USER_CONFIG_PATH)
+            codeplugs = [
+                codeplug for _backend, codeplug in cpgen_config.codeplugs(ignore_overrides=ignore_overrides)
+                if only is None or f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}" == only
+            ]
+            return _radio_mismatch_entries(cpgen_config, codeplugs)
+        except Exception:  # noqa: BLE001 - only a hint; generation reports real problems
+            return []
+
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
         parent=None, only: str | None = None, log_level: str = "INFO",
@@ -21576,6 +21660,9 @@ class GenerationDialog(QDialog):
         bottom.addWidget(self.ok_btn)
 
         layout = QVBoxLayout(self)
+        entries = self._radio_warning_entries(config_path, ignore_codeplug_overrides, only)
+        if entries:
+            layout.addWidget(_NonstandardRadioBanner(entries, self))
         self.zone_bars = ZoneProgressWidget()
         layout.addWidget(self.zone_bars)
         layout.addWidget(self.stack)

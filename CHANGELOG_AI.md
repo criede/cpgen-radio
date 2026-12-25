@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Calculate Channels" and the generation window warn when a codeplug's Radio Horizon values
+  differ from the defaults (the shipped DOK list is then not used), with a reset button.
+- No more black console window on Windows when a Radio Horizon worker starts (for example on
+  File > Reload Configuration).
 - The packages ship the precomputed DOK reachability list (953 OV cells): a new user's
   DOK zones no longer need the long Radio Horizon calculation first.
 - A generation reuses each country's merged repeater list while no source cache changed:

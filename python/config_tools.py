@@ -203,6 +203,44 @@ def exclude_repeater(data, codeplug, callsign: str) -> ConfigChange:
     )
 
 
+def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
+    """Radio Horizon parameters of `codeplug` back to a new user's defaults, so the shipped
+    DOK list can serve its DOK zones (radiohorizon_zones.shipped_list_mismatches()). Expert
+    mode writes explicit defaults into the codeplug only - other codeplugs keep their own
+    stations; without expert mode the global values are the codeplug's, so those change."""
+    import dataclasses
+
+    import radiohorizon
+    import radiohorizon_zones
+
+    new = copy.deepcopy(data)
+    repeater_station = dataclasses.asdict(radiohorizon.REPEATER_PRESET)
+    radio_station = dataclasses.asdict(radiohorizon.HANDHELD_PRESET)
+    radio_height = radiohorizon.DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M["handheld"]
+    device = {"antenna_height_preset": "handheld", "antenna_height_m": radio_height, "station": radio_station}
+    if expert_mode(new):
+        entry = new["codeplugs"][find_codeplug(new, codeplug)]
+        entry["radiohorizon_device"] = device
+        entry["radiohorizon_repeater"] = {"antenna_height_m": 20.0, "station": repeater_station}
+        target = codeplug
+    else:
+        general: dict[str, Any] = new["radiohorizon"] if isinstance(new.get("radiohorizon"), dict) else {}
+        general["repeater_antenna_height_m"] = 20.0
+        general["repeater"] = repeater_station
+        presets = general.get("radio_antenna_height_presets_m")
+        if isinstance(presets, dict):
+            presets["handheld"] = radio_height
+        new["radiohorizon"] = general
+        new["radiohorizon_device"] = device
+        target = "global"
+    block, _target = _zone_block_for_write(new, codeplug)
+    block["coverage_min_quality_percent"] = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
+    return ConfigChange(
+        summary=i18n.message("Funkparameter auf Standard zurückgesetzt: {codeplug}", codeplug=codeplug),
+        data=new, target=target, key="radiohorizon", tags=["radiohorizon"],
+    )
+
+
 def summarize_intent(data: dict[str, Any], codeplug: str | None = None) -> list[dict[str, Any]]:
     """What the configuration is evidently meant to do, as i18n.messages - the basis for
     recommendations that keep the user's intent ("keep the home area, drop the far

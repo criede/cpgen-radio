@@ -1280,6 +1280,51 @@ def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssump
     )
 
 
+def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, Any]]:
+    """i18n.messages naming each Radio Horizon parameter of `codeplug` that keeps the shipped
+    DOK list (dok_reachability.py) from serving its DOK/Distrikt zones - the list holds only
+    a new user's defaults, any other value means computing every cell. Empty when nothing
+    differs or the codeplug has no DOK/Distrikt zone with coverage. Owner: shown in the
+    calculation and generation windows, with a button to reset (DECISIONS #571)."""
+    import config
+    import i18n
+
+    filters = dict(getattr(codeplug, "zone_filters", None) or {})
+    zones = [("dok", str(name)) for name in filters.get("dok_zones") or []]
+    zones += [("distrikt", str(name)) for name in filters.get("dok_distrikt_zones") or []]
+    for kind, names in (filters.get("included_global_coverage") or {}).items():
+        if kind in ("dok", "distrikt"):
+            zones += [(kind, str(name)) for name in names]
+    qualities = {
+        quality for quality in (config.zone_coverage_quality(filters, kind, name) for kind, name in zones)
+        if quality is not None
+    }
+    if not qualities:
+        return []
+    default = coverage_assumptions(config.CpgenConfig.from_dict({}), None)
+    own = coverage_assumptions(cpgen_config, codeplug)
+    found: list[dict[str, Any]] = []
+    for attribute, template in (
+        ("repeater_height_mm", "Antennenhöhe Relais {value} m statt {default} m"),
+        ("radio_height_mm", "Antennenhöhe Funkgerät {value} m statt {default} m"),
+    ):
+        if getattr(own, attribute) != getattr(default, attribute):
+            found.append(i18n.message(
+                template, value=f"{getattr(own, attribute) / 1000:g}", default=f"{getattr(default, attribute) / 1000:g}",
+            ))
+    if own.repeater_station != default.repeater_station:
+        found.append(i18n.message("Sendeleistung/Antenne der Relais weichen vom Standard ab"))
+    if own.radio_station != default.radio_station:
+        found.append(i18n.message("Sendeleistung/Antenne des Funkgeräts weichen vom Standard ab"))
+    other = sorted(quality for quality in qualities if quality != DEFAULT_MIN_DIRECTION_QUALITY_PERCENT)
+    if other:
+        found.append(i18n.message(
+            "Mindestqualität {value} % statt {default} %",
+            value=", ".join(f"{quality:g}" for quality in other), default=f"{DEFAULT_MIN_DIRECTION_QUALITY_PERCENT:g}",
+        ))
+    return found
+
+
 def _project(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
     longitude_delta = (lon - origin_lon + 180.0) % 360.0 - 180.0

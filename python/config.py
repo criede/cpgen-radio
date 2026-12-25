@@ -88,11 +88,14 @@ def _detect_app_version() -> str:
 
     import subprocess
 
+    from radiohorizon_worker import child_process_flags
+
     try:
         result = subprocess.run(
             ["git", "describe", "--tags", "--always"],
             cwd=Path(__file__).resolve().parent,
             capture_output=True, text=True, timeout=5,
+            creationflags=child_process_flags(),
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()

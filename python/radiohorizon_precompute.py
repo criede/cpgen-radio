@@ -216,9 +216,9 @@ def _run_rust_oneshot(
     import subprocess
 
     effective_priority = priority or getattr(_worker_context, "priority", "foreground")
-    creationflags = 0
-    if sys.platform == "win32" and effective_priority == "background":
-        creationflags = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
+    from radiohorizon_worker import child_process_flags
+
+    creationflags = child_process_flags(background=effective_priority == "background")
     try:
         process = subprocess.Popen(
             [str(binary), mode_argument], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

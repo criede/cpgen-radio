@@ -9750,3 +9750,17 @@ executable is never in the way.
      first - reusing it there would freeze a source's data forever. `cpgen.main()` also runs
      inside `country_repeater_memo()`, so several codeplugs over one country merge it once.
      A reused list prints no merge warnings; they reappear when a source changes.
+
+571. **Non-default Radio Horizon values are shown in the window, with a reset button.**
+     Owner: a warning in the calculation and generation windows, not only in the log, when
+     a codeplug's parameters keep the shipped DOK list from serving its DOK/Distrikt zones.
+     `radiohorizon_zones.shipped_list_mismatches()` compares `coverage_assumptions()` and each
+     DOK/Distrikt zone's quality with a new user's defaults (the list's own build settings),
+     so both windows and any later check share one rule. `config_tools.reset_radio_parameters()`
+     writes explicit defaults: in expert mode into that codeplug only (`radiohorizon_device`,
+     `radiohorizon_repeater`, its quality) - a global reset would change the owner's other
+     codeplugs (roof antenna, 50 W) too; without expert mode the globals, which are then the
+     codeplug's. Applied like a recommendation: into the form, unsaved, undoable.
+     Also: native workers start with `CREATE_NO_WINDOW` (`radiohorizon_worker.child_process_flags()`);
+     without a console (packaged app, VS Code internal console) every worker start opened a
+     black console window.
