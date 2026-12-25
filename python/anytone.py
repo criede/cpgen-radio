@@ -191,6 +191,11 @@ class AnytoneModel:
     # 0x4A831FF; one record per transmitter, so FM and APRS of one satellite take two).
     # D578UV and D868UV none (qdmr *_limits.cc), D878UV none from firmware 4.00 (removed for
     # lack of room; 3.04-3.08N had it, size not confirmed). Owner research, 2026-12-25.
+    # Checked 2026-12-25: AT-D168UV has the satellite menu since firmware V1.03 (Bridgecom
+    # "Change Log - D168UV FW_CPS.pdf", V1.03-V1.07 satellite fixes; 25 from qdmr
+    # d168uv_limits.cc); AT-D890UV tracking with Doppler, not in full duplex (AMSAT-SM,
+    # 2026-02-16); D878UV/UVII "Remove the Satellite function" in V4.00 (Bridgecom/Wouxun
+    # change logs). AT-D578UV III Pro/Plus: no source found, so 0.
     # cpgen installs none of them yet (TODO.md).
     satellite_capacity: int = 0
     # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic

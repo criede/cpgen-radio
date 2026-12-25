@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Business radio table: parameters a row's mode does not use (tones on DMR, colour code/slot/contact on FM) are grey and locked.
 - Satellite position picker: the clicked point shows as a red circle instead of a broken marker image.
 - MCP: switch a geo zone on/off, set DMR ID and APRS settings, add, copy and remove
   codeplugs; transmitting on license-free bands cannot be switched on from there.

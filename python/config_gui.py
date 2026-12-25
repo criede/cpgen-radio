@@ -21423,6 +21423,9 @@ class BusinessRadioEditor(QWidget):
                "max. ERP (W)", "CTCSS/DCS RX", "CTCSS/DCS TX", "Farbcode", "Zeitschlitz", "Kontakt (ID)")
     (_ACTIVE, _TRANSMIT, _NAME, _SECTION, _RX, _TX, _MODE, _BANDWIDTH, _ERP, _CTCSS_RX, _CTCSS_TX, _CC, _SLOT,
      _CONTACT) = range(14)
+    # Owner: a parameter the row's mode does not use is grey and takes no input - tones are
+    # FM only, colour code/slot/contact DMR only (the catalog knows no other mode).
+    _MODE_COLUMNS = {"FM": (_CTCSS_RX, _CTCSS_TX), "DMR": (_CC, _SLOT, _CONTACT)}
 
     def __init__(self, global_mode: bool = False, parent=None):
         super().__init__(parent)
@@ -21528,6 +21531,32 @@ class BusinessRadioEditor(QWidget):
         self.table.item(row, self._CTCSS_RX).setToolTip(tr("CTCSS in Hz (67.0) oder DCS (D023N, invertiert D023I)"))
         self.table.item(row, self._SLOT).setToolTip(tr("DMR-Zeitschlitz 1 oder 2"))
         self.table.item(row, self._CONTACT).setToolTip(tr("DMR-Gruppenruf-ID, an die der Kanal sendet"))
+        self._apply_mode_cells(row)
+
+    def _row_mode(self, row: int) -> str:
+        return (self.table.item(row, self._MODE) or QTableWidgetItem()).text().strip().upper() or "FM"
+
+    def _column_used(self, row: int, column: int) -> bool:
+        used = self._MODE_COLUMNS.get(self._row_mode(row), ())
+        return column in used or not any(column in columns for columns in self._MODE_COLUMNS.values())
+
+    def _apply_mode_cells(self, row: int) -> None:
+        """Greys out and locks the mode's unused parameter cells; their text stays, so a
+        mode switched back on an own row gets its values back."""
+        grey = self.table.palette().brush(QPalette.ColorRole.Window)
+        filling, self._filling = self._filling, True
+        try:
+            for columns in self._MODE_COLUMNS.values():
+                for column in columns:
+                    item = self.table.item(row, column)
+                    if item is None:
+                        continue
+                    used = self._column_used(row, column)
+                    flags = Qt.ItemFlag.ItemIsSelectable
+                    item.setFlags(flags | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable if used else flags)
+                    item.setData(Qt.ItemDataRole.BackgroundRole, None if used else grey)
+        finally:
+            self._filling = filling
 
     def set_values(self, rows: list[dict[str, Any]]) -> None:
         by_id = {str(row.get("id")): row for row in rows or [] if isinstance(row, dict) and row.get("id")}
@@ -21568,6 +21597,8 @@ class BusinessRadioEditor(QWidget):
             name = (self.table.item(row, self._NAME) or QTableWidgetItem()).text().strip()
             extra: dict[str, Any] = {}
             for ctcss, dcs, column in (("ctcss_rx", "dcs_rx", self._CTCSS_RX), ("ctcss_tx", "dcs_tx", self._CTCSS_TX)):
+                if not self._column_used(row, column):
+                    continue
                 text = (self.table.item(row, column) or QTableWidgetItem()).text()
                 code = business_radio.dcs_code(text)
                 value = None if code else self._float(row, column)
@@ -21576,6 +21607,8 @@ class BusinessRadioEditor(QWidget):
                 elif value is not None:
                     extra[ctcss] = value
             for key, column in (("color_code", self._CC), ("slot", self._SLOT), ("contact", self._CONTACT)):
+                if not self._column_used(row, column):
+                    continue
                 number = self._float(row, column)
                 if number is not None and not (key == "slot" and int(number) not in (1, 2)):
                     extra[key] = int(number)
@@ -21633,6 +21666,7 @@ class BusinessRadioEditor(QWidget):
             self._filling = False
             return
         if item.column() == self._MODE:
+            self._apply_mode_cells(item.row())
             self._apply_mode_filter()
         self.changed.emit()
 
