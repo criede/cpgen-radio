@@ -1345,6 +1345,73 @@ def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, 
     return found
 
 
+# Rough box around Germany, for expensive_zone_hints() only - a hint, not a border test.
+_GERMANY_BOX = (47.2, 55.1, 5.8, 15.1)
+
+
+def _point_in_germany(point: Any) -> bool | None:
+    """True/False for a geo-zone point ((lat, lon), "lat, lon" or "Place, Country"); None
+    when the text names no country."""
+    if isinstance(point, (list, tuple)) and len(point) == 2:
+        lat, lon = point
+    else:
+        text = str(point)
+        try:
+            lat, lon = (float(value) for value in text.split(","))
+        except ValueError:
+            if "," not in text:
+                return None
+            return text.rsplit(",", 1)[1].strip().casefold() in ("germany", "deutschland")
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return None
+    south, north, west, east = _GERMANY_BOX
+    return south <= lat <= north and west <= lon <= east
+
+
+def expensive_zone_hints(codeplug: Any) -> list[dict[str, Any]]:
+    """i18n.messages for each geo zone of `codeplug` whose radio coverage is computed here
+    rather than taken from the shipped DOK list, with what to do instead. Owner: warn in the
+    calculation and generation windows about computing-intensive zones, Germany (precomputed
+    OV cells) apart from abroad, and suggest an OV zone with neighbours instead of a geo zone.
+    OV/Distrikt zones off the shipped list are shipped_list_mismatches()' business."""
+    import config
+    import i18n
+
+    filters = dict(getattr(codeplug, "zone_filters", None) or {})
+    hints: list[dict[str, Any]] = []
+    for entry in filters.get("geo_zones") or []:
+        if not isinstance(entry, dict) or not entry.get("enabled", True):
+            continue
+        name = str(entry.get("name") or "?")
+        if config.zone_coverage_quality(filters, "geo", name) is None:
+            continue
+        located = {_point_in_germany(point) for point in entry.get("points") or []}
+        if located == {True}:
+            hints.append(i18n.message(
+                "Geo-Zone „{zone}“: Die Funkabdeckung wird selbst gerechnet; vorberechnet sind nur "
+                "OV-Zellen, die ganz darin liegen. Schneller: eine OV-Zone mit Nachbarschaft "
+                "(Tab „DOK-Zonen (Voronoi)“) - deren OV-Zellen sind vorberechnet.",
+                zone=name,
+            ))
+        elif True in located:
+            hints.append(i18n.message(
+                "Geo-Zone „{zone}“ (Deutschland und Ausland): Die Funkabdeckung wird selbst "
+                "gerechnet, im Ausland ohne jede Vorberechnung. Schneller: für den deutschen Teil "
+                "eine OV-Zone mit Nachbarschaft, für das Ausland ein kleinerer Radius.",
+                zone=name,
+            ))
+        else:
+            hints.append(i18n.message(
+                "Geo-Zone „{zone}“ (Ausland): Die Funkabdeckung wird ganz selbst gerechnet, dafür "
+                "gibt es keine Vorberechnung. Schneller: ein kleinerer Radius oder die Funkabdeckung "
+                "für diese Zone aus.",
+                zone=name,
+            ))
+    return hints
+
+
 def _project(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
     longitude_delta = (lon - origin_lon + 180.0) % 360.0 - 180.0
@@ -2293,6 +2360,61 @@ def _save_zone_result(path: Path, data: dict) -> None:
     os.replace(temporary, path)
 
 
+def _accepted_by_contained_parts(
+    area: Any, origin_lat: float, origin_lon: float,
+    parts: Sequence[Sequence[Sequence[tuple[float, float]]]],
+    candidates: Sequence[tuple[float, Any]], cache_dir: Path,
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
+    use_shipped: bool,
+) -> tuple[list[Any], int, str]:
+    """Candidates a part wholly inside `area` already reaches (select_repeaters_for_zone()'s
+    `contained_parts`): (accepted, how many of them only the shipped list knew, its date)."""
+    from shapely.geometry import Polygon
+
+    import dok_reachability
+
+    # A metre of slack: a cell sharing the zone's edge must not fail on rounding.
+    zone = area.buffer(1.0)
+    min_x, min_y, max_x, max_y = zone.bounds
+    reachable_own: set[str] = set()
+    reachable_shipped: set[str] = set()
+    as_of = ""
+    for part in parts:
+        normalized = _normalized_polygons(part)
+        projected = [
+            [_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon] for polygon in normalized
+        ]
+        xs = [x for polygon in projected for x, _y in polygon]
+        ys = [y for polygon in projected for _x, y in polygon]
+        if not xs or min(xs) < min_x or max(xs) > max_x or min(ys) < min_y or max(ys) > max_y:
+            continue
+        if not all(zone.contains(Polygon(polygon)) for polygon in projected):
+            continue
+        verdicts, _count = _load_zone_verdicts(_zone_verdict_cache_path(
+            cache_dir, normalized, repeater_station, radio_station, repeater_height_m,
+            radio_height_m, minimum_quality_percent,
+        ))
+        reachable_own.update(key for key, reachable in verdicts.items() if reachable)
+        if use_shipped:
+            shipped = dok_reachability.shipped_cell(zone_verdict_digest(
+                normalized, repeater_station, radio_station, repeater_height_m, radio_height_m,
+                minimum_quality_percent,
+            ))
+            if shipped is not None and shipped.reachable:
+                reachable_shipped.update(shipped.reachable)
+                as_of = max(as_of, shipped.as_of)
+    accepted: list[Any] = []
+    shipped_only = 0
+    for _distance, repeater in candidates:
+        if _repeater_key(repeater) in reachable_own:
+            accepted.append(repeater)
+        elif dok_reachability.repeater_band_key(repeater) in reachable_shipped:
+            accepted.append(repeater)
+            shipped_only += 1
+    return accepted, shipped_only, as_of if shipped_only else ""
+
+
 def select_repeaters_for_zone(
     zone_name: str,
     polygons: Sequence[Sequence[tuple[float, float]]],
@@ -2309,6 +2431,7 @@ def select_repeaters_for_zone(
     phase_progress: ProgressSink | None = None,
     cancel_event: threading.Event | None = None,
     use_shipped: bool = True,
+    contained_parts: Sequence[Sequence[Sequence[tuple[float, float]]]] = (),
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
 
@@ -2332,6 +2455,13 @@ def select_repeaters_for_zone(
     verdicts always win. A result using shipped verdicts is not saved as a whole-zone
     result, so a later list or an own computation is never hidden behind it. `use_shipped`
     False (the list's own build) ignores the list.
+
+    `contained_parts` (a geo zone: the OV cells): owner, "die Geo-Zonen sollten die
+    beinhalteten DOK-Zonen nutzen". A part lying wholly inside the zone has only support
+    cells the zone has too, so a repeater reaching it (own cached verdict or the shipped
+    list, same parameters) reaches the zone - accepted without computing. Only "reachable"
+    carries over; the zone has more cells, so "unreachable" is still checked here
+    (DECISIONS #576).
 
     `elevations` is shared, unwrapped, across every worker thread evaluating a candidate
     repeater in parallel below (see _coverage_worker_count()) - it must be safe to call
@@ -2532,6 +2662,27 @@ def select_repeaters_for_zone(
                     f"DOK list (as of {shipped.as_of}); {len(unknown_outside)} left to compute.",
                     level="DEBUG",
                 )
+    if unknown_outside and contained_parts:
+        from_parts, from_parts_shipped, parts_as_of = _accepted_by_contained_parts(
+            area, origin_lat, origin_lon, contained_parts, unknown_outside, Path(cache_dir),
+            repeater_station, radio_station, repeater_height_m, radio_height_m,
+            minimum_quality_percent, use_shipped,
+        )
+        if from_parts:
+            accepted_keys = {_repeater_key(repeater) for repeater in from_parts}
+            known_accepted.extend(from_parts)
+            unknown_outside = [
+                (distance, repeater) for distance, repeater in unknown_outside
+                if _repeater_key(repeater) not in accepted_keys
+            ]
+            # A shipped verdict keeps the whole result from being stored, as above.
+            shipped_count += from_parts_shipped
+            shipped_as_of = max(shipped_as_of, parts_as_of)
+            report(
+                f"Zone {zone_name}: {len(from_parts)} repeaters reachable from OV cells inside "
+                f"the zone ({from_parts_shipped} from the shipped DOK list); "
+                f"{len(unknown_outside)} left to compute.",
+            )
     if not unknown_outside:
         rejected_outside = [repeater for _distance, repeater in outside if repeater not in known_accepted]
         selected = sorted(
@@ -3137,6 +3288,7 @@ def select_repeaters_for_zone_parts(
     phase_progress: ProgressSink | None = None,
     cancel_event: threading.Event | None = None,
     use_shipped: bool = True,
+    contained_parts: Sequence[Sequence[Sequence[tuple[float, float]]]] = (),
 ) -> ZoneRepeaterResult:
     """A zone made of several parts (an OV with its neighbours, a Distrikt: OV cells), each
     computed - and cached - on its own, the result their union (DECISIONS #560).
@@ -3154,7 +3306,7 @@ def select_repeaters_for_zone_parts(
             name, polygons, repeaters, repeater_station, radio_station, repeater_height_m,
             radio_height_m, elevations, cache_dir, minimum_quality_percent=minimum_quality_percent,
             progress=progress, phase_progress=phase_progress, cancel_event=cancel_event,
-            use_shipped=use_shipped,
+            use_shipped=use_shipped, contained_parts=contained_parts,
         )
 
     if len(parts) <= 1:

@@ -877,8 +877,11 @@ is which, so you know when a wait is normal.
 
 **Slow (minutes, the first run hours), computed once and then cached:**
 
-- Geo-zones with radio coverage on: every geo-zone is its own area, nothing is shipped.
-  Changing its outline or waypoints computes it again.
+- Geo-zones with radio coverage on: every geo-zone is its own area. Repeaters an OV cell
+  lying wholly inside it already reaches (shipped list or your own result) are taken over;
+  the rest is computed. Changing its outline or waypoints computes it again. In Germany an
+  OV zone with neighbours is faster; abroad nothing is precomputed. The "Calculate
+  Channels" and generation windows name such zones and what to do instead.
 - OV and Distrikt zones with your own Radio Horizon settings (antenna height, power, cable,
   sensitivity, minimum quality) or per-codeplug device values: the shipped list does not
   apply. Each OV cell is computed once; neighbours and Distrikts then reuse it.

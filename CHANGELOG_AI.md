@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo-zones take over the repeaters that an OV cell lying wholly inside them already reaches
+  (shipped DOK list or an own result) instead of computing them again.
+- "Calculate Channels" and the generation window warn about computing-intensive geo-zones
+  and say what is faster: in Germany an OV zone with neighbours, abroad a smaller radius or
+  radio coverage off.
+- A restart after a program change merges the country repeater lists again only when code
+  the merge runs changed, not for every edited file.
 - General tab, data source access: each source has its own "Check" button in the table.
 - Open Repeater: after a refusal (daily quota of 30 requests used up, HTTP 429) a country
   waits a day instead of 6 hours. A shift given in kHz (Italy: 5000) is read as kHz - it

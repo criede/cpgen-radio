@@ -9756,3 +9756,27 @@ entry that says so instead (see #11).
      `openrepeater.RETRY_AFTER_FAILURE_S` (24 h). The API mixes units: Germany `offset`
      -7.6 (MHz), Italy 5000 (kHz); `openrepeater.offset_mhz()` reads 100 and more as kHz,
      100000 and more as Hz - no amateur repeater shift reaches 100 MHz.
+
+576. **A geo zone takes over what OV cells wholly inside it reach.** Owner: "die Geo-Zonen
+     sollten die beinhalteten DOK-Zonen nutzen". Exact under the acceptance rule (at least
+     one support cell reaches the quality): the H3 cells of an OV cell lying wholly inside
+     the zone are support cells of the zone too, so a repeater accepted for that cell - own
+     cached verdict or shipped list, same parameters - is accepted for the zone. Only
+     "reachable" carries over; the zone has more cells, so the rest is still computed.
+     `select_repeaters_for_zone(contained_parts=...)`, filled by `cpgen` with every OV cell
+     for geo zones. A shipped verdict keeps the whole-zone result unsaved, as in #561.
+
+577. **Computing-intensive zones are named in the calculation and generation windows.**
+     Owner: warn and say what to do instead, Germany (precomputed OV cells) apart from
+     abroad. `radiohorizon_zones.expensive_zone_hints()` names each enabled geo zone with
+     coverage: in Germany an OV zone with neighbours, abroad a smaller radius or coverage
+     off. Germany is read from the point text (country after the last comma) or a rough box
+     around coordinates - a hint, no geocoding. Information only, no button: which zones
+     to keep is the user's choice. OV/Distrikt zones off the shipped list stay with #571.
+
+578. **The merged-list code stamp covers only code the merge runs.** Owner: after a restart
+     every country was merged again. `_code_stamp()` hashed every `python/*.py`, so editing
+     the GUI or the Radio Horizon code invalidated all lists. Now the local import closure
+     of `repeaters` and `repeater_sources` (import lines, also inside functions; a regex,
+     since a full parse took 0.8 s), without `i18n`/`country_names` (display only). A
+     packaged build still uses its version.

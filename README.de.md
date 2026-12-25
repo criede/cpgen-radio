@@ -922,8 +922,12 @@ Liste sagt, was wohin gehört, damit man weiß, wann Warten normal ist.
 
 **Langsam (Minuten, beim ersten Mal Stunden), einmal gerechnet und dann gespeichert:**
 
-- Geo-Zonen mit Funkabdeckung an: Jede Geo-Zone ist eine eigene Fläche, nichts davon wird
-  mitgeliefert. Umriss oder Wegpunkte ändern rechnet sie neu.
+- Geo-Zonen mit Funkabdeckung an: Jede Geo-Zone ist eine eigene Fläche. Relais, die eine
+  ganz darin liegende OV-Zelle schon erreicht (mitgelieferte Liste oder eigenes Ergebnis),
+  werden übernommen; der Rest wird gerechnet. Umriss oder Wegpunkte ändern rechnet sie neu.
+  In Deutschland ist eine OV-Zone mit Nachbarschaft schneller, im Ausland ist nichts
+  vorberechnet. Die Fenster „Kanäle berechnen“ und Generieren nennen solche Zonen und was
+  man stattdessen tun kann.
 - OV- und Distrikt-Zonen mit eigenen Radio-Horizon-Einstellungen (Antennenhöhe, Leistung,
   Kabel, Empfindlichkeit, Mindestqualität) oder Gerätewerten je Codeplug: Die mitgelieferte
   Liste gilt dann nicht. Jede OV-Zelle wird einmal gerechnet; Nachbarn und Distrikte nutzen

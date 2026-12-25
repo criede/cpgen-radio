@@ -290,6 +290,14 @@ _CATALOG_EN: dict[str, str] = {
     "▶ Codeplug generieren": "▶ Generate Codeplug",
     "Prüfen": "Check",
     "Nur diese Datenquelle live prüfen.": "Check only this data source live.",
+    "⏱️ Rechenintensive Zonen bei {codeplug}:":
+        "⏱️ Computing-intensive zones in {codeplug}:",
+    "Geo-Zone „{zone}“: Die Funkabdeckung wird selbst gerechnet; vorberechnet sind nur OV-Zellen, die ganz darin liegen. Schneller: eine OV-Zone mit Nachbarschaft (Tab „DOK-Zonen (Voronoi)“) - deren OV-Zellen sind vorberechnet.":
+        "Geo-zone \"{zone}\": its radio coverage is computed here; only OV cells lying wholly inside it are precomputed. Faster: an OV zone with neighbours (tab \"DOK zones (Voronoi)\") - its OV cells are precomputed.",
+    "Geo-Zone „{zone}“ (Deutschland und Ausland): Die Funkabdeckung wird selbst gerechnet, im Ausland ohne jede Vorberechnung. Schneller: für den deutschen Teil eine OV-Zone mit Nachbarschaft, für das Ausland ein kleinerer Radius.":
+        "Geo-zone \"{zone}\" (Germany and abroad): its radio coverage is computed here, abroad without any precomputation. Faster: an OV zone with neighbours for the German part, a smaller radius abroad.",
+    "Geo-Zone „{zone}“ (Ausland): Die Funkabdeckung wird ganz selbst gerechnet, dafür gibt es keine Vorberechnung. Schneller: ein kleinerer Radius oder die Funkabdeckung für diese Zone aus.":
+        "Geo-zone \"{zone}\" (abroad): its radio coverage is computed entirely here, there is no precomputation for it. Faster: a smaller radius, or radio coverage off for this zone.",
     "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",

@@ -623,10 +623,40 @@ def _code_stamp() -> str:
         return config.APP_VERSION
     digest = hashlib.sha256()
     here = Path(__file__).resolve().parent
-    for path in sorted([*here.glob("*.py"), *(here.parent / "data").glob("*.yaml")]):
+    modules = [here / f"{name}.py" for name in sorted(_merge_module_closure(here))]
+    for path in [*modules, *sorted((here.parent / "data").glob("*.yaml"))]:
         digest.update(path.name.encode("utf-8"))
         digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+_IMPORT_LINE = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)[ \t]+import\b|import[ \t]+([\w, \t]+))", re.MULTILINE)
+# Display texts only - an edited translation must not merge every country again.
+_CODE_STAMP_IGNORED = frozenset({"i18n", "country_names"})
+
+
+def _merge_module_closure(here: Path) -> set[str]:
+    """This module, the source registry and every local module they import (also inside
+    functions), transitively. Owner: after a restart every country was merged again
+    because any edited file - the GUI, the Radio Horizon code - changed the stamp; only code
+    the merge can run should (DECISIONS #578)."""
+    local = {path.stem for path in here.glob("*.py")}
+    seen: set[str] = set()
+    todo = ["repeaters", "repeater_sources"]
+    while todo:
+        name = todo.pop()
+        if name in seen or name in _CODE_STAMP_IGNORED:
+            continue
+        seen.add(name)
+        try:
+            text = (here / f"{name}.py").read_text(encoding="utf-8-sig")
+        except OSError:
+            continue
+        # Import lines only, not a full parse (ast over codeplug.py/config.py took ~0.8 s);
+        # a stray match only adds a file to the stamp, never drops one.
+        for match in _IMPORT_LINE.finditer(text):
+            todo += [module for module in re.split(r"[\s,]+", match.group(1) or match.group(2)) if module in local]
+    return seen
 
 
 def _store_merged(path: Path, merged: list[Repeater]) -> None:

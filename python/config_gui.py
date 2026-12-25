@@ -11121,6 +11121,40 @@ def _radio_mismatch_entries(cpgen_config, codeplugs) -> list[tuple[str, list]]:
     return entries
 
 
+def _expensive_zone_entries(codeplugs) -> list[tuple[str, list]]:
+    """(codeplug name, radiohorizon_zones.expensive_zone_hints()) per codeplug with any."""
+    import radiohorizon_zones
+
+    entries = []
+    for codeplug in codeplugs:
+        found = radiohorizon_zones.expensive_zone_hints(codeplug)
+        if found:
+            entries.append((f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}", found))
+    return entries
+
+
+class _ExpensiveZonesBanner(QFrame):
+    """Owner: in the calculation and generation windows a warning about computing-intensive
+    zones and what to do instead (radiohorizon_zones.expensive_zone_hints(), DECISIONS #577).
+    Information only - which zones to keep is the user's choice."""
+
+    def __init__(self, entries: list[tuple[str, list]], parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(
+            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
+            "QLabel { border: none; color: #3b2f00; }"
+        )
+        lines = [
+            tr("⏱️ Rechenintensive Zonen bei {codeplug}:").format(codeplug=name)
+            + "\n" + "\n".join("• " + i18n.render(hint) for hint in found)
+            for name, found in entries
+        ]
+        self.label = QLabel("\n".join(lines))
+        self.label.setWordWrap(True)
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label, 1)
+
+
 class _NonstandardRadioBanner(QFrame):
     """Owner: in the calculation and generation windows, not only in the log, a warning when
     a codeplug's Radio Horizon parameters keep the shipped DOK list from being used, and a
@@ -11220,9 +11254,13 @@ class _ChannelCalculationLogDialog(QDialog):
         bottom.addWidget(self.close_btn)
         layout.addLayout(bottom)
 
-    def show_radio_warning(self, entries: list[tuple[str, list]]) -> None:
+    def show_radio_warning(self, entries: list[tuple[str, list]], expensive: "list[tuple[str, list]] | None" = None) -> None:
         layout = self.layout()
-        if entries and isinstance(layout, QVBoxLayout):
+        if not isinstance(layout, QVBoxLayout):
+            return
+        if expensive:
+            layout.insertWidget(0, _ExpensiveZonesBanner(list(expensive), self))
+        if entries:
             layout.insertWidget(0, _NonstandardRadioBanner(entries, self, self._restart_with_defaults))
 
     def _restart_with_defaults(self, main_window) -> None:
@@ -11867,7 +11905,9 @@ class CodeplugChannelsMapPanel(QWidget):
         log_dialog = _ChannelCalculationLogDialog(
             tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
         )
-        log_dialog.show_radio_warning(_radio_mismatch_entries(cpgen_config, [codeplug]))
+        log_dialog.show_radio_warning(
+            _radio_mismatch_entries(cpgen_config, [codeplug]), _expensive_zone_entries([codeplug]),
+        )
         log_dialog.show()
         self._progress_dialog = log_dialog
         self._worker.progress.connect(log_dialog.append_text)
@@ -21674,8 +21714,11 @@ class GenerationDialog(QDialog):
             QTimer.singleShot(0, start)
 
     @staticmethod
-    def _radio_warning_entries(config_path: Path | None, ignore_overrides: bool, only: str | None) -> list:
-        """From the saved config this run generates from - a broken file is the run's own error."""
+    def _radio_warning_entries(
+        config_path: Path | None, ignore_overrides: bool, only: str | None,
+    ) -> tuple[list, list]:
+        """(radio mismatches, expensive zones) from the saved config this run generates
+        from - a broken file is the run's own error."""
         import config as config_module
 
         try:
@@ -21684,9 +21727,9 @@ class GenerationDialog(QDialog):
                 codeplug for _backend, codeplug in cpgen_config.codeplugs(ignore_overrides=ignore_overrides)
                 if only is None or f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}" == only
             ]
-            return _radio_mismatch_entries(cpgen_config, codeplugs)
+            return _radio_mismatch_entries(cpgen_config, codeplugs), _expensive_zone_entries(codeplugs)
         except Exception:  # noqa: BLE001 - only a hint; generation reports real problems
-            return []
+            return [], []
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
@@ -21759,9 +21802,11 @@ class GenerationDialog(QDialog):
         bottom.addWidget(self.ok_btn)
 
         layout = QVBoxLayout(self)
-        entries = self._radio_warning_entries(config_path, ignore_codeplug_overrides, only)
+        entries, expensive = self._radio_warning_entries(config_path, ignore_codeplug_overrides, only)
         if entries:
             layout.addWidget(_NonstandardRadioBanner(entries, self, self._restart_with_defaults))
+        if expensive:
+            layout.addWidget(_ExpensiveZonesBanner(expensive, self))
         self.zone_bars = ZoneProgressWidget()
         layout.addWidget(self.zone_bars)
         layout.addWidget(self.stack)
