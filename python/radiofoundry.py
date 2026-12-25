@@ -104,10 +104,9 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # The board's openfw_eeprom (physical flash address of the codeplug image), None = no
     # board in the RadioFoundry source yet, so nothing to program over the cable.
     cps_offset: int | None = 0
-    # C4FM (YSF) on top of OpenGD77's FM/DMR (module docstring), only when the codeplug's
-    # mode filter names it (codeplug._build_channels()).
+    # C4FM (YSF) on top of OpenGD77's FM/DMR (module docstring), by default since full DOK
+    # zones are cut instead of refused (DECISIONS #603).
     modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM"})
-    opt_in_modes: frozenset[str] = frozenset({"C4FM"})
     # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
     aprs_send_via: bool = True
 

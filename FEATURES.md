@@ -49,14 +49,13 @@ codeplug first, then "Open File" with the YAML, check and write.
   both, default analog), set by cpgen's transfer. Over DMR the destination is BrandMeister's
   APRS talkgroup from the APRS talkgroups tab, or without an entry the gateway of the
   callsign's country (262999 in Germany; the firmware's own default is the US 310999).
-- C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM when the
-  codeplug's mode filter names it (Zones > modes: FM, DMR and C4FM); without a filter there
-  is none, so an existing codeplug keeps its size. The open-firmware record knows FM and DMR
+- C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM (a mode
+  filter without C4FM leaves them out). The open-firmware record knows FM and DMR
   only: the YAML carries the firmware's stand-in, a receive-only DMR channel, and cpgen's own
   transfer adds the channel tag that makes it C4FM (in the codeplug's settings area), plus
   the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
-  repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: on the
-  owner's GD-88 three OV zones went past 80 channels.
+  repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
+  geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
 - No CSV files: RadioFoundry's own CSV columns are not documented and its import removes
@@ -389,8 +388,8 @@ recalculation during later codeplug generation.
 Generated GEO, DOK-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
 Zones tab configures the minimum reciprocal quality (default 50%); a repeater counts as
-reachable once one H3 cell of the zone reaches it in both directions (coarse cells first,
-their finer children only where needed). These defaults can be overridden per codeplug;
+reachable once one H3 cell of the zone reaches it in both directions (nearest cells
+first). These defaults can be overridden per codeplug;
 the candidate search distance is deliberately fixed at 350 km. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.

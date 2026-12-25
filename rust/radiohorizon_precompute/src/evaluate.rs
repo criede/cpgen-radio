@@ -2,8 +2,8 @@
 //! `python/radiohorizon_zones.py`'s `_evaluate_candidate_inner()`: per candidate, read the
 //! already-computed path losses (the `radiohorizon-path-loss` cache the prewarm just filled),
 //! turn them into link quality in both directions and decide whether at least one support cell
-//! reaches the minimum quality - coarse cells first (in chunks, stopping at the first chunk
-//! with a hit), only if none does the fine cells. Nothing is computed here, only read.
+//! reaches the minimum quality - the plan's cells nearest first, in chunks, stopping at the
+//! first chunk with a hit. Nothing is computed here, only read.
 //!
 //! Python ships everything as plain numbers (candidate plans as cell ids/indices, link-budget
 //! constants) and gets one verdict line per candidate back. A path loss that is missing from the
@@ -40,9 +40,7 @@ struct EvalCandidate {
     /// Index into `support_cell_ids` (kind "nearest").
     #[serde(default)]
     nearest: Option<usize>,
-    /// The plan's fine cells as indices into `support_cell_ids`, nearest first (kind "full").
-    /// The coarse cells and the refinement order follow from `support_parents`, see
-    /// `coarse_and_refine_cells()`.
+    /// The plan's cells as indices into `support_cell_ids`, nearest first (kind "full").
     #[serde(default)]
     fine: Vec<usize>,
 }
@@ -71,8 +69,6 @@ struct EvalRequest {
     repeater_rx_sensitivity_dbm: f64,
     /// Every support cell id once - candidates refer to them by index (keeps the request small).
     support_cell_ids: Vec<String>,
-    /// Coarse (H3-7) parent id of each support cell, parallel to `support_cell_ids`.
-    support_parents: Vec<String>,
     candidates: Vec<EvalCandidate>,
 }
 
@@ -150,28 +146,6 @@ fn evaluate_cells<'a>(
     CellsOutcome::Checked { evaluated, reachable: false }
 }
 
-/// The coarse cells of a plan (its fine cells' parents, in order of first appearance while
-/// walking the fine cells nearest-first) and the refinement order (each coarse cell's children,
-/// coarse cell by coarse cell, nearest first inside) - exactly what `_plan_candidate_cells()`
-/// builds as `coarse_cells` / `parent_children`.
-fn coarse_and_refine_cells<'a>(
-    request: &'a EvalRequest, fine: &[usize],
-) -> (Vec<&'a str>, Vec<&'a str>) {
-    let mut slot_by_parent: HashMap<&str, usize> = HashMap::new();
-    let mut coarse: Vec<&str> = Vec::new();
-    let mut children: Vec<Vec<&str>> = Vec::new();
-    for &index in fine {
-        let parent = request.support_parents[index].as_str();
-        let slot = *slot_by_parent.entry(parent).or_insert_with(|| {
-            coarse.push(parent);
-            children.push(Vec::new());
-            coarse.len() - 1
-        });
-        children[slot].push(request.support_cell_ids[index].as_str());
-    }
-    (coarse, children.into_iter().flatten().collect())
-}
-
 fn now_seconds() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
@@ -206,8 +180,7 @@ fn evaluate_candidate(request: &EvalRequest, candidate: &EvalCandidate, now: f64
     match candidate.kind.as_str() {
         "none" => json!({
             "event": "eval", "id": candidate.id, "status": "ok", "reachable": false,
-            "cached": 0, "coarse_evaluated": 0, "coarse_total": 0,
-            "refinement_count": 0, "refine_total": 0
+            "cached": 0, "evaluated": 0, "total": 0
         }),
         "nearest" => {
             let cell = candidate
@@ -218,39 +191,24 @@ fn evaluate_candidate(request: &EvalRequest, candidate: &EvalCandidate, now: f64
             match losses.get(&cell, now, request) {
                 Lookup::Loss(_) => json!({
                     "event": "eval", "id": candidate.id, "status": "ok", "reachable": false,
-                    "cached": 1, "coarse_evaluated": 0, "coarse_total": 0,
-                    "refinement_count": 0, "refine_total": 0
+                    "cached": 1, "evaluated": 0, "total": 0
                 }),
                 Lookup::Missing => missing(cell),
             }
         }
         _ => {
-            let (coarse_cells, fine_cells) = coarse_and_refine_cells(request, &candidate.fine);
-            let coarse = match evaluate_cells(request, &losses, &coarse_cells, now) {
-                CellsOutcome::Missing(cell) => return missing(cell),
-                CellsOutcome::Checked { evaluated, reachable } => (evaluated, reachable),
-            };
-            let mut evaluated_total = coarse.0;
-            let mut refinement_count = 0;
-            let mut refine_total = 0;
-            let mut reachable = coarse.1;
-            if !reachable {
-                refine_total = fine_cells.len();
-                match evaluate_cells(request, &losses, &fine_cells, now) {
-                    CellsOutcome::Missing(cell) => return missing(cell),
-                    CellsOutcome::Checked { evaluated, reachable: fine_reachable } => {
-                        refinement_count = evaluated;
-                        reachable = fine_reachable;
-                        evaluated_total += evaluated;
-                    }
-                }
+            let cells: Vec<&str> = candidate
+                .fine
+                .iter()
+                .map(|&index| request.support_cell_ids[index].as_str())
+                .collect();
+            match evaluate_cells(request, &losses, &cells, now) {
+                CellsOutcome::Missing(cell) => missing(cell),
+                CellsOutcome::Checked { evaluated, reachable } => json!({
+                    "event": "eval", "id": candidate.id, "status": "ok", "reachable": reachable,
+                    "cached": evaluated, "evaluated": evaluated, "total": cells.len()
+                }),
             }
-            json!({
-                "event": "eval", "id": candidate.id, "status": "ok", "reachable": reachable,
-                "cached": evaluated_total, "coarse_evaluated": coarse.0,
-                "coarse_total": coarse_cells.len(),
-                "refinement_count": refinement_count, "refine_total": refine_total
-            })
         }
     }
 }

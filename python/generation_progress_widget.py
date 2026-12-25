@@ -232,7 +232,7 @@ class ZoneProgressWidget(QWidget):
             self.started.setdefault(phase, time.monotonic())
         # "preparation" (pure repeater discovery, no cache lookups at all) always passes
         # 0/0 here, shown as a static "n/a" rather than a fabricated number - same as any
-        # other phase before its own first real lookup. "prewarm1"/"prewarm2" and
+        # other phase before its own first real lookup. "prewarm" and
         # "reachability" all pass real counts: radiohorizon_zones.py's _prewarm_via_rust()
         # pre-checks each cell against its own already-loaded path-loss cache before
         # handing the (unfiltered) job to Rust, purely for this reporting - it never

@@ -9574,10 +9574,8 @@ class ZonesEditor(QWidget):
         self.coverage_min_quality_percent.setToolTip(tr(
             "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss.\n\n"
             "Ein Relais gilt als erreichbar, sobald mindestens eine H3-Zelle der Zone diese "
-            "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. Zuerst "
-            "wird pro Relais grob geprüft (große H3-Zellen); reicht keine davon aus, werden "
-            "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
-            "geprüft wurden."
+            "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. "
+            "Geprüft werden die Zellen der Zone, die nächstgelegene zuerst."
         ))
         coverage_box = _CollapsibleGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
         coverage_form = QWidget()

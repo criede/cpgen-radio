@@ -430,16 +430,12 @@ _CATALOG_EN: dict[str, str] = {
         "outside their own boundary - regardless of the thresholds below.",
     "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss.\n\n"
     "Ein Relais gilt als erreichbar, sobald mindestens eine H3-Zelle der Zone diese "
-    "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. Zuerst "
-    "wird pro Relais grob geprüft (große H3-Zellen); reicht keine davon aus, werden "
-    "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
-    "geprüft wurden.":
+    "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. "
+    "Geprüft werden die Zellen der Zone, die nächstgelegene zuerst.":
         "Minimum quality an external repeater must reach on both uplink and downlink.\n\n"
         "A repeater counts as reachable the moment at least one H3 cell of the zone "
         "reaches this quality in both directions - there is no minimum area anymore. "
-        "Every repeater is first checked coarsely (large H3 cells); if none of those "
-        "suffice, their smaller sub-cells are checked individually until one suffices "
-        "or all have been checked.",
+        "The zone's cells are checked nearest first.",
     "Funkabdeckung außerhalb der Zonengrenzen": "Radio coverage outside zone boundaries",
     "Mindestqualität Up-/Downlink:": "Minimum quality up-/downlink:",
     "Alphabetische Länder-/Präfix-Zonen generieren": "Generate alphabetical country/prefix zones",
@@ -2356,10 +2352,8 @@ _CATALOG_EN: dict[str, str] = {
         'Find repeaters in range',
     'Rechenaufträge vorbereiten':
         'Prepare calculation jobs',
-    'Ausbreitungsrechnung grob':
-        'Propagation calculation, coarse',
-    'Ausbreitungsrechnung fein':
-        'Propagation calculation, fine',
+    'Ausbreitungsrechnung':
+        'Propagation calculation',
     'Erreichbarkeitsprüfung':
         'Reachability check',
     'PDF-Dokumentation':

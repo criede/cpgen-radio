@@ -2327,11 +2327,9 @@ def _build_channels(
     - a frequency outside the device's actual RF range isn't just unhelpful like an
     unsupported mode, it can make a real CPS reject the whole import."""
     device_modes = set(model.modes)
-    # A mode in model.opt_in_modes comes only when the filter names it: RadioFoundry's C4FM
-    # adds a channel per C4FM repeater, and on by default it pushed the owner's GD-88 DOK
-    # zones past 80 channels (86) - an update must not break a codeplug that generated before.
-    allowed_modes = (set(modes_filter) & device_modes) if modes_filter else (
-        device_modes - set(getattr(model, "opt_in_modes", ())))
+    # No opt-in modes any more (DECISIONS #603): RadioFoundry's C4FM once had to be named in
+    # the filter because it pushed full DOK zones into a refusal; those are cut now.
+    allowed_modes = (set(modes_filter) & device_modes) if modes_filter else device_modes
     channels = []
     for repeater in repeaters:
         if not repeater_supported_by_model(model, repeater):

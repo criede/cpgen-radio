@@ -1384,7 +1384,7 @@ records therefore never trigger terrain attenuation work for a codeplug that can
 These mappings alter membership only, never the stored or displayed zone polygons.
 
 The two cheap gates above (nearest-cell horizon check, per-cell free-space-loss-vs-link-
-budget bound) and the coarse-cell H3 parent aggregation are one shared function,
+budget bound) and the resulting fine-cell list are one shared function,
 `radiohorizon_zones._plan_candidate_cells()` - both `_evaluate_candidate_inner()` (the real
 per-candidate loop) and the Rust cache-prewarm bridge below call it, so they can never
 independently drift out of sync about what a candidate needs (an earlier version
@@ -1395,7 +1395,7 @@ codeplug/zone identity and completed/total coverage-zone counts. `cpgen` plans t
 coverage jobs before running them, then forwards callbacks through both GUI workers as
 one JSON object per signal. Both dialogs use `ZoneProgressWidget`; percentages and ETA
 derive from completed work and elapsed time, with unknown ETA before measurable progress.
-Preparation is separate from Prewarm 1: it starts during grid/DEM setup and reports
+Preparation is separate from the prewarm: it starts during grid/DEM setup and reports
 completed candidate plans once their total is known. The overall ETA uses accumulated
 time and count of completed non-cache zones supplied by `cpgen`, excluding whole-zone
 cache-hit durations and counts, plus zones without support points or external candidates.
@@ -1419,11 +1419,10 @@ repeater-API logic stays in Python; the Rust binary only ever receives JSONL pro
 containing already-resolved coordinates and H3 index strings (see
 `rust/radiohorizon_precompute/src/protocol.rs`) and writes the exact same on-disk cache format
 `select_repeaters_for_zone()` already reads. `radiohorizon_zones._prewarm_via_rust()` calls
-it, best-effort, right before the real per-candidate loop starts: two invocations, mirroring
-that loop's own coarse-then-fine adaptive shape - `_plan_candidate_cells()`'s coarse cells
-(and gate-1 nearest cells) first, then only the fine children of whichever coarse cells come
-back "undecided" after reading stage 1's own results back, never every fine cell
-unconditionally. Missing Rust binary, a failed worker request, or any other error here is caught
+it, best-effort, right before the real per-candidate loop starts: one invocation with every
+gate-1 nearest cell and every not yet cached cell of each candidate's
+`_plan_candidate_cells()` list - all of them, since the coverage share counts every cell
+(a former coarse H3-7 pass that refined only on failure is gone, DECISIONS #602). Missing Rust binary, a failed worker request, or any other error here is caught
 and logged, never fatal to THIS function - but Python itself never computes a link's path
 loss (see `radiohorizon_zones.MissingPathLossCacheError`'s own docstring, and the git
 history for why the two independent physics implementations this used to allow were

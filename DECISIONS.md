@@ -10062,3 +10062,23 @@ entry that says so instead (see #11).
      APRS-Frequenzen als Kanal anlegen": the PDF listed the channel while the files had none.
      The PDF now prints a note below every table holding such a channel (snapshot row flag
      `aprs_listen_only`). The VR-N76 still drops them for its fixed APRS slot.
+
+602. The coarse H3-7 pass of the zone reachability check is gone (owner: "wenn wir sowieso die
+     von einem relais abgedeckte fläche in der Zone brauchen, können wir dann gleich fein
+     rechnen und den grobschritt komplett eliminieren?"). It overturns the earlier "Wenn im
+     grossem sechseck erreichbar, dann ok. Sonst dies grossen sechsecke auf die nächste
+     stufe verkleinern.": the coverage share (#596) needs every fine cell's path loss
+     anyway, and a coarse cell's centre could lie outside the zone and accept a repeater no
+     zone cell reaches. `_plan_candidate_cells()` returns the fine cells nearest first;
+     Python and Rust (`--evaluate`) stop at the first reaching one; the prewarm is one Rust
+     run over every uncached plan cell (progress phase "prewarm", "Ausbreitungsrechnung").
+     The plan cache digest keeps `"coarse_h3_resolution": 7` as a literal, because the
+     stored plans (fine indices only) did not change and replanning costs about a second per
+     candidate. Verdict caches and the shipped DOK list are not invalidated: they were made
+     with the coarse rule and stay until the next rebuild, since recomputing them all costs
+     hours.
+
+603. RadioFoundry generates C4FM channels by default; the `opt_in_modes` mechanism (its only
+     user) is gone. It existed because C4FM pushed the owner's GD-88 DOK zones past 80
+     channels, which refused the generation; full DOK zones are cut by coverage share since
+     #596, so that reason is gone (owner chose "Standard an").

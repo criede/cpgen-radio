@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry codeplugs get C4FM channels by default; a full zone is cut by coverage share
+  instead of needing C4FM named in the mode filter.
+
 - Radios without analog APRS (Hytera, RadioFoundry MD-380/RT3) keep the band plan's APRS
   channel as a listening channel; the PDF notes below the table that the radio itself sends
   no position reports and decodes no APRS.
