@@ -416,6 +416,7 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
     - GEO-Zone
     - OV-Zone
 - [ ] Define the behavior when a waypoint zone leaves a country and later re-enters it.
+  Owner 2026-12-25: one segment per pass, in route order (DE-1, AT, DE-2).
 
 ## License-Free Zones (PMR/Freenet/LPD/Marine)
 
@@ -507,7 +508,7 @@ Ground work:
 - [ ] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
   and Finland, so one original can count twice in frequency and status majorities. Mark
   such sources per country as non-voting copies.
-- [ ] repeatermap.de mode details (researched 2026-12-21, owner decision pending). The
+- [ ] repeatermap.de mode details (researched 2026-12-21; owner 2026-12-25: postponed). The
   token API `api/v1/repeaters.php` returns only `id`, `call`, `locator`, `mode`, `rx`, `tx`,
   `remarks`, `qth`, `url`, `lat`, `lon` (the cache keeps the raw records, qdmr reads the same
   subset). The web map loads `api/v1/map.php?bounds=N,E,S,W` (optional `modes`, `bands`,
@@ -556,7 +557,8 @@ Sources, in suggested order:
   D-Star link state, online status. Undocumented, no terms - ask DF6AX. Since it partly
   repeats sources cpgen already has, the conflict tab must not count it as an independent
   vote for those fields.
-- [ ] **12db.de (Germany).** Documented JSON API without key, best record quality (output,
+- [ ] **12db.de (Germany)** (owner 2026-12-25: postponed, like DL3EL, until the operators
+  are asked). Documented JSON API without key, best record quality (output,
   input, shift, CTCSS with direction, DCS, CC, 1750 Hz, per-record source list). Terms forbid
   mirroring the whole database (only per-query use, max 120 req/min, cache 1 h) - ask the
   operator before a full pull. Usable now as a per-zone lookup (`/nearby?lat=&lon=`) for geo
@@ -645,10 +647,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] Order: 1. AnyTone 878/868/578; 2. OpenGD77 (GD-77 family, then STM32); 3. TM-D700,
   IC-705, GT-5R, FT-818; 4. FT3D, TK11, IC-E92D, DJ-G7, GD-73; 5. waiting: GD-88, Retevis A3,
   D890UV; 6. Hytera stays on CPS automation.
-- [ ] Owner decisions open: (1) AnyTone direct USB vs CPS remote control (or remote first);
-  (2) `dmrconf` (qdmr CLI on cpgen's qdmr YAML) as an interim route; (3) which test radios
-  are available - no write access without a real-radio test; (4) analog radios without zones
-  need a device model with verified limits first (the "Bands and Radios" items).
+- [x] Owner decisions (2026-12-25): (1) AnyTone programming postponed (neither direct USB
+  nor CPS remote control for now); (2) no `dmrconf` route; (3) write tests allowed on the
+  GD-77 family (MK22) only - analog radios postponed; (4) new radios postponed (no
+  verified formats/limits yet).
 
 ## Owner requests 2026-12-25 (radio features)
 
@@ -1606,4 +1608,4 @@ Findings of the security review (DECISIONS #518):
 
 - [x] About menu with an update feature: check GitHub on application startup and on request for a new version, then offer download and installation.
 - [x] Show the roadmap in the About menu (Hilfe > Roadmap shows this file).
-- [ ] Publish documentation in the GitHub wiki and include it as a PDF; make both available from the About menu.
+- [x] ~~Publish documentation in the GitHub wiki and as a PDF~~ - owner 2026-12-25: "wir bleiben beim readme"; the Hilfe menu already shows the bundled Markdown files.
