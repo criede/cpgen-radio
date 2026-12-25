@@ -90,7 +90,9 @@ cpgen-config.yaml
       |                 output - see hytera.py's/vgc.py's own module docstrings; or
       |                 radiofoundry.RadioFoundry.build_codeplug(), which builds OpenGD77's
       |                 tables and keeps only their qdmr.build_document() YAML for the
-      |                 RadioFoundry Codeplug Editor) - manufacturer-specific: turns
+      |                 RadioFoundry Codeplug Editor; radiofoundry_image/_cps write that YAML
+      |                 into the radio's open-firmware image over USB or cable, from the GUI) -
+      |                 manufacturer-specific: turns
       |                 codeplug.channels/.zones/... into the actual CSV/LST file contents
       |                 (codeplug.files)
       v

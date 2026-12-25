@@ -1,0 +1,316 @@
+"""The RadioFoundry codeplug as the radio stores it: cpgen's qdmr YAML written into the
+open-firmware codeplug image (RadioFoundry docs/spec/open-firmware-cps.md, section 7).
+
+The radio's CPS shim (core/cps/cps_openfw.c) speaks the open-firmware CPS protocol and keeps
+its codeplug in that image, so a transfer is: read the radio's image, write cpgen's records
+into it here, write the changed sectors back (radiofoundry_cps.py). Everything cpgen does not
+own - calibration, the radio's own settings block, VFOs, boot melody, key assignment, the
+codeplug settings area at 0xE000 - stays exactly as read.
+
+What cpgen owns is replaced as a whole: every channel, zone, contact, RX group list and APRS
+configuration. A generator has no notion of "the user's other channels", and the in-use
+bitmaps make a leftover record invisible anyway. Channel records start from the web editor's
+blank record (site/static/js/codeplug/records.js blankChannel()), not from the old record at
+that number: numbers shift between generations, and an old record's vendor bytes belong to a
+different channel.
+
+Addresses here are image addresses: the EEPROM image at 0, the flash image at +0x20000 - the
+layout cps_client.py and the web editor keep in their .bin files. A radio whose codeplug sits
+elsewhere in its data flash adds its offset on the wire only (radiofoundry_cps.py).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+IMAGE_SIZE = 0x120000
+SECTOR = 0x1000
+FLASH = 0x20000  # the flash image's start in the image file (the STM32 "128 KB offset")
+
+# The regions a transfer reads and writes: EEPROM image parts 1 and 2 and the flash codeplug
+# (open-firmware-cps.md 7.1, the ones qdmr transfers). Not the custom data (boot melody,
+# satellites) and not the codeplug settings area (keyed settings, the radio keeps its own).
+REGIONS = ((0x00080, 0x06060), (0x07500, 0x0B000), (0x9B000, 0xAEE60))
+
+GENERAL = 0x00E0
+APRS_BASE = 0x1588
+APRS_SIZE = 0x40
+APRS_COUNT = 8
+APRS_MAGIC = 0x4153
+BANK0 = 0x3780
+BANK1 = FLASH + 0x7B1B0
+CHANNEL_SIZE = 56
+CHANNELS_PER_BANK = 128
+BANK_STRIDE = 16 + CHANNELS_PER_BANK * CHANNEL_SIZE
+LUCZ = 0x6000
+BOOT_TEXT = 0x7540
+VFO_A = (0x7590, 0x7590 + CHANNEL_SIZE)
+ZONE_BITMAP = 0x8010
+ZONE_DATA = 0x8030
+ZONE_RECORD = 0xB0
+CONTACTS = FLASH + 0x87620
+CONTACT_SIZE = 24
+LIST_COUNTS = FLASH + 0x8D620
+LISTS = FLASH + 0x8D6A0
+LIST_SIZE = 80
+
+MAX_CHANNELS = 1024
+MAX_ZONES = 68
+MAX_ZONE_CHANNELS = 80
+MAX_CONTACTS = 1024
+MAX_LISTS = 76
+MAX_LIST_CONTACTS = 32
+
+# qdmr's power names and the bytes its encoder writes for them (records.js POWER_NAMES).
+POWER_BYTES = {"Min": 1, "Low": 3, "Mid": 6, "High": 9, "Max": 10}
+CALL_TYPES = {"GroupCall": 0, "PrivateCall": 1, "AllCall": 2}
+
+
+class RadioFoundryImageError(ValueError):
+    """The YAML cannot be written into the image (too many records, a broken reference)."""
+
+
+def blank_image() -> bytearray:
+    return bytearray(b"\xff" * IMAGE_SIZE)
+
+
+def _bcd(value: int, digits: int) -> int:
+    word = 0
+    for index in range(digits):
+        word |= (value % 10) << (4 * index)
+        value //= 10
+    return word
+
+
+def _put_frequency(record: bytearray, offset: int, hz: int) -> None:
+    record[offset:offset + 4] = _bcd(round(hz / 10), 8).to_bytes(4, "little")
+
+
+def _put_bcd_id(record: bytearray, offset: int, number: int) -> None:
+    record[offset:offset + 4] = _bcd(number, 8).to_bytes(4, "big")
+
+
+def _put_name(record: bytearray, offset: int, size: int, text: str) -> None:
+    raw = str(text).encode("latin-1", "replace")[:size]
+    record[offset:offset + size] = raw + b"\xff" * (size - len(raw))
+
+
+def _tone_word(tone: Any) -> int:
+    """open-firmware-cps.md 7.3.3: CTCSS as BCD tenths of Hz; DCS with bit 15, bit 14 inverted,
+    the octal digits written as hex digits. qdmr writes {ctcss: 88.5} / {dcs: -754}."""
+    if not isinstance(tone, dict):
+        return 0xFFFF
+    if "ctcss" in tone:
+        return _bcd(round(float(str(tone["ctcss"]).split()[0]) * 10), 4)
+    if "dcs" in tone:
+        code = int(tone["dcs"])
+        return 0x8000 | (0x4000 if code < 0 else 0) | int(str(abs(code)), 16)
+    return 0xFFFF
+
+
+def frequency_hz(text: Any) -> int:
+    match = re.match(r"\s*([0-9.]+)\s*(MHz|kHz|Hz)?", str(text))
+    if not match:
+        raise RadioFoundryImageError(f"unreadable frequency {text!r}")
+    value = float(match.group(1))
+    return round(value * {"MHz": 1e6, "kHz": 1e3, "Hz": 1.0}[match.group(2) or "MHz"])
+
+
+def _blank_channel() -> bytearray:
+    record = bytearray(CHANNEL_SIZE)
+    record[0:16] = b"\xff" * 16
+    record[0x20:0x24] = b"\xff\xff\xff\xff"
+    record[0x28] = 0x16  # the vendor default of the per-channel DMR ID bytes (00 16 00)
+    record[0x2A] = 0x00  # SFR byte B: no tone burst, CRC check on - never 0xFF (7.3.3)
+    return record
+
+
+def channel_address(number: int) -> tuple[int, int]:
+    """(bank bitmap address, record address) of channel `number` (1..1024)."""
+    index = number - 1
+    bank = index // CHANNELS_PER_BANK
+    bitmap = BANK0 if bank == 0 else BANK1 + (bank - 1) * BANK_STRIDE
+    return bitmap, bitmap + 16 + (index % CHANNELS_PER_BANK) * CHANNEL_SIZE
+
+
+def _ids(items: list[dict], kind: str | None = None) -> dict[str, int]:
+    """id -> 1-based number, in file order; `kind` picks one variant of a [{kind: {...}}] list."""
+    numbers: dict[str, int] = {}
+    for entry in items:
+        body = entry.get(kind) if kind else next(iter(entry.values()), None) if len(entry) == 1 else entry
+        if isinstance(body, dict) and "id" in body:
+            numbers[str(body["id"])] = len(numbers) + 1
+    return numbers
+
+
+def _aprs_path(text: str) -> tuple[bytes, int]:
+    call, _, ssid = str(text).upper().partition("-")
+    return call.encode("ascii", "replace")[:6].ljust(6, b" "), int(ssid) if ssid.isdigit() and 1 <= int(ssid) <= 15 else 0
+
+
+def _aprs_symbol(icon: str) -> tuple[int, int] | None:
+    """The primary-table symbol behind qdmr's icon name (qdmr._QDMR_APRS_ICONS is that table's
+    ASCII order from "!"), or None for qdmr's "None" - the radio's symbol is kept then."""
+    import qdmr
+
+    if icon == "None" or icon not in qdmr.APRS_ICONS:
+        return None
+    return ord("/"), ord("!") + qdmr.APRS_ICONS.index(icon)
+
+
+def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0) -> bytearray:
+    """`base` (the radio's image as read) with cpgen's records from the qdmr `document`.
+    `aprs_frequency_hz`: the band plan's APRS frequency for the APRS record (0 = none, the
+    radio keeps its own region)."""
+    image = bytearray(base)
+    if len(image) < IMAGE_SIZE:
+        image.extend(b"\xff" * (IMAGE_SIZE - len(image)))
+    channels = list(document.get("channels") or [])
+    zones = list(document.get("zones") or [])
+    contacts = list(document.get("contacts") or [])
+    lists = list(document.get("groupLists") or [])
+    positioning = [entry["aprs"] for entry in document.get("positioning") or [] if "aprs" in entry][:APRS_COUNT]
+    for label, items, limit in (("channels", channels, MAX_CHANNELS), ("zones", zones, MAX_ZONES),
+                                ("contacts", contacts, MAX_CONTACTS), ("RX group lists", lists, MAX_LISTS)):
+        if len(items) > limit:
+            raise RadioFoundryImageError(f"{len(items)} {label}, the radio holds {limit}")
+    channel_ids = _ids(channels)
+    contact_ids = _ids(contacts)
+    list_ids = {str(entry["id"]): number for number, entry in enumerate(lists, 1)}
+    aprs_ids = {str(entry["id"]): number for number, entry in enumerate(positioning, 1)}
+
+    def ref(table: dict[str, int], key: Any, what: str) -> int:
+        if key in (None, ""):
+            return 0
+        if str(key) not in table:
+            raise RadioFoundryImageError(f"unknown {what} {key!r}")
+        return table[str(key)]
+
+    # Channels: every bank bitmap cleared, then each channel from a blank record.
+    for bank in range(MAX_CHANNELS // CHANNELS_PER_BANK):
+        bitmap = BANK0 if bank == 0 else BANK1 + (bank - 1) * BANK_STRIDE
+        image[bitmap:bitmap + 16] = bytes(16)
+    for number, entry in enumerate(channels, 1):
+        mode, body = next(iter(entry.items()))
+        record = _blank_channel()
+        _put_name(record, 0, 16, body.get("name", ""))
+        _put_frequency(record, 0x10, frequency_hz(body["rxFrequency"]))
+        _put_frequency(record, 0x14, frequency_hz(body["txFrequency"]))
+        record[0x18] = 1 if mode == "dmr" else 0
+        record[0x19] = POWER_BYTES.get(str(body.get("power", "")), 0)
+        flag4 = 0x04 if body.get("rxOnly") else 0
+        if mode == "dmr":
+            record[0x2C] = int(body.get("colorCode", 1)) & 0x0F
+            record[0x31] = 0x40 if str(body.get("timeSlot", "TS1")).upper() == "TS2" else 0
+            record[0x2E:0x30] = ref(contact_ids, body.get("contact"), "contact").to_bytes(2, "little")
+            record[0x2B] = ref(list_ids, body.get("groupList"), "RX group list")
+        else:
+            flag4 |= 0x02 if str(body.get("bandwidth", "Narrow")) == "Wide" else 0
+            record[0x20:0x22] = _tone_word(body.get("rxTone")).to_bytes(2, "little")
+            record[0x22:0x24] = _tone_word(body.get("txTone")).to_bytes(2, "little")
+        record[0x33] = flag4
+        record[0x2D] = aprs_ids.get(str(body.get("aprs", "")), 0)
+        bitmap, address = channel_address(number)
+        image[address:address + CHANNEL_SIZE] = record
+        image[bitmap + (number - 1) % CHANNELS_PER_BANK // 8] |= 1 << ((number - 1) % 8)
+
+    # Zones: the whole table zeroed (also a 16-channel layout another tool left), then packed.
+    image[ZONE_BITMAP:ZONE_DATA + MAX_ZONES * ZONE_RECORD] = bytes(ZONE_DATA + MAX_ZONES * ZONE_RECORD - ZONE_BITMAP)
+    for slot, zone in enumerate(zones):
+        members = [ref(channel_ids, member, "channel") for member in zone.get("A") or []]
+        if len(members) > MAX_ZONE_CHANNELS:
+            raise RadioFoundryImageError(f"zone {zone.get('name')!r} has {len(members)} channels, the radio holds 80")
+        record = bytearray(ZONE_RECORD)
+        _put_name(record, 0, 16, zone.get("name", ""))
+        for index, member in enumerate(members):
+            record[16 + 2 * index:18 + 2 * index] = member.to_bytes(2, "little")
+        image[ZONE_DATA + slot * ZONE_RECORD:ZONE_DATA + (slot + 1) * ZONE_RECORD] = record
+        image[ZONE_BITMAP + slot // 8] |= 1 << (slot % 8)
+
+    # Contacts: all erased (0xFF), then cpgen's.
+    image[CONTACTS:CONTACTS + MAX_CONTACTS * CONTACT_SIZE] = b"\xff" * (MAX_CONTACTS * CONTACT_SIZE)
+    for number, entry in enumerate(contacts, 1):
+        body = next(iter(entry.values()))
+        record = bytearray(b"\xff" * CONTACT_SIZE)
+        _put_name(record, 0, 16, body.get("name", ""))
+        call_type = CALL_TYPES.get(str(body.get("type", "GroupCall")), 0)
+        _put_bcd_id(record, 0x10, 0xFFFFFF if call_type == 2 else int(body.get("number", 0)))
+        record[0x14] = call_type
+        record[0x15] = 0
+        record[0x16] = 0
+        record[0x17] = 0x01  # no timeslot override
+        address = CONTACTS + (number - 1) * CONTACT_SIZE
+        image[address:address + CONTACT_SIZE] = record
+
+    # RX group lists: the counts make a list visible (0 = unused).
+    image[LIST_COUNTS:LIST_COUNTS + MAX_LISTS] = bytes(MAX_LISTS)
+    for number, group in enumerate(lists, 1):
+        members = [ref(contact_ids, member, "contact") for member in group.get("contacts") or []][:MAX_LIST_CONTACTS]
+        record = bytearray(LIST_SIZE)
+        _put_name(record, 0, 16, group.get("name", ""))
+        for index, member in enumerate(members):
+            record[16 + 2 * index:18 + 2 * index] = member.to_bytes(2, "little")
+        image[LISTS + (number - 1) * LIST_SIZE:LISTS + number * LIST_SIZE] = record
+        image[LIST_COUNTS + number - 1] = len(members) + 1
+
+    # APRS configurations (7.3.8): the unused ones marked empty.
+    for number in range(1, APRS_COUNT + 1):
+        address = APRS_BASE + (number - 1) * APRS_SIZE
+        old = image[address:address + APRS_SIZE]
+        if number > len(positioning):
+            image[address] = 0xFF
+            continue
+        aprs = positioning[number - 1]
+        record = bytearray(APRS_SIZE)
+        _put_name(record, 0, 8, aprs.get("name", ""))
+        _, _, ssid = str(aprs.get("source", "")).partition("-")
+        record[0x08] = int(ssid) & 0x0F if ssid.isdigit() else 0
+        path = list(aprs.get("path") or [])[:2]
+        for offset, hop in zip((0x0F, 0x16), path + [""] * (2 - len(path))):
+            call, hop_ssid = _aprs_path(hop) if hop else (b" " * 6, 0)
+            record[offset:offset + 6] = call
+            record[offset + 6] = hop_ssid
+        symbol = _aprs_symbol(str(aprs.get("icon", "None")))
+        if symbol is None and int.from_bytes(old[0x3E:0x40], "little") in (APRS_MAGIC, APRS_MAGIC - 1):
+            symbol = (old[0x1D], old[0x1E])
+        record[0x1D], record[0x1E] = symbol or (ord("/"), ord("["))
+        _put_name(record, 0x1F, 24, str(aprs.get("message", ""))[:23])
+        if aprs_frequency_hz:
+            _put_frequency(record, 0x37, aprs_frequency_hz)
+        record[0x3D] = 0
+        record[0x3E:0x40] = APRS_MAGIC.to_bytes(2, "little")
+        image[address:address + APRS_SIZE] = record
+
+    # General settings: the callsign (radio name, 8) and the DMR ID; boot text.
+    settings = document.get("settings") or {}
+    _put_name(image, GENERAL, 8, str(settings.get("introLine1", ""))[:8])
+    radio_ids = {str(entry["dmr"]["id"]): int(entry["dmr"]["number"])
+                 for entry in document.get("radioIDs") or [] if "dmr" in entry}
+    dmr_id = radio_ids.get(str(settings.get("defaultID", "")), 0)
+    if dmr_id:
+        _put_bcd_id(image, GENERAL + 8, dmr_id)
+    _put_name(image, BOOT_TEXT, 16, settings.get("introLine1", ""))
+    _put_name(image, BOOT_TEXT + 16, 16, settings.get("introLine2", ""))
+
+    # LUCZ (7.3.10): the last used channel of each zone and of All Channels back to the first.
+    if bytes(image[LUCZ:LUCZ + 4]) == b"LUCZ":
+        image[LUCZ + 4:LUCZ + 4 + MAX_ZONES + 2] = bytes(MAX_ZONES + 2)
+    return image
+
+
+def changed_sectors(image: bytes | bytearray, base: bytes | bytearray) -> list[tuple[int, int, int]]:
+    """(sector, start, end) for every sector part of REGIONS whose bytes differ from `base`."""
+    jobs = []
+    for start, end in REGIONS:
+        for sector in range(start // SECTOR, (end + SECTOR - 1) // SECTOR):
+            low, high = max(start, sector * SECTOR), min(end, (sector + 1) * SECTOR)
+            if bytes(image[low:high]) != bytes(base[low:high]):
+                jobs.append((sector, low, high))
+    return jobs
+
+
+def same_but_vfo(got: bytes | bytearray, want: bytes | bytearray, at: int) -> bool:
+    """got == want at image address `at`, except the VFO A record: a read there can show the
+    radio's live VFO (open-firmware-cps.md 2.2, VFO overlay)."""
+    return all(got[i] == want[i] for i in range(len(want)) if not VFO_A[0] <= at + i < VFO_A[1])

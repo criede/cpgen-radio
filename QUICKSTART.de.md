@@ -102,7 +102,7 @@ Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Window
 | OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren (Schritte und Ordner im Reiter „Aktionen“). |
 | Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Aktionen“ die Hytera-CPS befüllen. |
 | VGC VR-N76 | Über Bluetooth aus dem Tab „Aktionen“ übertragen. |
-| RadioFoundry-Firmware | Den RadioFoundry Codeplug Editor (radiofoundry.org) in Chrome oder Edge öffnen, „Open File“ und `radiofoundry-codeplug.yaml` wählen (Schritte im Tab „Aktionen“). |
+| RadioFoundry-Firmware | Funkgerät per USB oder Programmierkabel anschließen und im Tab „Aktionen“ „📡 Codeplug übertragen“ drücken. Oder `radiofoundry-codeplug.yaml` im RadioFoundry Codeplug Editor öffnen (radiofoundry.org, Chrome oder Edge). |
 | qdmr-Nutzer | `qdmr/codeplug.yaml` für die unterstützten AnyTone- und OpenGD77-Modelle. |
 
 Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).

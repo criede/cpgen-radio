@@ -9814,3 +9814,21 @@ entry that says so instead (see #11).
      running on the radio (plus the partly tested AT-D578UV); MD-380 one model per band
      image, without APRS; RT10 33 cm with 16 channels per zone (16-position knob, the rule
      of the GD-77S).
+
+582. **RadioFoundry radios are programmed by cable through the open-firmware CPS protocol,
+     from cpgen's own YAML.** Owner: "mach den generierten codeplug per knopfdruck
+     installierbar ähnlich wie beim N76", and "nimm alle geräte auf, auch die unfertigen".
+     The radio's shim (`core/cps/cps_openfw.c`) speaks the open-firmware CPS protocol, which
+     RadioFoundry documents (`docs/spec/open-firmware-cps.md` 1-2, 7) and its
+     `cps_client.py` and web editor use; qdmr's own writer reads the radio first and fails
+     against RadioFoundry (`codeplug_port.py`), and dmrconf would be an extra install. So
+     `radiofoundry_image.encode()` writes the generated YAML into the image read from the
+     radio, and `radiofoundry_cps` writes the changed sectors back with read-back. cpgen
+     owns channels, zones, contacts, RX lists, APRS records, radio name and DMR ID and
+     replaces them whole (channels from the editor's blank record, since numbers shift);
+     everything else stays as read, and the settings area at 0xE000 is never written. The
+     shim takes physical addresses, so each model carries its board's `openfw_eeprom` as
+     `cps_offset`; a radio without a board has None and no cable transfer. Unfinished ports
+     are offered with a `status`, a generation warning and a note in the "Actions" tab.
+     First tested on a GD-88 on a programming cable: 121 KB read in 12 s, 16 sectors written
+     in 13 s, the codeplug shown after the restart.

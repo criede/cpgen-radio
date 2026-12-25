@@ -33,10 +33,13 @@ codeplug first, then "Open File" with the YAML, check and write.
   80 channels, 1024 contacts, 76 RX group lists of 32 contacts, 16-character names
   (`core/codeplug/codeplug.h`). The RT10 has no display and a 16-position channel knob, so
   cpgen keeps its zones at 16 channels.
-- Radios: those RadioFoundry's README lists as running on the radio - DM-32UV,
-  DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (one model each for
-  the UHF and the VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, RT10 (33 cm) - plus the
-  partly tested AT-D578UV. Radios still in bring-up or planned are not offered.
+- Radios: every radio RadioFoundry lists. Running on the radio: DM-32UV, DM-1701/RT84,
+  DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (one model each for the UHF and the
+  VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, RT10 (33 cm); partly tested: AT-D578UV.
+  Unfinished, offered anyway: GD-88 and DM-36 (in development), the AT-D878UV, GD-77
+  (GD-77S with 16 channels per zone), AT-D890UV, AT-D168UV and MD-2017 ports (in progress),
+  DB40-D, AT-D868UV and DMR-6X2 (planned). For those the generation log warns, and the
+  "Actions" tab shows the status.
 - No scan lists and no roaming zones: the radio scans a zone, and roaming is switched on per
   zone on the radio (the YAML import drops both). APRS over DMR is set with RadioFoundry's
   own tool, so only FM APRS goes into the file; the MD-380 gets none ("No APRS RX").
@@ -44,6 +47,27 @@ codeplug first, then "Open File" with the YAML, check and write.
   keep only its first channels without a word.
 - No CSV files: RadioFoundry's own CSV columns are not documented and its import removes
   every record missing from the file, so cpgen does not guess them.
+
+### Transfer by USB or programming cable
+
+The codeplug viewer's "Actions" tab writes the codeplug straight into the radio: pick the
+port (the radio's own USB port, or the programming cable's USB-serial adapter - radios
+without USB such as the GD-88, DM-32UV, DB25-D and RT10 use the cable), then
+"📡 Transfer codeplug". "Check device" shows the firmware version, "Back up…" saves the
+radio's codeplug, "Restore backup…" writes one back.
+
+- It speaks RadioFoundry's open-firmware CPS protocol (the one its own `cps_client.py` uses,
+  115200 baud on a cable). The radio is read first and that image is saved as a `.bin`
+  backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
+  opens such a file too.
+- cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
+  name (callsign) and the DMR ID. Calibration, the radio's settings, VFOs, key assignment and
+  RadioFoundry's own settings area stay as read.
+- Only sectors that changed are written, each read back and compared; the radio then
+  restarts. On a cable the whole transfer takes about half a minute.
+- Offered for radios with a board in the RadioFoundry source (it tells cpgen where the
+  codeplug sits in the radio's flash); planned radios have none and use the editor only.
+- Tested on a GD-88 over a Prolific programming cable (read, write, read-back, restart).
 
 ## VGC VR-N76: Bluetooth programming
 

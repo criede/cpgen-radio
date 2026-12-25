@@ -54,7 +54,7 @@ _UNOFFICIAL_TARGETS = {"AT-D890UV"}
 
 # qdmr's FMAPRSSystem::Icon enum follows the APRS primary-table ASCII order from "!".
 # The secondary table has no distinct YAML enum and must fall back to qdmr's None value.
-_QDMR_APRS_ICONS = (
+APRS_ICONS = (
     "PoliceStation None Digipeater Phone DXCluster HFGateway SmallPlane MobileSatelliteStation "
     "WheelChair Snowmobile RedCross BoyScout Home X RedDot Circle0 Circle1 Circle2 Circle3 Circle4 "
     "Circle5 Circle6 Circle7 Circle8 Circle9 Fire Campground Motorcycle RailEngine Car FileServer "
@@ -74,7 +74,7 @@ def _aprs_icon(table: str, code: str) -> str:
     if table != "/" or len(code) != 1:
         return "None"
     index = ord(code) - ord("!")
-    return _QDMR_APRS_ICONS[index] if 0 <= index < len(_QDMR_APRS_ICONS) else "None"
+    return APRS_ICONS[index] if 0 <= index < len(APRS_ICONS) else "None"
 
 
 def _positioning(codeplug: Codeplug, anytone: bool, rows: list[dict[str, str]], contact) -> tuple[list[dict[str, Any]], dict[int, str]]:

@@ -20115,6 +20115,272 @@ class VgcBluetoothWidget(QWidget):
         worker.wait()
 
 
+class RadioFoundryCableWidget(QWidget):
+    """Actions-tab block that writes a generated RadioFoundry codeplug into the radio over its
+    serial CPS port - the radio's own USB port or the programming cable (radiofoundry_cps.py).
+    Owner: "mach den generierten codeplug per knopfdruck installierbar ähnlich wie beim N76".
+    Shown for a model with a `cps_offset` (a board exists in the RadioFoundry source). Every
+    transfer first reads the radio and saves that image into the same backup folder as the
+    VR-N76 (VgcBluetoothWidget.BACKUP_DIRNAME). Cancelling works while reading only: a write
+    stopped half-way would leave a mixed codeplug."""
+
+    _SETTINGS_KEY = "radiofoundry_cps/last_port"
+
+    def __init__(self, codeplug_dir: Path, model, parent=None):
+        super().__init__(parent)
+        import radiofoundry
+
+        self._model = model
+        self._yaml_path = codeplug_dir / radiofoundry.CODEPLUG_FILENAME
+        self._backup_dir = codeplug_dir.parent / VgcBluetoothWidget.BACKUP_DIRNAME
+        self._worker: _BluetoothWorker | None = None
+
+        self.port_combo = QComboBox()
+        self.port_combo.setMinimumWidth(260)
+        self.refresh_btn = QPushButton(tr("Aktualisieren"))
+        self.refresh_btn.clicked.connect(self.refresh_ports)
+        port_row = QHBoxLayout()
+        port_row.addWidget(QLabel(tr("Anschluss:")))
+        port_row.addWidget(self.port_combo, 1)
+        port_row.addWidget(self.refresh_btn)
+
+        self.check_btn = QPushButton(tr("Gerät prüfen"))
+        self.check_btn.clicked.connect(self._check)
+        self.backup_btn = QPushButton(tr("Sichern…"))
+        self.backup_btn.clicked.connect(self._backup)
+        self.transfer_btn = QPushButton(tr("📡 Codeplug übertragen"))
+        self.transfer_btn.clicked.connect(self._transfer)
+        self.restore_btn = QPushButton(tr("Sicherung zurückspielen…"))
+        self.restore_btn.clicked.connect(self._restore)
+        self.cancel_btn = QPushButton(tr("Abbrechen"))
+        self.cancel_btn.clicked.connect(self._request_cancel)
+        action_row = QHBoxLayout()
+        for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.cancel_btn):
+            action_row.addWidget(button)
+        action_row.addStretch(1)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setVisible(False)
+        self.log_view = _device_log_view()
+
+        box = QGroupBox(tr("Per Kabel oder USB auf das Funkgerät schreiben"))
+        box_layout = QVBoxLayout(box)
+        box_layout.addWidget(_wrapped_label(tr(
+            "Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; "
+            "Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des "
+            "Funkgeräts gesichert. Funkgerät mit RadioFoundry einschalten und per USB oder "
+            "Programmierkabel anschließen. Alternativ: {file} im RadioFoundry Codeplug Editor öffnen."
+        ).format(file=radiofoundry.CODEPLUG_FILENAME)))
+        status = {
+            radiofoundry.STATUS_PARTLY: tr("teilweise am Gerät getestet"),
+            radiofoundry.STATUS_DEVELOPMENT: tr("in Entwicklung, noch ohne Release"),
+            radiofoundry.STATUS_BRINGUP: tr("in der Inbetriebnahme"),
+        }.get(model.status)
+        if status:
+            box_layout.addWidget(_wrapped_label(tr(
+                "RadioFoundry führt dieses Gerät als „{status}“ - Ergebnis am Gerät prüfen."
+            ).format(status=status)))
+        box_layout.addLayout(port_row)
+        box_layout.addLayout(action_row)
+        box_layout.addWidget(self.progress_bar)
+        box_layout.addWidget(self.log_view, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(box)
+        self.refresh_ports()
+
+    # -- ports ----------------------------------------------------------------------------
+
+    def refresh_ports(self) -> None:
+        import radiofoundry_cps
+
+        try:
+            ports = radiofoundry_cps.list_ports()
+        except ImportError as exc:  # pyserial missing in a development install
+            self._append_log(tr("Fehler: {message}").format(message=exc))
+            ports = []
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        last = str(settings.value(self._SETTINGS_KEY, "", type=str))
+        self.port_combo.clear()
+        for port in ports:
+            suffix = " - " + tr("Funkgerät-USB") if port.radio_usb else ""
+            self.port_combo.addItem(f"{port.device} ({port.description}){suffix}", port.device)
+        devices = [port.device for port in ports]
+        index = devices.index(last) if last in devices else (0 if devices else -1)
+        self.port_combo.setCurrentIndex(index)
+        if not ports:
+            self._append_log(tr("Kein serieller Anschluss gefunden - Kabel oder Funkgerät angeschlossen?"))
+        self._update_buttons()
+
+    def _selected_port(self) -> str | None:
+        return self.port_combo.currentData()
+
+    def _remember_port(self) -> None:
+        port = self._selected_port()
+        if port:
+            QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(self._SETTINGS_KEY, port)
+
+    # -- radio actions ----------------------------------------------------------------------
+
+    def _check(self) -> None:
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+
+        offset = self._model.cps_offset
+
+        def done(info) -> None:
+            self._remember_port()
+            self._append_log(tr("Verbunden: RadioFoundry {git} vom {build}, Gerätetyp {kind}.").format(
+                git=info.git or "?", build=info.build or "?", kind=info.label))
+
+        self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset), done, tr("Verbinde…"))
+
+    def _backup(self) -> None:
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        default = self._backup_dir / radiofoundry_cps.backup_filename()
+        path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "BIN (*.bin)")
+        if not path:
+            return
+        offset = self._model.cps_offset
+        self._run(lambda progress, cancelled: radiofoundry_cps.backup_radio(port, offset, Path(path), progress, cancelled),
+                  lambda saved: self._append_log(tr("Gesichert: {path}").format(path=saved)), tr("Sichere…"))
+
+    def _transfer(self) -> None:
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+
+        try:
+            document = yaml.safe_load(self._yaml_path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError(self._yaml_path.name)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
+            return
+        answer = QMessageBox.question(
+            self, tr("Codeplug übertragen"),
+            tr(
+                "Kanäle, Zonen, Kontakte, RX-Gruppenlisten und APRS-Einstellungen des Funkgeräts werden "
+                "durch diesen Codeplug ersetzt ({channels} Kanäle, {zones} Zonen).\n\nVorher wird das "
+                "Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht "
+                "bedienen; danach startet es neu. Fortfahren?"
+            ).format(channels=len(document.get("channels") or []), zones=len(document.get("zones") or []),
+                     backup_dir=self._backup_dir),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._remember_port()
+        offset, backup_dir = self._model.cps_offset, self._backup_dir
+        aprs_hz = radiofoundry_cps.aprs_frequency_hz(document)
+
+        def done(result) -> None:
+            backup, written = result
+            self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), [
+                tr("{count} geänderte Sektoren geschrieben.").format(count=written) if written
+                else tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."),
+                tr("Sicherung des vorherigen Stands: {path}").format(path=backup)])
+
+        self._run(lambda progress, cancelled: radiofoundry_cps.transfer(
+            port, offset, document, backup_dir, aprs_hz, progress, cancelled), done, tr("Übertrage…"))
+
+    def _restore(self) -> None:
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Sicherung zurückspielen"), str(self._backup_dir), "BIN (*.bin)")
+        if not path:
+            return
+        answer = QMessageBox.question(self, tr("Sicherung zurückspielen"), tr(
+            "Den Codeplug des Funkgeräts mit der Sicherung {name} überschreiben?").format(name=Path(path).name))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        offset = self._model.cps_offset
+        self._run(lambda progress, cancelled: radiofoundry_cps.restore(port, offset, Path(path), progress, cancelled),
+                  lambda written: self._report_done(
+                      tr("FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu."),
+                      [tr("{count} geänderte Sektoren geschrieben.").format(count=written)]), tr("Spiele zurück…"))
+
+    def _report_done(self, headline: str, lines: list[str]) -> None:
+        self._append_log(headline)
+        for line in lines:
+            self._append_log(line)
+
+    # -- worker plumbing --------------------------------------------------------------------
+
+    def _run(self, job, on_success, busy_text: str) -> None:
+        """`job(progress, cancelled)` is blocking serial I/O; _BluetoothWorker runs a
+        coroutine on its own thread, so the job is wrapped in one."""
+        if self._worker is not None:
+            return
+        self._append_log(busy_text)
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setVisible(True)
+
+        async def coroutine(progress, cancelled):
+            return job(progress, cancelled)
+
+        worker = _BluetoothWorker(coroutine, self)
+        worker.progress.connect(self._on_progress)
+        worker.succeeded.connect(on_success)
+        worker.failed.connect(lambda message: self._append_log(tr("Fehler: {message}").format(message=message)))
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self._update_buttons()
+        worker.start()
+
+    def _on_progress(self, done: int, total: int, text: str) -> None:
+        if total > 0:
+            label = {"reading": tr("lese"), "writing": tr("schreibe")}.get(text, text)
+            self.progress_bar.setRange(0, total)
+            self.progress_bar.setValue(done)
+            self.progress_bar.setFormat(f"%p% - {label}")
+        else:
+            self._append_log(text)
+
+    def _on_worker_finished(self) -> None:
+        self._worker = None
+        self.progress_bar.setVisible(False)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        busy = self._worker is not None
+        has_port = self._selected_port() is not None
+        for button in (self.check_btn, self.backup_btn, self.restore_btn):
+            button.setEnabled(not busy and has_port)
+        self.transfer_btn.setEnabled(not busy and has_port and self._yaml_path.is_file())
+        self.refresh_btn.setEnabled(not busy)
+        self.port_combo.setEnabled(not busy)
+        self.cancel_btn.setEnabled(busy)
+
+    def _append_log(self, text: str) -> None:
+        self.log_view.appendPlainText(text)
+
+    def _request_cancel(self) -> None:
+        if self._worker is not None:
+            self._append_log(tr("Breche ab - nur beim Lesen möglich, Schreiben läuft zu Ende…"))
+            self._worker.cancel()
+
+    def cancel_running_action(self) -> None:
+        """Window closing: stop a read, let a write finish (a half-written codeplug is worse
+        than waiting), then wait for the worker."""
+        worker = self._worker
+        if worker is None:
+            return
+        worker.cancel()
+        worker.wait()
+
+
 def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
     """The source comparison restricted to one generated codeplug's channels - same table,
     filters and detail window ("Daten korrigieren") as the "Kanäle (Quellenvergleich)" tab.
@@ -21396,7 +21662,7 @@ class CodeplugViewerWidget(QWidget):
         # addTab().
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
         # Same for a running VR-N76 Bluetooth job (cooperative cancel, see VgcBluetoothWidget).
-        self._bluetooth_widgets: list[VgcBluetoothWidget] = []
+        self._bluetooth_widgets: list[VgcBluetoothWidget | RadioFoundryCableWidget] = []
         # Recommendation tabs; their runs go on in the background when the window closes.
         self._recommendation_widgets: list[RecommendationsWidget] = []
 
@@ -21451,6 +21717,10 @@ class CodeplugViewerWidget(QWidget):
                     bluetooth_widget = VgcBluetoothWidget(codeplug_dir, hytera_model)
                     self._bluetooth_widgets.append(bluetooth_widget)
                     device_widget = bluetooth_widget
+                elif getattr(hytera_model, "cps_offset", None) is not None:
+                    cable_widget = RadioFoundryCableWidget(codeplug_dir, hytera_model)
+                    self._bluetooth_widgets.append(cable_widget)
+                    device_widget = cable_widget
                 elif platform.system() == "Windows":
                     if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
                         assert hytera_model is not None

@@ -39,6 +39,8 @@ runtime = [
     "winrt-Windows.Devices.Bluetooth.Rfcomm; sys_platform == 'win32'",
     "winrt-Windows.Networking; sys_platform == 'win32'",
     "winrt-Windows.Networking.Sockets; sys_platform == 'win32'",
+    # RadioFoundry cable/USB programming (radiofoundry_cps.py): the radio's serial CPS port.
+    "pyserial",
     "pywin32; sys_platform == 'win32'",
     "pywinauto; sys_platform == 'win32'",
     "openpyxl; sys_platform == 'win32'",

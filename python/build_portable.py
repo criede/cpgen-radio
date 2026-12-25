@@ -55,7 +55,7 @@ HIDDEN_IMPORTS = [
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
     "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",
-    "radiofoundry", "repeaters", "socketio", "vgc", "vgc_bluetooth",
+    "radiofoundry", "radiofoundry_cps", "radiofoundry_image", "repeaters", "socketio", "vgc", "vgc_bluetooth",
 ]
 
 
@@ -306,6 +306,8 @@ def _pyinstaller_args(
         # backend at runtime, invisible to import analysis; on Windows that backend sits on
         # the compiled WinRT projection packages.
         "--collect-submodules", "bleak",
+        # pyserial (radiofoundry_cps.py) picks its platform port backend at import time.
+        "--collect-submodules", "serial",
         # cpgen_mcp.py: the MCP SDK loads transports and extensions lazily. Every subpackage
         # except mcp.cli: importing it exits ("typer is required", the mcp[cli] extra), which
         # failed every v0.0.36 build in collect_submodules("mcp").

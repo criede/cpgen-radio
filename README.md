@@ -259,11 +259,12 @@ Numbers are per radio; "–" means the radio has no such function. Where no vend
 specification exists, the limit was confirmed by the project owner or live in the CPS (see
 the model definitions in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`,
 `radiofoundry.py`). The RadioFoundry limits are the firmware's own, the same on every radio
-(`core/codeplug/codeplug.h` in its source code); the radio list follows its README.
+(`core/codeplug/codeplug.h` in its source code); the radio list follows its README, unfinished
+ports included (marked).
 
 | | AnyTone | OpenGD77 firmware | Hytera | VGC | RadioFoundry firmware |
 | --- | --- | --- | --- | --- | --- |
-| Models | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (also GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF or UHF) | VR-N76 | DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (UHF or VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, AT-D578UV (partly tested), RT10 |
+| Models | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (also GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF or UHF) | VR-N76 | DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (UHF or VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, AT-D578UV (partly tested), RT10; unfinished: GD-88, DM-36 (in development); AT-D878UV, GD-77/GD-77S/RD-5R, AT-D890UV, AT-D168UV, MD-2017 (port in progress); DB40-D, AT-D868UV, DMR-6X2 (planned) |
 | Bands / modes | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **or** 70 cm (one per variant) / FM, DMR | 2 m, 70 cm / FM only | 2 m, 70 cm (MD-380: one of them; RT10: 33 cm only) / FM, DMR |
 | Channels | 4000 | 1024 | 1024 | 186 (6 × 31) | 1024 |
 | Zones × channels per zone | 250 × 250 | 68 × 80 (GD77s: 16 per zone) | 64 × 256 | 6 × 31 (+ fixed APRS slot) | 68 × 80 (RT10: 16 per zone, 16-position knob) |
@@ -273,7 +274,7 @@ the model definitions in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.p
 | DMR roaming | separate roaming zones: 64 zones × 64 channels, 250 roaming channels | – | roaming on normal zones (Roam List), 31 channels each, no simplex repeaters | – | – (switched on per zone on the radio) |
 | GPS roaming | 32 zones | – | – | – | – |
 | APRS | analog and DMR | analog | DMR | analog (identity, path, channel set over Bluetooth) | analog (not MD-380) |
-| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor |
+| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
 
 ### How zones are built from the data
 

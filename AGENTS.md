@@ -33,6 +33,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   data - see `hytera.py`'s own module docstring). `vgc.py` (VGC VR-N76, FM-only) works the
   same way. `radiofoundry.py` (open RadioFoundry firmware) builds OpenGD77's tables and
   writes only their qdmr YAML (`qdmr.build_document()`) for the RadioFoundry Codeplug Editor.
+  `radiofoundry_image.py` encodes that YAML into the open-firmware codeplug image,
+  `radiofoundry_cps.py` reads/writes it over the radio's serial CPS port (GUI "Actions" tab).
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.

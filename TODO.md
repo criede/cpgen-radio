@@ -17,9 +17,10 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] RadioFoundry: open a generated `radiofoundry-codeplug.yaml` in the real Codeplug
   Editor and on a radio. Open questions: does the per-channel `roaming` flag survive the
   import (its `codeplug.h` calls the field read only)? Is APRS sending possible on the
-  MD-380 (only "No APRS RX" is documented)? Add GD-88 and the DM-36 family once they have
-  a release, and the AT-D878UV/GD-77/AT-D890UV ports once RadioFoundry lists them as
-  running.
+  MD-380 (only "No APRS RX" is documented)? Give the in-progress and planned ports their
+  `cps_offset` once their boards appear in the RadioFoundry source (until then they have no
+  cable transfer). Check the cable transfer on a radio with a non-zero offset (DM-32UV,
+  DM-1801 Pro, DM-36: 0x700000; RT10: 0x110000) - only the GD-88 (offset 0) was tested.
 
 ## Country zones
 

@@ -28,16 +28,22 @@ is per zone on the radio (no scan-list object), roaming is switched on per zone 
 APRS over DMR exists, but its destination is set with RadioFoundry's own debug tool, not in
 the codeplug - so dmr_aprs stays False. FM APRS is in the codeplug (positioning).
 
-Radios: the ones RadioFoundry's README marks as building, host-tested and run on the radio
-(DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO, MD-380, MD-UV380, MD-9600, RT10) plus
-AT-D578UV (run on the radio only in part). Left out: GD-88 ("there is no release for this
-radio yet") and the DM-36 family ("in bring-up", no FM/DMR voice check yet), and every
-radio still listed as planned. Bands come from each radio's page in docs/user/23-radios;
-supports_gps is True only where that page names GPS (informational, gates nothing).
+Radios: every radio RadioFoundry's README and docs/spec/radios.md list, finished or not -
+owner: "nimm alle geräte auf, auch die unfertigen". RadioFoundryModel.status says how far
+each port is (from that README, 2026-12-25); generation warns for an unfinished one. Bands
+come from each radio's page in docs/user/23-radios or docs/spec/radios.md (every listed
+radio is a 2 m / 70 cm one except the MD-380 images and the RT10); supports_gps is True only
+where those pages name GPS (informational, gates nothing).
+
+Programming (radiofoundry_cps.py) needs the board's flash offset (cps_offset): the shim
+takes physical addresses, the image sits at the board's openfw_eeprom
+(boards/<board>/flash_*.c). A radio with no board in the RadioFoundry source yet has None -
+no firmware exists to talk to.
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import opengd77
@@ -60,18 +66,33 @@ class RadioFoundryError(opengd77.OpenGD77Error):
 @dataclass(frozen=True)
 class RadioFoundryModel(opengd77.OpenGD77Model):
     """One RadioFoundry radio. Every capacity field keeps OpenGD77Model's default, which is
-    exactly RadioFoundry's codeplug.h set (see the module docstring); only bands, GPS and
-    APRS differ per radio. country_zones stays True: the 68 zones are a firmware constant."""
+    exactly RadioFoundry's codeplug.h set (see the module docstring); only bands, GPS, APRS,
+    the port status and the CPS offset differ per radio. country_zones stays True: the 68
+    zones are a firmware constant."""
 
+    # How far RadioFoundry's port is: STATUS_SUPPORTED or one of the other STATUS_* texts.
+    status: str = "supported"
+    # The board's openfw_eeprom (physical flash address of the codeplug image), None = no
+    # board in the RadioFoundry source yet, so nothing to program over the cable.
+    cps_offset: int | None = 0
+
+
+STATUS_SUPPORTED = "supported"
+STATUS_PARTLY = "partly tested on the radio"
+STATUS_DEVELOPMENT = "in development, no release yet"
+STATUS_BRINGUP = "in bring-up"
+STATUS_IN_PROGRESS = "port in progress, not released"
+STATUS_PLANNED = "planned, no firmware yet"
 
 # Single band per firmware image (MD-380: "UHF 400-480 or VHF 136-174") - one model each,
-# so a codeplug never holds channels the flashed image cannot tune.
+# so a codeplug never holds channels the flashed image cannot tune. A GD-77S, like OpenGD77's,
+# reaches only 16 channels of a zone with its 16-position knob, as does the display-less RT10.
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
-        RadioFoundryModel("DM-32UV", supports_gps=True),
+        RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000),
         RadioFoundryModel("DM-1701/RT84"),
-        RadioFoundryModel("DM-1801 Pro"),
+        RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000),
         RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True),
         # "No APRS RX" on this radio, and APRS sending is not confirmed either.
         RadioFoundryModel("MD-380 UHF/MD-390/RT3", bands=("70cm",), analog_aprs=False),
@@ -79,10 +100,21 @@ RADIOFOUNDRY_MODELS = {
         RadioFoundryModel("MD-UV380/MD-UV390/RT3S"),
         RadioFoundryModel("MD-9600/RT90"),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
-        RadioFoundryModel("AT-D578UV", supports_gps=True),
-        # 902-928 MHz only; no display, the channel is picked with a 16-position knob, so
-        # only the first 16 channels of a zone can be reached (same rule as OpenGD77's GD-77S).
-        RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16),
+        RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY),
+        RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000),
+        RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT),
+        RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000),
+        RadioFoundryModel("AT-D878UV/878UV Plus/878UVII Plus", supports_gps=True, status=STATUS_IN_PROGRESS,
+                          cps_offset=None),
+        RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS, cps_offset=None),
+        RadioFoundryModel("GD-77S", max_channels_per_zone=16, status=STATUS_IN_PROGRESS, cps_offset=None),
+        RadioFoundryModel("AT-D890UV/DA-7X2/Maverick", supports_gps=True, status=STATUS_IN_PROGRESS,
+                          cps_offset=None),
+        RadioFoundryModel("AT-D168UV/GD-168", status=STATUS_IN_PROGRESS, cps_offset=None),
+        RadioFoundryModel("MD-2017/RT82", status=STATUS_IN_PROGRESS, cps_offset=None),
+        RadioFoundryModel("DB40-D/CDR-700UV", supports_gps=True, status=STATUS_PLANNED, cps_offset=None),
+        RadioFoundryModel("AT-D868UV", status=STATUS_PLANNED, cps_offset=None),
+        RadioFoundryModel("DMR-6X2/DJ-MD5/GD-AT10G", supports_gps=True, status=STATUS_PLANNED, cps_offset=None),
     ]
 }
 
@@ -152,7 +184,10 @@ class RadioFoundry:
 
     def build_codeplug(self, codeplug: Codeplug) -> Codeplug:
         """Build the OpenGD77-shaped tables, render them as qdmr YAML, keep only the YAML."""
-        analog_aprs = self.config.resolved_model().analog_aprs
+        model = self.config.resolved_model()
+        if model.status != STATUS_SUPPORTED:
+            warnings.warn(f"RadioFoundry lists the {model.name} as {model.status}: check the codeplug on the radio.")
+        analog_aprs = model.analog_aprs
         if not analog_aprs:
             _drop_aprs_channels(codeplug)
         opengd77.OpenGD77(self.config).build_codeplug(codeplug)

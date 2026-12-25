@@ -2955,6 +2955,44 @@ _CATALOG_EN: dict[str, str] = {
         'Open the RadioFoundry Codeplug Editor (radiofoundry.org) in Chrome or Edge and connect the radio with its cable.',
     'Im Editor „Open File“ wählen und diese Datei öffnen:':
         'In the editor choose "Open File" and open this file:',
+    'Anschluss:':
+        'Port:',
+    'Per Kabel oder USB auf das Funkgerät schreiben':
+        'Write to the radio by cable or USB',
+    'Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des Funkgeräts gesichert. Funkgerät mit RadioFoundry einschalten und per USB oder Programmierkabel anschließen. Alternativ: {file} im RadioFoundry Codeplug Editor öffnen.':
+        "Writes channels, zones, contacts, RX group lists, APRS, callsign and DMR ID; the radio's calibration and settings stay. The radio's codeplug is backed up first. Switch on the radio running RadioFoundry and connect it by USB or programming cable. Alternatively: open {file} in the RadioFoundry Codeplug Editor.",
+    'teilweise am Gerät getestet':
+        'partly tested on the radio',
+    'in Entwicklung, noch ohne Release':
+        'in development, no release yet',
+    'in der Inbetriebnahme':
+        'in bring-up',
+    'RadioFoundry führt dieses Gerät als „{status}“ - Ergebnis am Gerät prüfen.':
+        'RadioFoundry lists this radio as "{status}" - check the result on the radio.',
+    'Funkgerät-USB':
+        'radio USB',
+    'Kein serieller Anschluss gefunden - Kabel oder Funkgerät angeschlossen?':
+        'No serial port found - is the cable or the radio connected?',
+    'Verbunden: RadioFoundry {git} vom {build}, Gerätetyp {kind}.':
+        'Connected: RadioFoundry {git} of {build}, radio type {kind}.',
+    'Codeplug nicht lesbar: {error}':
+        'Codeplug not readable: {error}',
+    'Kanäle, Zonen, Kontakte, RX-Gruppenlisten und APRS-Einstellungen des Funkgeräts werden durch diesen Codeplug ersetzt ({channels} Kanäle, {zones} Zonen).\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht bedienen; danach startet es neu. Fortfahren?':
+        "The radio's channels, zones, contacts, RX group lists and APRS settings are replaced by this codeplug ({channels} channels, {zones} zones).\n\nThe radio is backed up to\n{backup_dir}\nfirst. Do not use the radio during the transfer; it restarts afterwards. Continue?",
+    'FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu.':
+        'DONE - the codeplug is in the radio and verified; it restarts.',
+    '{count} geänderte Sektoren geschrieben.':
+        '{count} changed sectors written.',
+    'FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu.':
+        'DONE - the backup is in the radio and verified; it restarts.',
+    'Den Codeplug des Funkgeräts mit der Sicherung {name} überschreiben?':
+        "Overwrite the radio's codeplug with the backup {name}?",
+    'lese':
+        'reading',
+    'schreibe':
+        'writing',
+    'Breche ab - nur beim Lesen möglich, Schreiben läuft zu Ende…':
+        'Cancelling - only possible while reading, a write runs to its end…',
     '📂 Ordner öffnen':
         '📂 Open folder',
     'Mit qdmr statt Hersteller-CPS: qdmr/codeplug.yaml im selben Ordner.':
