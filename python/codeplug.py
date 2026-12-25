@@ -2473,6 +2473,13 @@ def model_has_dmr(model) -> bool:
     return "DMR" in getattr(model, "modes", {"DMR"})
 
 
+def enabled_geo_zone_entries(zone_filters: dict[str, Any]) -> list[dict[str, Any]]:
+    """The geo-zone entries that are switched on. Owner: a GD-88 with every geo-zone off still
+    showed them all in the map and the zone list - the map payload read every entry while
+    the build skipped the disabled ones. Every consumer outside the editor goes through here."""
+    return [entry for entry in zone_filters.get("geo_zones") or [] if entry.get("enabled", True)]
+
+
 def _parse_geo_zone(
     entry: dict[str, Any],
     roaming_zone_names: frozenset[str] = frozenset(),

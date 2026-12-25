@@ -2136,6 +2136,11 @@ _CATALOG_EN: dict[str, str] = {
         "wrong (e.g. the location), report it to the source with \"Correct data\".",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "Alle DOKs vorberechnen": "Precompute all DOKs",
+    "Kanäle je Zone:": "Channels per zone:",
+    "Zonen (Kanäle):": "Zones (channels):",
+    "Mitglieder je Roaming-Zone:": "Members per roaming zone:",
+    "Scanlisten (Kanäle):": "Scan lists (channels):",
+    "Kanäle je Scanliste:": "Channels per scan list:",
     "Nur Codeplug-Zonen vorberechnen": "Precompute codeplug zones only",
     "Alle DOKs": "All DOKs",
     "Alle DOKs: berechnet jede OV-Zelle vor und ergänzt die mitgelieferte Liste um Relais "

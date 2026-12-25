@@ -67,6 +67,7 @@ import repeaters
 import vgc
 from brandmeister import ascii_safe_name
 from codeplug import (
+    enabled_geo_zone_entries,
     CALL_APRS_ZONE_NAME_MARKER,
     COUNTRY_ZONE_NAME_MARKER,
     LICENSE_FREE_ZONE_NAME_MARKER,
@@ -498,16 +499,19 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         roaming_zone_channel_max = (
             _hytera_roaming_member_count(largest_roaming_zone) if largest_roaming_zone is not None else 0
         )
+        roaming_zone_list = codeplug_analysis.named_sizes(hytera_roaming_zones, _hytera_roaming_member_count)
     else:
         largest_roaming_zone = max(
             codeplug.roaming_zones, key=lambda zone: len(zone.channel_indexes), default=None
         )
         roaming_zones_count = len(codeplug.roaming_zones)
         roaming_zone_channel_max = len(largest_roaming_zone.channel_indexes) if largest_roaming_zone else 0
+        roaming_zone_list = codeplug_analysis.named_sizes(
+            codeplug.roaming_zones, lambda zone: len(zone.channel_indexes))
     scan_list_sizes = [len(scan_list.channels) for scan_list in codeplug.built_scan_lists]
     adjustments_by_name = {adjustment.name: adjustment for adjustment in codeplug.geo_zone_adjustments}
     map_zones = []
-    for entry in codeplug.zone_filters.get("geo_zones") or []:
+    for entry in enabled_geo_zone_entries(codeplug.zone_filters):
         name = str(entry.get("name", ""))
         adjustment = adjustments_by_name.get(name)
         if adjustment is not None and adjustment.sub_zones:
@@ -677,6 +681,10 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "max_scan_lists": getattr(model, "max_scan_lists", None),
             "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
             "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
+            "zone_list": codeplug_analysis.named_sizes(codeplug.zones, lambda zone: len(zone.channels)),
+            "roaming_zone_list": roaming_zone_list,
+            "scan_list_list": codeplug_analysis.named_sizes(
+                codeplug.built_scan_lists, lambda zone: len(zone.channels)),
         },
         # Every repeater behind a channel (callsign, RX MHz, country) - the viewer's
         # Actions-tab conflict list restricts the source comparison to exactly these.

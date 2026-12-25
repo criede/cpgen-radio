@@ -36,6 +36,13 @@ LIMIT_KEYS = (
 )
 
 
+def named_sizes(items: Any, size: Any) -> list[list[Any]]:
+    """[[name, size], ...] of every zone/roaming zone/scan list, largest first - stored in the
+    capacity stats so the overview's tooltips list all of them, not only the largest (owner:
+    "Alle Zonen, nicht nur die größte angeben. So bei allen Limits analog")."""
+    return sorted(([item.name, size(item)] for item in items), key=lambda row: (-row[1], row[0]))
+
+
 @dataclass(frozen=True)
 class LimitUsage:
     """One device limit and how much of it a codeplug uses. `scope` is "" for a whole-codeplug

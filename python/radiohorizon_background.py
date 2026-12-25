@@ -227,8 +227,8 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
         if quality is not None:
             units.add((name, f"{assumptions!r}|{quality}|{shape}"))
 
-    for entry in filters.get("geo_zones") or []:
-        if entry.get("enabled", True) and entry.get("name"):
+    for entry in codeplug_module.enabled_geo_zone_entries(filters):
+        if entry.get("name"):
             # The zone's own definition too: a reshaped zone keeping its name is a new unit
             # (see _completed_units_today()).
             shape = hashlib.sha256(json.dumps(entry, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -281,10 +281,11 @@ def _last_heard_key(codeplug: Any, model: Any, codeplug_label: str) -> str | Non
     build strips both there). Lets the warmer skip a codeplug it already did today without
     building it - the build alone printed every zone warning again on each replan (owner:
     "Hintergrund 100 % fertig, aber trotzdem Aktivität im Log")."""
+    from codeplug import enabled_geo_zone_entries
+
     entries = [
-        entry for entry in codeplug.zone_filters.get("geo_zones") or []
-        if entry.get("enabled", True)
-        and (entry.get("read_static_talkgroups") or entry.get("collect_heard_contacts"))
+        entry for entry in enabled_geo_zone_entries(codeplug.zone_filters)
+        if (entry.get("read_static_talkgroups") or entry.get("collect_heard_contacts"))
     ]
     if not entries or "DMR" not in getattr(model, "modes", {"DMR"}):
         return None

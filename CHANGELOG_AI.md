@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Switched-off geo-zones no longer show up in the map and its zone list (snapshot and live
+  preview); they were never generated.
+- The overview's capacity tooltips list every zone, roaming zone and scan list with its
+  size, largest first, and mark the ones over the limit - not only the largest.
+- The zone table of a refused codeplug shows the device order (country zones ascending)
+  instead of sorting by name descending.
 - Toolbar switch "Precompute all DOKs" (default) / "Precompute codeplug zones only": the
   background then computes every DARC OV cell too and adds the repeaters from your
   API-key sources (RepeaterBook, repeatermap.de) to the shipped DOK list, so DOK zones of

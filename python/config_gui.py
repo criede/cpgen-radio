@@ -141,6 +141,7 @@ import source_corrections
 import license_free
 import ov_frequenzen
 from codeplug import (
+    enabled_geo_zone_entries,
     DEFAULT_ZONE_CONTENT,
     GEO_ZONE_NAME_MARKER,
     ZONE_CONTENTS,
@@ -10639,6 +10640,8 @@ def _codeplug_stats(codeplug, model) -> dict[str, Any]:
     actually generated - the real, authoritative check is cpgen.py's own
     _check_device_limits(), reading codeplug.built_scan_lists after a real generation
     run."""
+    import codeplug_analysis
+
     zone_sizes = [len(zone.channels) for zone in codeplug.zones]
     largest_zone = max(codeplug.zones, key=lambda zone: len(zone.channels), default=None)
     scan_list_sizes = [
@@ -10668,7 +10671,23 @@ def _codeplug_stats(codeplug, model) -> dict[str, Any]:
         "max_scan_lists": getattr(model, "max_scan_lists", None),
         "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
         "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
+        "zone_list": codeplug_analysis.named_sizes(codeplug.zones, lambda zone: len(zone.channels)),
+        "roaming_zone_list": codeplug_analysis.named_sizes(
+            codeplug.roaming_zones, lambda zone: len(zone.channel_indexes)),
+        "scan_list_list": codeplug_analysis.named_sizes(
+            [zone for zone in codeplug.zones + codeplug.extra_scan_lists if zone.scan_list],
+            lambda zone: len(zone.channels)),
     }
+
+
+def _named_sizes_tooltip(heading: str, rows: list[Any] | None, limit: int | None) -> str:
+    """`heading`, then every item of a capacity stats list (codeplug_analysis.named_sizes()),
+    largest first; one over `limit` is marked. Empty rows (an old snapshot): heading only."""
+    lines = [heading]
+    for name, size in rows or []:
+        mark = " ⚠" if limit is not None and size > limit else ""
+        lines.append(f"{name}: {size}{mark}")
+    return "\n".join(lines)
 
 
 class _TeeStreamEmitter(QObject):
@@ -10985,7 +11004,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             # (its own override if it has one, otherwise the global ones, already merged by
             # config.CpgenConfig.codeplugs() before this worker ever ran), ready to draw
             # straight onto the map without geocoding a second time.
-            zones = _geo_zones_to_map_payload(self.codeplug.zone_filters.get("geo_zones") or [])
+            zones = _geo_zones_to_map_payload(enabled_geo_zone_entries(self.codeplug.zone_filters))
             zones = _apply_geo_zone_adjustments_to_payload(zones, self.codeplug.geo_zone_adjustments)
             for zone in zones:
                 zone["is_scan_list"] = self.codeplug.geo_zone_scan_lists.get(zone["name"], False)
@@ -23186,6 +23205,10 @@ def _snapshot_zone_tables(map_data: dict[str, Any]) -> tuple[QTableWidget, QTabl
                 item = QTableWidgetItem()
                 item.setData(Qt.ItemDataRole.DisplayRole, value)
                 widget.setItem(row_index, column, item)
+        # Without this, enabling sorting sorted column 0 descending at once (Qt's default
+        # indicator): the country zones showed #OK, #I, #F, #DL DP8M ... DB0A. Owner: sorted
+        # ascending - the device order is ascending; a header click still sorts.
+        widget.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         widget.setSortingEnabled(True)
         widget.resizeColumnsToContents()
         return widget
@@ -23445,20 +23468,21 @@ class CodeplugStatusBar(QWidget):
             self.table.setItem(
                 row, 1, self._metric_item(stats["channels"], stats["max_channels"], used_max_width=width_channels)
             )
-            self.table.setItem(
-                row, 2, self._metric_item(stats["zones"], stats["max_zones"], used_max_width=width_zones)
-            )
+            zones_item = self._metric_item(stats["zones"], stats["max_zones"], used_max_width=width_zones)
+            zones_item.setToolTip(_named_sizes_tooltip(tr("Zonen (Kanäle):"), stats.get("zone_list"), None))
+            self.table.setItem(row, 2, zones_item)
             zone_name = stats.get("zone_channel_max_name") or ""
             zone_item = self._metric_item(
                 stats["zone_channel_max"], stats["max_channels_per_zone"], used_max_width=width_zone_channel,
                 suffix=f" ({zone_name})" if zone_name else "",
             )
-            zone_item.setToolTip(
+            zone_item.setToolTip(_named_sizes_tooltip(
                 tr("Größte Zone: {name} mit {max} Kanälen. Kleinste: {min}. Ø {avg:.1f}.").format(
                     name=zone_name or "-", max=stats["zone_channel_max"],
                     min=stats["zone_channel_min"], avg=stats["zone_channel_avg"],
-                )
-            )
+                ) + "\n" + tr("Kanäle je Zone:"),
+                stats.get("zone_list"), stats["max_channels_per_zone"],
+            ))
             self.table.setItem(row, 3, zone_item)
             if stats.get("max_contacts") is not None:
                 self.table.setItem(
@@ -23506,20 +23530,22 @@ class CodeplugStatusBar(QWidget):
                     stats["roaming_zone_channel_max"], stats["max_roaming_channels_per_zone"],
                     used_max_width=width_roaming_zone_channel, suffix=f" ({roaming_zone_name})" if roaming_zone_name else "",
                 )
-                roaming_zone_item.setToolTip(
+                roaming_zone_item.setToolTip(_named_sizes_tooltip(
                     tr("Größte Roaming-Zone: {name} mit {count} Mitgliedern.").format(
                         name=roaming_zone_name or "-", count=stats["roaming_zone_channel_max"],
-                    )
-                )
+                    ) + "\n" + tr("Mitglieder je Roaming-Zone:"),
+                    stats.get("roaming_zone_list"), stats["max_roaming_channels_per_zone"],
+                ))
                 self.table.setItem(row, 7, roaming_zone_item)
             else:
                 self.table.setItem(row, 7, QTableWidgetItem("-"))
 
             if stats.get("max_scan_lists") is not None:
-                self.table.setItem(
-                    row, 8,
-                    self._metric_item(stats["scan_lists"], stats["max_scan_lists"], used_max_width=width_scan_lists),
-                )
+                scan_lists_item = self._metric_item(
+                    stats["scan_lists"], stats["max_scan_lists"], used_max_width=width_scan_lists)
+                scan_lists_item.setToolTip(
+                    _named_sizes_tooltip(tr("Scanlisten (Kanäle):"), stats.get("scan_list_list"), None))
+                self.table.setItem(row, 8, scan_lists_item)
             else:
                 self.table.setItem(row, 8, QTableWidgetItem("-"))
 
@@ -23528,13 +23554,14 @@ class CodeplugStatusBar(QWidget):
                     stats["scan_list_channel_max"], stats["max_scan_list_channels"],
                     used_max_width=width_scan_list_channel,
                 )
-                scan_list_item.setToolTip(
+                scan_list_item.setToolTip(_named_sizes_tooltip(
                     tr(
                         "Größte automatisch erkannte Scanliste - vorläufige Schätzung vor der "
                         "Länder-Aufteilung, siehe cpgen._check_device_limits() für die "
                         "endgültige Prüfung beim echten Erzeugen."
-                    )
-                )
+                    ) + "\n" + tr("Kanäle je Scanliste:"),
+                    stats.get("scan_list_list"), stats["max_scan_list_channels"],
+                ))
                 self.table.setItem(row, 9, scan_list_item)
             else:
                 self.table.setItem(row, 9, QTableWidgetItem("-"))
