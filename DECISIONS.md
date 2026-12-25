@@ -9767,3 +9767,17 @@ executable is never in the way.
      Also: native workers start with `CREATE_NO_WINDOW` (`radiohorizon_worker.child_process_flags()`);
      without a console (packaged app, VS Code internal console) every worker start opened a
      black console window.
+
+572. **A failed source download is not retried for 6 hours.** Owner, about Open Repeater's
+     HTTP 429: every run asked again, was refused again, warned again, and the refusal kept
+     the stored merged country list (#570) from being used. `source_cache.JsonFileCache`
+     writes a `<file>.failed` marker; for `RETRY_AFTER_FAILURE_S` the cache counts as fresh
+     (a stale file is used, a missing one stays missing) and `get()` tries no download.
+     A forced refresh (cache dialog) ignores the marker, `invalidate()` deletes it. Also
+     applies when offline - a refresh in the cache dialog is the way out.
+
+573. **The channel map fits to the checked zones' repeaters, not only their shapes.** Owner:
+     "zoom auf alle relais in der zone, nicht auf die zone selbst" - a GEO zone's Radio
+     Horizon members lie far outside its circle. `_build_map_html(fit_points=...)` adds the
+     visible channels that belong to a checked zone; `fit_to_zones_only` stays, so "alle
+     Kanäle" still does not zoom out to whole countries.

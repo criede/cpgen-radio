@@ -173,14 +173,36 @@ class SourceConfig:
         return default_user_agent()
 
 
+# After a failed download (HTTP 429 from Open Repeater, a site down) the source is not asked
+# again for this long: every run retried, was refused again, and each refusal also cost the
+# stored merged country list (repeaters.cached_country_repeaters()). DECISIONS #572.
+RETRY_AFTER_FAILURE_S = 6 * 3600
+
+
 class JsonFileCache:
-    """One JSON cache file: fresh check, read, locked atomic write, status, invalidate."""
+    """One JSON cache file: fresh check, read, locked atomic write, status, invalidate.
+    A failed download leaves a "<file>.failed" marker; until RETRY_AFTER_FAILURE_S has passed
+    the cache counts as fresh (a stale file is used, a missing one stays missing) and no
+    download is tried - unless forced."""
 
     def __init__(self, path: Path, max_age_hours: float):
         self.path = path
         self.max_age_hours = max_age_hours
 
+    def _failure_marker(self) -> Path:
+        return self.path.with_name(self.path.name + ".failed")
+
+    def retry_after(self) -> float | None:
+        """Time of the next allowed download after a recent failure, else None."""
+        try:
+            until = self._failure_marker().stat().st_mtime + RETRY_AFTER_FAILURE_S
+        except OSError:
+            return None
+        return until if until > time.time() else None
+
     def is_fresh(self) -> bool:
+        if self.retry_after() is not None and self.path.exists():
+            return True
         return is_cache_fresh(self.path, self.max_age_hours / 24)
 
     def read(self) -> Any:
@@ -197,9 +219,15 @@ class JsonFileCache:
             return None
 
     def status(self) -> dict[str, Any]:
-        return cache_file_status(self.path, self.max_age_hours / 24)
+        status = cache_file_status(self.path, self.max_age_hours / 24)
+        retry_after = self.retry_after()
+        if retry_after is not None:
+            status["retry_after"] = retry_after
+            status["expired"] = False
+        return status
 
     def invalidate(self) -> bool:
+        self._failure_marker().unlink(missing_ok=True)
         if self.path.exists():
             self.path.unlink()
             return True
@@ -211,11 +239,22 @@ class JsonFileCache:
         than none - unless forced (an explicit refresh must report its failure)."""
         if not force_refresh and self.is_fresh():
             return self.read()
+        retry_after = None if force_refresh else self.retry_after()
+        if retry_after is not None:
+            raise SourceFetchError(
+                f"{self.path.name}: last download failed; next try after "
+                f"{time.strftime('%H:%M', time.localtime(retry_after))}."
+            )
         try:
             data = download()
         except SourceFetchError:
+            try:
+                write_atomic(self._failure_marker(), b"")
+            except OSError:
+                pass
             if self.path.exists() and not force_refresh:
                 return self.read()
             raise
         self.write(data)
+        self._failure_marker().unlink(missing_ok=True)
         return data

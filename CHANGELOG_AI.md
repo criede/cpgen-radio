@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A source download that failed (for example Open Repeater's "too many requests") is not
+  retried for 6 hours; runs no longer repeat the refusal and its warnings.
+- The channel map zooms to all repeaters of the checked zones, not just the zone outline.
 - "Calculate Channels" and the generation window warn when a codeplug's Radio Horizon values
   differ from the defaults (the shipped DOK list is then not used), with a button that resets
   them and starts the run again.

@@ -982,6 +982,7 @@ def _build_map_html(
     repeater_markers: Sequence[_RepeaterMarker] | None = None,
     show_repeater_labels: bool = True,
     fit_to_zones_only: bool = False,
+    fit_points: Sequence[tuple[float, float]] = (),
     missing_geo_by_zone: dict[str, list[str]] | None = None,
     alphabetical_zone_names: list[str] | None = None,
     labeled_repeater_names: set[str] | None = None,
@@ -1021,7 +1022,9 @@ def _build_map_html(
     for a caller whose markers can span a much wider area than its zones (e.g.
     CodeplugChannelsMapPanel's "alle Kanäle" selection, potentially every channel across
     several countries), where fitting to everything would zoom out past the point the
-    zones themselves are recognizable. `missing_geo_by_zone` ({zone: channel names}, from
+    zones themselves are recognizable. `fit_points` ((lat, lon)) are fitted in addition
+    either way - CodeplugChannelsMapPanel's repeaters of the checked zones (owner: "zoom auf
+    alle relais in der zone, nicht auf die zone selbst"). `missing_geo_by_zone` ({zone: channel names}, from
     cpgen.map_zone_details() - only data gaps, not license-free/calling channels) is listed,
     grouped by zone, in a small fixed corner box instead - not tied to any real position, so there's nothing to
     plot for them on the map itself; omitted entirely (no empty box) when there are none.
@@ -1515,6 +1518,7 @@ def _build_map_html(
     }}
     if (!fitToZonesOnly) {{ bounds.push([r[1], r[2]]); }}
   }});
+  {_script_json([[lat, lon] for lat, lon in fit_points])}.forEach(function(p) {{ bounds.push(p); }});
 
   // Repeaters that exist but didn't end up in the codeplug at all - small, gray, always
   // unlabeled, never part of the initial zoom/pan fit (see this function's own docstring).
@@ -12363,9 +12367,18 @@ class CodeplugChannelsMapPanel(QWidget):
         source_keys = set(self._source_keys) if self._visible_channels() else set()
         if background_repeaters:
             source_keys |= self._unused_source_keys
+        # Fit to the checked zones' own repeaters too (a GEO zone's Radio Horizon members lie
+        # far outside its circle), never to "alle Kanäle" - that spans whole countries.
+        visible = self._visible_channels()
+        members = {
+            channel[0] for channel in self._channels_for_tiers(
+                {self.FILTER_GEO_ZONE, self.FILTER_ROAMING_ZONE, self.FILTER_OV, self.FILTER_DISTRICT}
+            )
+        } if visible_zones else set()
+        fit_points = [(channel[1], channel[2]) for channel in visible if channel[0] in members]
         page_html = _build_map_html(
-            visible_zones, self._visible_channels(),
-            fit_to_zones_only=True, missing_geo_by_zone=self._missing_geo_by_zone,
+            visible_zones, visible,
+            fit_to_zones_only=True, fit_points=fit_points, missing_geo_by_zone=self._missing_geo_by_zone,
             alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
             initial_view=initial_view, editable_zones=self.edit_zone is not None, source_keys=source_keys,
