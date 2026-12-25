@@ -40,6 +40,28 @@ MARINE_CHANNELS: list[tuple[str, float]] = [
     ("88", 157.425),
 ]
 
+# Short names saying what a marine channel is for, at most 10 characters (the VR-N76's name
+# field). Owner: "Beim Seefunk die Kanalnamen vorab füllen mit den offiziellen Namen und dem
+# Verwendungszweck ... kurze sprechende Namen, die in die Felder der Funkgeräte passen".
+# Uses from de.wikipedia "Mobiler Seefunkdienst (Ultrakurzwelle)" (retrieved 2026-12-25:
+# Küstenfunkstellen, Verkehrszentralen, Sportschifffahrt, VDES), else en.wikipedia "Marine
+# VHF radio" (SAR, port operations, public correspondence). A coast-station or traffic
+# centre channel names its first station or sector.
+MARINE_CHANNEL_NAMES: dict[str, str] = {
+    "16": "16 NOTRUF", "70": "70 DSC",
+    "06": "06 SCHIFF", "08": "08 SCHIFF", "77": "77 SCHIFF", "88": "88 SCHIFF",
+    "69": "69 SPORT", "72": "72 SPORT", "15": "15 BORD", "17": "17 BORD",
+    "10": "10 SAR", "11": "11 HAFEN", "14": "14 HAFEN", "87": "87 HAFEN",
+    "75": "75 NAVIG", "76": "76 NAVIG",
+    "01": "01 HAMBURG", "21": "21 FLENSB", "23": "23 BREMEN", "60": "60 ROSTOCK",
+    "61": "61 BORKUM", "62": "62 ACCUM", "83": "83 ELBEWES",
+    "09": "09 WOLGAST", "12": "12 WISMAR", "13": "13 TRAVE", "67": "67 KIEL",
+    "68": "68 BRUNSB", "71": "71 ELBE", "73": "73 KIELBGT", "74": "74 HAFENHH",
+    **{channel: f"{channel} VDES" for channel in ("24", "25", "26", "27", "28", "84", "85", "86")},
+    **{channel: f"{channel} KUESTE" for channel in ("02", "03", "04", "05", "07", "18", "19", "20", "22",
+                                                    "63", "64", "65", "66", "78", "79", "80", "81", "82")},
+}
+
 # PMR446 (European license-free UHF), 16 channels, 12.5 kHz spacing:
 # 446.00625 + (n-1) * 0.0125 MHz. Channels 1-8 are the original 2004 allocation; 9-16 were
 # added in the 2018 expansion.

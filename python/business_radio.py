@@ -105,7 +105,9 @@ def _slot(value: Any) -> int | None:
 
 def _name(group: str, label: str, rx: float) -> str:
     if group == "marine":
-        return f"SEE{label}"
+        import license_free
+
+        return license_free.MARINE_CHANNEL_NAMES.get(label, f"SEE{label}")
     return "BF" + f"{rx:.5f}".rstrip("0").rstrip(".")
 
 

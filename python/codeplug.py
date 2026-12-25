@@ -4790,9 +4790,12 @@ def _build_business_radio_zone(
             dcs_uplink=dcs_tx, dcs_downlink=dcs_rx,
         )
         name = sanitize_channel_name(spec.name, model.channel_name_allowed_chars, model.channel_name_max_length)
+        # Owner: "wenn ein Gerät keine 20 kHz kann beim Betriebsfunk, dann 25-kHz-Kanäle
+        # programmieren". No supported radio has a 20 kHz setting (every backend writes 12.5
+        # or 25 kHz only), so a 20 kHz assignment becomes a 25 kHz (wide) channel.
         channels.append(GeneratedChannel(
             name=name, repeater=repeater, mode=spec.mode, non_amateur=True, business_radio=True,
-            listen_only=not transmit, wide_band=spec.bandwidth_khz >= 20,
+            listen_only=not transmit, wide_band=spec.bandwidth_khz > 12.5,
             contact=(spec.contact, "") if spec.mode == "DMR" and spec.contact else None,
             timeslot=spec.slot if spec.mode == "DMR" else None,
         ))

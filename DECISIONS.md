@@ -10340,3 +10340,18 @@ entry that says so instead (see #11).
      OpenGD77 command sets Radio info > Location, and RadioFoundry's debug link sets latitude
      and longitude but no altitude (debuglink.md 3.16), which the passes need. The GUI shows
      what to enter on the radio instead. 0/0 counts as unset, as on RadioFoundry.
+
+631. **WebSerial pages open in Chrome or Edge, never in a default browser without it.** Owner:
+     take Chrome or Edge explicitly, not the default browser, and say per operating system how
+     to install Chrome when neither is there. `webserial_browser.find()` looks in the Windows
+     App Paths and install folders, macOS /Applications, Linux PATH (Chrome first); the GUI's
+     `_open_in_webserial_browser()` shows the install hint with a fallback button for the
+     default browser. Firefox and Safari have no WebSerial, which the web flasher needs.
+
+632. **Marine names prefilled; 20 kHz programmed as 25 kHz.** Owner: marine channel names
+     with the official channel and its use, short enough for the radios' name fields
+     (`license_free.MARINE_CHANNEL_NAMES`, at most 10 characters for the VR-N76, uses from the
+     German and English Wikipedia channel tables). They are catalog default names, so a name
+     the user typed stays. Owner: a radio without 20 kHz gets 25 kHz channels; no supported
+     radio has 20 kHz (every backend writes 12.5 or 25 kHz), so anything wider than 12.5 kHz
+     is wide.

@@ -421,6 +421,12 @@ How cpgen applies it:
 - The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
   not a combined or automatic one; OpenGD77 marks them "Zone Skip"/"All Skip".
 - A frequency or mode the radio cannot receive is dropped with a warning.
+- Bandwidth: no supported radio has a 20 kHz setting, so a 20 kHz assignment (1.4's small
+  handheld nets) is programmed as a 25 kHz channel; 12.5 kHz stays narrow.
+- Marine channel names come prefilled with what the channel is for, at most 10 characters
+  (`16 NOTRUF`, `70 DSC`, `72 SPORT`, `15 BORD`, `61 BORKUM` for a coast station, `13 TRAVE`
+  for a traffic centre sector, `24 VDES`); other business radio rows keep `BF` and the
+  frequency. A name you type replaces it.
 - Per row: CTCSS ("67.0") or DCS ("D023N", inverted "D023I") per direction; for DMR the colour
   code, the timeslot (1/2) and the group call ID the channel transmits to. That ID becomes a
   contact named "Betriebsfunk" where the contact list has none (room for it is kept within

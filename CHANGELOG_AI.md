@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Firmware dialog: the RadioFoundry web flasher opens in Chrome or Edge, not in a default
+  browser without WebSerial; with neither installed, cpgen says how to install Chrome on
+  this system.
+- Business radio: marine channels come with short names saying their use (`16 NOTRUF`,
+  `72 SPORT`, `61 BORKUM`); 20 kHz assignments are programmed as 25 kHz channels.
 - Satellites tab: own fixed position (latitude/longitude fields or a map), required before
   an install on a radio without GPS; cpgen shows what to enter on the radio. README: why
   a radio needs the time and its position for the passes.

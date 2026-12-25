@@ -633,6 +633,34 @@ def _open_folder_in_explorer(path: Path) -> None:
     os.startfile(str(path))  # noqa: S606 - callers run on Windows only
 
 
+def _open_in_webserial_browser(parent: QWidget, url: str) -> None:
+    """A page that needs WebSerial opens in Chrome or Edge, never in a default browser
+    without it (webserial_browser). Neither installed: how to get Chrome on this system,
+    with the default browser as a fallback."""
+    import webserial_browser
+
+    if webserial_browser.open_url(url):
+        return
+    hint = {
+        "windows": tr("Edge gehört zu Windows 10 und 11; fehlt es, Chrome installieren: "
+                      "https://www.google.com/chrome/ - oder in der Eingabeaufforderung: winget install Google.Chrome"),
+        "mac": tr("Chrome von https://www.google.com/chrome/ laden und in „Programme“ ziehen - oder mit Homebrew: "
+                  "brew install --cask google-chrome"),
+        "linux": tr("Chrome von https://www.google.com/chrome/ laden: Debian/Ubuntu das .deb-Paket "
+                    "(sudo apt install ./google-chrome-stable_current_amd64.deb), Fedora/openSUSE das .rpm-Paket "
+                    "(sudo dnf install ./google-chrome-stable_current_x86_64.rpm). Danach cpgen neu öffnen."),
+    }[webserial_browser.platform_key()]
+    box = QMessageBox(QMessageBox.Icon.Warning, tr("Chrome oder Edge nicht gefunden"), tr(
+        "Diese Seite braucht WebSerial, das nur Chrome und Edge haben (Firefox und Safari nicht).") + "\n\n" + hint,
+        parent=parent)
+    box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    fallback = box.addButton(tr("Trotzdem im Standardbrowser öffnen"), QMessageBox.ButtonRole.ActionRole)
+    box.addButton(QMessageBox.StandardButton.Close)
+    box.exec()
+    if box.clickedButton() is fallback:
+        _open_external_url(url)
+
+
 def _open_external_url(url: str) -> bool:
     """Opens a URL that came from source data (record links, correction routes) - only
     http(s) and mailto: a file:, UNC or custom-scheme URL from a hostile source would go to
@@ -22338,7 +22366,7 @@ class FirmwareUpdateDialog(QDialog):
     def _open_flasher(self) -> None:
         import firmware_update
 
-        _open_external_url(firmware_update.RADIOFOUNDRY_FLASHER_URL)
+        _open_in_webserial_browser(self, firmware_update.RADIOFOUNDRY_FLASHER_URL)
 
     def _open_folder(self) -> None:
         self._download_dir.mkdir(parents=True, exist_ok=True)

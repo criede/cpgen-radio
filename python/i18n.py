@@ -3547,4 +3547,10 @@ _CATALOG_EN: dict[str, str] = {
     "Höhe": "Altitude",
     "Pflicht: Dieses Funkgerät hat kein GPS und kennt seine Position nur von hier - ohne sie berechnet es keine Überflüge. Erst dann lassen sich Satelliten installieren.": "Required: this radio has no GPS and knows its position only from here - without it the radio computes no passes. Satellites can be installed only once it is set.",
     "Optional: für ein Funkgerät ohne GPS-Empfang (z. B. im Haus). Ohne GPS ist sie Pflicht.": "Optional: for a radio without GPS reception (e.g. indoors). Without GPS it is required.",
+    "Edge gehört zu Windows 10 und 11; fehlt es, Chrome installieren: https://www.google.com/chrome/ - oder in der Eingabeaufforderung: winget install Google.Chrome": "Edge comes with Windows 10 and 11; if it is missing, install Chrome: https://www.google.com/chrome/ - or in a command prompt: winget install Google.Chrome",
+    "Chrome von https://www.google.com/chrome/ laden und in „Programme“ ziehen - oder mit Homebrew: brew install --cask google-chrome": "Download Chrome from https://www.google.com/chrome/ and drag it into \"Applications\" - or with Homebrew: brew install --cask google-chrome",
+    "Chrome von https://www.google.com/chrome/ laden: Debian/Ubuntu das .deb-Paket (sudo apt install ./google-chrome-stable_current_amd64.deb), Fedora/openSUSE das .rpm-Paket (sudo dnf install ./google-chrome-stable_current_x86_64.rpm). Danach cpgen neu öffnen.": "Download Chrome from https://www.google.com/chrome/: on Debian/Ubuntu the .deb package (sudo apt install ./google-chrome-stable_current_amd64.deb), on Fedora/openSUSE the .rpm package (sudo dnf install ./google-chrome-stable_current_x86_64.rpm). Then open cpgen again.",
+    "Chrome oder Edge nicht gefunden": "Chrome or Edge not found",
+    "Diese Seite braucht WebSerial, das nur Chrome und Edge haben (Firefox und Safari nicht).": "This page needs WebSerial, which only Chrome and Edge have (Firefox and Safari do not).",
+    "Trotzdem im Standardbrowser öffnen": "Open in the default browser anyway",
 }

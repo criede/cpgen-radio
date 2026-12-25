@@ -82,6 +82,7 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `country_names.py` - German display names of the English country keys (`i18n.country()`).
 - `source_corrections.py` - correction reports for one source's record against the merged
   channel (detail-window rows, differences with reasons, mail/comment text).
+- `webserial_browser.py` - finds Chrome or Edge for WebSerial pages (web flasher).
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files
   touched by separate GUI/CLI processes or the Rust prewarmer; callers choose operation-sized timeouts.

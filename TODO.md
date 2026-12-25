@@ -689,6 +689,9 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   `data/dok-reachable.json`: checked 2026-12-25, no conflict. The build lists every keyless
   source in its meta, but SRAL serves Finland only, Finland is not among the build's
   countries, and the file holds no OH callsign.
+- [ ] Marine duplex channels (01-05, 07, 18-28, 60-66, 78-86): the catalog receives on the
+  ship frequency only, so a listener hears ships, not the coast station 4.6 MHz above.
+  Receive on the coast frequency - needs a migration of saved rows (the id holds rx).
 - [ ] AnyTone satellites: AT-D890UV and AT-D168UV hold 25 records (one per transmitter);
   their CPS imports a CSV under Tool > GPS Satellite Data Update. cpgen could write that CSV
   with the codeplug once its columns are known (codeplug-studio `satellite-keps.md`).
