@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A route split by country that leaves a country and comes back gets one zone per pass, in
+  route order (`+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`), instead of one zone for both ends.
 - The cache of merged repeater lists no longer grows without limit: at most four lists per
   country, and any list not used for two days is deleted.
 - WIRES-X is a C4FM network, never FM: a repeater with a WIRES-X node gets a C4FM channel

@@ -663,7 +663,8 @@ Seiten stehen, also wird daraus standardmäßig eine Zone `+FLENSBURG` ohne die 
 Ländern in je eine Zone pro Land aufteilen“ entstehen `+FLENSBURG DL` mit den deutschen und
 `+FLENSBURG OZ` mit den dänischen Relais - jede nur gegen ihr eigenes Land geprüft, und man
 wählt die des Landes, in dem man ist. „Bei Routen zuerst nach Ländern aufteilen“ gilt nur
-für Routen.
+für Routen. Eine Route, die ein Land verlässt und wiederkommt, bekommt je Durchgang eine
+Zone, in Routenreihenfolge: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
 
 **So beeinflusst man es:**
 

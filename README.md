@@ -635,7 +635,8 @@ repeaters (input frequencies 431.0-431.8 MHz, not allowed in Denmark); the Danis
 it covers several countries" you get `+FLENSBURG DL` with the German repeaters and
 `+FLENSBURG OZ` with the Danish ones - each checked only against its own country, and you
 pick the one of the country you are in. "For routes, split by country first" applies to
-routes only.
+routes only. A route that leaves a country and comes back gets one zone per pass, in route
+order: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
 
 **How to influence it:**
 

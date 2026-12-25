@@ -113,6 +113,7 @@ import math
 import re
 import warnings
 import zipfile
+from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -3821,7 +3822,10 @@ def _resolve_geo_zone_by_country(
         messages.append(i18n.message(
             "Geo-Zone '{name}' zuerst nach Land aufgeteilt: {summary}.", name=spec.name, summary=summary,
         ))
-    for country, country_channels in by_country.items():
+    passes = _country_passes(spec, by_country)
+    pass_counts = Counter(country for country, _ in passes)
+    pass_numbers: Counter[str] = Counter()
+    for country, country_channels in passes:
         name = spec.name
         if multi_country:
             # Unsanitized, like every other piece name: Phase 2 recovers the " DL" suffix by
@@ -3829,6 +3833,9 @@ def _resolve_geo_zone_by_country(
             # here uppercased "Copenhagen DL", the prefix no longer matched, and both
             # countries' zones came out as "+COPENHAGEN".
             name = f"{spec.name} {country_prefix(country)}"
+            if pass_counts[country] > 1:
+                pass_numbers[country] += 1
+                name = f"{name}-{pass_numbers[country]}"
         if max_count is None or len(country_channels) <= max_count:
             pieces.append((_spec_like(name, _points_for(country_channels)), country_channels))
             continue
@@ -3864,6 +3871,49 @@ def _resolve_geo_zone_by_country(
             name=spec.name, new_radius_km=None, message=messages, sub_zones=[p for p, _ in pieces]
         )
     return pieces, adjustment
+
+
+def _country_passes(
+    spec: GeoZoneSpec, by_country: dict[str, list[GeneratedChannel]],
+) -> list[tuple[str, list[GeneratedChannel]]]:
+    """(country, channels) per pass of the route through a country, in route order - owner
+    (2026-12-25): a route DE -> AT -> DE becomes DE-1, AT, DE-2, not one DE zone with both
+    ends. Two of a country's channels, next to each other along the route, belong to
+    different passes only where another country's channel lies between them and they are
+    farther apart than the zone's diameter: sparse repeaters inside one country, and both
+    countries' repeaters interleaving within one circle width at a border, stay one pass."""
+    def position(channel: GeneratedChannel) -> float:
+        return _project_distance_along_route(
+            channel.repeater.latitude or 0.0, channel.repeater.longitude or 0.0, spec.points
+        )
+
+    gap_km = max(2.0 * spec.radius_km, 1.0)
+    everything = sorted(
+        ((position(c), country, c) for country, chans in by_country.items() for c in chans),
+        key=lambda item: item[0],
+    )
+    passes: list[tuple[float, str, list[GeneratedChannel]]] = []
+    open_pass: dict[str, tuple[float, list[GeneratedChannel]]] = {}  # country -> (last at, channels)
+    foreign_since: dict[str, bool] = {}
+    for at, country, channel in everything:
+        for other in foreign_since:
+            if other != country:
+                foreign_since[other] = True
+        if country in open_pass:
+            last, current = open_pass[country]
+            if foreign_since.get(country) and at - last > gap_km:
+                passes.append((position(current[0]), country, current))
+                current = []
+            current.append(channel)
+            open_pass[country] = (at, current)
+        else:
+            open_pass[country] = (at, [channel])
+        foreign_since[country] = False
+    passes.extend((position(chans[0]), country, chans) for country, (_, chans) in open_pass.items())
+    passes.sort(key=lambda item: item[0])
+    # Each pass keeps the zone's own channel order (distance or route sorting).
+    order = {id(c): i for i, c in enumerate(c for chans in by_country.values() for c in chans)}
+    return [(country, sorted(chans, key=lambda c: order[id(c)])) for _, country, chans in passes]
 
 
 def _zone_channel_sort_key(spec: GeoZoneSpec):

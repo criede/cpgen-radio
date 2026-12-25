@@ -415,8 +415,9 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
   - Roaming zone
     - GEO-Zone
     - OV-Zone
-- [ ] Define the behavior when a waypoint zone leaves a country and later re-enters it.
-  Owner 2026-12-25: one segment per pass, in route order (DE-1, AT, DE-2).
+- [x] Define the behavior when a waypoint zone leaves a country and later re-enters it.
+  Owner 2026-12-25: one segment per pass, in route order (DE-1, AT, DE-2). Done
+  (`codeplug._country_passes()`, DECISIONS #622).
 
 ## License-Free Zones (PMR/Freenet/LPD/Marine)
 

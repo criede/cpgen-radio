@@ -10249,3 +10249,10 @@ entry that says so instead (see #11).
      country keeps its 4 newest. A reused list is touched, so a codeplug with its own
      source settings keeps its key alive. The old rule (14 days, only the stored country)
      let 608 files and 87 MB pile up while developing (every code change is a new key).
+
+622. **A route's country split goes by pass (owner).** "Je Durchgang ein Abschnitt":
+     DE -> AT -> DE is `DL-1`, `OE`, `DL-2` in route order (`_country_passes()`). Two of a
+     country's channels, adjacent along the route, start a new pass only when another
+     country's channel lies between them and they are farther apart than the zone's
+     diameter - otherwise sparse repeaters, and repeaters of both countries interleaving
+     at a border, would cut one stay into many small zones.
