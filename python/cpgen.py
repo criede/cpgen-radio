@@ -2108,6 +2108,7 @@ def build_codeplug_channels(
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
                 dok_zone_extra_repeaters=dok_zone_extra_repeaters,
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
+                no_country_zone_countries=[country for country, _ in geo_only_repeaters],
                 **{key: value for key, value in codeplug.zone_filters.items() if key != "exclude_repeaters"}
             )
             return True

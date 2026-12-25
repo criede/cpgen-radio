@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A country cut down for the radio's capacity no longer gets country zones holding only
+  the repeaters of the geo/OV zones again (RT3S: 38 zones down to 13, same channels).
 - Too many zones for the radio now drops countries the same way as too many channels,
   instead of refusing the codeplug (RT3S: 72 zones at a 68-zone limit was refused).
 - RadioFoundry (GD-88): a successful generation no longer shows as failed (red) in the

@@ -2140,11 +2140,12 @@ _CATALOG_EN: dict[str, str] = {
     "Relais fallen weg, wenn sie nicht passt)":
         "DOK zone {dok} as geo-zone {zone} ({radius} km, sorted by distance - the farthest "
         "repeaters are cut if it does not fit)",
-    "nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}": "only repeaters of geo/DOK/Distrikt zones: {countries}",
+    "ohne Länderzonen, nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}":
+        "no country zones, only repeaters of geo/DOK/Distrikt zones: {countries}",
     "ganz weggelassen: {countries}": "left out entirely: {countries}",
-    "Wirkt hier ohnehin: Der Kanalspeicher dieses Geräts reicht nicht für ganze Länder "
+    "Wirkt hier ohnehin: Der Kanal- oder Zonenspeicher dieses Geräts reicht nicht für ganze Länder "
     "(letzte Berechnung) - {details}.":
-        "Applies here anyway: this radio's channel memory cannot hold whole countries "
+        "Applies here anyway: this radio's channel or zone memory cannot hold whole countries "
         "(last calculation) - {details}.",
     "Kanäle je Zone:": "Channels per zone:",
     "Zonen (Kanäle):": "Zones (channels):",

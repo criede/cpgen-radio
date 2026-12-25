@@ -113,7 +113,7 @@ import math
 import re
 import warnings
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -1106,6 +1106,7 @@ class Codeplug:
         included_global_coverage: dict[str, dict[str, float | None]] | None = None,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
+        no_country_zone_countries: Collection[str] = (),
         roaming_zone_names: list[str] | None = None,
         roaming_clusters: list[Any] | None = None,
         roaming_dok_zones: list[str] | None = None,
@@ -1539,6 +1540,17 @@ class Codeplug:
                 other_zone_channel_ids = {id(channel) for zone in other_zone_list for channel in zone.channels}
                 zone_source_channels = [
                     channel for channel in country_channels if id(channel) in other_zone_channel_ids
+                ]
+            if no_country_zone_countries:
+                # Owner ("sind länderzonen beim rt3s sinnvoll?"): a country cut to its
+                # geo/DOK/Distrikt zone repeaters for the device's capacity (cpgen's country
+                # loop) got country zones of exactly those repeaters again - 25 of the
+                # RT3S's 68 zones without one channel more. Its channels stay in the zones
+                # that brought them; a country that fits whole keeps its country zones.
+                skip = {normalize_country(country) for country in no_country_zone_countries}
+                zone_source_channels = [
+                    channel for channel in zone_source_channels
+                    if normalize_country(channel.repeater.country or "") not in skip
                 ]
             country_zone_list = _build_zones(
                 zone_source_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0

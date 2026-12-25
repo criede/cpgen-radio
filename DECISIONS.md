@@ -9900,3 +9900,18 @@ entry that says so instead (see #11).
      dropped country takes along, so the loop now runs while channels or zones are over the
      limit, and the per-attempt zone warning is gone (the hard check still refuses a final
      count over the limit).
+
+589. **A country reduced for capacity gets no country zones; no per-device switch-off.**
+     Owner: "sind länderzonen beim rt3s sinnvoll? oder lieber auch da ganz abschalten? prüf
+     zusätzlich das auch bei allen anderen Geräten und herstellern". Germany has about 1850
+     FM/DMR channels on 2 m/70 cm, Italy about 2000: neither fits a 1024-channel radio
+     (OpenGD77, RadioFoundry, Hytera), so the country loop (#588) cuts them to their
+     geo/DOK/Distrikt zone repeaters - and their country zones then held exactly those
+     repeaters again, 25 of the RT3S's 68 zones without a new channel. Switching country
+     zones off for every 1024-channel model (as #118/GD77 did) would also take them from an
+     Austrian or Swiss user, whose whole country (about 250-280 channels) fits. So
+     `generate_zones(no_country_zone_countries=...)` (passed by the loop: the reduced
+     countries) builds country zones only for countries kept whole; AnyTone (4000 channels)
+     is unchanged. Still open: the loop drops countries from the end of the list, so a small
+     country listed after a big one can be dropped although it would fit once the big one is
+     reduced.

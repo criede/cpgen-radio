@@ -9906,13 +9906,13 @@ class ZonesEditor(QWidget):
             return
         parts = []
         if reduced:
-            parts.append(tr("nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}").format(
+            parts.append(tr("ohne Länderzonen, nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}").format(
                 countries=", ".join(i18n.country(country) for country in reduced)))
         if dropped:
             parts.append(tr("ganz weggelassen: {countries}").format(
                 countries=", ".join(i18n.country(country) for country in dropped)))
         self.capacity_countries_label.setText("⚠ " + tr(
-            "Wirkt hier ohnehin: Der Kanalspeicher dieses Geräts reicht nicht für ganze Länder "
+            "Wirkt hier ohnehin: Der Kanal- oder Zonenspeicher dieses Geräts reicht nicht für ganze Länder "
             "(letzte Berechnung) - {details}."
         ).format(details="; ".join(parts)))
         self.capacity_countries_label.setVisible(True)

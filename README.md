@@ -629,6 +629,9 @@ routes only.
   come in through the coverage check, if their input frequency is legal where you are.
 - Abroad, the country zones of that country (`#OZ ...`) always hold all its repeaters - unchecked:
   using them from outside that country is your own decision.
+- A country gets country zones only when it fits on the radio whole. A country the radio
+  is too small for (Germany on any 1024-channel radio) keeps only the repeaters of your
+  geo, OV and Distrikt zones, and no country zones.
 - The log lists every repeater left out, with the country it would be illegal in.
 
 Roaming zones and AnyTone scan lists are always split per country - the radio switches

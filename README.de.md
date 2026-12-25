@@ -658,6 +658,9 @@ für Routen.
   wo man ist.
 - Im Ausland enthalten die Länderzonen des Landes (`#OZ ...`) immer alle seine Relais -
   ungeprüft: Sie von außerhalb dieses Landes zu nutzen, entscheidet man selbst.
+- Länderzonen gibt es nur für ein Land, das ganz aufs Gerät passt. Ein Land, für das das
+  Gerät zu klein ist (Deutschland auf jedem Gerät mit 1024 Kanälen), behält nur die Relais
+  deiner Geo-, OV- und Distrikt-Zonen, ohne Länderzonen.
 - Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
 
 Roamingzonen und AnyTone-Scanlisten werden immer nach Land getrennt - dort wechselt das Gerät
