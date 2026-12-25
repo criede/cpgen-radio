@@ -2273,8 +2273,8 @@ def _check_limits(model, channels: list[GeneratedChannel], zones: list[Generated
     # final "countries in/out" outcome itself; a warning on every one of those attempts was
     # just noise. anytone.py's/opengd77.py's own build_codeplug() still warns once, after
     # that loop has settled, if the device is genuinely too small even with zero countries.
-    if len(zones) > model.max_zones:
-        warnings.warn(f"{model.name} supports at most {model.max_zones} zones; {len(zones)} were generated.")
+    # Same for the zone count: the loop drops countries for it too, and
+    # cpgen._check_device_limits() refuses a final count still over the limit.
     for zone in zones:
         if len(zone.channels) > model.max_channels_per_zone:
             warnings.warn(

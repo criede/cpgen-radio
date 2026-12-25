@@ -9891,3 +9891,12 @@ entry that says so instead (see #11).
      against a simplex twin the first version dropped real cross-band repeaters (OE5XBR).
      Colour code 1 on 69 of 72 digital channels is real data (BrandMeister, radioid.net),
      not a default.
+
+588. **The country loop also drops countries for the zone limit.** Owner, on the RT3S
+     log ("Warum verändert sich die zahl der generierten zonen und wird sogar niedriger?"):
+     the loop in `cpgen.build_codeplug_channels()` dropped countries only while the channel
+     count was over `max_channels`, printing a zone warning on every attempt; at 72 zones
+     against 68 it stopped and the hard check refused the run. Country zones are what a
+     dropped country takes along, so the loop now runs while channels or zones are over the
+     limit, and the per-attempt zone warning is gone (the hard check still refuses a final
+     count over the limit).

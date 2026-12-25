@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Too many zones for the radio now drops countries the same way as too many channels,
+  instead of refusing the codeplug (RT3S: 72 zones at a 68-zone limit was refused).
 - RadioFoundry (GD-88): a successful generation no longer shows as failed (red) in the
   codeplug viewer, so its "Aktionen" tab with the USB transfer is there again.
 - A DMR repeater listed on several networks (same color code) gets one channel instead of

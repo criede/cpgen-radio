@@ -2135,7 +2135,12 @@ def build_codeplug_channels(
     # docstring. What's left at that point is whatever hotspot_zones/geo_zones still
     # match - geo_zones only ever draw from the same repeater set passed in here, so with
     # zero countries left they only see hotspot/geo-zone-retained repeaters, if any.
-    while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
+    # The zone count too (owner, RT3S: 276 ... 72 zones at a 68-zone limit): country zones
+    # are what a dropped country takes along, and the run was refused at 72 although one
+    # more country out would have fit.
+    while generation_ok and country_repeaters and (
+        len(codeplug.channels) > model.max_channels or len(codeplug.zones) > model.max_zones
+    ):
         dropped_country, dropped_reps = country_repeaters.pop()
         matched_ids = {
             id(repeater) for spec in geo_zone_specs for repeater in _repeaters_in_geo_zone(dropped_reps, spec)
@@ -2167,13 +2172,13 @@ def build_codeplug_channels(
         print(f"[{label}] countries in: {kept}")
         if dropped_countries:
             print(
-                f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
-                f"limit): {', '.join(dropped_countries)}"
+                f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel / "
+                f"{model.max_zones}-zone limit): {', '.join(dropped_countries)}"
             )
         if reduced_countries:
             print(
                 f"[{label}] countries reduced to the repeaters of their geo/DOK/Distrikt zones (didn't fit {model.name}'s "
-                f"{model.max_channels}-channel limit otherwise): {', '.join(reduced_countries)}"
+                f"{model.max_channels}-channel / {model.max_zones}-zone limit otherwise): {', '.join(reduced_countries)}"
             )
     return sum(len(country_reps) for _, country_reps in country_repeaters) + sum(
         len(geo_reps) for _, geo_reps in geo_only_repeaters
