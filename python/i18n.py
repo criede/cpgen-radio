@@ -288,6 +288,8 @@ _CATALOG_EN: dict[str, str] = {
     "▶ &Alle Codeplugs generieren": "▶ &Generate All Codeplugs",
     "▶ Alle Codeplugs generieren": "▶ Generate All Codeplugs",
     "▶ Codeplug generieren": "▶ Generate Codeplug",
+    "Prüfen": "Check",
+    "Nur diese Datenquelle live prüfen.": "Check only this data source live.",
     "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",

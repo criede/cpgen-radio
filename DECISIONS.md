@@ -9748,3 +9748,11 @@ entry that says so instead (see #11).
      into the codeplug only where it already has its own value (expert mode), otherwise
      globally - a codeplug without its own value inherits the global one. The warning
      (`shipped_list_mismatches()`) names each value local or global by the same rule.
+
+575. **Open Repeater waits a day after a failure; its shift may be in kHz.** Live check: HTTP
+     429, the 30 requests per key and day were used up (one per country, plus the access
+     check's forced reload). A 6 h wait (#572) asks again the same day and only uses up the
+     next day's quota, so `JsonFileCache` takes `retry_after_failure_s` and the source passes
+     `openrepeater.RETRY_AFTER_FAILURE_S` (24 h). The API mixes units: Germany `offset`
+     -7.6 (MHz), Italy 5000 (kHz); `openrepeater.offset_mhz()` reads 100 and more as kHz,
+     100000 and more as Hz - no amateur repeater shift reaches 100 MHz.

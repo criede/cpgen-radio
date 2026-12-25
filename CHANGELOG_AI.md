@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- General tab, data source access: each source has its own "Check" button in the table.
+- Open Repeater: after a refusal (daily quota of 30 requests used up, HTTP 429) a country
+  waits a day instead of 6 hours. A shift given in kHz (Italy: 5000) is read as kHz - it
+  made a 5430 MHz input.
 - New toolbar button "▶ Generate Codeplug" with a dropdown: generates only the chosen codeplug.
 - README: the use case "exactly the repeaters reachable from one spot" (small geo-zone with
   radio coverage on).

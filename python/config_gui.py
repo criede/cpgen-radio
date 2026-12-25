@@ -3864,9 +3864,11 @@ class ConnectivityCheckWorker(_LowPriorityThread):
 
     finished_check = Signal(dict)
 
-    def __init__(self, cpgen_config, parent=None):
+    def __init__(self, cpgen_config, parent=None, only: "set[str] | None" = None):
+        """`only`: the source names to check (a row's own "Prüfen" button), None for all."""
         super().__init__(parent)
         self._cpgen_config = cpgen_config
+        self.only = only
 
     def run(self) -> None:
         import importlib
@@ -3880,6 +3882,8 @@ class ConnectivityCheckWorker(_LowPriorityThread):
             repeater_sources = []
             results["?"] = ("error", str(exc))
         for source in repeater_sources:
+            if self.only is not None and source.label not in self.only:
+                continue
             if not self._cpgen_config.repeater_source_is_enabled(source.key):
                 results[source.label] = ("skipped", tr("in \"Repeater-Datenquellen\" abgeschaltet"))
                 continue
@@ -3888,6 +3892,8 @@ class ConnectivityCheckWorker(_LowPriorityThread):
             except Exception as exc:  # noqa: BLE001 - one source's own bug must never sink the rest
                 results[source.label] = ("error", str(exc))
         for source_name, (module_name, config_builder_name) in OTHER_CONNECTIVITY_SOURCES.items():
+            if self.only is not None and source_name not in self.only:
+                continue
             try:
                 module = importlib.import_module(module_name)
                 source_config = getattr(self._cpgen_config, config_builder_name)()
@@ -16827,15 +16833,23 @@ class GeneralTab(QWidget):
         # possibly trips repeaterbook.com's own rate-limit cooldown - without the user
         # deliberately asking for one.
         self._connectivity_worker: "ConnectivityCheckWorker | None" = None
-        self.connectivity_table = QTableWidget(len(connectivity_source_names()), 2)
-        self.connectivity_table.setHorizontalHeaderLabels([tr("Quelle"), tr("Status")])
+        # Owner: each source can be checked on its own ("Knopf für jeden in der Tabelle").
+        self.connectivity_table = QTableWidget(len(connectivity_source_names()), 3)
+        self.connectivity_table.setHorizontalHeaderLabels([tr("Quelle"), "", tr("Status")])
         self.connectivity_table.verticalHeader().setVisible(False)
         self.connectivity_table.horizontalHeader().setStretchLastSection(True)
         self.connectivity_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.connectivity_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         for row, source_name in enumerate(connectivity_source_names()):
             self.connectivity_table.setItem(row, 0, QTableWidgetItem(source_name))
-            self.connectivity_table.setItem(row, 1, QTableWidgetItem(tr("noch nicht geprüft")))
+            row_button = QPushButton(tr("Prüfen"))
+            row_button.setToolTip(tr("Nur diese Datenquelle live prüfen."))
+            row_button.clicked.connect(
+                lambda checked=False, name=source_name: self._check_connectivity(only={name})
+            )
+            self.connectivity_table.setCellWidget(row, 1, row_button)
+            self.connectivity_table.setItem(row, 2, QTableWidgetItem(tr("noch nicht geprüft")))
+        self.connectivity_table.resizeColumnToContents(1)
         self.connectivity_table.resizeRowsToContents()
         self.connectivity_check_btn = QPushButton(tr("🔌 Zugänge prüfen"))
         self.connectivity_check_btn.setToolTip(
@@ -16845,7 +16859,7 @@ class GeneralTab(QWidget):
                 "Knopfdruck, nie automatisch."
             )
         )
-        self.connectivity_check_btn.clicked.connect(self._check_connectivity)
+        self.connectivity_check_btn.clicked.connect(lambda checked=False: self._check_connectivity())
 
         self._form = QFormLayout(self)
         self._cache_dir_row = cache_dir_row
@@ -17194,7 +17208,14 @@ class GeneralTab(QWidget):
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
 
-    def _check_connectivity(self) -> None:
+    def _set_connectivity_buttons_enabled(self, enabled: bool) -> None:
+        self.connectivity_check_btn.setEnabled(enabled)
+        for row in range(self.connectivity_table.rowCount()):
+            button = self.connectivity_table.cellWidget(row, 1)
+            if button is not None:
+                button.setEnabled(enabled)
+
+    def _check_connectivity(self, only: "set[str] | None" = None) -> None:
         """Starts a background ConnectivityCheckWorker reflecting the CURRENTLY entered
         (not necessarily saved) field values - see values() below. Only ever called from an
         explicit click of connectivity_check_btn - never automatically - so cpgen never
@@ -17206,16 +17227,20 @@ class GeneralTab(QWidget):
         import config as config_module
 
         cpgen_config = config_module.CpgenConfig.from_dict(self.values())
-        self.connectivity_check_btn.setEnabled(False)
-        for row in range(self.connectivity_table.rowCount()):
-            self.connectivity_table.setItem(row, 1, QTableWidgetItem(tr("prüfe…")))
-        self._connectivity_worker = ConnectivityCheckWorker(cpgen_config, self)
+        self._set_connectivity_buttons_enabled(False)
+        for row, source_name in enumerate(connectivity_source_names()):
+            if only is None or source_name in only:
+                self.connectivity_table.setItem(row, 2, QTableWidgetItem(tr("prüfe…")))
+        self._connectivity_worker = ConnectivityCheckWorker(cpgen_config, self, only=only)
         self._connectivity_worker.finished_check.connect(self._on_connectivity_checked)
         self._connectivity_worker.start()
 
     def _on_connectivity_checked(self, results: dict[str, tuple[str, Any]]) -> None:
-        self.connectivity_check_btn.setEnabled(True)
+        self._set_connectivity_buttons_enabled(True)
+        checked = self._connectivity_worker.only if self._connectivity_worker is not None else None
         for row, source_name in enumerate(connectivity_source_names()):
+            if checked is not None and source_name not in checked:
+                continue
             status, raw_message = results.get(source_name, results.get("?", ("error", "?")))
             message = i18n.render(raw_message)
             label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))
@@ -17226,7 +17251,7 @@ class GeneralTab(QWidget):
             # every raised exception) - a tooltip makes that fully readable even though the
             # "Status" column itself is usually too narrow to show it all at once.
             item.setToolTip(_wrapped_tooltip(message))
-            self.connectivity_table.setItem(row, 1, item)
+            self.connectivity_table.setItem(row, 2, item)
         self.connectivity_table.resizeRowsToContents()
 
     def _browse_cache_dir(self) -> None:

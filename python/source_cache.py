@@ -185,9 +185,10 @@ class JsonFileCache:
     the cache counts as fresh (a stale file is used, a missing one stays missing) and no
     download is tried - unless forced."""
 
-    def __init__(self, path: Path, max_age_hours: float):
+    def __init__(self, path: Path, max_age_hours: float, retry_after_failure_s: float = RETRY_AFTER_FAILURE_S):
         self.path = path
         self.max_age_hours = max_age_hours
+        self.retry_after_failure_s = retry_after_failure_s
 
     def _failure_marker(self) -> Path:
         return self.path.with_name(self.path.name + ".failed")
@@ -195,7 +196,7 @@ class JsonFileCache:
     def retry_after(self) -> float | None:
         """Time of the next allowed download after a recent failure, else None."""
         try:
-            until = self._failure_marker().stat().st_mtime + RETRY_AFTER_FAILURE_S
+            until = self._failure_marker().stat().st_mtime + self.retry_after_failure_s
         except OSError:
             return None
         return until if until > time.time() else None

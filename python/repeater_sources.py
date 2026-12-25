@@ -925,7 +925,12 @@ class OpenRepeaterSource(RepeaterSource):
         import openrepeater
 
         code = openrepeater.country_code(country)
-        return JsonFileCache(self._directory() / f"{code}.json", self.config.max_cache_age_hours)
+        # A daily quota (30 requests per key): after a refusal (HTTP 429) a retry the same day
+        # is refused too and only uses up the next day's requests - wait a day.
+        return JsonFileCache(
+            self._directory() / f"{code}.json", self.config.max_cache_age_hours,
+            retry_after_failure_s=openrepeater.RETRY_AFTER_FAILURE_S,
+        )
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
         import openrepeater
