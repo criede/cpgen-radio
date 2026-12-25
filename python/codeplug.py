@@ -5967,3 +5967,36 @@ def _gps_roaming_zones_to_map_payload(gps_roaming_zones: list["GPSRoamingZone"])
         }
         for zone in gps_roaming_zones
     ]
+
+
+def _scan_lists_to_map_payload(zones: list["GeneratedZone"]) -> list[dict[str, Any]]:
+    """One map payload per zone with a scan list: a hull around the repeaters its scan list
+    actually holds (GeneratedZone.scan_members(), so a list cut to the device limit shows
+    its real members). Owner: the DK0BT-Shack Hytera has a scan list, but the map list had
+    no entry for it - the "$" in the zone name was the only trace. Hull-only like a roaming
+    zone, tagged "is_scan_list_group" (and "is_scan_list" for the thicker outline). Lives
+    here for the same reason as _gps_roaming_zones_to_map_payload(): the live preview and
+    cpgen._build_view_snapshot() both need it."""
+    payloads: list[dict[str, Any]] = []
+    for zone in zones:
+        if not zone.scan_list:
+            continue
+        name = zone.scan_list_name or zone.name
+        points = list(dict.fromkeys(
+            (channel.repeater.latitude, channel.repeater.longitude)
+            for channel in zone.scan_members()
+            if channel.repeater.latitude is not None and channel.repeater.longitude is not None
+        ))
+        if not points:
+            continue
+        payloads.append({
+            "name": name,
+            "mode": "area",
+            "radius_km": 5.0,
+            "points": points,
+            "color_key": f"scan:{name}",
+            "note": "Scanliste",
+            "is_scan_list": True,
+            "is_scan_list_group": True,
+        })
+    return payloads

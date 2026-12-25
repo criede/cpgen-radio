@@ -352,6 +352,11 @@ street map (OpenStreetMap), topographic (OpenTopoMap), light and plain (CARTO Po
 satellite (Esri). OpenStreetMap's own tile server offers only the street map; the other
 types come from those providers.
 
+The list beside the map shows each zone type in its own group. "Scan lists" draws a dotted
+outline around the repeaters a zone's scan list really holds (after a cut to the radio's
+limit); off by default like roaming zones. The legend and the note on missing locations
+stay above the map credits, however many lines those wrap to.
+
 Click a channel marker to open "Channel `<callsign>` - all sources": this channel's record at
 every source, with "Correct data" for the one that is wrong - also when no conflict was
 detected, for example a wrong location. If more repeaters share the callsign (another

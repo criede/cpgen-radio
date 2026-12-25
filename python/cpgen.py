@@ -95,6 +95,7 @@ from codeplug import (
     _dok_group_data,
     _dok_voronoi_zones_to_map_payload,
     _gps_roaming_zones_to_map_payload,
+    _scan_lists_to_map_payload,
     _parse_geo_zone,
     repeater_supported_by_model,
     _repeaters_in_geo_zone,
@@ -564,6 +565,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
     # OV/Distrikt zones just above: missing from every saved snapshot until now, only ever
     # drawn by config_gui.py's own live "🛰️ Kanäle berechnen" map preview.
     map_zones.extend(_gps_roaming_zones_to_map_payload(codeplug.gps_roaming_zones))
+    map_zones.extend(_scan_lists_to_map_payload(codeplug.zones))
     # Roaming zones/lists and scan lists no longer get their own dedicated PDF map+table
     # pages (see codeplug_pdf.py) - instead, each one's member channels are marked, by name,
     # right in whichever regular zone table they already appear in. Built here, by channel

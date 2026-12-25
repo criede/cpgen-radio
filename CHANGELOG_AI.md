@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Map: new group "Scanlisten" in the zone list (every radio with scan lists, e.g. Hytera);
+  the legend no longer covers the map credits.
 - With auto-save on (also in expert mode), generating saves the configuration at once
   instead of asking first; only expert mode with auto-save off still asks.
 - Satellites for RadioFoundry and OpenGD77 (STM32 radios): pick FM satellites in the

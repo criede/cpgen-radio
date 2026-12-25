@@ -154,6 +154,7 @@ from codeplug import (
     _geo_zone_hulls,
     _dok_voronoi_zones_to_map_payload,
     _gps_roaming_zones_to_map_payload,
+    _scan_lists_to_map_payload,
     _repeaters_in_geo_zone,
     _xy_to_latlon,
     sanitize_channel_name,
@@ -1153,6 +1154,7 @@ def _build_map_html(
     # precise version. Only ever shown for a kind actually present among `zones` - same
     # "omit what doesn't apply" reasoning as every other box on this map.
     has_scan_list_zone = any(zone.get("is_scan_list") for zone in zones)
+    has_scan_list_group = any(zone.get("is_scan_list_group") for zone in zones)
     has_roaming_zone = any(zone.get("is_roaming") for zone in zones)
     has_gps_roaming_zone = any(zone.get("is_gps_roaming") for zone in zones)
     has_dok_voronoi_zone = any(zone.get("is_dok_voronoi") for zone in zones)
@@ -1173,6 +1175,11 @@ def _build_map_html(
         zone_line_rows += (
             '<li><span class="cpgen-legend-line" style="border-top-style:dashed;'
             f'border-top-width:4px"></span>{html.escape(tr("Scan-Liste (dickerer Umriss)"))}</li>'
+        )
+    if has_scan_list_group:
+        zone_line_rows += (
+            f'<li><span class="cpgen-legend-line" style="border-top-color:{_DOK_ZONE_SCAN_COLOR};'
+            f'border-top-style:dotted;border-top-width:4px"></span>{html.escape(tr("Scanliste"))}</li>'
         )
     if has_roaming_zone:
         zone_line_rows += (
@@ -1257,12 +1264,13 @@ def _build_map_html(
             "color": color_by_key[color_key],
             "isScanList": bool(zone.get("is_scan_list", False)),
             "isRoaming": bool(zone.get("is_roaming", False)),
+            "isScanListGroup": bool(zone.get("is_scan_list_group", False)),
             "isGpsRoaming": bool(zone.get("is_gps_roaming", False)),
             "isDokVoronoi": bool(zone.get("is_dok_voronoi", False)),
             "isDokDistrikt": bool(zone.get("is_dok_distrikt", False)),
             "editName": zone.get("source_geo_zone", zone["name"] if not any(
                 zone.get(flag) for flag in
-                ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt")
+                ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt", "is_scan_list_group")
             ) else None),
             "labelPoint": label_point,
             "note": _zone_note_text(zone.get("note")),
@@ -1348,6 +1356,27 @@ def _build_map_html(
   var initialView = {_script_json(list(initial_view) if initial_view else None)};
   var map = L.map('map', {{scrollWheelZoom: !!initialView}}).setView({_script_json(list(center))}, {zoom});
   {_tile_layer_js(source_keys)}
+  // The attribution (tiles + every repeater source) wraps to several lines on a narrow map
+  // and spans the whole width, so the bottom boxes would cover it (owner: "die legende
+  // überdeckt die credits"): keep them above its real height, also after a resize.
+  (function() {{
+    var credits = document.querySelector('.leaflet-control-attribution');
+    if (!credits) {{ return; }}
+    function lift() {{
+      var bottom = credits.offsetHeight + 8;
+      ['cpgen-legend', 'cpgen-missing-geo'].forEach(function(id) {{
+        var box = document.getElementById(id);
+        if (box) {{ box.style.bottom = bottom + 'px'; }}
+      }});
+      // The legend's cap keeps the zoom buttons free (see its CSS), now from the new bottom.
+      var legend = document.getElementById('cpgen-legend');
+      if (legend) {{ legend.style.maxHeight = 'calc(100% - ' + (92 + bottom) + 'px)'; }}
+    }}
+    if (window.ResizeObserver) {{ new ResizeObserver(lift).observe(credits); }}
+    window.addEventListener('resize', lift);
+    window.addEventListener('load', lift);
+    lift();
+  }})();
   // Mouse-wheel zoom is off until the map is clicked, so scrolling the surrounding window
   // doesn't accidentally zoom the map when the cursor happens to pass over it - unless
   // initialView already turned it on above (see that declaration's own comment).
@@ -1410,15 +1439,16 @@ def _build_map_html(
     // own circle's center) and a real radiusMeters already set, so the plain marker+circle
     // path right below already draws exactly its real geofence circle, with no separate
     // hull/polyline logic needed at all.
-    var isHullOnly = zone.isRoaming || zone.isDokVoronoi || zone.isDokDistrikt;
+    var isHullOnly = zone.isRoaming || zone.isScanListGroup || zone.isDokVoronoi || zone.isDokDistrikt;
     var circleWeight = zone.isScanList ? 5 : 2;
     var lineWeight = zone.isScanList ? 6 : 3;
-    var color = zone.isRoaming ? '#ff6600' : (zone.isGpsRoaming ? '{_DOK_ZONE_GPS_ROAMING_COLOR}' : zone.color);
+    var color = zone.isRoaming ? '#ff6600' : (zone.isScanListGroup ? '{_DOK_ZONE_SCAN_COLOR}'
+      : (zone.isGpsRoaming ? '{_DOK_ZONE_GPS_ROAMING_COLOR}' : zone.color));
     // A roaming or GPS-roaming zone's own "points"/hulls are a coverage-area outline (member
     // repeaters' own coordinates, or a configured geofence circle) - not that zone's real
     // geographic extent - so neither counts toward sourceZoneBounds (see its own comment
     // above/fitSourceZones() below).
-    var isSourceZone = !zone.isRoaming && !zone.isGpsRoaming;
+    var isSourceZone = !zone.isRoaming && !zone.isGpsRoaming && !zone.isScanListGroup;
     if (!isHullOnly) {{
       zone.points.forEach(function(p, i) {{
         bindZoneEdit(L.circleMarker(p, {{
@@ -1445,8 +1475,8 @@ def _build_map_html(
     zone.hulls.forEach(function(h) {{
       var isDokOrDistrikt = zone.isDokVoronoi || zone.isDokDistrikt;
       var hullWeight = zone.isRoaming ? 4 : (isDokOrDistrikt ? 3 : lineWeight);
-      var hullDash = zone.isRoaming ? '2 8' : (isDokOrDistrikt ? '6 4' : '8 5');
-      var hullOpacity = zone.isRoaming ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
+      var hullDash = (zone.isRoaming || zone.isScanListGroup) ? '2 8' : (isDokOrDistrikt ? '6 4' : '8 5');
+      var hullOpacity = (zone.isRoaming || zone.isScanListGroup) ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
       var hull = L.polygon(h, {{color: color, weight: hullWeight, dashArray: hullDash, fillColor: color, fillOpacity: hullOpacity}}).addTo(map);
       bindZoneEdit(hull, zone);
       if (zone.note) {{ hull.bindTooltip(esc(zone.name) + '<br>' + esc(zone.note)); }}
@@ -11209,6 +11239,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             # geo-zone, an OV-Voronoi zone, or a Distrikt zone - see
             # codeplug._gps_roaming_zones_to_map_payload()'s own docstring.
             zones += _gps_roaming_zones_to_map_payload(self.codeplug.gps_roaming_zones)
+            zones += _scan_lists_to_map_payload(self.codeplug.zones)
 
             # Same resolution sequence cpgen.main()'s own per-codeplug loop runs, just for
             # this one codeplug and without writing any files - needed for _codeplug_stats()'s
@@ -11536,6 +11567,8 @@ def _zone_kind(zone: dict[str, Any]) -> str:
     _dok_voronoi_zones_to_map_payload()."""
     if zone.get("is_roaming"):
         return "roaming"
+    if zone.get("is_scan_list_group"):
+        return "scan"
     if zone.get("is_gps_roaming"):
         return "gpsroaming"
     if zone.get("is_dok_voronoi"):
@@ -12415,10 +12448,12 @@ class CodeplugChannelsMapPanel(QWidget):
                     zone for zone in self._zones
                     if not zone.get("is_roaming") and not zone.get("is_gps_roaming")
                     and not zone.get("is_dok_voronoi") and not zone.get("is_dok_distrikt")
+                    and not zone.get("is_scan_list_group")
                 ],
                 True,
             ),
             ("Roaming-Zonen", [zone for zone in self._zones if zone.get("is_roaming")], False),
+            ("Scanlisten", [zone for zone in self._zones if zone.get("is_scan_list_group")], False),
             ("GPS-Roaming-Zonen", [zone for zone in self._zones if zone.get("is_gps_roaming")], False),
             ("DOK-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], True),
             ("Distrikt-Zonen", [zone for zone in self._zones if zone.get("is_dok_distrikt")], True),
