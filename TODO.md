@@ -822,6 +822,66 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   2026-12-25 (run 51835531834); check its result and the committed
   `data/dok-reachable.json`.
 
+## Business radio (Betriebsfunk, Germany) - plan
+
+Owner request 2026-12-25, plan only, nothing built.
+
+- [ ] Goal: non-amateur business radio channels as an opt-in zone. Settings work like zones:
+  a global list that a codeplug can override.
+- [ ] Legal frame, shown in the GUI, the PDF and the README. Research 2026-12-25 from search
+  summaries; check the exact wording before shipping. Not legal advice.
+  - These are not amateur radio frequencies. Transmitting needs an individual frequency
+    assignment (Frequenzzuteilung) from the Bundesnetzagentur and a device that conforms for
+    that use (RED/CE). An amateur radio unlocked for transmitting does not. Business radio
+    bands: 146-156, 156-174 and 440-470 MHz (Bundesnetzagentur "Betriebs- und
+    Bündelfunk"). The channel grid is in the VVnömL (April 2025); the 20 kHz grid ends on
+    2028-12-31, 12.5 kHz from 2029.
+  - Listening: § 5 (1) TDDDG (formerly § 89 TKG / § 5 TTDSG) allows listening only to
+    messages meant for the radio's operator, for radio amateurs, for the general public or an
+    indefinite group of people. The sender's intention counts (BVerfG 1 BvR 411/00).
+    Rally example: allowed only where the organizer publishes the frequencies for spectators.
+    A rally's internal safety and organisation traffic is not meant for them.
+  - § 5 (2) TDDDG: never pass on the content of other messages, not even the fact that they
+    were received, also after an unintended reception.
+  - BOS frequencies (police, fire brigade, rescue) are never in the list and cannot be
+    added as known frequencies.
+  - Every user must make sure themselves that they may use a frequency and that their radio
+    is approved for it. cpgen says so when the feature is enabled and on the tab.
+- [ ] Switch: global "Betriebsfunk aktivieren", default off, shown and changeable in expert
+  mode only. Enabling shows the notice above and needs a confirmation. Off: the tabs are hidden
+  and generation ignores the lists, which stay saved.
+- [ ] Config: global `business_radio: {enabled: false, frequencies: [...]}`, per codeplug an
+  override like `zones` (OverridableSection, "globale Einstellungen übernommen"). Written only
+  through `config_tools` and `config_store`; MCP gets the same operations.
+- [ ] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while
+  enabled. A table of every known frequency, with one row per mode: the device's modes
+  (`model.modes`) in the codeplug tab, all modes in the global tab. Columns: active,
+  transmit allowed, name, frequency, mode. Mode details still to decide (DMR colour code,
+  slot, contact; FM CTCSS/DCS, 12.5/20 kHz bandwidth). Own rows can be added.
+- [ ] Known frequencies: `data/betriebsfunk-de.yaml`, a source for every entry, nothing
+  invented. There is no complete public list: the Bundesnetzagentur publishes bands and the
+  channel grid, not who uses which channel. Candidates: lists that event organizers publish
+  (rallies), community lists (check their licence first), the user's own entries. Owner to
+  decide the data source.
+- [ ] Generation: the active entries become one zone "Betriebsfunk" with one channel per
+  (frequency, mode) under the given names. Reuse, no copy:
+  - `license_free.py` / `codeplug._build_license_free_zones()` for fixed channel plans;
+  - `manual_channels` for rows the user adds;
+  - `GeneratedChannel.listen_only` for "transmit allowed" off (RX only).
+  - Name marker: `_` (license free) and `!` (manual) are taken; owner to pick reuse or new.
+  - Device limits as for every zone: `_check_device_limits()` refuses, never cuts silently.
+  - A radio that cannot receive a frequency: drop it with a warning. Needs the model's
+    RX/TX ranges, see "Band limits on the radio" above.
+  - Today a TX outside the amateur bands becomes `listen_only`. Business radio with transmit
+    allowed has to be the one deliberate exception; owner to confirm.
+- [ ] PDF: the zone with the legal notice, marked RX only or TX per channel.
+- [ ] README/README.de use cases, once built:
+  - rally spectators listening to frequencies the organizer published for them (RX only);
+  - a company's or club's own business radio net with its own assignment and approved
+    radios (TX);
+  - event helpers on the organizer's radios.
+  Each with the legal notice; FEATURES gets the detail.
+
 ## MCP server and LLM assistant (hybrid) - plan
 
 Owner-requested plan (2026-12-23), nothing built yet. Goal: change the config by text
