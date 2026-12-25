@@ -9,6 +9,7 @@ zone. Nothing here may put a business radio channel into a scan list (DECISIONS 
 
 from __future__ import annotations
 
+import copy
 import functools
 import math
 import sys
@@ -188,3 +189,55 @@ def migrate_marine_rows(rows: list[dict[str, Any]], catalog: Catalog | None = No
         if entry.group == "marine" and entry.id not in present
     ]
     return [dict(row) for row in rows] + added
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def migrate_marine_config(data: dict[str, Any]) -> dict[str, Any] | None:
+    """`data` with every license-free marine zone flag (`zones: marine:`) turned into active,
+    receive-only marine rows of the business radio block, or None when there is none (owner
+    2026-12-25: marine VHF moves from the license-free zones into business radio). The global
+    flag fills the global rows; a codeplug's own flag fills its own override (a copy of the
+    global rows when it had none). Enables business radio: marine rows never transmit, so
+    the switch only keeps showing what the user already had. Pure: the config loader applies
+    it in memory, config_tools.migrate_marine_to_business_radio() writes it."""
+    def has_marine(zones: Any) -> bool:
+        return isinstance(zones, dict) and ("marine" in zones or "marine_scan_list" in zones)
+
+    entries = [e for e in data.get("codeplugs") or [] if isinstance(e, dict)]
+    if not has_marine(data.get("zones")) and not any(has_marine(e.get("zones")) for e in entries):
+        return None
+    new = copy.deepcopy(data)
+    block = _mapping(new.get("business_radio"))
+    new["business_radio"] = block
+    global_rows = [r for r in block.get("frequencies") or [] if isinstance(r, dict)]
+    enabled = bool(block.get("enabled"))
+    zones = _mapping(new.get("zones"))
+    global_marine = bool(zones.pop("marine", False))
+    zones.pop("marine_scan_list", None)
+    if global_marine:
+        global_rows = migrate_marine_rows(global_rows)
+        enabled = True
+    block["frequencies"] = global_rows
+    for entry in new.get("codeplugs") or []:
+        own_zones = entry.get("zones") if isinstance(entry, dict) else None
+        if not isinstance(own_zones, dict) or not has_marine(own_zones):
+            continue
+        marine = own_zones.pop("marine", None)
+        own_zones.pop("marine_scan_list", None)
+        if marine is None or bool(marine) == global_marine:
+            continue
+        own = _mapping(entry.get("business_radio"))
+        own_rows = own.get("frequencies")
+        source = own_rows if isinstance(own_rows, list) else global_rows
+        rows = [r for r in source if isinstance(r, dict)]
+        if marine:
+            rows = migrate_marine_rows(rows)
+            enabled = True
+        else:
+            rows = [r for r in rows if not str(r.get("id") or "").startswith("marine|")]
+        entry["business_radio"] = {**own, "frequencies": rows}
+    block["enabled"] = enabled
+    return new

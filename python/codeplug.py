@@ -4746,6 +4746,15 @@ def _build_business_radio_zone(
                 f"at the radio (ERP {spec.max_erp_w:g} W, antenna {antenna_gain_dbi:g} dBi, cable "
                 f"{cable_loss_db:g} dB); set to the radio's lowest power - check that it stays below."
             )
+    conformity = business_radio_conformity(model)
+    if conformity != BUSINESS_RADIO_DECLARED and any(not c.listen_only for c in channels):
+        # The GUI warns when "Senden erlauben" is ticked; this is the same check again at
+        # generation (owner), for a config written elsewhere (CLI, MCP, by hand).
+        warnings.warn(
+            f"Business radio: transmitting enabled on {getattr(model, 'name', 'a radio')}, whose "
+            f"conformity for business radio is {conformity} - transmitting needs a frequency "
+            "assignment and a radio declared for that use. Not legal advice."
+        )
     if dropped:
         warnings.warn(
             f"Business radio: {len(dropped)} channel(s) dropped - mode or frequency not supported by "

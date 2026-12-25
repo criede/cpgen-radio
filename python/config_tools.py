@@ -404,6 +404,56 @@ def remove_geo_zone(data, codeplug, zone_name: str) -> ConfigChange:
                           i18n.message("Geo-Zone {zone} entfernen", zone=zone_name), ["geo_zone", "shrink"])
 
 
+def set_business_radio_enabled(data, enabled: bool) -> ConfigChange:
+    """The global business radio switch (expert mode only in the GUI). Off keeps the rows
+    saved; generation ignores them."""
+    new = copy.deepcopy(data)
+    block = new.get("business_radio") if isinstance(new.get("business_radio"), dict) else {}
+    block["enabled"] = bool(enabled)
+    new["business_radio"] = block
+    summary = i18n.message("Betriebsfunk einschalten") if enabled else i18n.message("Betriebsfunk ausschalten")
+    return ConfigChange(summary=summary, data=new, target="global", key="business_radio.enabled",
+                        value=bool(enabled), tags=["business_radio"])
+
+
+def set_business_radio_rows(data, codeplug: str | None, rows: list[dict[str, Any]] | None) -> ConfigChange:
+    """The business radio rows (business_radio.py) - global, or a codeplug's own override in
+    expert mode; None removes that override so the codeplug takes the global rows again."""
+    new = copy.deepcopy(data)
+    target = "global"
+    if codeplug is not None and expert_mode(new):
+        entry = new["codeplugs"][find_codeplug(new, codeplug)]
+        target = codeplug
+        if rows is None:
+            entry.pop("business_radio", None)
+        else:
+            own = entry.get("business_radio") if isinstance(entry.get("business_radio"), dict) else {}
+            entry["business_radio"] = {**own, "frequencies": copy.deepcopy(list(rows))}
+    else:
+        block = new.get("business_radio") if isinstance(new.get("business_radio"), dict) else {}
+        block["frequencies"] = copy.deepcopy(list(rows or []))
+        new["business_radio"] = block
+    count = sum(1 for row in rows or [] if isinstance(row, dict) and row.get("active"))
+    return ConfigChange(
+        summary=i18n.message("Betriebsfunk: {count} aktive Kanäle", count=count), data=new,
+        target=target, key="business_radio.frequencies", value=rows, tags=["business_radio"],
+    )
+
+
+def migrate_marine_to_business_radio(data) -> ConfigChange | None:
+    """The license-free marine zone moved into business radio (business_radio.
+    migrate_marine_config()); None when the config has no marine flag left."""
+    import business_radio
+
+    new = business_radio.migrate_marine_config(data)
+    if new is None:
+        return None
+    return ConfigChange(
+        summary=i18n.message("Seefunkkanäle in den Betriebsfunk übernommen (nur Empfang)"),
+        data=new, target="global", key="business_radio", value=None, tags=["business_radio", "migration"],
+    )
+
+
 def summarize_intent(data: dict[str, Any], codeplug: str | None = None) -> list[dict[str, Any]]:
     """What the configuration is evidently meant to do, as i18n.messages - the basis for
     recommendations that keep the user's intent ("keep the home area, drop the far

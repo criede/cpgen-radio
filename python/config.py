@@ -271,6 +271,11 @@ class CpgenConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CpgenConfig":
+        import business_radio
+
+        # An old config's license-free marine zone becomes receive-only business radio rows
+        # (owner 2026-12-25) - in memory here, written by config_tools on the next save.
+        data = business_radio.migrate_marine_config(data) or data
         repeaterbook = data.get("repeaterbook") or {}
         repeatermap = data.get("repeatermap") or {}
         radioid = data.get("radioid") or {}
