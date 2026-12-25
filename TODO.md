@@ -675,8 +675,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   zone type (geo, DOK, Distrikt). A zone is an area with varying quality: proposals needed
   (best / worst / mean quality over the zone's hexagons, the count of hexagons reaching the
   repeater, or a user choice); cache it with the precomputation.
-- [ ] MCP: full control over a codeplug's generated zones and all their properties, so the
-  assistant can plan and apply proposals.
+- [x] MCP: full control over a codeplug's generated zones and all their properties, so the
+  assistant can plan and apply proposals. Done: list_zones, get_zone, zone_options and the
+  operations set_zone_option, set_zone_flag, set_geo_zone, remove_geo_zone, add_dok_zone,
+  add_distrikt_zone (DECISIONS #594).
 - [ ] Airband channels (AM, listen only): research which radios receive the airband in AM
   (known: VR-N76, some AnyTone models, Icom IC-E92D). Data source: OpenAIP. Own section for
   the radios that can: for the VR-N76 own zones like geo zones with the frequencies around a

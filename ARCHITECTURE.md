@@ -700,8 +700,11 @@ qdmr files, `_check_device_limits()`, the view snapshot, the generation diff
 
 `codeplug_analysis.py` turns a built codeplug into data: `limit_usages()` (used/max per
 device limit, the input of `_check_device_limits()`), `diagnose()` (violations, headroom,
-load per zone kind from the name markers and DOK/Distrikt bookkeeping), `explain_repeater()`
-and `generation_diff()`.
+load per zone kind from the name markers and DOK/Distrikt bookkeeping), `explain_repeater()`,
+`generation_diff()`, and `zone_listing()` / `zone_detail()` (the MCP's list_zones/get_zone).
+`config_tools.zone_options()` takes the settable `zones:` keys from
+`Codeplug.generate_zones()`'s own signature (minus the arguments cpgen computes), so a new
+zone option is reachable over MCP without a second list.
 
 `config_tools.py` holds operations on the raw config mapping (secrets decrypted); each
 returns a `ConfigChange` (new mapping, `i18n.message` summary, target block) and never

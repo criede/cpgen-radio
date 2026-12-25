@@ -282,6 +282,128 @@ def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
     )
 
 
+# Codeplug.generate_zones() arguments that cpgen fills itself, never from the "zones:" block.
+_COMPUTED_ZONE_ARGUMENTS = frozenset({
+    "self", "model", "repeaters", "ov_channels", "ov_sites", "cept_frequencies_data",
+    "geo_zone_extra_repeaters", "dok_zone_extra_repeaters", "dok_distrikt_zone_extra_repeaters",
+    "included_global_coverage", "no_country_zone_countries",
+    "global_geo_zone_contents", "global_dok_zone_contents", "global_dok_distrikt_zone_contents",
+})
+# "zones:" keys cpgen reads before generate_zones() (pins, imported global zones).
+_EXTRA_ZONE_OPTIONS = ("exclude_repeaters", "include_global_geo_zones", "include_global_dok_zones",
+                       "include_global_dok_distrikt_zones")
+
+
+def zone_options() -> dict[str, Any]:
+    """Every key of a "zones:" block with its default - Codeplug.generate_zones()'s own
+    keyword arguments, so a new option is settable here the moment generation knows it
+    (owner: "Per MCP maximale Kontrolle über inhalte generierte Zonen")."""
+    import inspect
+
+    options = {
+        name: (None if parameter.default is inspect.Parameter.empty else parameter.default)
+        for name, parameter in inspect.signature(codeplug_module.Codeplug.generate_zones).parameters.items()
+        if name not in _COMPUTED_ZONE_ARGUMENTS
+    }
+    options.update({name: None for name in _EXTRA_ZONE_OPTIONS})
+    return {name: list(value) if isinstance(value, tuple) else value for name, value in options.items()}
+
+
+def _check_option_value(key: str, value: Any, default: Any) -> None:
+    """The value's type matches the option's default (None takes anything but keeps None =
+    remove): a wrong type would only fail later, inside generation."""
+    if value is None or default is None:
+        return
+    if isinstance(default, bool):
+        ok = isinstance(value, bool)
+    elif isinstance(default, (int, float)):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+    else:
+        ok = isinstance(value, type(default))
+    if not ok:
+        raise ValueError(f"{key} takes a {type(default).__name__}, not {type(value).__name__}")
+
+
+def set_zone_option(data, codeplug, key: str, value: Any) -> ConfigChange:
+    """Any "zones:" option (zone_options()); None removes it, so the default applies."""
+    options = zone_options()
+    if key not in options:
+        raise KeyError(f"unknown zone option {key!r}; known: {', '.join(sorted(options))}")
+    _check_option_value(key, value, options[key])
+    return set_zone_value(
+        data, codeplug, key, value,
+        i18n.message("Zoneneinstellung {key}: {value}", key=key, value="-" if value is None else str(value)),
+        ["zone_option"],
+    )
+
+
+def add_list_entry(data, codeplug, key: str, entry: str, summary: dict[str, Any]) -> ConfigChange:
+    current = list(effective_zone_value(data, codeplug, key, []) or [])
+    if entry not in current:
+        current.append(entry)
+    return set_zone_value(data, codeplug, key, current, summary, [key, "grow"])
+
+
+def add_dok_zone(data, codeplug, dok: str) -> ConfigChange:
+    return add_list_entry(data, codeplug, "dok_zones", str(dok).upper(),
+                          i18n.message("OV-Zone {dok} hinzufügen", dok=str(dok).upper()))
+
+
+def add_distrikt_zone(data, codeplug, distrikt: str) -> ConfigChange:
+    return add_list_entry(data, codeplug, "dok_distrikt_zones", str(distrikt).upper(),
+                          i18n.message("Distrikt-Zone {distrikt} hinzufügen", distrikt=str(distrikt).upper()))
+
+
+# Which list names a zone for DMR/GPS roaming and the scan list, by zone kind (config keys).
+_ZONE_FLAG_KEYS = {
+    ("roaming", "geo"): "roaming_zone_names", ("roaming", "dok"): "roaming_dok_zones",
+    ("roaming", "distrikt"): "roaming_distrikt_zones",
+    ("gps_roaming", "geo"): "gps_roaming_zone_names", ("gps_roaming", "dok"): "gps_roaming_dok_zones",
+    ("gps_roaming", "distrikt"): "gps_roaming_distrikt_zones",
+    ("scan_list", "geo"): "scan_zone_names", ("scan_list", "dok"): "scan_dok_zones",
+    ("scan_list", "distrikt"): "scan_distrikt_zones",
+}
+
+
+def set_zone_flag(data, codeplug, flag: str, kind: str, zone: str, on: bool) -> ConfigChange:
+    """Switch DMR roaming, GPS roaming or the scan list on/off for one geo zone (by name),
+    OV zone (DOK) or Distrikt zone. Whether the device has the feature shows in the
+    simulation (a device without it ignores the list)."""
+    key = _ZONE_FLAG_KEYS.get((flag, kind))
+    if key is None:
+        raise ValueError(f"flag must be roaming, gps_roaming or scan_list and kind geo, dok or distrikt, "
+                         f"not {flag!r}/{kind!r}")
+    current = [str(value) for value in effective_zone_value(data, codeplug, key, []) or []]
+    current = [value for value in current if value != zone] + ([zone] if on else [])
+    return set_zone_value(
+        data, codeplug, key, current,
+        i18n.message("{flag} für Zone {zone} an", flag=flag, zone=zone) if on
+        else i18n.message("{flag} für Zone {zone} aus", flag=flag, zone=zone),
+        [key, "zone_flag"],
+    )
+
+
+def set_geo_zone(data, codeplug, zone: dict[str, Any]) -> ConfigChange:
+    """Add a geo zone or replace the one with the same name (a "geo_zones" entry, as in
+    cpgen-config.yaml.example: name, mode, points, radius_km, ...)."""
+    if not isinstance(zone, dict) or not str(zone.get("name") or "").strip():
+        raise ValueError("a geo zone is a mapping with at least a name")
+    zones = [z for z in copy.deepcopy(effective_zone_value(data, codeplug, "geo_zones", []) or [])
+             if not (isinstance(z, dict) and z.get("name") == zone["name"])]
+    zones.append(copy.deepcopy(zone))
+    return set_zone_value(data, codeplug, "geo_zones", zones,
+                          i18n.message("Geo-Zone {zone} setzen", zone=zone["name"]), ["geo_zone", "grow"])
+
+
+def remove_geo_zone(data, codeplug, zone_name: str) -> ConfigChange:
+    zones = copy.deepcopy(effective_zone_value(data, codeplug, "geo_zones", []) or [])
+    kept = [z for z in zones if not (isinstance(z, dict) and z.get("name") == zone_name)]
+    if len(kept) == len(zones):
+        raise KeyError(f"no geo zone named {zone_name!r}")
+    return set_zone_value(data, codeplug, "geo_zones", kept,
+                          i18n.message("Geo-Zone {zone} entfernen", zone=zone_name), ["geo_zone", "shrink"])
+
+
 def summarize_intent(data: dict[str, Any], codeplug: str | None = None) -> list[dict[str, Any]]:
     """What the configuration is evidently meant to do, as i18n.messages - the basis for
     recommendations that keep the user's intent ("keep the home area, drop the far

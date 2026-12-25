@@ -3038,6 +3038,20 @@ _CATALOG_EN: dict[str, str] = {
         'reading',
     'schreibe':
         'writing',
+    'Zoneneinstellung {key}: {value}':
+        'Zone setting {key}: {value}',
+    'OV-Zone {dok} hinzufügen':
+        'Add OV zone {dok}',
+    'Distrikt-Zone {distrikt} hinzufügen':
+        'Add Distrikt zone {distrikt}',
+    '{flag} für Zone {zone} an':
+        '{flag} on for zone {zone}',
+    '{flag} für Zone {zone} aus':
+        '{flag} off for zone {zone}',
+    'Geo-Zone {zone} setzen':
+        'Set geo zone {zone}',
+    'Geo-Zone {zone} entfernen':
+        'Remove geo zone {zone}',
     'warte auf Neustart':
         'waiting for the restart',
     'setze Roaming-Zonen':

@@ -9962,3 +9962,13 @@ entry that says so instead (see #11).
      (`model.opt_in_modes`, the mode filter must name it): on by default it added a channel
      per C4FM repeater and made the owner's GD-88 refuse (three OV zones at 84-86 of 80),
      and an update must not break a codeplug that generated before.
+
+594. **The MCP's zone options come from `generate_zones()`'s signature.** Owner: "Per MCP
+     maximale Kontrolle über inhalte generierte Zonen herstellen, Zugriff auf alle
+     Eigenschaften eines Codeplugs und dessen Zonen". A hand-kept list of settable keys
+     would fall behind the generator; the signature is the list generation itself accepts.
+     Excluded are the arguments cpgen computes (repeaters, OV data, coverage extras,
+     no-country-zone countries, global contents); added are the keys cpgen reads before
+     (`exclude_repeaters`, the `include_global_*` keys). A value must match its default's
+     type, since a wrong one would only fail inside generation. Every change is still a
+     proposal with a diff, applied only after the user agreed.

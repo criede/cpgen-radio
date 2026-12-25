@@ -158,7 +158,36 @@ class CpgenMcp:
         "remove_distrikt_zone": ("distrikt",),
         "set_dok_neighbor_degree": ("degree",),
         "exclude_repeater": ("callsign",),
+        "set_zone_option": ("key", "value"),
+        "add_dok_zone": ("dok",),
+        "add_distrikt_zone": ("distrikt",),
+        "set_zone_flag": ("flag", "kind", "zone", "on"),
+        "set_geo_zone": ("zone",),
+        "remove_geo_zone": ("zone_name",),
     }
+
+    def _built(self, codeplug: str):
+        data, sha = self.read()
+        result = self.advisor(data, sha).simulate(data, codeplug)
+        if not result.ok:
+            raise ValueError(f"the codeplug could not be built: {result.failure}")
+        return result
+
+    def list_zones(self, codeplug: str) -> dict[str, Any]:
+        result = self._built(codeplug)
+        import codeplug_analysis
+
+        return {"approximate": result.approximate, "zones": codeplug_analysis.zone_listing(result.built)}
+
+    def get_zone(self, codeplug: str, zone: str) -> dict[str, Any]:
+        import codeplug_analysis
+
+        return codeplug_analysis.zone_detail(self._built(codeplug).built, zone)
+
+    def zone_options(self, codeplug: str) -> dict[str, Any]:
+        data, _ = self.read()
+        return {key: {"default": default, "current": config_tools.effective_zone_value(data, codeplug or None, key)}
+                for key, default in config_tools.zone_options().items()}
 
     def propose_change(self, codeplug: str, operation: str, arguments: dict[str, Any], simulate: bool = True) -> dict[str, Any]:
         if operation not in self.OPERATIONS:
@@ -349,10 +378,34 @@ def build_server(state: CpgenMcp):
 
     @server.tool()
     @quiet
+    def list_zones(codeplug: str) -> dict[str, Any]:
+        """Every zone the codeplug generates now, in radio order: kind (country/geo/dok/distrikt/...), channels,
+        channels it adds first, scan list / roaming / GPS roaming, countries and modes. Simulates (seconds to a minute)."""
+        return state.list_zones(codeplug)
+
+    @server.tool()
+    @quiet
+    def get_zone(codeplug: str, zone: str) -> dict[str, Any]:
+        """One generated zone (name as list_zones gives it) with every channel: callsign, mode, network,
+        frequencies, country, city, listen only, color code, sources."""
+        return state.get_zone(codeplug, zone)
+
+    @server.tool()
+    @quiet
+    def zone_options(codeplug: str = "") -> dict[str, Any]:
+        """Every setting of a "zones:" block with its default and the value this codeplug uses now -
+        what set_zone_option can change."""
+        return state.zone_options(codeplug)
+
+    @server.tool()
+    @quiet
     def propose_change(codeplug: str, operation: str, arguments: dict[str, Any], simulate: bool = True) -> dict[str, Any]:
         """Prepare one change without writing it. operation: set_countries{countries}, remove_country{country},
         set_geo_zone_radius{zone_name, radius_km}, remove_dok_zone{dok}, remove_distrikt_zone{distrikt},
-        set_dok_neighbor_degree{degree}, exclude_repeater{callsign}. Returns proposal_id, diff and (simulate) the result."""
+        add_dok_zone{dok}, add_distrikt_zone{distrikt}, set_dok_neighbor_degree{degree}, exclude_repeater{callsign},
+        set_zone_option{key, value} (any key of zone_options; null removes it), set_zone_flag{flag: roaming|gps_roaming|
+        scan_list, kind: geo|dok|distrikt, zone, on}, set_geo_zone{zone: a geo_zones entry, replaces the one with its
+        name}, remove_geo_zone{zone_name}. Returns proposal_id, diff and (simulate) the result."""
         return state.propose_change(codeplug, operation, arguments, simulate)
 
     @server.tool()

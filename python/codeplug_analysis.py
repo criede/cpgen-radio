@@ -209,6 +209,38 @@ def zone_contributions(codeplug) -> list[ZoneContribution]:
     return rows
 
 
+def zone_listing(codeplug) -> list[dict[str, Any]]:
+    """Every generated zone in order, as data: kind, size, the channels it adds first, its
+    flags and the countries and modes of its channels - the MCP's list_zones."""
+    rows = []
+    for row, zone in zip(zone_contributions(codeplug), codeplug.zones):
+        rows.append({
+            "index": len(rows), "name": row.name, "kind": row.kind, "channels": row.channels,
+            "new_channels": row.new_channels, "scan_list": row.scan_list, "roaming": row.roaming,
+            "gps_roaming": bool(getattr(zone, "gps_roaming_zone", False)),
+            "countries": sorted({str(channel.repeater.country or "") for channel in zone.channels} - {""}),
+            "modes": sorted({str(channel.mode) for channel in zone.channels}),
+        })
+    return rows
+
+
+def zone_detail(codeplug, zone_name: str) -> dict[str, Any]:
+    """One generated zone with every channel's properties - the MCP's get_zone."""
+    for row in zone_listing(codeplug):
+        if row["name"] == zone_name:
+            zone = codeplug.zones[row["index"]]
+            row["members"] = [{
+                "name": channel.name, "callsign": channel.repeater.callsign, "mode": channel.mode,
+                "network": channel.network, "rx_mhz": channel.repeater.rx_frequency,
+                "tx_mhz": channel.repeater.tx_frequency, "country": channel.repeater.country,
+                "city": getattr(channel.repeater, "city", None), "listen_only": channel.listen_only,
+                "color_code": getattr(channel.repeater, "color_code", None),
+                "sources": sorted(getattr(channel.repeater, "sources", None) or []),
+            } for channel in zone.channels]
+            return row
+    raise KeyError(f"no generated zone named {zone_name!r}")
+
+
 @dataclass
 class Diagnosis:
     codeplug: str

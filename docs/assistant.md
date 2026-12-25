@@ -22,6 +22,14 @@ Typical tasks: explain why a codeplug was refused and how to fix it (`diagnose`,
 (`explain_repeater`), make a requested change (`propose_change`, then `apply_proposal` after
 the user agreed), and generate (`generate`).
 
+To look at what is generated: `list_zones` (every zone in radio order with kind, size,
+flags, countries, modes) and `get_zone` (one zone's channels with all their properties).
+To change any zone setting: `zone_options` lists every key of a `zones:` block with its
+default and current value, `propose_change(..., "set_zone_option", {"key", "value"})` sets
+one (null removes it); `set_zone_flag` switches DMR roaming, GPS roaming or the scan list for
+one geo, OV or Distrikt zone; `set_geo_zone` / `remove_geo_zone`, `add_dok_zone` /
+`add_distrikt_zone` add and remove zones.
+
 ## Zones
 
 A radio shows channels in zones (switched with a knob or menu). cpgen builds these kinds;

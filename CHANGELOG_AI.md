@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- MCP server: `list_zones` and `get_zone` show every generated zone and its channels;
+  `zone_options` and the new `propose_change` operations set any zone setting, switch
+  roaming/GPS roaming/scan list per zone, and add or remove geo, OV and Distrikt zones.
 - RadioFoundry C4FM: with C4FM in the codeplug's mode filter, every C4FM repeater gets a
   C4FM channel; cpgen's transfer writes it as one (and the YSF callsign).
 - RadioFoundry transfer checks the APRS frequency the radio uses afterwards; if it is not
