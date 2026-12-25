@@ -10205,7 +10205,7 @@ entry that says so instead (see #11).
 
 616. **RadioFoundry transmit ranges from the board sources.** Owner: band limits on the
      radio, so every programmed channel is usable. `RadioFoundryModel.tx_ranges_mhz` holds
-     the `band_t` rows with tx=true from boards/<board>/board.c or bands.h (commit
+     the `band_t` rows with tx=true from `boards/<board>/board.c` or `bands.h` (commit
      1ba084bd): 136-174/400-480 MHz on most boards, 400-470 on the DM-1801 Pro, one band per
      MD-380 image, 902-928 on the RT10; nothing for a radio without a board. A TX outside
      becomes RX only with a warning (`codeplug.transmit_supported_by_model()`), as the core
