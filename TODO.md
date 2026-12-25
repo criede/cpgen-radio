@@ -806,6 +806,16 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     106.9 + 10 log10(ERP kW) - 20 log10(d km) dBµV/m, keep above ~54 dBµV/m within the radio
     horizon, one frequency per programme, cut to the device limit (AnyTone 100). Owner to
     decide the data source.
+- [ ] Check the next release build for the license files (DECISIONS #610): LICENSE,
+  LICENSES/ and THIRD_PARTY_LICENSES.txt at the top of the zip folder and under `_internal`,
+  the GPL page in the Windows setup, both files beside the app in the dmg. Also check that
+  the Linux and macOS jobs list Rust crates (the build fails without them).
+- [ ] Firmware update dialog on the real radios (DECISIONS #612): "Firmware-Stand lesen" on
+  the GD-88 (RadioFoundry, expected: changes behind `main`) and the RT3S (OpenGD77, build of
+  2024-07-14, expected: newer firmware available). Read only; ask the owner first.
+- [ ] Shipped DOK reachability list with per-cell counts: cloud build started on `main`
+  2026-12-25 (run 51835531834); check its result and the committed
+  `data/dok-reachable.json`.
 
 ## MCP server and LLM assistant (hybrid) - plan
 
