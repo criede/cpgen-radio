@@ -10182,3 +10182,11 @@ entry that says so instead (see #11).
      instead of asking. `MainWindow._asks_before_saving()` is now `not auto_save_enabled()`
      (was: expert mode on), so opening another file and quitting follow the same rule; only
      expert mode with auto-save off keeps the "Ungespeicherte Änderungen" box. Extends #559.
+
+614. **Hytera's "Control Center ID" comes from the APRS talkgroups.** Owner: use the
+     "APRS-Talkgroups" section the GUI shows for Hytera. A Hytera has one GPS/RRS report
+     target per radio, not one per network like AnyTone's digital APRS channels, so
+     `hytera.aprs_control_center_id()` takes the talkgroup most DMR channels resolve to
+     (`anytone._resolve_aprs_talkgroup()`, so a repeater's own entry counts). It goes to the
+     bonus file `APRS.csv`, as the automation reads only the output folder; no file keeps the
+     fixed 262999 of #307. Not yet tested against the live CPS.

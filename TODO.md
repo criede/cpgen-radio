@@ -1539,8 +1539,10 @@ Findings of the security review (DECISIONS #518):
   - [x] VR-N76 Bluetooth: speed up the transfer (SPP preferred, diff-only writes, fast BLE
     connection parameters - DECISIONS.md #399).
   - [x] VR-N76: classic-Bluetooth (SPP) transport (Windows), preferred when paired; BLE fallback.
-- [ ] Hytera: use the "APRS-Talkgroups" settings in the generated output (HyteraModel.dmr_aprs is
+- [x] Hytera: use the "APRS-Talkgroups" settings in the generated output (HyteraModel.dmr_aprs is
   True, the GUI shows the section, but cpsprogrammer.py/hytera_automation.py ignore it so far).
+  Done: `hytera.aprs_control_center_id()` -> `APRS.csv` -> "Control Center ID"
+  (DECISIONS #614). Not yet run against the real Hytera CPS.
   - DG G7
   - IC-E92D (D-Star)
 

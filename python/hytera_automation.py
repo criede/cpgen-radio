@@ -1724,16 +1724,33 @@ def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
     # have raised or, worse, silently done nothing useful.
 
 
-def set_general_network_settings(main_hwnd: int, model_name: str) -> None:
+def set_general_network_settings(main_hwnd: int, model_name: str, control_center_id: int | None = None) -> None:
     """Sets Conventional > General Setting > Network's own "Control Center ID" (see
     NETWORK_SETTINGS_FIELDS' own comment for why that's the ONLY field this touches) - the
     RRS & GPS position-report target ID, plain numeric, not a Contact-linked combo (confirmed
-    live: it's a plain Edit, so 262999 does NOT also need to exist as a real Contact)."""
+    live: it's a plain Edit, so 262999 does NOT also need to exist as a real Contact).
+    `control_center_id`: the codeplug's "APRS-Talkgroups" setting (read_aprs_control_center_id());
+    None keeps NETWORK_SETTINGS_FIELDS' 262999."""
     content_hwnd = _navigate_to_settings_page(
         main_hwnd, model_name, ["Conventional", "General Setting", "Network"], "Network"
     )
-    for label, target in NETWORK_SETTINGS_FIELDS.items():
+    fields = dict(NETWORK_SETTINGS_FIELDS)
+    if control_center_id is not None:
+        fields["Control Center ID"] = str(control_center_id)
+    for label, target in fields.items():
         _set_static_field(content_hwnd, label, target)
+
+
+def read_aprs_control_center_id(codeplug_dir: Path) -> int | None:
+    """hytera.APRS_SETTINGS_FILE's ID, or None when the codeplug has no APRS talkgroup
+    (file absent) or the file is unreadable."""
+    from hytera import APRS_SETTINGS_FILE
+
+    try:
+        lines = (codeplug_dir / APRS_SETTINGS_FILE).read_text(encoding="utf-8").split()
+        return int(lines[1]) if len(lines) >= 2 and lines[0] == "control_center_id" else None
+    except (OSError, ValueError):
+        return None
 
 
 # Digital Channel's own field-label text, verified live against a real open record (see the
@@ -6304,7 +6321,7 @@ def clear_and_fill_from_csv(
         progress(f"Menu done - {menu_summary}")
 
     set_general_accessories_settings(main_hwnd, line)
-    set_general_network_settings(main_hwnd, line)
+    set_general_network_settings(main_hwnd, line, read_aprs_control_center_id(codeplug_dir))
     if progress:
         progress("GPS/RRS (Accessories/Network) done.")
 

@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: the "APRS-Talkgroups" settings now set the radio's "Control Center ID" (GPS/RRS
+  report target) in the CPS automation instead of the fixed 262999.
 - Map: new group "Scanlisten" in the zone list (every radio with scan lists, e.g. Hytera);
   the legend no longer covers the map credits.
 - With auto-save on (also in expert mode), generating saves the configuration at once

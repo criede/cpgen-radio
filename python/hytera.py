@@ -306,5 +306,35 @@ class Hytera:
             # the earlier "auf Hytera keine APRS-Frequenzen als Kanal anlegen"); the PDF says
             # the radio itself sends and decodes no APRS (DECISIONS #601).
         )
+        control_center_id = aprs_control_center_id(codeplug)
+        if control_center_id is not None:
+            codeplug.files[APRS_SETTINGS_FILE] = (
+                f"control_center_id\r\n{control_center_id}\r\n".encode("utf-8")
+            )
         codeplug.device_type = model.name
         return codeplug
+
+
+#: cpgen-only bonus file (like Contacts.csv): the radio-wide GPS/RRS report target read by
+#: hytera_automation.set_general_network_settings(). Absent: no APRS talkgroup configured.
+APRS_SETTINGS_FILE = "APRS.csv"
+
+
+def aprs_control_center_id(codeplug: Codeplug) -> int | None:
+    """The "APRS-Talkgroups" setting as the Hytera "Control Center ID" (owner: use the
+    section the GUI already shows for Hytera). A Hytera has one report target for the whole
+    radio, unlike AnyTone's per-network digital APRS channels, so this picks the network
+    with the most DMR channels that has a talkgroup; a repeater-level entry
+    (aprs_repeater_talkgroups) counts for its own channels."""
+    from anytone import _resolve_aprs_talkgroup
+
+    votes: dict[int, int] = {}
+    for channel in codeplug.channels:
+        if channel.mode != "DMR" or channel.listen_only:
+            continue
+        talkgroup = _resolve_aprs_talkgroup(codeplug, channel.network or "", channel.repeater.callsign)
+        if talkgroup:
+            votes[int(talkgroup)] = votes.get(int(talkgroup), 0) + 1
+    if not votes:
+        return None
+    return max(sorted(votes), key=lambda talkgroup: votes[talkgroup])

@@ -513,3 +513,8 @@ stays analog. The band plan's own APRS channels stay analog. Without a configure
 BrandMeister APRS talkgroup cpgen uses the gateway of the callsign's country: MCC + 999
 (262999 for DL), the MCC read from that country's 6-digit repeater ids, since German personal
 ids start 262, 263 or 264.
+
+Hytera has one GPS/RRS report target for the whole radio ("Control Center ID"). cpgen takes
+it from the APRS talkgroups: the talkgroup of the network with the most DMR channels (a
+repeater's own entry counts for its channels), written to the bonus file `APRS.csv` and set
+by the CPS automation. Without any APRS talkgroup it stays 262999.
