@@ -638,6 +638,7 @@ band of that band plan is made receive-only.
 | You want | Choose |
 | --- | --- |
 | Repeaters around home or a holiday place | `area` with one point and a large radius (e.g. 200 km), "Sort channels by distance to this point" on - the zone fills up with the nearest repeaters until it is full. |
+| Exactly the repeaters you can reach from one spot (home QTH, a shack) | `area` with that point and a small radius (e.g. 1 km), "Radio coverage outside zone boundaries" on - the zone takes the repeaters reachable from at least one terrain cell (about 0.7 km² each) touching the circle, wherever they stand. Cells reaching over the border count too. |
 | Repeaters along a trip | `waypoints` with the stops as points; let cpgen cut the route into pieces. |
 | A trip abroad with one zone set per country | `waypoints` plus "For routes, split by country first". |
 | A whole region | `area` with several points and a moderate radius, or a band/mode filter if it gets too big. |

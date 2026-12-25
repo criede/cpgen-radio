@@ -25143,6 +25143,27 @@ class MainWindow(QMainWindow):
         add_button(tr("💾 Speichern"), self.save_file)
         # See generate_menu_action's own comment above on why this can't be a direct connection.
         add_button(tr("▶ Alle Codeplugs generieren"), lambda checked=False: self._generate_codeplugs())
+        # Owner: "Codeplug generieren" with a dropdown - only the chosen codeplug is built.
+        # The list is read when the menu opens, so added/renamed codeplugs are always there.
+        single_button = QToolButton(action_container)
+        single_button.setText(tr("▶ Codeplug generieren"))
+        single_button.setAutoRaise(True)
+        single_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        single_menu = QMenu(single_button)
+        single_button.setMenu(single_menu)
+
+        def fill_single_menu() -> None:
+            single_menu.clear()
+            names = self.codeplugs_tab.current_names()
+            if not names:
+                single_menu.addAction(tr("Keine Codeplugs vorhanden")).setEnabled(False)
+            for name in names:
+                single_menu.addAction(name).triggered.connect(
+                    lambda checked=False, name=name: self._generate_codeplugs(only=name)
+                )
+
+        single_menu.aboutToShow.connect(fill_single_menu)
+        action_flow.addWidget(single_button)
         add_button(tr("📄 Codeplugs anzeigen"), self._view_codeplugs)
         add_button(tr("📂 Codeplug-Ordner öffnen"), self._open_codeplug_folder)
         # The rest of the Tools menu's own actions, also as toolbar buttons - explicitly

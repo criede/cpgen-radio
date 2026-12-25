@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New toolbar button "▶ Generate Codeplug" with a dropdown: generates only the chosen codeplug.
+- README: the use case "exactly the repeaters reachable from one spot" (small geo-zone with
+  radio coverage on).
 - "Reset to defaults" in the Radio Horizon warning no longer rebuilds the whole window and
   keeps other unsaved edits; it no longer switches a codeplug's own zone settings on, and the
   warning says for each value whether it is the codeplug's own (local) or the global one.

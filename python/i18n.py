@@ -287,6 +287,8 @@ _CATALOG_EN: dict[str, str] = {
     "&Tools": "&Tools",
     "▶ &Alle Codeplugs generieren": "▶ &Generate All Codeplugs",
     "▶ Alle Codeplugs generieren": "▶ Generate All Codeplugs",
+    "▶ Codeplug generieren": "▶ Generate Codeplug",
+    "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",
     "🗺️ Alle Geo-Zonen (global) auf Karte anzeigen": "🗺️ Show All Geo-Zones (Global) on Map",

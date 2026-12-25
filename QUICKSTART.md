@@ -111,9 +111,10 @@ Details: [FEATURES.md](FEATURES.md).
   the map; each becomes its own zone:
   [README](README.md#dok-and-distrikt-zones).
 - **Your own zones**: tab "Zones (global)" → geo-zones. A circle around home, an area
-  around several places, or a route for a trip. How they are built and split:
-  [README](README.md#how-zones-are-built-from-the-data).
-- **Generate again** after changes: **Tools → Generate All Codeplugs**.
+  around several places, or a route for a trip. How they are built and split, and which
+  one for what ("What to choose when"): [README](README.md#how-zones-are-built-from-the-data).
+- **Generate again** after changes: **Tools → Generate All Codeplugs**, or only one
+  codeplug with **▶ Generate Codeplug** in the toolbar.
 - **Check the conflicts** between the sources and report a correction where you know for
   sure what is right ("Correct data"):
   [README](README.md#how-the-data-is-checked-and-merged).

@@ -667,6 +667,7 @@ angelegt.
 | Ziel | Wahl |
 | --- | --- |
 | Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt und großem Radius (z. B. 200 km), „Kanäle nach Abstand zu diesem Punkt sortieren“ an - die Zone füllt sich mit den nächsten Relais, bis sie voll ist. |
+| Genau die Relais, die von einem Standort erreichbar sind (Heimat-QTH, Shack) | `area` mit diesem Punkt und kleinem Radius (z. B. 1 km), „Funkabdeckung außerhalb der Zonengrenzen“ an - die Zone nimmt die Relais, die aus mindestens einer Geländezelle (je etwa 0,7 km²) erreichbar sind, die den Kreis berührt, egal wo sie stehen. Zellen über den Rand zählen mit. |
 | Relais entlang einer Reise | `waypoints` mit den Stationen als Punkte; cpgen teilt die Route in Stücke. |
 | Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
 | Eine ganze Region | `area` mit mehreren Punkten und maßvollem Radius, oder ein Band-/Betriebsartfilter, wenn es zu groß wird. |

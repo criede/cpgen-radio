@@ -115,9 +115,10 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
   auf die Zellen der Karte; jeder wird eine eigene Zone:
   [README](README.de.md#dok--und-distrikt-zonen).
 - **Eigene Zonen**: Tab „Zonen (global)“ → Geo-Zonen. Ein Kreis um Zuhause, ein Gebiet um
-  mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden:
-  [README](README.de.md#wie-aus-den-daten-zonen-werden).
-- **Neu erzeugen** nach Änderungen: **Tools → Alle Codeplugs generieren**.
+  mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden und welche
+  wofür („Was wann wählen“): [README](README.de.md#wie-aus-den-daten-zonen-werden).
+- **Neu erzeugen** nach Änderungen: **Tools → Alle Codeplugs generieren**, oder nur einen
+  Codeplug mit **▶ Codeplug generieren** in der Werkzeugleiste.
 - **Konflikte prüfen** zwischen den Quellen und eine Korrektur melden, wo man sicher weiß,
   was stimmt („Daten korrigieren“):
   [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).
