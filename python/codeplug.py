@@ -1998,7 +1998,8 @@ def build_receive_group_lists(
 # Maps Codeplug.manufacturer to the module providing its channel_name(repeater, mode, model)
 # function. Imported lazily (inside _channel_name_builder) since anytone.py/opengd77.py both
 # import from this module - importing them here at module load time would be circular.
-_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77", "Hytera": "hytera", "VGC": "vgc"}
+_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77", "Hytera": "hytera", "VGC": "vgc",
+                         "RadioFoundry": "radiofoundry"}
 
 
 def _channel_name_builder(manufacturer: str):

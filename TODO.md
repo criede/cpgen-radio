@@ -14,6 +14,12 @@ new ones under the appropriate category, or create a new category when necessary
   extensions.
 - [ ] Verify generated configurations with qdmr and physical devices; current offline
   checks cover YAML structure, all model adapters and reference integrity.
+- [ ] RadioFoundry: open a generated `radiofoundry-codeplug.yaml` in the real Codeplug
+  Editor and on a radio. Open questions: does the per-channel `roaming` flag survive the
+  import (its `codeplug.h` calls the field read only)? Is APRS sending possible on the
+  MD-380 (only "No APRS RX" is documented)? Add GD-88 and the DM-36 family once they have
+  a release, and the AT-D878UV/GD-77/AT-D890UV ports once RadioFoundry lists them as
+  running.
 
 ## Country zones
 

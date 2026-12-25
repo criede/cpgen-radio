@@ -87,12 +87,16 @@ cpgen-config.yaml
   anytone.Anytone.build_codeplug()  or  opengd77.OpenGD77.build_codeplug()
       |                 (or hytera.Hytera/vgc.Vgc.build_codeplug(), which just call
       |                 cpsprogrammer.build_files() themselves, unprefixed, as their ONLY
-      |                 output - see hytera.py's/vgc.py's own module docstrings) - manufacturer-specific: turns
+      |                 output - see hytera.py's/vgc.py's own module docstrings; or
+      |                 radiofoundry.RadioFoundry.build_codeplug(), which builds OpenGD77's
+      |                 tables and keeps only their qdmr.build_document() YAML for the
+      |                 RadioFoundry Codeplug Editor) - manufacturer-specific: turns
       |                 codeplug.channels/.zones/... into the actual CSV/LST file contents
       |                 (codeplug.files)
       v
   cpsprogrammer.build_files()
-      |                 skipped for Hytera/VGC (already ran above) - for Anytone/OpenGD77, not a
+      |                 skipped for Hytera/VGC (already ran above) and RadioFoundry (its editor
+      |                 reads only its YAML) - for Anytone/OpenGD77, not a
       |                 manufacturer of its own, renders that SAME already-built codeplug a
       |                 second time into CPSProgrammer's own generic CSV format
       |                 (Channels/ZoneList/ScanList/RXGroups[/RoamList].csv), merged into

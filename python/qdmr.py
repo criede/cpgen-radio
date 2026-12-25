@@ -146,10 +146,10 @@ def _positioning(codeplug: Codeplug, anytone: bool, rows: list[dict[str, str]], 
     return systems, digital_ids
 
 
-def build_files(codeplug: Codeplug) -> dict[str, bytes]:
-    target = TARGETS.get(codeplug.manufacturer, {}).get(codeplug.device_type)
-    if target is None:
-        return {}
+def build_document(codeplug: Codeplug) -> dict[str, Any]:
+    """The qdmr 0.15 YAML document of `codeplug`'s final native tables (AnyTone or the
+    OpenGD77 table set). Shared by build_files() and radiofoundry.py, whose Codeplug Editor
+    opens the same YAML (one writer, not two)."""
     anytone = codeplug.manufacturer == "Anytone"
     rows = _rows(codeplug, "Channel.CSV" if anytone else "Channels.csv")
     # AnytoneModel.contact_column_name - Channel.CSV's own digital-contact column is
@@ -277,6 +277,19 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
             {"id": f"roam{i}", "name": zone.name,
              "channels": [f"rc{index + 1}" for index in zone.channel_indexes]}
             for i, zone in enumerate(codeplug.roaming_zones, 1)]
+    return document
+
+
+def dump_yaml(document: dict[str, Any]) -> bytes:
+    return yaml.dump(document, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper),
+                     sort_keys=False, allow_unicode=True).encode("utf-8")
+
+
+def build_files(codeplug: Codeplug) -> dict[str, bytes]:
+    target = TARGETS.get(codeplug.manufacturer, {}).get(codeplug.device_type)
+    if target is None:
+        return {}
+    document = build_document(codeplug)
     unofficial_warning = (
         f"**qdmr has no `{codeplug.device_type}`-specific target.** This file was built as "
         f"if for `{target}` on a best-effort basis - verify carefully in qdmr's own device "
@@ -296,6 +309,4 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
         "existing radio settings survive writing a codeplug. Check qdmr's device validation "
         "before writing; firmware-specific limits can differ from CPS.\n"
     )
-    return {"qdmr/codeplug.yaml": yaml.dump(document, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper),
-                                           sort_keys=False, allow_unicode=True).encode("utf-8"),
-            "qdmr/README.md": notes.encode("utf-8")}
+    return {"qdmr/codeplug.yaml": dump_yaml(document), "qdmr/README.md": notes.encode("utf-8")}

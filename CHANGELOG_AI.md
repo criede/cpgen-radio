@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New manufacturer RadioFoundry (open firmware, radiofoundry.org): DM-32UV, DM-1701/RT84,
+  DM-1801 Pro, DB25-D PRO, MD-380 (UHF or VHF image), MD-UV380/RT3S, MD-9600/RT90,
+  AT-D578UV and RT10, with the firmware's own limits (1024 channels, 68 zones of 80,
+  1024 contacts, 16-character names). Output is one qdmr YAML file for the RadioFoundry
+  Codeplug Editor; the "Actions" tab shows the steps.
 - "Calculate Channels" and the generation log say per zone and per codeplug how many
   repeaters the shipped DOK list does not cover and why: only in sources the list was not
   built from (counted per source, e.g. repeatermap.de, RepeaterBook), or another

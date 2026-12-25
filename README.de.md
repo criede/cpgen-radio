@@ -33,6 +33,7 @@ Die ganze Welt passt in kein Funkgerät. Was ich darin haben kann, hängt vom Ge
 | Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte (das Gerät kann kein Roaming); die entlang meiner Fahrrouten |
+| Mittel | DM-32UV, MD-UV380 und andere (RadioFoundry-Firmware) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte; die entlang meiner Fahrrouten |
 | Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Aufenthaltsorte |
 
 Kanäle abtippen will ich nicht. Der Codeplug soll von selbst entstehen und aktuell bleiben,
@@ -270,21 +271,23 @@ solche Fehler in den Quellen zu beheben.
 
 Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
 Herstellerangabe gibt, wurde die Grenze vom Projektinhaber oder live im CPS bestätigt (siehe
-die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`).
+die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`,
+`radiofoundry.py`). Die RadioFoundry-Grenzen sind die der Firmware selbst, auf jedem Gerät
+gleich (`core/codeplug/codeplug.h` in ihrem Quellcode); die Geräteliste folgt ihrem README.
 
-| | AnyTone | OpenGD77-Firmware | Hytera | VGC |
-| --- | --- | --- | --- | --- |
-| Modelle | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (auch GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF oder UHF) | VR-N76 |
-| Bänder / Betriebsarten | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **oder** 70 cm (je Variante) / FM, DMR | 2 m, 70 cm / nur FM |
-| Kanäle | 4000 | 1024 | 1024 | 186 (6 × 31) |
-| Zonen × Kanäle je Zone | 250 × 250 | 68 × 80 (GD77s: 16 je Zone) | 64 × 256 | 6 × 31 (+ fester APRS-Platz) |
-| Kontakte | 10000 | 1024 | 1024 | – |
-| Namenslänge | 16 | 16 | 16 | 10 |
-| Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – |
-| DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – |
-| GPS-Roaming | 32 Zonen | – | – | – |
-| APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) |
-| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung |
+| | AnyTone | OpenGD77-Firmware | Hytera | VGC | RadioFoundry-Firmware |
+| --- | --- | --- | --- | --- | --- |
+| Modelle | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (auch GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF oder UHF) | VR-N76 | DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (UHF- oder VHF-Image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, AT-D578UV (teilweise getestet), RT10 |
+| Bänder / Betriebsarten | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **oder** 70 cm (je Variante) / FM, DMR | 2 m, 70 cm / nur FM | 2 m, 70 cm (MD-380: eines davon; RT10: nur 33 cm) / FM, DMR |
+| Kanäle | 4000 | 1024 | 1024 | 186 (6 × 31) | 1024 |
+| Zonen × Kanäle je Zone | 250 × 250 | 68 × 80 (GD77s: 16 je Zone) | 64 × 256 | 6 × 31 (+ fester APRS-Platz) | 68 × 80 (RT10: 16 je Zone, Drehschalter mit 16 Stellungen) |
+| Kontakte | 10000 | 1024 | 1024 | – | 1024 (RX-Gruppenlisten: 76 × 32) |
+| Namenslänge | 16 | 16 | 16 | 10 | 16 |
+| Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – | – (das Gerät scannt eine Zone) |
+| DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – | – (wird am Gerät je Zone eingeschaltet) |
+| GPS-Roaming | 32 Zonen | – | – | – | – |
+| APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) | analog (nicht MD-380) |
+| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor |
 
 ### Wie aus den Daten Zonen werden
 

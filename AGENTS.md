@@ -26,17 +26,19 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `codeplug.py` - manufacturer-agnostic zone/channel generation (`Codeplug.generate_zones()`)
   shared by every backend; geo-zone matching, auto-split/shrink, automatic scan-list
   selection all live here.
-- `anytone.py` / `opengd77.py` / `hytera.py` / `vgc.py` - manufacturer-specific builders that turn a
+- `anytone.py` / `opengd77.py` / `hytera.py` / `vgc.py` / `radiofoundry.py` - manufacturer-specific builders that turn a
   generic `Codeplug` into that device's actual CSV/LST files. `hytera.py` has no native
   format of its own - it just calls `cpsprogrammer.build_files()` directly, unprefixed, as
   its only output (no verified real Hytera CPS export ever covered Zone/RadioID/ScanList
   data - see `hytera.py`'s own module docstring). `vgc.py` (VGC VR-N76, FM-only) works the
-  same way.
+  same way. `radiofoundry.py` (open RadioFoundry firmware) builds OpenGD77's tables and
+  writes only their qdmr YAML (`qdmr.build_document()`) for the RadioFoundry Codeplug Editor.
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.
 - `qdmr.py` - adapts the final native tables to additional `qdmr/codeplug.yaml` and
   usage notes for explicitly supported AnyTone and OpenGD77 models; no second zone build.
+  `build_document()` is also RadioFoundry's only output writer.
 - `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
   into `CpgenConfig`/`Codeplug` objects.
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI

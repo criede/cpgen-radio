@@ -13,6 +13,7 @@ listed in the accompanying notes. Export is automatic; no extra configuration is
 - AnyTone AT-D868UV, all cpgen AT-D878UV/Plus/II variants and AT-D578UV/Plus/III variants.
 - All cpgen OpenGD77 models, running OpenGD77 firmware (not vendor firmware).
 - No qdmr output for AT-D890UV, Hytera or VGC.
+- RadioFoundry radios get the same YAML as their only output - see below.
 
 This exports channels, contacts, radio IDs, receive groups, zones and available
 scan/DMR roaming lists. APRS channels are retained, but automatic APRS reporting,
@@ -20,6 +21,29 @@ GPS roaming circles and CPS optional settings/key assignments must be configured
 separately in qdmr. Omission does not guarantee that existing radio settings survive
 programming. Run qdmr's device validation before writing; this output has not yet
 been tested on physical radios.
+
+## RadioFoundry firmware
+
+[RadioFoundry](https://radiofoundry.org) is an open firmware for several DMR radios. cpgen
+writes `radiofoundry-codeplug.yaml` (qdmr 0.15 YAML) and a `README.md` with the steps:
+open the Codeplug Editor at radiofoundry.org in Chrome or Edge, read and save the radio's
+codeplug first, then "Open File" with the YAML, check and write.
+
+- Limits are the firmware's own and the same on every radio: 1024 channels, 68 zones of
+  80 channels, 1024 contacts, 76 RX group lists of 32 contacts, 16-character names
+  (`core/codeplug/codeplug.h`). The RT10 has no display and a 16-position channel knob, so
+  cpgen keeps its zones at 16 channels.
+- Radios: those RadioFoundry's README lists as running on the radio - DM-32UV,
+  DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (one model each for
+  the UHF and the VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, RT10 (33 cm) - plus the
+  partly tested AT-D578UV. Radios still in bring-up or planned are not offered.
+- No scan lists and no roaming zones: the radio scans a zone, and roaming is switched on per
+  zone on the radio (the YAML import drops both). APRS over DMR is set with RadioFoundry's
+  own tool, so only FM APRS goes into the file; the MD-380 gets none ("No APRS RX").
+- A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
+  keep only its first channels without a word.
+- No CSV files: RadioFoundry's own CSV columns are not documented and its import removes
+  every record missing from the file, so cpgen does not guess them.
 
 ## VGC VR-N76: Bluetooth programming
 

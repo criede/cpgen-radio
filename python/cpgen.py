@@ -56,6 +56,7 @@ import log_levels
 import map_tiles
 import manual_channels
 import opengd77
+import radiofoundry
 import ov_frequenzen
 import radioid
 import radiohorizon_zones
@@ -99,6 +100,7 @@ from codeplug import (
 # Maps Codeplug.manufacturer to the builder class that generates it.
 BUILDERS = {
     "Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77, "Hytera": hytera.Hytera, "VGC": vgc.Vgc,
+    "RadioFoundry": radiofoundry.RadioFoundry,
 }
 
 # Manufacturers whose ONLY output is cpsprogrammer.py's CSV set, rendered unprefixed by their own
@@ -106,8 +108,15 @@ BUILDERS = {
 # oversized zone (so _check_device_limits() checks each zone for them, like AnyTone).
 CPSPROGRAMMER_ONLY_MANUFACTURERS = frozenset({"Hytera", "VGC"})
 
+# Manufacturers that get no bonus "cpsprogrammer/" copy: the CPSProgrammer-only ones, and
+# RadioFoundry, whose Codeplug Editor opens only its own qdmr YAML (see radiofoundry.py).
+NO_CPSPROGRAMMER_COPY_MANUFACTURERS = CPSPROGRAMMER_ONLY_MANUFACTURERS | {"RadioFoundry"}
+
 # Errors any builder can raise while resolving its config (unknown model/callsign/device_id).
-BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error, hytera.HyteraError, vgc.VgcError)
+BUILDER_ERRORS = (
+    anytone.AnytoneError, opengd77.OpenGD77Error, hytera.HyteraError, vgc.VgcError,
+    radiofoundry.RadioFoundryError,
+)
 
 
 class CodeplugLimitError(RuntimeError):
@@ -2537,7 +2546,7 @@ def _generate_all(
             # Skipped for Hytera/VGC - their own build_codeplug() already did this itself,
             # unprefixed, as its own PRIMARY (only) output; running it again here would just
             # duplicate the same files a second time under a redundant "cpsprogrammer/" prefix.
-            if codeplug.manufacturer not in CPSPROGRAMMER_ONLY_MANUFACTURERS:
+            if codeplug.manufacturer not in NO_CPSPROGRAMMER_COPY_MANUFACTURERS:
                 # OpenGD77 has no native scan-list/roaming concept, so model.max_scan_list_
                 # channels/max_roaming_channels_per_zone don't exist on OpenGD77Model at all -
                 # falls back to AnyTone's own real numbers in that case (see

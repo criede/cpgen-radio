@@ -24,7 +24,9 @@ from codeplug import (
 
 # Manufacturers without a CSV-time truncation safety net for an oversized zone - the
 # per-zone channel check only applies to them (see cpgen._check_device_limits()).
-PER_ZONE_CHECKED_MANUFACTURERS = frozenset({"Anytone", "Hytera", "VGC"})
+# RadioFoundry builds OpenGD77's tables, but its YAML import would keep only "the first 80
+# channels" of a zone without a word - refused here instead.
+PER_ZONE_CHECKED_MANUFACTURERS = frozenset({"Anytone", "Hytera", "VGC", "RadioFoundry"})
 
 # Limit keys in the order cpgen._check_device_limits() has always reported them.
 LIMIT_KEYS = (

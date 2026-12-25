@@ -9798,3 +9798,19 @@ entry that says so instead (see #11).
      against the list's own `meta.sources`: only in missing sources (counted per source) or
      anything else (another callsign/band, new since the build). Per cell DEBUG, per zone
      and per codeplug INFO.
+
+581. **RadioFoundry gets qdmr YAML only, built from OpenGD77's tables.** Owner: add
+     RadioFoundry with its radios, limits and features. Its Codeplug Editor opens qdmr 0.15
+     YAML (documented, carries DMR data); its own CSV columns are undocumented and its import
+     removes every record missing from the file, so cpgen does not guess them, and OpenGD77
+     CSV is no documented import. The firmware's limits equal OpenGD77's (`codeplug.h`: 1024
+     channels, 68 zones of 80, 1024 contacts, 76 lists of 32, names 16), so
+     `RadioFoundryModel` subclasses `OpenGD77Model` and the builder reuses
+     `opengd77.OpenGD77`; `qdmr.build_document()` was split out of `build_files()` so the
+     YAML has one writer. A zone over its limit is refused (per-zone check), since the
+     import keeps the first 80 channels without a word. No scan lists or roaming zones (the
+     import drops both; the radio scans a zone and roams per zone); FM APRS only, the APRS
+     name and comment cut to 8 and 23 characters. Models: only radios RadioFoundry lists as
+     running on the radio (plus the partly tested AT-D578UV); MD-380 one model per band
+     image, without APRS; RT10 33 cm with 16 channels per zone (16-position knob, the rule
+     of the GD-77S).

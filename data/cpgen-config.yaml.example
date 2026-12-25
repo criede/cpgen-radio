@@ -557,7 +557,8 @@ manual_channels:
 # "aprs_symbol_code" and "dmr_id" become the Codeplug - set them per entry, there is no
 # shared default. "manufacturer" selects both which builder generates this codeplug and
 # which settings block below its other fields layer onto ("Anytone" -> "anytone:",
-# "OpenGD77" -> "opengd77:", "Hytera" -> "hytera:", "VGC" -> "vgc:"); it defaults to "Anytone" if omitted.
+# "OpenGD77" -> "opengd77:", "Hytera" -> "hytera:", "VGC" -> "vgc:",
+# "RadioFoundry" -> "radiofoundry:"); it defaults to "Anytone" if omitted.
 # Defaults below for aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone CPS
 # export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention; "/[" = the "person"
 # symbol). "aprs_talkgroups" (see the global "aprs_talkgroups:" above) DOES have a shared
@@ -606,6 +607,11 @@ manual_channels:
 # - VGC: model must be one of vgc.VGC_MODELS (currently "VR-N76", FM-only, 6 zones x 31
 #   channels - slot 32 of every zone is the radio's fixed APRS channel). Output works like
 #   Hytera: CPSProgrammer's CSV set at the top level - see vgc.py's own module docstring.
+# - RadioFoundry: model must be one of radiofoundry.RADIOFOUNDRY_MODELS (radios running the
+#   open RadioFoundry firmware, https://radiofoundry.org - e.g. "DM-32UV",
+#   "MD-UV380/MD-UV390/RT3S", "RT10"). Same fields as OpenGD77 ("radiofoundry:" block).
+#   Output: radiofoundry-codeplug.yaml (qdmr YAML), opened with "Open File" in the
+#   RadioFoundry Codeplug Editor. No scan lists, no roaming zones (both set on the radio).
 #
 # Every Anytone/OpenGD77 codeplug's own output directory/zip also always gets a
 # "cpsprogrammer/" subdirectory - the same channels/zones/contacts/roaming rendered into

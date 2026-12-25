@@ -197,6 +197,7 @@ class CpgenConfig:
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
     vgc_settings: dict[str, Any] = field(default_factory=dict)
+    radiofoundry_settings: dict[str, Any] = field(default_factory=dict)
     # "bandplans:" - additions/overrides to data/bandplans.yaml (see bandplan.py), same
     # shape: {regions: {<n>: {...}}, countries: {<name>: {...}}}.
     bandplan_settings: dict[str, Any] = field(default_factory=dict)
@@ -294,6 +295,7 @@ class CpgenConfig:
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),
             vgc_settings=dict(data.get("vgc") or {}),
+            radiofoundry_settings=dict(data.get("radiofoundry") or {}),
             bandplan_settings=dict(data.get("bandplans") or {}),
             generic_settings=dict(data.get("generic") or {}),
             zone_settings=_migrate_dok_zone_keys(dict(data.get("zones") or {})),
@@ -432,6 +434,10 @@ class CpgenConfig:
             from vgc import VgcConfig
 
             return VgcConfig, self.vgc_settings
+        if manufacturer == "RadioFoundry":
+            from radiofoundry import RadioFoundryConfig
+
+            return RadioFoundryConfig, self.radiofoundry_settings
         return None, None
 
     def codeplugs(self, ignore_overrides: bool = False):

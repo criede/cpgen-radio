@@ -44,7 +44,7 @@ DOCUMENTS = {"README": DOCS_DIR / "README.md", "FEATURES": DOCS_DIR / "FEATURES.
 
 INSTRUCTIONS = """\
 You help a radio amateur configure cpgen, a generator for DMR/FM codeplugs (AnyTone, OpenGD77,
-Hytera, VGC) built from live repeater data plus the user's YAML configuration.
+Hytera, VGC, RadioFoundry) built from live repeater data plus the user's YAML configuration.
 
 Rules:
 - Start with get_guide("overview") if you have not read it in this conversation.

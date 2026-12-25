@@ -854,14 +854,8 @@ def _oversized_device_models(repeaters: list) -> list[str]:
     before counting anything else that might also land in the same zone). Used by the
     global "Zonen (global)" tab's own geo-zones table to warn, per zone, which device types
     it's already too large for - see GeoZonesEditor's own "Warnung" column."""
-    import anytone
-    import hytera
-    import opengd77
-    import vgc
-
     affected = []
-    models = list(anytone.ANYTONE_MODELS.values()) + list(opengd77.OPENGD77_MODELS.values())
-    models += list(hytera.HYTERA_MODELS.values()) + list(vgc.VGC_MODELS.values())
+    models = [model for manufacturer in MANUFACTURERS for model in _manufacturer_models(manufacturer).values()]
     for model in models:
         count = len(_build_channels(repeaters, None, lambda *_args: "", model))
         if count > model.max_channels_per_zone:
@@ -1749,8 +1743,10 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # EchoLink/IRLP/AllStar/WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
-MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC"]
+MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]
 MANUAL_CHANNEL_MODES = ["FM", "DMR"]
+# No scan-list and no roaming-zone concept in the generated codeplug (see _refresh_models()).
+_NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
 # for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
@@ -1982,55 +1978,37 @@ APRS_ALTERNATE_SYMBOLS: dict[str, str] = {
 }
 
 
-def _anytone_models() -> list[str]:
-    import anytone
-
-    return sorted(anytone.ANYTONE_MODELS)
-
-
-def _opengd77_models() -> list[str]:
-    import opengd77
-
-    return sorted(opengd77.OPENGD77_MODELS)
+# Maps Codeplug.manufacturer to (module, its model registry) - the one place the GUI looks a
+# manufacturer's models up (model combo, capability checks, oversized-zone warnings).
+_MODEL_REGISTRIES = {
+    "Anytone": ("anytone", "ANYTONE_MODELS"), "OpenGD77": ("opengd77", "OPENGD77_MODELS"),
+    "Hytera": ("hytera", "HYTERA_MODELS"), "VGC": ("vgc", "VGC_MODELS"),
+    "RadioFoundry": ("radiofoundry", "RADIOFOUNDRY_MODELS"),
+}
 
 
-def _hytera_models() -> list[str]:
-    import hytera
+def _manufacturer_models(manufacturer: str) -> dict[str, Any]:
+    import importlib
 
-    return sorted(hytera.HYTERA_MODELS)
-
-
-def _vgc_models() -> list[str]:
-    import vgc
-
-    return sorted(vgc.VGC_MODELS)
+    module_name, attribute = _MODEL_REGISTRIES.get(manufacturer, _MODEL_REGISTRIES["OpenGD77"])
+    return getattr(importlib.import_module(module_name), attribute)
 
 
 def _models_for_manufacturer(manufacturer: str) -> list[str]:
     """Shared by CodeplugWidget._refresh_models() and NewCodeplugWizard's own identity
     page, so the two never drift apart on which model list a manufacturer maps to."""
-    if manufacturer == "Anytone":
-        return _anytone_models()
-    if manufacturer == "Hytera":
-        return _hytera_models()
-    if manufacturer == "VGC":
-        return _vgc_models()
-    return _opengd77_models()
+    return sorted(_manufacturer_models(manufacturer))
 
 
 def _device_model(manufacturer: str, model_name: str):
     """The model object for a manufacturer/model-name pair, or None if unknown - so GUI
     capability checks read the model's own fields instead of branching on manufacturer."""
-    import anytone
     import hytera
-    import opengd77
-    import vgc
 
-    registry = {
-        "Anytone": anytone.ANYTONE_MODELS, "OpenGD77": opengd77.OPENGD77_MODELS,
-        "Hytera": hytera.HYTERA_MODELS, "VGC": vgc.VGC_MODELS,
-    }.get(manufacturer, {})
-    return registry.get(hytera.resolve_model_name(model_name) if manufacturer == "Hytera" else model_name)
+    if manufacturer not in _MODEL_REGISTRIES:
+        return None
+    return _manufacturer_models(manufacturer).get(
+        hytera.resolve_model_name(model_name) if manufacturer == "Hytera" else model_name)
 
 
 # --------------------------------------------------------------------------------------
@@ -13119,15 +13097,16 @@ class CodeplugWidget(QScrollArea):
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
         self.zones_override.defer(
-            lambda zones_editor, supported=manufacturer not in ("OpenGD77", "VGC"):
+            lambda zones_editor, supported=manufacturer not in _NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS:
             zones_editor.set_scan_lists_supported(supported)
         )
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
         # picker that would silently do nothing for this manufacturer.
-        # VGC (FM-only) has no roaming either.
-        self._roaming_supported = manufacturer not in ("OpenGD77", "VGC")
+        # VGC (FM-only) has no roaming either; RadioFoundry switches roaming on per zone on
+        # the radio, and its YAML import drops roaming (radiofoundry.py).
+        self._roaming_supported = manufacturer not in _NO_SCAN_LIST_OR_ROAMING_MANUFACTURERS
         self._update_local_zone_boxes()
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
@@ -20217,7 +20196,8 @@ class CpsInstructionsWidget(QGroupBox):
     Owner: after the first-run wizard the "Aktionen" tab showed only the PDF and nothing
     about what to do with the files. The AnyTone menu path is the one anytone.py's output
     was verified against (Tools -> Import -> Import from File List, AT-D890UV); no menu
-    names are given for OpenGD77, none were verified."""
+    names are given for OpenGD77, none were verified. RadioFoundry: the steps of its own
+    docs (docs/user/04-programming, Codeplug Editor "Open File")."""
 
     def __init__(self, codeplug_dir: Path, manufacturer: str, parent=None):
         super().__init__(tr("Ins Funkgerät laden"), parent)
@@ -20232,6 +20212,16 @@ class CpsInstructionsWidget(QGroupBox):
                 tr("Den importierten Codeplug kurz prüfen (Kanäle, Zonen) und dann ins Gerät schreiben."),
             ]
             path = lst
+        elif manufacturer == "RadioFoundry":
+            import radiofoundry
+
+            steps = [
+                tr("Den RadioFoundry Codeplug Editor (radiofoundry.org) in Chrome oder Edge öffnen und das Funkgerät per Kabel anschließen."),
+                tr("Empfohlen: zuerst den Codeplug aus dem Gerät lesen und als Sicherung speichern."),
+                tr("Im Editor „Open File“ wählen und diese Datei öffnen:"),
+                tr("Den importierten Codeplug kurz prüfen (Kanäle, Zonen) und dann ins Gerät schreiben."),
+            ]
+            path = codeplug_dir / radiofoundry.CODEPLUG_FILENAME
         else:
             steps = [
                 tr("OpenGD77-CPS starten und das Funkgerät per USB anschließen."),
@@ -21476,7 +21466,7 @@ class CodeplugViewerWidget(QWidget):
                         device_widget = hytera_actions_widget
                 if (
                     device_widget is None and resolved_codeplug is not None
-                    and resolved_codeplug.manufacturer in ("Anytone", "OpenGD77")
+                    and resolved_codeplug.manufacturer in ("Anytone", "OpenGD77", "RadioFoundry")
                 ):
                     device_widget = CpsInstructionsWidget(codeplug_dir, resolved_codeplug.manufacturer)
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)

@@ -55,7 +55,7 @@ HIDDEN_IMPORTS = [
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
     "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",
-    "repeaters", "socketio", "vgc", "vgc_bluetooth",
+    "radiofoundry", "repeaters", "socketio", "vgc", "vgc_bluetooth",
 ]
 
 

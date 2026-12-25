@@ -2951,6 +2951,10 @@ _CATALOG_EN: dict[str, str] = {
         'Start the OpenGD77 CPS and connect the radio via USB.',
     'Die CSV-Dateien aus diesem Ordner in das OpenGD77-CPS importieren:':
         'Import the CSV files from this folder into the OpenGD77 CPS:',
+    'Den RadioFoundry Codeplug Editor (radiofoundry.org) in Chrome oder Edge öffnen und das Funkgerät per Kabel anschließen.':
+        'Open the RadioFoundry Codeplug Editor (radiofoundry.org) in Chrome or Edge and connect the radio with its cable.',
+    'Im Editor „Open File“ wählen und diese Datei öffnen:':
+        'In the editor choose "Open File" and open this file:',
     '📂 Ordner öffnen':
         '📂 Open folder',
     'Mit qdmr statt Hersteller-CPS: qdmr/codeplug.yaml im selben Ordner.':

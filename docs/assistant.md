@@ -8,7 +8,7 @@ Details of single features live in README.md and FEATURES.md (`read_document`).
 ## Overview
 
 cpgen builds codeplugs (the channel/zone/contact tables a DMR/FM radio is programmed with)
-for AnyTone, OpenGD77, Hytera and VGC radios. Input: live repeater lists (RepeaterBook,
+for AnyTone, OpenGD77, Hytera, VGC and RadioFoundry radios. Input: live repeater lists (RepeaterBook,
 BrandMeister, repeatermap.de, radioid.net and national lists) plus the user's YAML
 configuration (`cpgen-config.yaml`), edited in the cpgen GUI or by the tools here.
 
