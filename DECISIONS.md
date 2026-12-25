@@ -9760,7 +9760,10 @@ executable is never in the way.
      writes explicit defaults: in expert mode into that codeplug only (`radiohorizon_device`,
      `radiohorizon_repeater`, its quality) - a global reset would change the owner's other
      codeplugs (roof antenna, 50 W) too; without expert mode the globals, which are then the
-     codeplug's. Applied like a recommendation: into the form, unsaved, undoable.
+     codeplug's. Applied like a recommendation: into the form, undoable. Owner: the reset
+     restarts the run at once - "Kanäle berechnen" in the codeplug's rebuilt tab (from the
+     form, unsaved); a generation saves first (it reads the file) and starts only after the
+     cancelled run's worker has ended, so two runs never write one output folder.
      Also: native workers start with `CREATE_NO_WINDOW` (`radiohorizon_worker.child_process_flags()`);
      without a console (packaged app, VS Code internal console) every worker start opened a
      black console window.

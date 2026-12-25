@@ -11114,12 +11114,17 @@ def _radio_mismatch_entries(cpgen_config, codeplugs) -> list[tuple[str, list]]:
 class _NonstandardRadioBanner(QFrame):
     """Owner: in the calculation and generation windows, not only in the log, a warning when
     a codeplug's Radio Horizon parameters keep the shipped DOK list from being used, and a
-    button resetting them (config_tools.reset_radio_parameters()) - into the form, unsaved
-    and undoable like a recommendation (DECISIONS #571)."""
+    button resetting them (config_tools.reset_radio_parameters()) - into the form, undoable
+    like a recommendation (DECISIONS #571). Owner: the reset starts the calculation again
+    with the defaults right away - `restart(main_window)`, from the window showing it."""
 
-    def __init__(self, entries: list[tuple[str, list]], parent=None):
+    def __init__(
+        self, entries: list[tuple[str, list]], parent=None,
+        restart: "Callable[[Any], None] | None" = None,
+    ):
         super().__init__(parent)
         self._names = [name for name, _found in entries]
+        self._restart = restart
         self.setStyleSheet(
             "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
             "QLabel { border: none; color: #3b2f00; }"
@@ -11159,6 +11164,9 @@ class _NonstandardRadioBanner(QFrame):
             return
         main_window.apply_config_change(data, summaries, actor="user")
         self.reset_button.setEnabled(False)
+        if self._restart is not None:
+            self._restart(main_window)
+            return
         self.label.setText(tr("Zurückgesetzt (noch nicht gespeichert). Speichern und neu berechnen, damit es wirkt."))
 
 
@@ -11205,7 +11213,15 @@ class _ChannelCalculationLogDialog(QDialog):
     def show_radio_warning(self, entries: list[tuple[str, list]]) -> None:
         layout = self.layout()
         if entries and isinstance(layout, QVBoxLayout):
-            layout.insertWidget(0, _NonstandardRadioBanner(entries, self))
+            layout.insertWidget(0, _NonstandardRadioBanner(entries, self, self._restart_with_defaults))
+
+    def _restart_with_defaults(self, main_window) -> None:
+        """The reset rebuilt every codeplug tab (this dialog's panel is going away): stop this
+        run, then start "Kanäle berechnen" in the codeplug's new tab - from the form, so the
+        defaults apply without saving."""
+        self.close()
+        name = f"{self._worker.codeplug.callsign or '?'}-{self._worker.codeplug.device_id or '?'}"
+        QTimer.singleShot(0, lambda: main_window.codeplugs_tab.recalculate_channels(name))
 
     def append_text(self, text: str) -> None:
         # Same detached-cursor pattern as GenerationDialog._append_text() - preserves an
@@ -14022,6 +14038,18 @@ class CodeplugsEditor(QWidget):
                 self.tabs.setCurrentIndex(index)
                 return True
         return False
+
+    def recalculate_channels(self, name: str) -> bool:
+        """Switch to `name`'s tab and start its "Kanäle berechnen" (after a reset to the
+        default radio parameters, _NonstandardRadioBanner)."""
+        if not self.show_codeplug(name):
+            return False
+        page = cast(_LazyCodeplugPage, self.tabs.currentWidget())
+        self._build_page(page)
+        if page.widget is None:
+            return False
+        page.widget.channels_map_panel.start_build()
+        return True
 
     def _on_tab_close_requested(self, index: int) -> None:
         """The "x" on a codeplug tab, clicked by the user - unlike set_values()'s own
@@ -21574,6 +21602,28 @@ class GenerationDialog(QDialog):
     diesen Codeplug erzeugen") passes this; MainWindow._generate_codeplugs()'s own "Codeplugs
     generieren" menu/toolbar action leaves it at the default."""
 
+    def _restart_with_defaults(self, main_window) -> None:
+        """Generation reads the saved file: save the reset, close this run and start a new
+        one once the old worker has really ended (it stops cooperatively, never killed -
+        two runs must not write the same output folder at once)."""
+        if not main_window.save_file():
+            return
+        worker = self.worker
+        only = self.only
+        started = [False]
+
+        def start() -> None:
+            if not started[0]:
+                started[0] = True
+                main_window._generate_codeplugs(only)
+
+        running = worker.isRunning()
+        if running:
+            worker.finished.connect(lambda: QTimer.singleShot(0, start))
+        self.reject()
+        if not running or not worker.isRunning():
+            QTimer.singleShot(0, start)
+
     @staticmethod
     def _radio_warning_entries(config_path: Path | None, ignore_overrides: bool, only: str | None) -> list:
         """From the saved config this run generates from - a broken file is the run's own error."""
@@ -21662,7 +21712,7 @@ class GenerationDialog(QDialog):
         layout = QVBoxLayout(self)
         entries = self._radio_warning_entries(config_path, ignore_codeplug_overrides, only)
         if entries:
-            layout.addWidget(_NonstandardRadioBanner(entries, self))
+            layout.addWidget(_NonstandardRadioBanner(entries, self, self._restart_with_defaults))
         self.zone_bars = ZoneProgressWidget()
         layout.addWidget(self.zone_bars)
         layout.addWidget(self.stack)

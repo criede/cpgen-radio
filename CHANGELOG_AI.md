@@ -11,7 +11,8 @@ before the tag is pushed, not after.
 ## Unreleased
 
 - "Calculate Channels" and the generation window warn when a codeplug's Radio Horizon values
-  differ from the defaults (the shipped DOK list is then not used), with a reset button.
+  differ from the defaults (the shipped DOK list is then not used), with a button that resets
+  them and starts the run again.
 - No more black console window on Windows when a Radio Horizon worker starts (for example on
   File > Reload Configuration).
 - The packages ship the precomputed DOK reachability list (953 OV cells): a new user's
