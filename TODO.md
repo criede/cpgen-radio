@@ -484,6 +484,11 @@ approval and an app token, and allows personal use only. Sources were researched
 source runs through the existing fusion (`_cluster_by_source()`/`_resolve_group()`) and appears
 as its own column in the conflict tab.
 
+- [ ] Check <http://xlxapi.rlx.lu/api/exportysfrepeaters.php> (owner 2026-12-25: "Können wir mit
+  dieser Datenquelle was anfangen?"): a YSF repeater export of the XLX API. Open: format and
+  fields (frequencies, offset, position?), coverage per country, terms of use, overlap with
+  the existing C4FM/WIRES-X data; then decide on a `RepeaterSource`.
+
 Ground work:
 
 - [x] Source registry instead of hard-wired sources. Today each source is listed separately in
