@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The cache of merged repeater lists no longer grows without limit: at most four lists per
+  country, and any list not used for two days is deleted.
 - WIRES-X is a C4FM network, never FM: a repeater with a WIRES-X node gets a C4FM channel
   named after it (`DB0ABC-70WIRES-X`) instead of a WIRES-X label on its FM channel.
 - Every radio now records whether its EU declaration of conformity covers business radio

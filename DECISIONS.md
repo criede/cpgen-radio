@@ -10243,3 +10243,9 @@ entry that says so instead (see #11).
      WIRES-X channel, and its FM channel of the same repeater carries no WIRES-X label.
      WX leaves the combined FM-network abbreviations (#-joined EL/AS/IRLP/FN only) and
      stays a channel-name abbreviation.
+
+621. **Merged repeater lists: 4 per country, 2 days unused.** `_prune_merged()` runs after
+     each store, over every country: a list not read or written for 2 days goes, and a
+     country keeps its 4 newest. A reused list is touched, so a codeplug with its own
+     source settings keeps its key alive. The old rule (14 days, only the stored country)
+     let 608 files and 87 MB pile up while developing (every code change is a new key).

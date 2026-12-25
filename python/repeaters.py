@@ -663,8 +663,13 @@ def add_manual_channels(
 
 
 MERGED_CACHE_DIRNAME = "merged_repeaters"
-# A stored merged list another codeplug's key has not used for this long is deleted.
-_MERGED_CACHE_KEEP_S = 14 * 86400
+# A stored merged list no codeplug has used for this long is deleted, and a country keeps at
+# most _MERGED_CACHE_KEEP_PER_COUNTRY lists (a codeplug with other source settings has its
+# own key). Owner, 2026-12-25: 608 files, 87 MB - every code change while developing made a
+# new key per country, and 14 days kept them all (DECISIONS #621). A reused list is touched,
+# so "used" means read, not written.
+_MERGED_CACHE_KEEP_S = 2 * 86400
+_MERGED_CACHE_KEEP_PER_COUNTRY = 4
 
 
 def cached_country_repeaters(
@@ -700,6 +705,10 @@ def cached_country_sources(country: str, sources: Sequence[Any]) -> list[Repeate
         stored = pickle.loads(path.read_bytes())
         if isinstance(stored, list):
             print(f"{country}: repeater sources unchanged - merged list reused.")
+            try:
+                path.touch()
+            except OSError:
+                pass
             return stored
     except FileNotFoundError:
         pass
@@ -806,12 +815,36 @@ def _store_merged(path: Path, merged: list[Repeater]) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(path, pickle.dumps(merged, protocol=pickle.HIGHEST_PROTOCOL))
-        country_prefix = path.name.rsplit("-", 1)[0]
-        for old in path.parent.glob(f"{country_prefix}-*.pickle"):
-            if old != path and time.time() - old.stat().st_mtime > _MERGED_CACHE_KEEP_S:
-                old.unlink(missing_ok=True)
     except OSError as exc:
         print(f"Could not store the merged repeater list {path.name}: {exc}")
+        return
+    _prune_merged(path, time.time())
+
+
+def _prune_merged(kept: Path, now: float) -> None:
+    """Every country's stale lists (not used for _MERGED_CACHE_KEEP_S), and this country's
+    beyond the newest _MERGED_CACHE_KEEP_PER_COUNTRY; `kept` itself always stays."""
+    by_country: dict[str, list[tuple[float, Path]]] = {}
+    try:
+        for file in kept.parent.glob("*.pickle"):
+            try:
+                mtime = file.stat().st_mtime
+            except OSError:
+                continue
+            by_country.setdefault(file.name.rsplit("-", 1)[0], []).append((mtime, file))
+        own = kept.name.rsplit("-", 1)[0]
+        for country, files in by_country.items():
+            files.sort(reverse=True)
+            for rank, (mtime, file) in enumerate(files):
+                if file == kept:
+                    continue
+                if now - mtime > _MERGED_CACHE_KEEP_S or (country == own and rank >= _MERGED_CACHE_KEEP_PER_COUNTRY):
+                    try:
+                        file.unlink(missing_ok=True)
+                    except OSError:  # open in another process (Windows): next time
+                        pass
+    except OSError as exc:
+        print(f"Could not prune the merged repeater lists: {exc}")
 
 
 # Grouping tolerance for compare_country_channels() only - deliberately much wider than

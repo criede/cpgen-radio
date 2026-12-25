@@ -1553,10 +1553,11 @@ Findings of the security review (DECISIONS #518):
 
 ## Bugs & Open Questions
 
-- [ ] `merged_repeaters/` grows without limit: one pickle per country and merge key (code
+- [x] `merged_repeaters/` grows without limit: one pickle per country and merge key (code
   stamp, source fingerprint), never removed - 608 files, 87 MB on the owner's machine on
   2026-12-25 (dozens per country per day while developing). Keep only the newest per
-  country (or delete those older than a day) when a new one is stored.
+  country (or delete those older than a day) when a new one is stored. Done (DECISIONS #621):
+  at most 4 per country, every list unused for 2 days goes; a reused list is touched.
 
 - [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.
 - [x] Explain the always-on final geo-zone country split and why its ordering option is disabled for `area`.
