@@ -1030,7 +1030,7 @@ an RX group list per row; a real DoC for the VR-N76 before marking it declared.
   never TX, lowest power plus a warning with the allowed maximum, rows outside the assumed
   RX coverage dropped with a warning. Open: per-model power levels in watts (vendor spec),
   DMR slot/contact/RX group per channel, the RadioFoundry image's scan skip, VVnömL 1.14.
-- [ ] PDF: the zone with the legal notice, marked RX only or TX per channel.
+- [x] PDF: the zone with the legal notice, marked RX only or TX per channel (own page).
 - [x] README/README.de use cases, once built:
   - rally spectators listening to frequencies the organizer published for them (RX only);
   - a company's or club's own business radio net with its own assignment and approved

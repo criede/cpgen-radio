@@ -632,6 +632,11 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             # A band-plan APRS channel on a radio without FM APRS: the PDF notes it is only
             # for listening (DECISIONS #601).
             "aprs_listen_only": not getattr(model, "analog_aprs", True) and is_synthetic_aprs_channel(channel),
+            "dcs_uplink": repeater.dcs_uplink,
+            "dcs_downlink": repeater.dcs_downlink,
+            # The PDF's business radio section: receive only, or transmitting allowed.
+            "business_radio": channel.business_radio,
+            "listen_only": channel.listen_only,
         }
 
     def group_row(name: str, kind: str, channels) -> dict:
@@ -647,9 +652,11 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             kind = "Distrikt-Zone"
         elif GEO_ZONE_NAME_MARKER in zone.name:
             kind = "Geo-Zone"
+        elif zone.channels and all(channel.business_radio for channel in zone.channels):
+            kind = "Betriebsfunk"
         group = group_row(zone.name, kind, zone.channels)
         zone_groups.append(group)
-        if kind != "Zone":
+        if kind not in ("Zone", "Betriebsfunk"):  # business radio: a page of its own, no map
             map_groups.append(group)
     all_channel_rows = [channel_row(channel) for channel in codeplug.channels]
     return {

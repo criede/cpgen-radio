@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF: business radio zone on a page of its own with the legal frame and "receive only"/
+  "allowed" per channel; DCS tones shown.
 - "+ Neuer Codeplug" is now a "+" right behind the last codeplug tab, no row of its own.
 - Firmware dialog (OpenGD77): explains the chosen file - radio, "_Japanese", "_10W_PLUS";
   no separate GPS firmware. Section tabs of a codeplug stand out more.

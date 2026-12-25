@@ -33,9 +33,10 @@ def _channel_access_tone(row: dict[str, Any]) -> str:
         color_code = row.get("color_code")
         return f"CC {color_code}" if color_code is not None else ""
     return "/".join(
-        str(value)
-        for value in (row.get("ctcss_uplink"), row.get("ctcss_downlink"))
-        if value is not None
+        (f"D{dcs}" if dcs else str(ctcss))
+        for ctcss, dcs in ((row.get("ctcss_uplink"), row.get("dcs_uplink")),
+                           (row.get("ctcss_downlink"), row.get("dcs_downlink")))
+        if (dcs or ctcss) is not None
     )
 
 
@@ -75,6 +76,8 @@ def _combine_frequency_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
             "roaming": any(row.get("roaming_lists") for row in group),
             "scan": any(row.get("scan_lists") for row in group),
             "aprs_listen_only": any(row.get("aprs_listen_only") for row in group),
+            # Transmitting allowed only if every channel on the pair allows it.
+            "transmit": not any(row.get("listen_only") for row in group),
         })
     return combined
 
@@ -579,7 +582,10 @@ def generate_codeplug_pdf(
         canvas.setFillColor(colors.black)
         return y - 2
 
-    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float, mark_key: str | None = None) -> float:
+    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float, mark_key: str | None = None,
+                   business: bool = False) -> float:
+        """`business`: the business radio section - its "Netz" column says per channel whether
+        the radio may transmit, and R/S stay empty (never in a scan list, DECISIONS #617)."""
         table_rows = _combine_frequency_rows(rows)
         index = 0
         while index < len(table_rows) or index == 0:
@@ -598,7 +604,7 @@ def generate_codeplug_pdf(
             canvas.setFont("CpgenBold", 7)
             cx = 34
             for label, col_width in columns:
-                canvas.drawString(cx, y - 7, label)
+                canvas.drawString(cx, y - 7, tr("Senden") if business and label == tr("Netz") else label)
                 cx += col_width
             y -= 15
             if not table_rows:
@@ -620,7 +626,9 @@ def generate_codeplug_pdf(
                     canvas.drawString(34, y - 7 - _LINE_HEIGHT * line_index, line)
                 other_values = [
                     f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}",
-                    row.get("access", ""), row.get("mode", ""), row.get("network") or "-",
+                    row.get("access", ""), row.get("mode", ""),
+                    (tr("erlaubt") if row.get("transmit") else tr("nur Empfang")) if business
+                    else row.get("network") or "-",
                     "R" if row.get("roaming") else "", "S" if row.get("scan") else "",
                 ]
                 cx = 34 + kanal_width
@@ -715,6 +723,40 @@ def generate_codeplug_pdf(
         canvas.setFillColor(colors.black)
         return top - rows_per_column * _TOC_LINE - 6
 
+    def draw_business_radio_section(group: dict[str, Any], members: list[dict[str, Any]], key: str) -> None:
+        """Owner: "Betriebsfunk-Abschnitt im PDF" - its own page: the zone, the legal frame
+        (FEATURES.md "Business radio: the legal frame") and per channel receive only or
+        transmitting allowed."""
+        y = header(tr("Betriebsfunk (kein Amateurfunk)"))
+        mark(key)
+        notes = [
+            tr("Kein Amateurfunk. Senden nur mit einer Frequenzzuteilung der Bundesnetzagentur und einem Gerät, "
+               "dessen EU-Konformitätserklärung den nichtöffentlichen mobilen Landfunk abdeckt - ein für "
+               "Amateurfunk gebautes oder freigeschaltetes Gerät erfüllt das nicht."),
+            tr("Mithören (§ 5 TDDDG): nur Nachrichten, die für einen selbst, für Funkamateure, die Allgemeinheit "
+               "oder einen unbestimmten Personenkreis bestimmt sind. Den Inhalt anderer Nachrichten und die "
+               "Tatsache ihres Empfangs nie weitergeben."),
+            tr("Diese Kanäle sind in keiner Scanliste. „nur Empfang“: das Gerät sendet auf dem Kanal nicht. "
+               "„erlaubt“: Senden ist eingestellt - mit der kleinsten Leistung des Geräts; die zulässige "
+               "Strahlungsleistung (ERP) der Zuteilung prüfen."),
+            tr("Keine Rechtsberatung; es gelten die aktuellen Texte der Bundesnetzagentur."),
+        ]
+        canvas.setFillColor(colors.HexColor("#fff4e5"))
+        lines = [line for note in notes for line in simpleSplit("• " + note, "Cpgen", 7.5, width - 80) + [""]]
+        box_height = 10 * len(lines) + 6
+        canvas.rect(32, y - box_height, width - 64, box_height, fill=1, stroke=0)
+        canvas.setFillColor(colors.HexColor("#7a4b00"))
+        canvas.setFont("Cpgen", 7.5)
+        line_y = y - 12
+        for line in lines:
+            if line:
+                canvas.drawString(40, line_y, line)
+            line_y -= 10
+        canvas.setFillColor(colors.black)
+        y = draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", members, y - box_height - 14,
+                       business=True)
+        finish_page()
+
     def render() -> None:
         if not dry_run[0]:
             y = header(tr("Übersicht - alle Relais und Zonen"))
@@ -736,6 +778,12 @@ def generate_codeplug_pdf(
         for group_index, (group, mapped) in enumerate(ordered_groups):
             members = list(group.get("channels") or [])
             subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
+            if group.get("kind") == "Betriebsfunk":
+                if table_y is not None:
+                    finish_page()
+                    table_y = None
+                draw_business_radio_section(group, members, f"group{group_index}")
+                continue
             if not mapped:
                 if table_y is None:
                     table_y = header(tr("Tabellen aller Zonen und Listen"))

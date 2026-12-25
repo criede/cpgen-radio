@@ -421,6 +421,9 @@ How cpgen applies it:
 - The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
   not a combined or automatic one; OpenGD77 marks them "Zone Skip"/"All Skip".
 - A frequency or mode the radio cannot receive is dropped with a warning.
+- PDF handbook: the zone gets a page of its own, "Betriebsfunk (kein Amateurfunk)": the legal
+  frame in short and a table whose "Senden" column says per channel "nur Empfang" (receive
+  only) or "erlaubt" (transmitting set), with CTCSS or DCS.
 - Bandwidth: no supported radio has a 20 kHz setting, so a 20 kHz assignment (1.4's small
   handheld nets) is programmed as a 25 kHz channel; 12.5 kHz stays narrow.
 - Marine channel names come prefilled with what the channel is for, at most 10 characters

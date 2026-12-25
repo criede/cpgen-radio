@@ -10373,3 +10373,11 @@ entry that says so instead (see #11).
      Plus" version, and there is no GPS-specific file. The dialog preselects the file
      without suffix. Which 10 W radios exactly need the 10W_PLUS file the guide does not
      say verbatim; the hint says to check the type label rather than guess.
+
+635. **Business radio has its own PDF page.** Owner: a business radio section in the PDF. The
+     view snapshot marks the zone whose channels are all business radio as kind
+     "Betriebsfunk" (no map group: it has no positions), and each channel row carries
+     `business_radio`, `listen_only` and DCS. `codeplug_pdf` gives that zone a page with the
+     legal frame in short and the table's network column replaced by "Senden" (receive only
+     or allowed; a combined frequency row is "allowed" only if every channel on it is). The
+     access column shows DCS as `D023N`.

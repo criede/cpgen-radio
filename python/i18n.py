@@ -3560,4 +3560,11 @@ _CATALOG_EN: dict[str, str] = {
     ", Ausführung „10W Plus“": ", \"10W Plus\" version",
     "Diese Datei: für {radio}": "This file: for {radio}",
     "Neuer Codeplug (Assistent)": "New codeplug (wizard)",
+    "erlaubt": "allowed",
+    "nur Empfang": "receive only",
+    "Betriebsfunk (kein Amateurfunk)": "Business radio (not amateur radio)",
+    "Kein Amateurfunk. Senden nur mit einer Frequenzzuteilung der Bundesnetzagentur und einem Gerät, dessen EU-Konformitätserklärung den nichtöffentlichen mobilen Landfunk abdeckt - ein für Amateurfunk gebautes oder freigeschaltetes Gerät erfüllt das nicht.": "Not amateur radio. Transmit only with a frequency assignment of the Bundesnetzagentur and a radio whose EU declaration of conformity covers private land mobile radio - a radio built for or unlocked from amateur radio does not.",
+    "Mithören (§ 5 TDDDG): nur Nachrichten, die für einen selbst, für Funkamateure, die Allgemeinheit oder einen unbestimmten Personenkreis bestimmt sind. Den Inhalt anderer Nachrichten und die Tatsache ihres Empfangs nie weitergeben.": "Listening (§ 5 TDDDG): only messages meant for you, for radio amateurs, for the general public or an indefinite group of people. Never pass on the content of other messages, nor the fact that you received them.",
+    "Diese Kanäle sind in keiner Scanliste. „nur Empfang“: das Gerät sendet auf dem Kanal nicht. „erlaubt“: Senden ist eingestellt - mit der kleinsten Leistung des Geräts; die zulässige Strahlungsleistung (ERP) der Zuteilung prüfen.": "These channels are in no scan list. \"receive only\": the radio does not transmit on the channel. \"allowed\": transmitting is set - at the radio's lowest power; check the radiated power (ERP) the assignment allows.",
+    "Keine Rechtsberatung; es gelten die aktuellen Texte der Bundesnetzagentur.": "Not legal advice; the current texts of the Bundesnetzagentur count.",
 }
