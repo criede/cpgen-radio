@@ -813,11 +813,11 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] Firmware update dialog on the real radios (DECISIONS #612): "Firmware-Stand lesen" on
   the GD-88 (RadioFoundry, expected: changes behind `main`) and the RT3S (OpenGD77, build of
   2024-07-14, expected: newer firmware available). Read only; ask the owner first.
-- [ ] Dependabot: 3 open alerts (2 high, 1 moderate) for `cryptography` 48.0.1, fixed in 49/50.
+- [x] Dependabot: 3 open alerts (2 high, 1 moderate) for `cryptography` 48.0.1, fixed in 49/50.
   Only the Intel Mac pin `cryptography<49` uses it (DECISIONS #565: no newer x86_64 macOS
   wheels); every other platform has 51.0.1. cpgen uses only AESGCM (`secret_store.py`); the
   alerts are about X.509 path building and PKCS#7 decryption, which cpgen never calls.
-  Decide: dismiss them as not affected, or drop Intel Mac support (or build that wheel).
+  Dismissed as "not used" (owner 2026-12-25, alerts 5-7); Intel Mac stays.
 - [x] Shipped DOK reachability list with per-cell counts: cloud build on `main` 2026-12-25
   (run 51835531834, all shards green), merged as PR #4. 953 cells as before, now with
   counts; 7486 known callsigns (was 7915, fewer after the network fix).
@@ -1492,6 +1492,11 @@ Findings of the security review (DECISIONS #518):
 - [x] Update check: asset list parsed defensively.
 - [ ] Check the first Dependabot `uv` and `github-actions` pull requests: they must update
   `uv.lock` and the SHA pins (with their `# vX` comments) and pass the release build.
+  Checked 2026-12-25: github-actions PR #2 (checkout 7.0.1, setup-python 7.1.0) changed
+  only the SHA pins with matching `# vX` comments, merged; the release build has not run
+  with them yet (next tag). No `uv` version PR yet; its cryptography security updates
+  failed, as the Intel Mac pin forbids 49 (alerts now dismissed). Open: the next release
+  build and the first `uv` PR.
 
 ## Bugs & Open Questions
 
