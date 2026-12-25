@@ -166,7 +166,7 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
   jobs, ~20 at once). Rough estimate from a T01 test (5 cells x 40 candidates in 9 s):
   ~60 CPU hours on a 16-core desktop, several hundred on 4-vCPU runners - so ~50 matrix
   jobs of ~20 DOKs, ~12-15 h wall time. Very uncertain:
-  - [ ] First a single **timing job** (a handful of DOKs, all candidates) to measure time per
+  - [x] First a single **timing job** (a handful of DOKs, all candidates) to measure time per
     DOK and DEM download size before sizing the matrix.
   - Workflow: `workflow_dispatch` on `main` only (owner rule, `main-only` guard as in
     release.yml); per job build the Rust worker, download the Copernicus tiles (DE + 350 km)
@@ -191,7 +191,7 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
   only once the branch goes to main; provenance only in log and zone tooltip.
   Implemented: keyed by the cell's `zone_verdict_digest()` instead of the DOK, so any
   changed parameter or cell outline makes an entry not apply by itself.
-- [ ] After merge to main: run `.github/workflows/dok-reachability.yml` once by hand as
+- [x] After merge to main: run `.github/workflows/dok-reachability.yml` once by hand as
   the timing job, size the 16-shard matrix from it, review and merge its PR.
 
 ## Configuration GUI
