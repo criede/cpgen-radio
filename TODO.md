@@ -671,6 +671,15 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   repeater, or a user choice); cache it with the precomputation.
 - [ ] MCP: full control over a codeplug's generated zones and all their properties, so the
   assistant can plan and apply proposals.
+- [ ] Airband channels (AM, listen only): research which radios receive the airband in AM
+  (known: VR-N76, some AnyTone models, Icom IC-E92D). Data source: OpenAIP. Own section for
+  the radios that can: for the VR-N76 own zones like geo zones with the frequencies around a
+  place; special frequencies (air-to-air, retrieve/"Rückholer", ...) to tick, either into an
+  existing zone or a separate one. Check whether AnyTone holds airband channels in one zone
+  only (owner's assumption: no several zones) and propose the AnyTone layout.
+- [ ] FM broadcast stations: own section for radios with an FM broadcast receiver,
+  configured like a geo max zone around a chosen place. Needs a data source for stations,
+  frequencies and transmitter sites (to research).
 
 ## MCP server and LLM assistant (hybrid) - plan
 
