@@ -343,6 +343,29 @@ snapshots are retained for 90 days and combined during generation, so older cont
 disappear merely because a busy source's newest 200 events displaced them. Cache Management
 can remove snapshots for one day, one repeater, or the complete Last Heard history.
 
+## Legal frame: license-free channels
+
+Not legal advice; the current texts of the Bundesnetzagentur count. Researched 2026-12-25.
+
+- **Freenet** (149.025-149.1125 MHz): general assignment Vfg. 45/2025 (corrected by
+  Mitt. 193/2025), 2025-10-01 to 2035-09-30. 12.5 kHz analog or digital, 1 W ERP (0.5 W within
+  10 km of the Belgian and Polish borders). Handheld radios with their own power supply and a
+  built-in or plug-in antenna only; no fixed station, repeater, gateway or internet link, no
+  continuous transmission.
+- **PMR446** (446.0-446.2 MHz): SRD general assignment Vfg. 91/2025 (band 83, until
+  2035-12-31), 500 mW ERP. Handheld only, built-in antenna, no base station or repeater.
+- **LPD433** (433.05-434.79 MHz): Vfg. 91/2025, 10 mW ERP with a limited transmit time.
+- Every general assignment covers only radios that conform for that use under the FuAG
+  (§ 99 (6) TKG). An amateur radio does not, so transmitting with it is forbidden in Germany;
+  receiving is allowed.
+
+In the codeplug editor ("Lizenzfreie Zonen", expert mode) each plan has "ⓘ" with these points
+and a link to the Bundesnetzagentur's list of general assignments, and "Senden erlauben (in DL
+verboten)". Off (default) the channels are receive only. On - after a warning - they may
+transmit, at the radio's lowest power where cpgen sets one (AnyTone "Low", Hytera "Low",
+qdmr and RadioFoundry "Min"; OpenGD77's CSV keeps its master power), never with APRS and never
+in roaming. Marine VHF never transmits.
+
 ## Map
 
 When first viewing the map and after every change, for a full display in the map, click on "🛰️ Calculate Channels".

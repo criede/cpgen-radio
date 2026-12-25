@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- License-free zones: "ⓘ" with the key points of the general assignment (Freenet
+  Vfg. 45/2025, PMR446/LPD433 Vfg. 91/2025) and an opt-in "Senden erlauben (in DL verboten)"
+  per band with a warning; such channels get the lowest power, no APRS and no roaming.
 - Hytera: the "APRS-Talkgroups" settings now set the radio's "Control Center ID" (GPS/RRS
   report target) in the CPS automation instead of the fixed 262999.
 - Map: new group "Scanlisten" in the zone list (every radio with scan lists, e.g. Hytera);

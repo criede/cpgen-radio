@@ -10190,3 +10190,15 @@ entry that says so instead (see #11).
      (`anytone._resolve_aprs_talkgroup()`, so a repeater's own entry counts). It goes to the
      bonus file `APRS.csv`, as the automation reads only the output folder; no file keeps the
      fixed 262999 of #307. Not yet tested against the live CPS.
+
+615. **License-free channels may transmit only on the user's explicit choice.** Owner:
+     a checkbox "Senden erlauben (in DL verboten)" per plan, a warning popup when switched
+     on, a pointer to the general assignment and "Keine Rechtsberatung". Keys `pmr_tx`,
+     `freenet_tx`, `lpd_tx` (expert only, like the zones themselves); marine never
+     (`codeplug.LICENSE_FREE_TX_BANDS`: it needs a ship station licence, not an approved
+     radio). Every license-free channel is `GeneratedChannel.non_amateur`: no APRS beacon,
+     out of roaming, and the lowest power where cpgen sets one (AnyTone "Low", CPSProgrammer
+     "L", qdmr/RadioFoundry "Min"), as the plans allow 10 mW to 1 W ERP. OpenGD77's CSV keeps
+     "Master": its power values are not verified. The link goes to the Bundesnetzagentur's
+     overview page, not the PDFs, whose URLs carry a changing version. The popup uses a link
+     in its text, because every QMessageBox button closes the box.

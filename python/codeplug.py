@@ -469,6 +469,11 @@ class GeneratedChannel:
     # transmit-prohibited in the generated CSV (AnyTone's "PTT Prohibit"/OpenGD77's
     # "Rx Only"), since these aren't amateur-radio allocations.
     listen_only: bool = False
+    # True for a channel outside the amateur service (license-free PMR446/Freenet/LPD433,
+    # Marine). Every backend then sends no APRS from it, keeps it out of roaming and, where
+    # the user allowed transmitting (`<band>_tx`, owner: "Senden erlauben (in DL verboten)"),
+    # uses the radio's lowest power level - those plans allow 10 mW to 1 W ERP.
+    non_amateur: bool = False
     # True for a 25kHz-wide analog channel (see _build_ov_channels() - German OV round-table
     # frequencies are conventionally run wide, unlike the 12.5kHz default used everywhere
     # else); the manufacturer module turns that into AnyTone's "Band Width"/OpenGD77's
@@ -1291,6 +1296,9 @@ class Codeplug:
         freenet_scan_list: bool = False,
         lpd_scan_list: bool = False,
         license_free_scan_list: bool = False,
+        pmr_tx: bool = False,
+        freenet_tx: bool = False,
+        lpd_tx: bool = False,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
         cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
@@ -1607,6 +1615,7 @@ class Codeplug:
                 "marine": marine, "pmr": pmr, "freenet": freenet, "lpd": lpd,
                 "marine_scan_list": marine_scan_list, "pmr_scan_list": pmr_scan_list,
                 "freenet_scan_list": freenet_scan_list, "lpd_scan_list": lpd_scan_list,
+                "pmr_tx": pmr_tx, "freenet_tx": freenet_tx, "lpd_tx": lpd_tx,
             },
             model,
         )
@@ -4494,6 +4503,10 @@ _LICENSE_FREE_BANDS = [
 # certificate in most jurisdictions and so isn't actually license-free.
 _COMBINED_LICENSE_FREE_SCAN_LIST_BANDS = frozenset({"pmr", "freenet", "lpd"})
 
+# Bands whose channels may transmit when the user ticks "<band>_tx" (owner). Marine never:
+# it needs a ship station licence and an operator certificate, not just an approved radio.
+LICENSE_FREE_TX_BANDS = frozenset({"pmr", "freenet", "lpd"})
+
 
 def _combined_license_free_scan_list_name(zones: list[GeneratedZone], model) -> str:
     """Name a summary after its source zones without letting AnyTone's short name field
@@ -4521,7 +4534,8 @@ def _build_license_free_zones(
     bypasses model.bands (a device's receive coverage is normally far wider than its
     transmit allocation, which is what model.bands represents - see _build_channels()), but
     honors an explicit model.frequency_ranges_mhz hardware range when one is known. Every
-    surviving channel here is marked listen_only=True; the manufacturer module turns that
+    surviving channel here is marked non_amateur, and listen_only=True unless its band is in
+    LICENSE_FREE_TX_BANDS and "<band>_tx" is set; the manufacturer module turns listen_only
     into a transmit-prohibited channel (AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only").
 
     Each band's own zone is additionally marked scan_list=True when `flags` has that band's
@@ -4538,6 +4552,7 @@ def _build_license_free_zones(
         if not flags.get(flag_name):
             continue
         channels = []
+        transmit = flag_name in LICENSE_FREE_TX_BANDS and bool(flags.get(f"{flag_name}_tx"))
         for label, frequency in plan:
             if not _frequencies_supported(model, frequency, frequency):
                 continue
@@ -4548,7 +4563,9 @@ def _build_license_free_zones(
             name = sanitize_channel_name(
                 repeater.callsign, model.channel_name_allowed_chars, model.channel_name_max_length
             )
-            channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", listen_only=True))
+            channels.append(GeneratedChannel(
+                name=name, repeater=repeater, mode="FM", listen_only=not transmit, non_amateur=True,
+            ))
         if not channels:
             continue
         zone_name = sanitize_zone_name(LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model)

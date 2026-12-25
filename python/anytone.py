@@ -1350,6 +1350,12 @@ def _analog_channel(
     channel["Squelch Mode"] = "CTCSS/DCS" if repeater.ctcss_uplink or repeater.ctcss_downlink else "Carrier"
     if generated.wide_band:
         channel["Band Width"] = "25K"
+    if generated.non_amateur:
+        # No APRS and no roaming outside the amateur service, lowest power when the user
+        # allowed transmitting (GeneratedChannel.non_amateur).
+        channel["Transmit Power"] = "Low"
+        channel["APRS Report Type"] = "Off"
+        channel["Exclude channel from roaming"] = "1"
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"
         channel["APRS Report Type"] = "Off"

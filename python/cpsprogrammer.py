@@ -222,7 +222,9 @@ def build_channel_rows(
             "callext1": "",
             "txcontact1": "",
             "rxgroup1": "",
-            "pwr": "H",
+            # Lowest power for a license-free channel the user allowed to transmit
+            # (GeneratedChannel.non_amateur); hytera_automation maps "L" to "Low".
+            "pwr": "L" if generated.non_amateur else "H",
         }
         if generated.mode == "DMR":
             row["type"] = "d"

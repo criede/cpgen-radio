@@ -294,7 +294,7 @@ front of the name shows the kind on the radio:
 | `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
 | `-` | DOK/Distrikt zones | The area of a German DARC Ortsverband, as the place where you are: every place belongs to the nearest Ortsverband (Voronoi cell, Germany only); the repeaters inside plus those reachable from somewhere in it. A Distrikt zone joins the areas of its Ortsverbände. Plus the OV round-table frequency - see below. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
-| `_` | License-free and marine zones | PMR446, Freenet, LPD433 (license-free) and marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them (marine VHF: see below). | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | License-free and marine zones | PMR446, Freenet, LPD433 (license-free) and marine VHF - fixed channel plans, **listen only** by default: the radio cannot transmit on them (license-free: see below; marine VHF never). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Repeaters and calls/OV separate (2 zones)". | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
 
@@ -304,6 +304,13 @@ Two more markers do not stand for a zone of their own; they change the name of a
 - `~` inside the name: the name was shortened in the middle to fit the radio - e.g.
   `+NUERNBE~ALZBURG` from `+Nuernberg-Muenchen-Salzburg`, or `#DL DMR~0A-DB0K` from
   `#DL DMR DB0A-DB0K`.
+
+**License-free channels are listen only by default.** Each of PMR446, Freenet and LPD433
+has "ⓘ" with the key points of its general assignment and a link to the Bundesnetzagentur,
+and a box "Allow transmitting (forbidden in Germany)". It asks before it switches on, and the
+channels then transmit at the radio's lowest power. In Germany the general assignments cover
+only radios approved for that service - an amateur radio is not - so transmitting with it is
+forbidden there. This is not legal advice.
 
 **Marine VHF is not license-free.** Transmitting needs a marine radio operator certificate
 (in Germany SRC for the sea, UBI for inland waterways) and a licensed ship station. A ham

@@ -644,6 +644,92 @@ def _open_external_url(url: str) -> bool:
     return QDesktopServices.openUrl(qurl)
 
 
+def _license_free_band_label(band: str) -> str:
+    return {"pmr": "PMR446", "freenet": "Freenet", "lpd": "LPD433"}[band]
+
+
+def _license_free_legal_text(band: str) -> str:
+    """Key points of the general assignment a license-free plan falls under (owner:
+    "Pointer auf ... Allgemeinzuteilung mit wichtigsten Punkten"), read from the
+    Bundesnetzagentur PDFs on 2026-12-25 (TODO "License-free channels: legal notes")."""
+    points = {
+        "pmr": tr(
+            "PMR446 (446,0-446,2 MHz): Allgemeinzuteilung Vfg. 91/2025 für Funkanwendungen "
+            "geringer Reichweite (Band 83, gültig bis 31.12.2035). 500 mW ERP. Nur "
+            "Handfunkgeräte mit fest eingebauter Antenne; keine Basisstation, kein Relais, "
+            "nur direkt von Gerät zu Gerät."
+        ),
+        "freenet": tr(
+            "Freenet (149,025-149,1125 MHz): Allgemeinzuteilung Vfg. 45/2025 (korrigiert "
+            "durch Mitt. 193/2025), gültig vom 01.10.2025 bis 30.09.2035. 12,5-kHz-Kanäle "
+            "analog oder digital, 1 W ERP (0,5 W im 10-km-Streifen an der Grenze zu Belgien "
+            "und Polen). Nur Handfunkgeräte mit eigener Stromversorgung und eingebauter oder "
+            "aufgesteckter Antenne; keine ortsfesten Stationen, kein Relais, kein Gateway, "
+            "keine Internetanbindung, keine Dauersendung."
+        ),
+        "lpd": tr(
+            "LPD433 (433,05-434,79 MHz): Allgemeinzuteilung Vfg. 91/2025 für "
+            "Funkanwendungen geringer Reichweite, 10 mW ERP mit begrenzter Sendedauer."
+        ),
+    }[band]
+    return points + "\n\n" + tr(
+        "Jede Allgemeinzuteilung gilt nur für Funkgeräte, die dafür nach dem "
+        "Funkanlagengesetz (FuAG) konform sind (§ 99 Abs. 6 TKG). Ein Amateurfunkgerät mit "
+        "abnehmbarer Antenne und höherer Leistung ist das nicht: Senden damit ist in "
+        "Deutschland verboten. Empfangen ist erlaubt. In anderen Ländern gelten eigene Regeln."
+    ) + "\n\n" + tr("Keine Rechtsberatung. Maßgeblich ist die aktuelle Fassung der Bundesnetzagentur.")
+
+
+def _legal_notes_box(parent: QWidget | None, title: str, text: str, url: str, *, confirm: str | None = None) -> bool:
+    """A warning/info box with the legal notes and a link to `url` - a link in the text,
+    not a button, because every QMessageBox button closes the box (the user should read,
+    open the source and then decide). `confirm`: the accepting button's label, then the box
+    asks and returns whether it was clicked."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Warning if confirm else QMessageBox.Icon.Information)
+    box.setWindowTitle(title)
+    box.setTextFormat(Qt.TextFormat.RichText)
+    box.setText(
+        html.escape(text).replace("\n", "<br>")
+        + f'<br><br><a href="{html.escape(url)}">{html.escape(tr("Rechtslage bei der Bundesnetzagentur"))}</a>'
+    )
+    label = box.findChild(QLabel, "qt_msgbox_label")
+    if label is not None:
+        label.setOpenExternalLinks(False)
+        label.linkActivated.connect(_open_external_url)
+    accept = box.addButton(confirm, QMessageBox.ButtonRole.AcceptRole) if confirm else None
+    close = box.addButton(tr("Abbrechen") if confirm else tr("Schließen"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(close)
+    box.exec()
+    return accept is not None and box.clickedButton() is accept
+
+
+def _show_license_free_legal_notes(parent: QWidget | None, band: str) -> None:
+    import license_free
+
+    _legal_notes_box(
+        parent, tr("Rechtslage: {band}").format(band=_license_free_band_label(band)),
+        _license_free_legal_text(band), license_free.GENERAL_ASSIGNMENTS_URL,
+    )
+
+
+def _confirm_license_free_transmit(parent: QWidget | None, band: str) -> bool:
+    import license_free
+
+    label = _license_free_band_label(band)
+    text = tr(
+        "Du erlaubst das Senden auf {band}. In Deutschland ist das mit einem "
+        "Amateurfunkgerät verboten: Die Allgemeinzuteilung gilt nur für Geräte, die für "
+        "diesen Funkdienst zugelassen sind. cpgen stellt die Kanäle auf die kleinste "
+        "Sendeleistung des Geräts; die erlaubte Leistung kann trotzdem überschritten sein. "
+        "Du allein bist verantwortlich."
+    ).format(band=label) + "\n\n" + _license_free_legal_text(band)
+    return _legal_notes_box(
+        parent, tr("Senden auf {band} erlauben?").format(band=label), text,
+        license_free.GENERAL_ASSIGNMENTS_URL, confirm=tr("Trotzdem erlauben"),
+    )
+
+
 def _script_json(value: Any) -> str:
     """json.dumps() for a value inlined in a <script> block: "<", ">" and "&" become \\u
     escapes, so a source string like "</script><img onerror=...>" cannot end the block."""
@@ -9780,6 +9866,29 @@ class ZonesEditor(QWidget):
                 )
 
         self._refresh_license_free_scan_list_enabled = _refresh_license_free_scan_list_enabled
+
+        # Owner: transmitting on PMR446/Freenet/LPD433 only on the user's explicit choice,
+        # labelled "in DL verboten", with a warning on switching it on and a pointer to the
+        # general assignment (DECISIONS #615).
+        self._license_free_tx_checks: dict[str, QCheckBox] = {}
+        self._license_free_info_buttons: dict[str, QToolButton] = {}
+        for band in ("pmr", "freenet", "lpd"):
+            tx_check = QCheckBox(tr("Senden erlauben (in DL verboten)"))
+            tx_check.setToolTip(tr(
+                "Aus: nur Empfang (Standard). An: die Kanäle dürfen senden, mit der "
+                "kleinsten Sendeleistung des Geräts. In Deutschland mit einem "
+                "Amateurfunkgerät verboten. Keine Rechtsberatung."
+            ))
+            tx_check.clicked.connect(lambda checked, band=band: self._confirm_license_free_tx(band, checked))
+            band_check = getattr(self, f"{band}_check")
+            band_check.toggled.connect(tx_check.setEnabled)
+            tx_check.setEnabled(band_check.isChecked())
+            info_button = QToolButton()
+            info_button.setText("ⓘ")
+            info_button.setToolTip(tr("Rechtslage"))
+            info_button.clicked.connect(lambda _checked=False, band=band: _show_license_free_legal_notes(self, band))
+            self._license_free_tx_checks[band] = tx_check
+            self._license_free_info_buttons[band] = info_button
         self.pmr_check.toggled.connect(_refresh_license_free_scan_list_enabled)
         self.freenet_check.toggled.connect(_refresh_license_free_scan_list_enabled)
         self.lpd_check.toggled.connect(_refresh_license_free_scan_list_enabled)
@@ -9909,8 +10018,11 @@ class ZonesEditor(QWidget):
         license_free_layout.addWidget(self.lpd_check, 3, 0)
         license_free_layout.addWidget(self.lpd_scan_list_check, 3, 1)
         license_free_layout.addWidget(self.license_free_scan_list_check, 4, 1)
-        license_free_layout.addWidget(self._license_free_scan_warning, 5, 0, 1, 2)
-        license_free_layout.setColumnStretch(2, 1)
+        license_free_layout.addWidget(self._license_free_scan_warning, 5, 0, 1, 4)
+        for row, band in enumerate(("pmr", "freenet", "lpd"), 1):
+            license_free_layout.addWidget(self._license_free_tx_checks[band], row, 2)
+            license_free_layout.addWidget(self._license_free_info_buttons[band], row, 3)
+        license_free_layout.setColumnStretch(4, 1)
         self._license_free_box = license_free_box
 
         dok_box = _CollapsibleGroupBox(tr("DOK-Zonen (Voronoi)"))
@@ -10095,7 +10207,14 @@ class ZonesEditor(QWidget):
         "restrict_country_zones_to_other_zones", "manual_channels_zone",
         "pmr", "pmr_scan_list", "freenet", "freenet_scan_list",
         "lpd", "lpd_scan_list", "license_free_scan_list",
+        "pmr_tx", "freenet_tx", "lpd_tx",
     })
+
+    def _confirm_license_free_tx(self, band: str, checked: bool) -> None:
+        """Owner: a warning popup when someone switches transmitting on. Only on the user's
+        own click (`clicked`, not `toggled`), so loading a config never asks."""
+        if checked and not _confirm_license_free_transmit(self, band):
+            self._license_free_tx_checks[band].setChecked(False)
 
     def set_expert_mode(self, enabled: bool) -> None:
         """Hides the global filter ("Bänder/Modi/Netzwerke"), "Aufteilung der Zonen" and
@@ -10169,6 +10288,7 @@ class ZonesEditor(QWidget):
             "lpd": self.lpd_check,
             "lpd_scan_list": self.lpd_scan_list_check,
             "license_free_scan_list": self.license_free_scan_list_check,
+            **{f"{band}_tx": check for band, check in self._license_free_tx_checks.items()},
         }
         for key, control in boolean_controls.items():
             checked = control.isChecked()
@@ -10305,6 +10425,8 @@ class ZonesEditor(QWidget):
         self.lpd_check.setChecked(bool(data.get("lpd", False)))
         self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
         self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
+        for band, check in self._license_free_tx_checks.items():
+            check.setChecked(bool(data.get(f"{band}_tx", False)))
         self.dok_zones_editor.set_selected(data.get("dok_zones") or [], data.get("dok_distrikt_zones") or [])
         import codeplug as codeplug_module
         self.dok_zones_editor.set_neighbor_degree(codeplug_module.dok_neighbor_degree(data))

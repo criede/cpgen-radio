@@ -191,6 +191,9 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             + ", ".join(repr(name) for name in duplicates[:10])
         )
     positioning, digital_aprs_ids = _positioning(codeplug, anytone, rows, contact)
+    # Lowest power for license-free channels (GeneratedChannel.non_amateur): the native
+    # OpenGD77 table has no power level cpgen sets, so this goes by name like the rows do.
+    non_amateur_names = {channel.name for channel in codeplug.channels if channel.non_amateur}
 
     def member_id(name: str) -> str:
         # AnyTone escapes a pipe-delimited cell once, whereas channel names are
@@ -212,7 +215,8 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             "rxFrequency": row["Receive Frequency" if anytone else "Rx Frequency"] + " MHz",
             "txFrequency": row["Transmit Frequency" if anytone else "Tx Frequency"] + " MHz",
             "rxOnly": row["PTT Prohibit" if anytone else "Rx Only"] in ("On", "Yes"),
-            "power": "Max" if anytone else "High", "admit": "Always",
+            "power": "Min" if row["Channel Name"] in non_amateur_names else ("Max" if anytone else "High"),
+            "admit": "Always",
         }
         if digital:
             number = int(row["Contact/Talk Group TG/DMR ID"]) if anytone else default_number

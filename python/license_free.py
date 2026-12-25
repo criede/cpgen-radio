@@ -6,6 +6,14 @@ codeplug._build_license_free_zones(), which turns these into "listen-only"
 
 from __future__ import annotations
 
+# The Bundesnetzagentur's list of general assignments (Allgemeinzuteilungen): Freenet
+# Vfg. 45/2025, PMR446 and LPD433 in the SRD assignment Vfg. 91/2025 (read 2026-12-25).
+# The overview page, not the PDFs: their download URLs carry a version that changes.
+GENERAL_ASSIGNMENTS_URL = (
+    "https://www.bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Frequenzen/"
+    "Allgemeinzuteilungen/start.html"
+)
+
 # International Marine VHF channels 1-28/60-88 (ITU Appendix 18, 25 kHz spacing), each using
 # its ship-transmit frequency - the one to tune to hear ship/coast traffic on that channel,
 # regardless of whether it's simplex or ship/shore duplex. Source: US Coast Guard Navigation

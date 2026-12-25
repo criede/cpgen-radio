@@ -309,7 +309,7 @@ Namen zeigt im Gerät die Art:
 | `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
 | `-` | DOK-/Distrikt-Zonen | Das Gebiet eines DARC-Ortsverbands als Ort, an dem man ist: Jeder Ort gehört zum nächsten Ortsverband (Voronoi-Zelle, nur Deutschland); die Relais darin plus die von irgendwo darin erreichbaren. Eine Distrikt-Zone legt die Gebiete ihrer Ortsverbände zusammen. Dazu die OV-Trefffrequenz - siehe unten. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
-| `_` | Jedermannfunk- und Seefunk-Zonen | PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden (Seefunk: siehe unten). | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | Jedermannfunk- und Seefunk-Zonen | PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW - feste Kanalpläne, standardmäßig **nur Empfang**: Das Gerät kann darauf nicht senden (Jedermannfunk: siehe unten; Seefunk nie). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manuelle Kanäle | Optional: alle eigenen Kanäle aus der Konfiguration in einer Zone. | `!MANUELLE KANALE` |
 
@@ -319,6 +319,14 @@ Zwei weitere Zeichen stehen für keine eigene Zone, sie ändern den Namen einer 
 - `~` im Namen: Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt - z. B.
   `+NUERNBE~ALZBURG` aus `+Nuernberg-Muenchen-Salzburg` oder `#DL DMR~0A-DB0K` aus
   `#DL DMR DB0A-DB0K`.
+
+**Jedermannfunk-Kanäle sind standardmäßig nur zum Empfang.** PMR446, Freenet und LPD433
+haben je ein „ⓘ“ mit den wichtigsten Punkten der Allgemeinzuteilung und einem Link zur
+Bundesnetzagentur sowie ein Kästchen „Senden erlauben (in DL verboten)“. Es fragt vor dem
+Einschalten nach; die Kanäle senden dann mit der kleinsten Leistung des Geräts. In
+Deutschland gelten die Allgemeinzuteilungen nur für Geräte, die für diesen Funkdienst
+zugelassen sind - ein Amateurfunkgerät ist das nicht -, Senden damit ist dort also verboten.
+Das ist keine Rechtsberatung.
 
 **Seefunk ist kein Jedermannfunk.** Senden darf nur, wer ein Seefunkzeugnis hat (in
 Deutschland SRC für die See, UBI für Binnengewässer) und eine zugeteilte Schiffsfunkstelle

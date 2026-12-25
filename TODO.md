@@ -828,7 +828,7 @@ Owner request 2026-12-25, plan only, nothing built. The codeplug editor's licens
 (PMR446, Freenet, LPD433; `license_free.py`, today always RX only) get the rules
 they fall under, and transmitting becomes possible on the user's explicit choice.
 
-- [ ] Per plan an info line (button or tooltip) with the key points and a link to the
+- [x] Per plan an info line (button or tooltip) with the key points and a link to the
   general assignment. Research 2026-12-25, read from the Bundesnetzagentur PDFs:
   - Freenet: Vfg. 45/2025 (corrected by Mitt. 193/2025), valid 2025-10-01 to 2035-09-30;
     it replaced Vfg. 60/2019. 149.0250, .0375, .0500, .0875, .1000 and .1125 MHz at
@@ -858,11 +858,13 @@ they fall under, and transmitting becomes possible on the user's explicit choice
     ship). The listener cannot tell in advance, so § 5 (2) matters most: never pass on what
     was heard, nor that it was received. ITU Radio Regulations Art. 17 (secrecy) says the
     same. The info line says so, with "Keine Rechtsberatung".
-- [ ] Per plan a checkbox "Senden erlauben (in DL verboten)" (owner's label), off by
+- [x] Per plan a checkbox "Senden erlauben (in DL verboten)" (owner's label), off by
   default. Switching it on shows a warning popup: in Germany only with a radio approved
   for that service, which an amateur radio is not; link to the legal frame; "Keine
   Rechtsberatung". Off: RX only as now (`listen_only`). On: the channels may transmit (proposal: with
-  the power set to the radio's lowest level).
+  the power set to the radio's lowest level). Done (DECISIONS #615): `<band>_tx`,
+  `GeneratedChannel.non_amateur` (lowest power on AnyTone/Hytera/qdmr/RadioFoundry, no APRS,
+  no roaming); OpenGD77's CSV keeps "Master" power (its CSV power values are not verified).
 - [ ] Where the legal frame is shown: one FEATURES section "Rechtslage" (German and English
   in the GUI via `i18n`), linked from the license-free plans, the business radio tabs and
   the PDF. Every notice ends with "Keine Rechtsberatung".
