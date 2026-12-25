@@ -10365,3 +10365,11 @@ entry that says so instead (see #11).
      tabs, underlined in the accent colour. `_style_tab_level()` puts its style sheet on the
      tab bar only, never on the tab widget, so it cannot cascade into the pages. All colours
      are palette roles, for light and dark themes.
+
+634. **The firmware dialog explains which OpenGD77 file is right.** Owner: explain which file
+     to pick, for the RT3S without GPS and in general. `firmware_update.firmware_variant()`
+     reads the name: the base is the radio (OpenGD77 user guide's radio names), "_Japanese"
+     has Japanese and English menus only (user guide), "_10W_PLUS" is the MD-UV380 "10W
+     Plus" version, and there is no GPS-specific file. The dialog preselects the file
+     without suffix. Which 10 W radios exactly need the 10W_PLUS file the guide does not
+     say verbatim; the hint says to check the type label rather than guess.

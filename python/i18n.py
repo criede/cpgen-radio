@@ -3553,4 +3553,10 @@ _CATALOG_EN: dict[str, str] = {
     "Chrome oder Edge nicht gefunden": "Chrome or Edge not found",
     "Diese Seite braucht WebSerial, das nur Chrome und Edge haben (Firefox und Safari nicht).": "This page needs WebSerial, which only Chrome and Edge have (Firefox and Safari do not).",
     "Trotzdem im Standardbrowser öffnen": "Open in the default browser anyway",
+    "Welche Datei? Der Name ohne Zusatz ist die richtige für die meisten Geräte - mit und ohne GPS dieselbe, es gibt keine eigene GPS-Firmware. „_Japanese“ hat nur japanische und englische Menüs (für deutsche Menüs die Datei ohne „_Japanese“). „_10W_PLUS“ nur für die Ausführung „10W Plus“ des MD-UV380 (Typenschild prüfen); ein RT3S oder MD-UV380 mit 5 W nimmt die Datei ohne Zusatz.": "Which file? The name without a suffix is the right one for most radios - the same with or without GPS, there is no separate GPS firmware. \"_Japanese\" has Japanese and English menus only (for other menu languages take the file without \"_Japanese\"). \"_10W_PLUS\" only for the MD-UV380's \"10W Plus\" version (check the type label); an RT3S or MD-UV380 with 5 W takes the file without a suffix.",
+    "DM-1801/DM-1801A: nur Hardware Version 1 - die Geräte ab 2022 haben andere Elektronik und vertragen OpenGD77 nicht.": "DM-1801/DM-1801A: hardware version 1 only - the radios from 2022 on have different electronics and do not take OpenGD77.",
+    ", Menüs nur Japanisch und Englisch": ", Japanese and English menus only",
+    "Mehrere Gerätenamen: die Datei zum Namen auf dem Typenschild wählen ({names}).": "Several radio names: pick the file for the name on the type label ({names}).",
+    ", Ausführung „10W Plus“": ", \"10W Plus\" version",
+    "Diese Datei: für {radio}": "This file: for {radio}",
 }

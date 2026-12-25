@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Firmware dialog (OpenGD77): explains the chosen file - radio, "_Japanese", "_10W_PLUS";
+  no separate GPS firmware. Section tabs of a codeplug stand out more.
 - GUI: the three tab levels (global, codeplugs, settings per codeplug) look different: filled
   main tabs, folder tabs with an accent line, flat underlined section tabs.
 - Firmware dialog: the RadioFoundry web flasher opens in Chrome or Edge, not in a default

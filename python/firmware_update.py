@@ -165,6 +165,25 @@ def opengd77_release(family: str, bases: tuple[str, ...]) -> OpenGD77Release:
     )
 
 
+@dataclass(frozen=True)
+class FirmwareVariant:
+    """What an OpenGD77 firmware zip's name says (owner: "Erklärungen, was hier die richtige
+    Datei ist"). The suffixes as on opengd77.com's release folders; "Japanese": "Versions with
+    JA in the name are localised for Japanese users and only support Japanese and English
+    languages" (OpenGD77 user guide). No file is GPS-specific: a radio with or without GPS
+    takes the same one."""
+    base: str
+    ten_watt_plus: bool
+    japanese: bool
+
+
+def firmware_variant(file: str, bases: tuple[str, ...]) -> FirmwareVariant:
+    stem = file[:-4] if file.endswith(".zip") else file
+    base = max((b for b in bases if stem == b or stem.startswith(b + "_")), key=len, default=stem)
+    suffix = stem[len(base):]
+    return FirmwareVariant(base, "_10W_PLUS" in suffix, "_Japanese" in suffix)
+
+
 def opengd77_up_to_date(radio_build: date | None, release: OpenGD77Release) -> bool | None:
     if radio_build is None:
         return None

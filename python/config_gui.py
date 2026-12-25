@@ -22270,6 +22270,9 @@ class FirmwareUpdateDialog(QDialog):
             folder_btn.clicked.connect(self._open_folder)
             file_row.addWidget(folder_btn)
             action_layout.addLayout(file_row)
+            self.file_hint = _wrapped_label("")
+            self.file_combo.currentIndexChanged.connect(self._show_file_hint)
+            action_layout.addWidget(self.file_hint)
             self.steps_label = _wrapped_label("")
             self.steps_label.setTextFormat(Qt.TextFormat.RichText)
             self.steps_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -22331,7 +22334,46 @@ class FirmwareUpdateDialog(QDialog):
                           if name == self._model.firmware_files[0] + ".zip"), 0)
         self.file_combo.setCurrentIndex(preferred)
         self.download_btn.setEnabled(bool(release.firmware))
+        self._show_file_hint()
         self._show_state()
+
+    # Which radio a firmware base name is for, by the names in the OpenGD77 user guide's
+    # list of supported radios.
+    _FIRMWARE_RADIOS = {
+        "OpenGD77": "Radioddity GD-77 / TYT MD-760", "OpenGD77S": "Radioddity GD-77S",
+        "OpenDM1801": "Baofeng DM-1801 / DM-860", "OpenDM1801A": "Baofeng DM-1801A",
+        "OpenRD5R": "Baofeng RD-5R / DM-5R Tier 2", "OpenMDUV380": "TYT MD-UV380/MD-UV390, Retevis RT3S",
+        "OpenDM1701": "Baofeng DM-1701", "OpenRT84": "Retevis RT-84",
+        "MD9600_firmware": "TYT MD-9600 / Retevis RT-90", "OpenMD2017": "TYT MD-2017 / Retevis RT-82",
+    }
+
+    def _show_file_hint(self, *_args) -> None:
+        """Explains the chosen file and the rule for the others: base name = the radio,
+        "_10W_PLUS" = the 10 W version, "_Japanese" = Japanese and English menus only."""
+        import firmware_update
+
+        name = self.file_combo.currentData()
+        if not name:
+            self.file_hint.setText("")
+            return
+        variant = firmware_update.firmware_variant(name, tuple(self._model.firmware_files))
+        radio = self._FIRMWARE_RADIOS.get(variant.base, variant.base)
+        lines = [tr("Diese Datei: für {radio}").format(radio=radio)
+                 + (tr(", Ausführung „10W Plus“") if variant.ten_watt_plus else "")
+                 + (tr(", Menüs nur Japanisch und Englisch") if variant.japanese else "") + "."]
+        lines.append(tr(
+            "Welche Datei? Der Name ohne Zusatz ist die richtige für die meisten Geräte - mit und ohne GPS "
+            "dieselbe, es gibt keine eigene GPS-Firmware. „_Japanese“ hat nur japanische und englische Menüs "
+            "(für deutsche Menüs die Datei ohne „_Japanese“). „_10W_PLUS“ nur für die Ausführung „10W Plus“ des MD-UV380 "
+            "(Typenschild prüfen); ein RT3S oder MD-UV380 mit 5 W nimmt die Datei ohne Zusatz."))
+        if len(self._model.firmware_files) > 1:
+            lines.append(tr("Mehrere Gerätenamen: die Datei zum Namen auf dem Typenschild wählen ({names}).").format(
+                names=", ".join(f"{base} = {self._FIRMWARE_RADIOS.get(base, base)}"
+                                for base in self._model.firmware_files)))
+        if "OpenDM1801" in self._model.firmware_files:
+            lines.append(tr("DM-1801/DM-1801A: nur Hardware Version 1 - die Geräte ab 2022 haben andere Elektronik "
+                            "und vertragen OpenGD77 nicht."))
+        self.file_hint.setText("\n".join(lines))
 
     def _show_state(self) -> None:
         import firmware_update
@@ -25025,7 +25067,7 @@ def _style_tab_level(tabs: QTabWidget, level: int) -> None:
     """Owner: three levels of tabs - global, codeplugs, settings per codeplug - set apart so
     the scheme shows. One visual weight per level, strongest at the top: 1 filled tabs in
     the accent colour, larger and bold; 2 file-folder tabs with an accent line on the
-    selected one; 3 flat text tabs, underlined when selected. Colours come from the palette
+    selected one; 3 flat text tabs on a rule, the selected one tinted, bold and underlined. Colours come from the palette
     (light and dark themes alike). The style sheet sits on the tab bar only: on the tab
     widget it would cascade into every page and put the whole GUI under a style sheet style.
     Level 1 is painted by _TabLabelStyle(filled=True) instead: a style sheet on that bar
@@ -25044,10 +25086,12 @@ def _style_tab_level(tabs: QTabWidget, level: int) -> None:
                 font-weight: bold; }
             QTabBar::tab:hover:!selected { border-top: 3px solid palette(dark); }""",
         3: """
-            QTabBar::tab { padding: 3px 12px; background: transparent; border: none;
-                border-bottom: 2px solid transparent; }
-            QTabBar::tab:selected { color: palette(highlight); border-bottom: 2px solid palette(highlight); }
-            QTabBar::tab:hover:!selected { border-bottom: 2px solid palette(mid); }""",
+            QTabBar { border-bottom: 1px solid palette(mid); }
+            QTabBar::tab { padding: 5px 12px; margin-right: 2px; background: transparent; border: none;
+                border-bottom: 3px solid transparent; border-top-left-radius: 4px; border-top-right-radius: 4px; }
+            QTabBar::tab:selected { color: palette(highlight); background: palette(alternate-base);
+                border-bottom: 3px solid palette(highlight); font-weight: bold; }
+            QTabBar::tab:hover:!selected { background: palette(alternate-base); border-bottom: 3px solid palette(mid); }""",
     }
     tabs.tabBar().setStyleSheet(sheets[level])
 
