@@ -21357,10 +21357,9 @@ class BusinessRadioEditor(QWidget):
     changed = Signal()
 
     COLUMNS = ("Aktiv", "Senden", "Name", "Abschnitt", "RX (MHz)", "TX (MHz)", "Modus", "Bandbreite (kHz)",
-               "max. ERP (W)", "CTCSS RX (Hz)", "CTCSS TX (Hz)", "Farbcode")
-    _ACTIVE, _TRANSMIT, _NAME, _SECTION, _RX, _TX, _MODE, _BANDWIDTH, _ERP, _CTCSS_RX, _CTCSS_TX, _CC = range(12)
-    _OWN_EDITABLE = (_RX, _TX, _MODE, _BANDWIDTH, _ERP)
-    _EDITABLE = (_NAME, _CTCSS_RX, _CTCSS_TX, _CC)
+               "max. ERP (W)", "CTCSS/DCS RX", "CTCSS/DCS TX", "Farbcode", "Zeitschlitz", "Kontakt (ID)")
+    (_ACTIVE, _TRANSMIT, _NAME, _SECTION, _RX, _TX, _MODE, _BANDWIDTH, _ERP, _CTCSS_RX, _CTCSS_TX, _CC, _SLOT,
+     _CONTACT) = range(14)
 
     def __init__(self, global_mode: bool = False, parent=None):
         super().__init__(parent)
@@ -21457,9 +21456,15 @@ class BusinessRadioEditor(QWidget):
         cell(self._MODE, str(values.get("mode") or "FM") if own else known.mode, own)
         cell(self._BANDWIDTH, self._number(values.get("bandwidth_khz", 12.5) if own else known.bandwidth_khz), own)
         cell(self._ERP, self._number(values.get("max_erp_w") if own else known.max_erp_w), own)
-        cell(self._CTCSS_RX, self._number(values.get("ctcss_rx")), True)
-        cell(self._CTCSS_TX, self._number(values.get("ctcss_tx")), True)
+        # One tone column per direction: "67.0" (CTCSS) or "D023N"/"D023I" (DCS).
+        for column, ctcss, dcs in ((self._CTCSS_RX, "ctcss_rx", "dcs_rx"), (self._CTCSS_TX, "ctcss_tx", "dcs_tx")):
+            cell(column, f"D{values[dcs]}" if values.get(dcs) else self._number(values.get(ctcss)), True)
         cell(self._CC, self._number(values.get("color_code")), True)
+        cell(self._SLOT, self._number(values.get("slot")), True)
+        cell(self._CONTACT, self._number(values.get("contact")), True)
+        self.table.item(row, self._CTCSS_RX).setToolTip(tr("CTCSS in Hz (67.0) oder DCS (D023N, invertiert D023I)"))
+        self.table.item(row, self._SLOT).setToolTip(tr("DMR-Zeitschlitz 1 oder 2"))
+        self.table.item(row, self._CONTACT).setToolTip(tr("DMR-Gruppenruf-ID, an die der Kanal sendet"))
 
     def set_values(self, rows: list[dict[str, Any]]) -> None:
         by_id = {str(row.get("id")): row for row in rows or [] if isinstance(row, dict) and row.get("id")}
@@ -21489,6 +21494,8 @@ class BusinessRadioEditor(QWidget):
             return None
 
     def values(self) -> list[dict[str, Any]]:
+        import business_radio
+
         result: list[dict[str, Any]] = []
         for row, known in enumerate(self._known):
             def checked(column: int, r: int = row) -> bool:
@@ -21497,13 +21504,18 @@ class BusinessRadioEditor(QWidget):
 
             name = (self.table.item(row, self._NAME) or QTableWidgetItem()).text().strip()
             extra: dict[str, Any] = {}
-            for key, column in (("ctcss_rx", self._CTCSS_RX), ("ctcss_tx", self._CTCSS_TX)):
-                value = self._float(row, column)
-                if value is not None:
-                    extra[key] = value
-            color_code = self._float(row, self._CC)
-            if color_code is not None:
-                extra["color_code"] = int(color_code)
+            for ctcss, dcs, column in (("ctcss_rx", "dcs_rx", self._CTCSS_RX), ("ctcss_tx", "dcs_tx", self._CTCSS_TX)):
+                text = (self.table.item(row, column) or QTableWidgetItem()).text()
+                code = business_radio.dcs_code(text)
+                value = None if code else self._float(row, column)
+                if code:
+                    extra[dcs] = code
+                elif value is not None:
+                    extra[ctcss] = value
+            for key, column in (("color_code", self._CC), ("slot", self._SLOT), ("contact", self._CONTACT)):
+                number = self._float(row, column)
+                if number is not None and not (key == "slot" and int(number) not in (1, 2)):
+                    extra[key] = int(number)
             entry: dict[str, Any] = {"active": checked(self._ACTIVE), "transmit": checked(self._TRANSMIT)}
             if known is None:
                 mode = (self.table.item(row, self._MODE) or QTableWidgetItem()).text().strip().upper() or "FM"

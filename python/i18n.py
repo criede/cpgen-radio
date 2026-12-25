@@ -3521,4 +3521,11 @@ _CATALOG_EN: dict[str, str] = {
     "max. ERP (W)": "max. ERP (W)",
     "CTCSS RX (Hz)": "CTCSS RX (Hz)",
     "CTCSS TX (Hz)": "CTCSS TX (Hz)",
+    "CTCSS/DCS RX": "CTCSS/DCS RX",
+    "CTCSS/DCS TX": "CTCSS/DCS TX",
+    "Zeitschlitz": "Timeslot",
+    "Kontakt (ID)": "Contact (ID)",
+    "CTCSS in Hz (67.0) oder DCS (D023N, invertiert D023I)": "CTCSS in Hz (67.0) or DCS (D023N, inverted D023I)",
+    "DMR-Zeitschlitz 1 oder 2": "DMR timeslot 1 or 2",
+    "DMR-Gruppenruf-ID, an die der Kanal sendet": "DMR group call ID the channel transmits to",
 }

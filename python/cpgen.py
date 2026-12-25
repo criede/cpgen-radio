@@ -2503,9 +2503,11 @@ def assemble_codeplug(
         numeric_fallback_sources=static_talkgroup_sources,
         fallback_names={**radioid_talkgroup_names, **repeater_device_names},
     )
+    # Channels with their own contact (business radio) keep room in the contact list.
+    own_contact_ids = codeplug_module.channel_contact_ids(codeplug.zones)
     max_talkgroups = (
         None if device_max_contacts is None
-        else max(0, device_max_contacts - len(codeplug.resolved_contacts))
+        else max(0, device_max_contacts - len(codeplug.resolved_contacts) - len(own_contact_ids))
     )
     codeplug.resolved_talkgroups = _resolve_talkgroups(
         pinned_talkgroups,
@@ -2514,6 +2516,7 @@ def assemble_codeplug(
         max_talkgroups,
         resolved_names=pinned_talkgroup_names,
     )
+    codeplug_module.attach_channel_contacts(codeplug)
     # See Codeplug.pinned_talkgroup_ids/manual_talkgroup_ids' own docstrings - used by
     # codeplug.build_receive_group_lists() (the "Brandmeister Pinned"/"Brandmeister
     # Pinned TS2"/"Brandmeister manual" receive-group lists). Reuse the already-

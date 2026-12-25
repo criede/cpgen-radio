@@ -4078,10 +4078,12 @@ def _default_contact_id_from_channels_csv(codeplug_dir: Path) -> str | None:
     "txcontact2" is the exact same "<id>/<name>" value already, so the first one found
     already identifies it). None if Channels.csv doesn't exist yet or has no digital
     channel at all (e.g. an analog-only codeplug) - callers treat that as "no default
-    contact to single out"."""
+    contact to single out". A business radio channel may bring its own contact
+    (codeplug.channel_contact()), so the most frequent one is the default, not the first."""
     csv_path = codeplug_dir / "Channels.csv"
     if not csv_path.exists():
         return None
+    counts: dict[str, int] = {}
     with csv_path.open(encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh, delimiter=";"):
             if row.get("type") != "d":
@@ -4089,8 +4091,9 @@ def _default_contact_id_from_channels_csv(codeplug_dir: Path) -> str | None:
             raw_tx_contact = row.get("txcontact2") or ""
             if raw_tx_contact:
                 talkgroup_id, _ = _split_talkgroup_member(raw_tx_contact)
-                return talkgroup_id or None
-    return None
+                if talkgroup_id:
+                    counts[talkgroup_id] = counts.get(talkgroup_id, 0) + 1
+    return max(counts, key=lambda key: counts[key]) if counts else None
 
 
 def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:

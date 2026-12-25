@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Business radio: DCS (OpenGD77, RadioFoundry) and DMR timeslot and contact per channel; the
+  contact is added to the contact list within the radio's limit. Fix: AnyTone digital
+  non-amateur channels transmitted at "Turbo" instead of the lowest power.
 - MCP/assistant: business radio is never configured from there - every proposal touching it
   (also via the old marine flag) is refused.
 - Business radio GUI: "Betriebsfunk aktivieren" (expert mode, with a notice), tabs "Betriebsfunk

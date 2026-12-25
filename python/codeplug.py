@@ -278,9 +278,9 @@ MANUAL_CHANNELS_ZONE_NAME_MARKER = "!"
 BUSINESS_RADIO_ZONE_NAME_MARKER = "/"
 BUSINESS_RADIO_ZONE_LABEL = "BETRIEBSFUNK"
 
-# The one hardcoded fallback contact/talkgroup every digital channel builder (anytone.py's
-# _digital_channel(), opengd77.py's own equivalent, cpsprogrammer.py's _default_contact() for
-# Hytera) uses when Codeplug.resolved_default_talkgroup is None (no "default_talkgroup:"
+# The one hardcoded fallback contact/talkgroup every digital channel builder uses through
+# default_contact() (AnyTone, OpenGD77, CPSProgrammer for
+# Hytera) when Codeplug.resolved_default_talkgroup is None (no "default_talkgroup:"
 # configured, globally or for this codeplug - see that field's own docstring) - BrandMeister's
 # own talkgroup 8 ("Regional"), explicitly requested. Previously each manufacturer's own
 # config class (AnytoneConfig/HyteraConfig/OpenGD77Config) declared its own independent
@@ -484,6 +484,11 @@ class GeneratedChannel:
     # (DECISIONS #617); a zone-scan radio skips it where its format can (OpenGD77 "Zone
     # Skip"/"All Skip").
     business_radio: bool = False
+    # A DMR channel's own contact and timeslot instead of the codeplug's default talkgroup
+    # (business radio rows, owner). `contact` is (id, "<id>/<name>") once
+    # attach_channel_contacts() resolved it against the contact list; `timeslot` 1 or 2.
+    contact: tuple[int, str] | None = None
+    timeslot: int | None = None
     # True for a 25kHz-wide analog channel (see _build_ov_channels() - German OV round-table
     # frequencies are conventionally run wide, unlike the 12.5kHz default used everywhere
     # else); the manufacturer module turns that into AnyTone's "Band Width"/OpenGD77's
@@ -2153,6 +2158,49 @@ class Codeplug:
             for filename, content in self.files.items():
                 zip_file.writestr(filename, content)
         return buffer.getvalue()
+
+
+BUSINESS_RADIO_CONTACT_NAME = "Betriebsfunk"
+
+
+def default_contact(codeplug) -> tuple[int, str]:
+    """The talkgroup every DMR channel without its own contact uses: the resolved
+    `default_talkgroup`, else the shared fallback (DEFAULT_CONTACT_TALKGROUP_ID/_NAME)."""
+    if codeplug.resolved_default_talkgroup is not None:
+        return codeplug.resolved_default_talkgroup
+    return DEFAULT_CONTACT_TALKGROUP_ID, f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}"
+
+
+def channel_contact(channel: GeneratedChannel, codeplug) -> tuple[int, str]:
+    """The (id, "<id>/<name>") contact one DMR channel transmits to - its own, else the
+    codeplug's default (every writer uses this)."""
+    return channel.contact if channel.contact is not None else default_contact(codeplug)
+
+
+def channel_timeslot(channel: GeneratedChannel, talkgroup_id: int) -> str:
+    """"1"/"2": the channel's own timeslot, else _assign_timeslot()'s convention."""
+    return str(channel.timeslot) if channel.timeslot in (1, 2) else _assign_timeslot(talkgroup_id)
+
+
+def channel_contact_ids(zones: list[GeneratedZone]) -> list[int]:
+    """Contact IDs that channels bring themselves (business radio), sorted - cpgen keeps room
+    for them in the device's contact list before filling it with catalog talkgroups."""
+    return sorted({c.contact[0] for zone in zones for c in zone.channels if c.contact is not None})
+
+
+def attach_channel_contacts(codeplug) -> None:
+    """Give every channel with its own contact ID the contact list's entry for that ID,
+    adding one named BUSINESS_RADIO_CONTACT_NAME where the list has none - so the channel's
+    contact always exists in DMRTalkGroups.CSV/Contacts.csv."""
+    by_id = {talkgroup_id: name for talkgroup_id, name in codeplug.resolved_talkgroups}
+    for contact_id in channel_contact_ids(codeplug.zones):
+        if contact_id not in by_id:
+            by_id[contact_id] = f"{contact_id}/{BUSINESS_RADIO_CONTACT_NAME}"
+            codeplug.resolved_talkgroups.append((contact_id, by_id[contact_id]))
+    for zone in codeplug.zones:
+        for channel in zone.channels:
+            if channel.contact is not None:
+                channel.contact = (channel.contact[0], by_id[channel.contact[0]])
 
 
 def _assign_timeslot(talkgroup_id: int) -> str:
@@ -4724,20 +4772,29 @@ def _build_business_radio_zone(
         return None
     channels: list[GeneratedChannel] = []
     dropped: list[str] = []
+    dcs_dropped: list[str] = []
     for spec in specs:
         if not (spec.mode in set(model.modes) and _business_radio_received(model, spec.rx)):
             dropped.append(f"{spec.name} {spec.rx:.5f} MHz {spec.mode}")
             continue
+        dcs_rx, dcs_tx = (spec.dcs_rx, spec.dcs_tx) if spec.mode == "FM" else (None, None)
+        if (dcs_rx or dcs_tx) and not getattr(model, "dcs_tones", False):
+            # Only formats with a verified DCS notation write it (OpenGD77 CSV, qdmr/RadioFoundry).
+            dcs_dropped.append(spec.name)
+            dcs_rx = dcs_tx = None
         transmit = spec.transmit and transmit_supported_by_model(model, spec.tx) and _business_radio_received(model, spec.tx)
         repeater = Repeater(
             callsign=spec.name, rx_frequency=spec.rx, tx_frequency=spec.tx, band="",
             modes={spec.mode}, color_code=spec.color_code,
-            ctcss_uplink=spec.ctcss_tx, ctcss_downlink=spec.ctcss_rx,
+            ctcss_uplink=None if dcs_tx else spec.ctcss_tx, ctcss_downlink=None if dcs_rx else spec.ctcss_rx,
+            dcs_uplink=dcs_tx, dcs_downlink=dcs_rx,
         )
         name = sanitize_channel_name(spec.name, model.channel_name_allowed_chars, model.channel_name_max_length)
         channels.append(GeneratedChannel(
             name=name, repeater=repeater, mode=spec.mode, non_amateur=True, business_radio=True,
             listen_only=not transmit, wide_band=spec.bandwidth_khz >= 20,
+            contact=(spec.contact, "") if spec.mode == "DMR" and spec.contact else None,
+            timeslot=spec.slot if spec.mode == "DMR" else None,
         ))
         if transmit and spec.max_erp_w is not None:
             warnings.warn(
@@ -4754,6 +4811,11 @@ def _build_business_radio_zone(
             f"Business radio: transmitting enabled on {getattr(model, 'name', 'a radio')}, whose "
             f"conformity for business radio is {conformity} - transmitting needs a frequency "
             "assignment and a radio declared for that use. Not legal advice."
+        )
+    if dcs_dropped:
+        warnings.warn(
+            f"Business radio: DCS not written for {getattr(model, 'name', 'this radio')} (no verified "
+            f"DCS format for its files yet), channel(s) without a tone: {', '.join(dcs_dropped)}"
         )
     if dropped:
         warnings.warn(

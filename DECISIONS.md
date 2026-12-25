@@ -10306,3 +10306,19 @@ entry that says so instead (see #11).
      written. A new codeplug may not bring a block of its own. The server instructions and
      `docs/assistant.md` say so. Reading stays allowed. This replaces #625's note that
      `migrate_marine_to_business_radio()` serves the assistant: it is for the GUI only.
+
+628. **Business radio DCS and DMR contact/timeslot per channel.** Rows carry `dcs_rx`/`dcs_tx`
+     ("023N"/"023I", `business_radio.dcs_code()`), `slot` and `contact`. The channel gets
+     `GeneratedChannel.contact`/`timeslot`; every writer reads `codeplug.channel_contact()`
+     and `channel_timeslot()`, which fall back to the codeplug's default talkgroup - the
+     former per-writer default-contact copies are gone. cpgen keeps room for these IDs in
+     the device's contact list before filling it from the catalog, then
+     `attach_channel_contacts()` uses the list's entry for an ID or adds one named
+     "Betriebsfunk"; OpenGD77 writes it without a TS Override, so the channel's timeslot
+     counts. DCS only where the notation is verified: OpenGD77 CSV "DnnnN"/"DnnnI" (OpenGD77
+     CPS CSV guide) and qdmr `{dcs: n}`, negative inverted (`model.dcs_tones`); AnyTone
+     ("D023N" is only a forum report), Hytera and CPSProgrammer drop it with a warning.
+     CPSProgrammer writes TS2 only and warns for TS1. Found on the way: AnyTone digital
+     non-amateur channels kept "Turbo" power; `_restrict_channel()` now applies the
+     lowest power to analog and digital alike. Hytera automation takes the most frequent
+     Tx contact as the codeplug default, no longer the first.

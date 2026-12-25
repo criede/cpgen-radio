@@ -53,8 +53,7 @@ from codeplug import (
     BUSINESS_RADIO_NOT_DECLARED,
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
-    DEFAULT_CONTACT_TALKGROUP_ID,
-    DEFAULT_CONTACT_TALKGROUP_NAME,
+    channel_contact,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     default_channel_name,
@@ -1354,9 +1353,16 @@ def _analog_channel(
     channel["Squelch Mode"] = "CTCSS/DCS" if repeater.ctcss_uplink or repeater.ctcss_downlink else "Carrier"
     if generated.wide_band:
         channel["Band Width"] = "25K"
+    _restrict_channel(channel, generated)
+    return channel
+
+
+def _restrict_channel(channel: dict[str, str], generated: GeneratedChannel) -> None:
+    """Outside the amateur service (GeneratedChannel.non_amateur): no APRS, no roaming,
+    lowest power where the user allowed transmitting - analog and digital alike (a digital
+    business radio channel kept "Turbo" before). Receive-only: PTT prohibited, no APRS
+    beacon; applied last, so it wins over any report type picked before."""
     if generated.non_amateur:
-        # No APRS and no roaming outside the amateur service, lowest power when the user
-        # allowed transmitting (GeneratedChannel.non_amateur).
         channel["Transmit Power"] = "Low"
         channel["APRS Report Type"] = "Off"
         channel["Exclude channel from roaming"] = "1"
@@ -1364,7 +1370,6 @@ def _analog_channel(
         channel["PTT Prohibit"] = "On"
         channel["APRS Report Type"] = "Off"
         channel["Exclude channel from roaming"] = "1"
-    return channel
 
 
 def _digital_channel(
@@ -1380,17 +1385,14 @@ def _digital_channel(
     channel["Receive Group List"] = receive_group_list_name
     if repeater.color_code is not None:
         channel["RX Color Code"] = str(repeater.color_code)
-    if codeplug.resolved_default_talkgroup is not None:
-        talkgroup_id, name = codeplug.resolved_default_talkgroup
-        channel["Contact/Talk Group"] = name  # already "<id>/<name>" - see _resolve_default_talkgroup()
-        channel["Contact/Talk Group Call Type"] = "Group Call"
-        channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup_id)
-    else:
-        # No "default_talkgroup:" configured (globally or for this codeplug) - the one
-        # shared hardcoded fallback every builder uses, see its own docstring.
-        channel["Contact/Talk Group"] = f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}"
-        channel["Contact/Talk Group Call Type"] = DEFAULT_CONTACT_CALL_TYPE
-        channel["Contact/Talk Group TG/DMR ID"] = str(DEFAULT_CONTACT_TALKGROUP_ID)
+    # The channel's own contact (business radio) or the codeplug's default talkgroup.
+    talkgroup_id, name = channel_contact(generated, codeplug)
+    channel["Contact/Talk Group"] = name  # already "<id>/<name>"
+    channel["Contact/Talk Group Call Type"] = DEFAULT_CONTACT_CALL_TYPE
+    channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup_id)
+    if generated.timeslot in (1, 2):
+        # The template's real-export value is "2"; a business radio row may ask for 1.
+        channel["Slot"] = str(generated.timeslot)
     # DIGITAL_ROW_TEMPLATE's own default ("Digital") assumes the radio can actually report
     # its position over THIS channel's own network - not true without a real APRS talkgroup
     # to report to, whether because the channel has no network at all or because one is
@@ -1404,13 +1406,7 @@ def _digital_channel(
     # Owner: "Funk -> Alle Kanäle FM und DMR senden normales APRS" (the default).
     if via == "rf" or _resolve_aprs_talkgroup(codeplug, generated.network or "", repeater.callsign) is None:
         channel["APRS Report Type"] = "Analog"
-    if generated.listen_only:
-        channel["PTT Prohibit"] = "On"
-        # A receive-only channel can't transmit an APRS beacon either, regardless of
-        # whichever report type the network-resolution above just picked - overrides it
-        # last so listen-only always wins.
-        channel["APRS Report Type"] = "Off"
-        channel["Exclude channel from roaming"] = "1"
+    _restrict_channel(channel, generated)
     return channel
 
 

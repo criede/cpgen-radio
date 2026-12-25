@@ -361,6 +361,11 @@ class Repeater:
     color_code: int | None = None
     ctcss_uplink: float | None = None
     ctcss_downlink: float | None = None
+    # DCS instead of CTCSS, as business_radio.dcs_code() ("023N"/"023I"). Only business radio
+    # channels set it; a writer without a verified DCS format never sees one (the zone builder
+    # drops it with a warning, see codeplug._build_business_radio_zone()).
+    dcs_uplink: str | None = None
+    dcs_downlink: str | None = None
     talkgroups: list[dict[str, Any]] = field(default_factory=list)
     notes: str = ""
     sources: dict[str, Any] = field(default_factory=dict)  # provenance, e.g. {"radioid": ..., "repeaterbook": ...}

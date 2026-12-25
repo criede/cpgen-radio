@@ -414,6 +414,14 @@ How cpgen applies it:
 - The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
   not a combined or automatic one; OpenGD77 marks them "Zone Skip"/"All Skip".
 - A frequency or mode the radio cannot receive is dropped with a warning.
+- Per row: CTCSS ("67.0") or DCS ("D023N", inverted "D023I") per direction; for DMR the colour
+  code, the timeslot (1/2) and the group call ID the channel transmits to. That ID becomes a
+  contact named "Betriebsfunk" where the contact list has none (room for it is kept within
+  the radio's contact limit). DCS is written for OpenGD77 and RadioFoundry (OpenGD77 CSV
+  "DnnnN"/"DnnnI", qdmr); AnyTone, Hytera and the CPSProgrammer files get no DCS yet (no
+  verified notation) - the log names the channels. CPSProgrammer/Hytera write timeslot 2
+  only.
+- The configuration is never changed through the MCP server or an AI assistant (owner rule).
 
 ## Map
 

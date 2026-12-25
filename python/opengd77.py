@@ -62,8 +62,9 @@ from codeplug import (
     BUSINESS_RADIO_NOT_DECLARED,
     aprs_path_hops,
     Codeplug,
-    DEFAULT_CONTACT_TALKGROUP_ID,
-    DEFAULT_CONTACT_TALKGROUP_NAME,
+    channel_contact,
+    channel_contact_ids,
+    channel_timeslot,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     default_channel_name,
@@ -144,6 +145,8 @@ class OpenGD77Model:
     # codeplug.business_radio_conformity(): open firmware - the manufacturer's DoC covers the
     # radio only with its own firmware (RadioFoundryModel inherits this).
     business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
+    # The CSV and qdmr notations for DCS are known (_tone(), qdmr._tone()).
+    dcs_tones: bool = True
     # Where opengd77.com publishes this radio's firmware (downloads/releases/<family>/R<date>/
     # firmware/) and the zip base names it may take (firmware_update.py); "" - no update check.
     firmware_family: str = ""
@@ -280,8 +283,12 @@ def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     "contacts:") as a "Private" contact - same two-part structure as
     anytone.build_talkgroup_rows()'s own DMRTalkGroups.CSV, just with an added TS Override
     column (see _assign_timeslot())."""
+    # A contact a channel brings itself (business radio) gets no TS Override: the channel's
+    # own timeslot counts (channel_timeslot()).
+    own = set(channel_contact_ids(codeplug.zones))
     rows = [
-        {"Contact Name": name, "ID": str(talkgroup_id), "ID Type": "Group", "TS Override": _assign_timeslot(talkgroup_id)}
+        {"Contact Name": name, "ID": str(talkgroup_id), "ID Type": "Group",
+         "TS Override": "" if talkgroup_id in own else _assign_timeslot(talkgroup_id)}
         for talkgroup_id, name in codeplug.resolved_talkgroups
     ]
     rows.extend(
@@ -455,8 +462,8 @@ def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config, aprs_ch
         "DMR ID": "",
         "TS1_TA_Tx": "",
         "TS2_TA_Tx ID": "",
-        "RX Tone": _tone(repeater.ctcss_downlink),
-        "TX Tone": _tone(repeater.ctcss_uplink),
+        "RX Tone": _tone(repeater.ctcss_downlink, repeater.dcs_downlink),
+        "TX Tone": _tone(repeater.ctcss_uplink, repeater.dcs_uplink),
         "Squelch": "Disabled",
         **_common_fields(generated),
         **_gps_fields(aprs_channel_name),
@@ -471,14 +478,8 @@ def _digital_channel(
     tg_list_name: str,
 ) -> dict[str, str]:
     repeater = generated.repeater
-    if codeplug.resolved_default_talkgroup is not None:
-        talkgroup_id, contact_name = codeplug.resolved_default_talkgroup
-        # already "<id>/<name>" - see cpgen.py's _resolve_default_talkgroup()
-    else:
-        # No "default_talkgroup:" configured (globally or for this codeplug) - the one
-        # shared hardcoded fallback every builder uses, see its own docstring.
-        talkgroup_id = DEFAULT_CONTACT_TALKGROUP_ID
-        contact_name = f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}"
+    # The channel's own contact (business radio) or the codeplug's default talkgroup.
+    talkgroup_id, contact_name = channel_contact(generated, codeplug)
     row = {
         "Channel Name": generated.name,
         "Channel Type": "Digital",
@@ -486,7 +487,7 @@ def _digital_channel(
         "Tx Frequency": f"{repeater.tx_frequency:.5f}",
         "Bandwidth (kHz)": "",
         "Colour Code": str(repeater.color_code) if repeater.color_code is not None else "1",
-        "Timeslot": _assign_timeslot(int(talkgroup_id)),
+        "Timeslot": channel_timeslot(generated, int(talkgroup_id)),
         "Contact": contact_name,
         "TG List": tg_list_name,
         "DMR ID": "None",
@@ -543,7 +544,10 @@ def _gps_fields(aprs_channel_name: str) -> dict[str, str]:
     return {"APRS": aprs_channel_name, "Latitude": "0", "Longitude": "0"}
 
 
-def _tone(value: float | None) -> str:
+def _tone(value: float | None, dcs: str | None = None) -> str:
+    """CTCSS "nnn.n", DCS "DnnnN"/"DnnnI" (OpenGD77 CPS CSV guide), else "None"."""
+    if dcs:
+        return f"D{dcs}"
     return f"{value:.1f}" if value else "None"
 
 

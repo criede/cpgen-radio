@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import functools
 import math
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,10 +79,28 @@ class BusinessChannel:
     slot: int | None = None
     contact: int | None = None
     known_id: str = ""
+    dcs_rx: str | None = None  # "023N" / "023I" (dcs_code())
+    dcs_tx: str | None = None
 
 
 def frequency_id(group: str, rx: float, tx: float, mode: str) -> str:
     return f"{group}|{rx:.5f}|{tx:.5f}|{mode}"
+
+
+_DCS = re.compile(r"D?([0-7]{3})([NI])")
+
+
+def dcs_code(value: Any) -> str | None:
+    """A DCS code as "023N" (normal) or "023I" (inverted): three octal digits, the form
+    OpenGD77's CSV writes with a leading "D" (OpenGD77 CPS CSV guide: "DnnnN or DnnnI").
+    None for anything else."""
+    match = _DCS.fullmatch(str(value or "").strip().upper())
+    return f"{match.group(1)}{match.group(2)}" if match else None
+
+
+def _slot(value: Any) -> int | None:
+    slot = _optional(value, int)
+    return slot if slot in (1, 2) else None
 
 
 def _name(group: str, label: str, rx: float) -> str:
@@ -171,8 +190,9 @@ def resolve_rows(rows: list[dict[str, Any]], catalog: Catalog | None = None) -> 
             name=name, rx=rx, tx=tx, mode=mode, transmit=transmit, bandwidth_khz=bandwidth,
             max_erp_w=erp, ctcss_rx=_optional(row.get("ctcss_rx"), float),
             ctcss_tx=_optional(row.get("ctcss_tx"), float),
-            color_code=_optional(row.get("color_code"), int), slot=_optional(row.get("slot"), int),
+            color_code=_optional(row.get("color_code"), int), slot=_slot(row.get("slot")),
             contact=_optional(row.get("contact"), int), known_id=entry.id if entry else "",
+            dcs_rx=dcs_code(row.get("dcs_rx")), dcs_tx=dcs_code(row.get("dcs_tx")),
         ))
     return channels
 

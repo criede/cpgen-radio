@@ -892,9 +892,11 @@ they fall under, and transmitting becomes possible on the user's explicit choice
 
 Owner request 2026-12-25. Built (DECISIONS #624, #625): catalog, config, zone, scan
 exclusion, GUI tabs with TX warning, config_tools operations, marine migration, FEATURES
-legal frame, README use cases. Never over MCP (owner, unchangeable, DECISIONS #627). Open: the PDF section, DCS and DMR
-slot/contact/RX group per row (the table has CTCSS and colour code only), and a real DoC for
-the VR-N76 before marking it declared.
+legal frame, README use cases, DCS and DMR timeslot/contact per row (DECISIONS #628). Never
+over MCP (owner, unchangeable, DECISIONS #627). Open: the PDF section; DCS for AnyTone and
+CPSProgrammer/Hytera (needs a real CPS export with a DCS channel); TS1 in CPSProgrammer
+(needs a real sample); whether Hytera CPS automation creates a business radio group contact;
+an RX group list per row; a real DoC for the VR-N76 before marking it declared.
 
 - [ ] Goal: non-amateur business radio channels as an opt-in zone. Settings work like zones:
   a global list that a codeplug can override.

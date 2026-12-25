@@ -441,7 +441,9 @@ zones:
 #   enabled: boolean (default false) - off keeps the rows but generates nothing.
 #   frequencies: rows; a known frequency of data/betriebsfunk-de.yaml by "id" (group|rx|tx|
 #     mode), or your own channel with rx/tx/mode/bandwidth_khz. Per row: active, transmit
-#     (default false; marine never), name, ctcss_rx, ctcss_tx, color_code. The channels go
+#     (default false; marine never), name, ctcss_rx/ctcss_tx (Hz) or dcs_rx/dcs_tx ("023N",
+#     inverted "023I"), and for DMR color_code, slot (1/2) and contact (group call ID). Never
+#     configured through MCP. The channels go
 #     into one zone "/BETRIEBSFUNK" and never into a scan list. A codeplug's own
 #     "business_radio: {frequencies: [...]}" replaces the global rows.
 # business_radio:

@@ -233,7 +233,11 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             for field, column in (("rxTone", "CTCSS/DCS Decode" if anytone else "RX Tone"),
                                   ("txTone", "CTCSS/DCS Encode" if anytone else "TX Tone")):
                 tone = row[column]
-                if tone not in ("", "Off", "None", "0"):
+                if tone[:1] == "D" and tone[1:4].isdigit():
+                    # OpenGD77's "D023N"/"D023I" (business radio); qdmr: {dcs: 23}, inverted
+                    # negative (radiofoundry_image._tone_word()).
+                    channel[field] = {"dcs": -int(tone[1:4]) if tone.endswith("I") else int(tone[1:4])}
+                elif tone not in ("", "Off", "None", "0"):
                     channel[field] = {"ctcss": float(tone)}
         if anytone and row["Scan List"] in scan_ids:
             channel["scanListRef"] = scan_ids[row["Scan List"]]

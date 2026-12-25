@@ -69,7 +69,8 @@ samples alone:
   ini, silently breaking for everyone else.
 - Only ONE contact per DMR channel exists anywhere in cpgen's own channel model (every
   digital channel across this whole codeplug shares codeplug.resolved_default_talkgroup, or
-  each manufacturer's own hardcoded default if that's unset - see _default_contact() below) -
+  each manufacturer's own hardcoded default if that's unset - codeplug.channel_contact(); a
+  business radio channel brings its own) -
   unlike CPSProgrammer's own native TS1+TS2-per-row convention (callext1/txcontact1/rxgroup1
   for TS1, callext2/txcontact2/rxgroup2 for TS2, "mix" empty producing two physical channels
   per row). Every digital row here uses "mix=s2" (single-timeslot, matching every other
@@ -94,15 +95,16 @@ real CPSProgrammer import if anything here turns out wrong:
 
 from __future__ import annotations
 
+import warnings
+
 from anytone import _csv_safe_value, build_roaming_channel_rows
 from repeaters import plain_text
 from codeplug import (
     MAX_RECEIVE_GROUP_LIST_MEMBERS,
     RX_GROUP_PINNED,
     Codeplug,
-    DEFAULT_CONTACT_TALKGROUP_ID,
-    DEFAULT_CONTACT_TALKGROUP_NAME,
     GeneratedChannel,
+    channel_contact,
     GeneratedZone,
     build_receive_group_lists,
     is_roaming_channel,
@@ -128,17 +130,6 @@ _CHANNELS_TEXT_COLUMNS = {
 
 RX_GROUPS_LIST_NAME_COLUMN = "RxGroups"
 RX_GROUPS_MEMBER_PREFIX = "tg"
-
-
-def _default_contact(codeplug: Codeplug) -> tuple[int, str]:
-    """The one contact every DMR channel in this codeplug shares - see the module docstring.
-    codeplug.resolved_default_talkgroup if "default_talkgroup" was configured; otherwise
-    the same shared hardcoded fallback (DEFAULT_CONTACT_TALKGROUP_ID/_NAME) anytone.py/
-    opengd77.py also use, even for an OpenGD77-sourced codeplug - this module only ever
-    sees the already-built Codeplug, not any manufacturer-specific config object."""
-    if codeplug.resolved_default_talkgroup is not None:
-        return codeplug.resolved_default_talkgroup
-    return DEFAULT_CONTACT_TALKGROUP_ID, f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}"
 
 
 def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:
@@ -192,8 +183,6 @@ def build_channel_rows(
     True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own
     equivalent bonus cpsprogrammer.py export (which always passes False) keeps its existing
     output unchanged."""
-    talkgroup_id, contact_name = _default_contact(codeplug)
-    callext2 = f"2TG{talkgroup_id}"
     display_names: dict[int, str] = {}
     rows: list[dict[str, str]] = []
     channels = (
@@ -229,6 +218,12 @@ def build_channel_rows(
         if generated.mode == "DMR":
             row["type"] = "d"
             row["cc"] = str(repeater.color_code) if repeater.color_code is not None else "1"
+            # The channel's own contact (business radio) or the codeplug's default talkgroup.
+            talkgroup_id, contact_name = channel_contact(generated, codeplug)
+            callext2 = f"2TG{talkgroup_id}"
+            if generated.timeslot == 1:
+                # Only the TS2 columns ("mix=s2") are written; no verified TS1-only sample.
+                warnings.warn(f"{generated.name}: timeslot 1 not written in CPSProgrammer format, TS2 used")
             row["mix"] = "s2"
             row["ctcss"] = f"{repeater.ctcss_uplink:.1f}" if repeater.ctcss_uplink else "0"
             row["callext2"] = callext2
