@@ -237,6 +237,10 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
                     channel[field] = {"ctcss": float(tone)}
         if anytone and row["Scan List"] in scan_ids:
             channel["scanListRef"] = scan_ids[row["Scan List"]]
+        if not anytone and row.get("Zone Skip") == "Yes":
+            # qdmr's OpenGD77ChannelExtension (scanZoneSkip/scanAllSkip): a business radio
+            # channel is skipped by the radio's zone scan (DECISIONS #617).
+            channel["openGD77"] = {"scanZoneSkip": True, "scanAllSkip": True}
         if anytone:
             report_type = row.get("APRS Report Type", "Off")
             if report_type == "Analog":

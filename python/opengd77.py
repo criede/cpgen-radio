@@ -529,8 +529,9 @@ def _common_fields(generated: GeneratedChannel) -> dict[str, str]:
     return {
         "Power": "Master",
         "Rx Only": "Yes" if generated.listen_only else "No",
-        "Zone Skip": "No",
-        "All Skip": "No",
+        # The radio scans a zone: a business radio channel is skipped (DECISIONS #617).
+        "Zone Skip": "Yes" if generated.business_radio else "No",
+        "All Skip": "Yes" if generated.business_radio else "No",
         "TOT": "0",
         "VOX": "Off",
         "No Beep": "No",

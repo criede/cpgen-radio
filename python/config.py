@@ -226,6 +226,10 @@ class CpgenConfig:
     # manual_channels_config() (ManualChannelSpec.from_dict() per entry) rather than here,
     # same as contact_definitions/talkgroup_definitions above.
     manual_channel_definitions: list[dict[str, Any]] = field(default_factory=list)
+    # "business_radio:" - {enabled: bool, frequencies: [row, ...]} (business_radio.py). A
+    # codeplug's own "business_radio: {frequencies: [...]}" replaces the global rows; nothing
+    # reaches generation while "enabled" is off (expert mode only, DECISIONS #624).
+    business_radio_settings: dict[str, Any] = field(default_factory=dict)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
     # config_gui.py's own "Expert-Modus" checkbox (GeneralTab) - defaults True so an
     # existing config saved before this field existed keeps behaving exactly as before.
@@ -309,6 +313,7 @@ class CpgenConfig:
             default_talkgroup=data.get("default_talkgroup"),
             receive_group_list_enabled=bool(data.get("receive_group_list_enabled", True)),
             manual_channel_definitions=list(data.get("manual_channels") or []),
+            business_radio_settings=dict(data.get("business_radio") or {}),
             codeplug_definitions=list(data.get("codeplugs") or []),
             expert_mode=bool(data.get("expert_mode", True)),
             radiohorizon_background_enabled=bool(data.get("radiohorizon_background_enabled", True)),
@@ -366,6 +371,24 @@ class CpgenConfig:
         import repeater_sources
 
         return repeater_sources.build_sources(self, include_disabled)
+
+    def _business_radio_filters(self, override: Any, device: dict[str, Any]) -> dict[str, Any]:
+        """generate_zones() keywords for the business radio zone: the rows (a codeplug's own
+        "business_radio: frequencies:" replaces the global ones) and the radio's antenna gain
+        and cable loss from its Radio Horizon station (owner: TX power = max ERP - antenna
+        gain + cable loss). Empty while the global switch is off - the rows stay saved."""
+        if not self.business_radio_settings.get("enabled"):
+            return {}
+        rows = self.business_radio_settings.get("frequencies") or []
+        if isinstance(override, dict) and override.get("frequencies") is not None:
+            rows = override.get("frequencies") or []
+        station = device.get("station") if isinstance(device.get("station"), dict) else {}
+        components = (station or {}).get("power_mode", "components") == "components"
+        return {
+            "business_radio": [dict(row) for row in rows if isinstance(row, dict)],
+            "business_radio_antenna_gain_dbi": float((station or {}).get("antenna_gain_dbi", 0.0)) if components else 0.0,
+            "business_radio_cable_loss_db": float((station or {}).get("cable_loss_db", 0.0)) if components else 0.0,
+        }
 
     def manual_channels_config(self):
         from manual_channels import ManualChannelsConfig
@@ -597,6 +620,8 @@ class CpgenConfig:
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
             manual_channels_override = raw.pop("manual_channels", None)
+            business_radio_override = raw.pop("business_radio", None)
+            radiohorizon_device_override = raw.get("radiohorizon_device") or {}
             default_talkgroup_override = raw.pop("default_talkgroup", None)
             receive_group_list_override = raw.pop("receive_group_list_enabled", None)
             generic_override = raw.pop("generic", None) or {}
@@ -613,6 +638,8 @@ class CpgenConfig:
                 contacts_override = None
                 talkgroups_override = None
                 manual_channels_override = None
+                business_radio_override = None
+                radiohorizon_device_override = {}
                 default_talkgroup_override = None
                 receive_group_list_override = None
                 generic_override = {}
@@ -650,6 +677,9 @@ class CpgenConfig:
             codeplug_fields["zone_filters"].pop("ov_scan_list", None)
             codeplug_fields["zone_filters"].pop("ov_zone_buffer_km", None)
             codeplug_fields["zone_filters"].pop("coverage_max_distance_km", None)
+            codeplug_fields["zone_filters"].update(self._business_radio_filters(
+                business_radio_override, {**self.radiohorizon_device_settings, **radiohorizon_device_override},
+            ))
             codeplug_fields["contacts"] = contacts_override if contacts_override is not None else list(
                 self.contact_definitions
             )

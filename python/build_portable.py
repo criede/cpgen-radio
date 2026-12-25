@@ -264,6 +264,7 @@ def _pyinstaller_args(
         "--add-data", f"{ROOT / 'data' / 'dok-reachable.json'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cept-frequencies.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'bandplans.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'data' / 'betriebsfunk-de.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         # Leaflet (with its BSD-2-Clause LICENSE), inlined into every map page - no CDN.
         "--add-data", f"{ROOT / 'data' / 'leaflet'}{';' if sys.platform == 'win32' else ':'}leaflet",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",

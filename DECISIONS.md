@@ -10262,3 +10262,18 @@ entry that says so instead (see #11).
      that holds the original, so one original never counts twice in a majority. Without
      the original (source switched off) the copy votes as usual. przemienniki.net: UK ->
      ukrepeater, Finland -> sral; its Swedish data copies a list cpgen does not read.
+
+624. **Business radio: catalog by id, lowest power, never scanned.** The known frequencies
+     live in `data/betriebsfunk-de.yaml` (VVnömL, April 2025; no authority sections, owner
+     2026-12-25: 1.17 and 1.8 left out). A config row of a known frequency stores its id
+     (`group|rx|tx|mode`) plus the user's choices; frequency, bandwidth and max ERP come from
+     the catalog at generation (`business_radio.resolve_rows()`), so a corrected catalog
+     reaches every config. Marine rows never transmit. No model has verified power levels in
+     watts, so a TX channel gets the lowest power level and a warning names the maximum
+     transmit power from the max ERP, antenna gain and cable loss
+     (`max_tx_power_w()`). Reception is assumed for 136-174, 400-480 and 66-88 MHz per band
+     label until each model has datasheet RX ranges; other rows are dropped with a warning.
+     The zone `/BETRIEBSFUNK` sits with the license-free zones (no country). Scan lists:
+     `GeneratedZone.scan_members()` leaves business channels out for every writer, a zone of
+     only business channels gets no scan list, OpenGD77 rows get Zone/All Skip (also in its
+     qdmr YAML) - DECISIONS #617. The RadioFoundry image has no skip field yet.

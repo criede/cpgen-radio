@@ -1,0 +1,170 @@
+# Known business radio frequencies in Germany (nichtöffentlicher mobiler Landfunk, nömL) -
+# business_radio.py. Frequencies the Bundesnetzagentur assigns to many users for shared use
+# ("ohne Bindung an einen Frequenzverteilungsplan"), read from the VVnömL PDF by hand.
+#
+# None of these is free to use: transmitting needs an individual frequency assignment and a
+# radio that conforms for that use (DECISIONS #618). Listening is allowed only to messages
+# meant for the general public (§ 5 TDDDG). BOS and every authority's security section are
+# never in this file and must never be added.
+#
+# Per group:
+#   section      VVnömL section
+#   title        German heading (shown in the GUI)
+#   modes        FM and/or DMR the section allows (1.24: digital only)
+#   bandwidth_khz  channel bandwidth
+#   max_erp_w    maximum ERP for a handheld (the smallest of the section's values)
+#   until        last date an expiring assignment can be extended to, if the section names one
+#   note         German remark shown in the GUI
+#   simplex      [MHz, ...]           RX = TX
+#   duplex       [[rx, tx], ...]      a mobile's RX (base output, upper) and TX (lower)
+#   source       instead of frequencies: a plan from another module (marine VHF)
+#   transmit     false: never transmit, whatever the row says (marine VHF)
+#
+# Left out (owner 2026-12-25): 1.5 simulcast, 1.9 airports, 1.10 DLRG, 1.11 cash transport
+# and justice, and every section assigned to authorities only ("sämtliche
+# Betriebsfunk-Frequenzen weglassen, die Behörden zugeteilt sind"): 1.17 waterway and
+# shipping administrations, port authorities, pilots; 1.8 road services. Sections open to
+# companies and clubs as well as authorities (1.4, 1.24) stay. Not extracted: 1.14.
+source: VVnömL
+edition: April 2025
+retrieved: "2026-12-25"
+url: https://www.bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Frequenzen/Grundlagen/Verwaltungsvorschriften/_DL/VVnoemL.pdf
+groups:
+  - id: "1.4.4a"
+    section: "1.4.4 a"
+    title: Analoger Kleinsprechfunk 146-174 MHz
+    modes: [FM]
+    bandwidth_khz: 12.5
+    max_erp_w: 1
+    simplex: [150.98125, 150.99375, 151.00625, 151.01875, 151.03125, 151.04375, 151.05625,
+              170.30625, 170.31875, 170.38125, 170.39375, 170.40625, 170.41875, 170.43125,
+              170.44375, 170.45625, 170.50625, 170.51875, 170.83125]
+  - id: "1.4.4b"
+    section: "1.4.4 b"
+    title: Analoger Kleinsprechfunk 450-470 MHz
+    modes: [FM]
+    bandwidth_khz: 12.5
+    max_erp_w: 2
+    simplex: [466.03125, 466.14375, 466.19375, 466.30625, 466.36875, 466.38125, 466.39375,
+              466.43125, 466.46875]
+    duplex: [[466.35625, 456.35625]]
+  - id: "1.4.5"
+    section: "1.4.5"
+    title: Einweisung beim Betreiben von Baukränen
+    modes: [FM]
+    bandwidth_khz: 12.5
+    max_erp_w: 2
+    note: Bei Antennenhöhen über 10 m höchstens 0,1 W.
+    simplex: [459.43125]
+  - id: "1.4.2a"
+    section: "1.4.2 a"
+    title: Analoger Kleinsprechfunk 146-174 MHz (20 kHz)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 1
+    until: "2028-12-31"
+    note: Keine neuen Funknetze.
+    simplex: [150.99, 151.01, 151.03, 151.05, 151.11, 151.13, 151.15, 170.31, 170.39, 170.41,
+              170.43, 170.45, 170.47, 170.49, 170.51, 170.53, 170.57, 170.67, 170.69, 170.71,
+              170.81, 170.83]
+  - id: "1.4.2a-01"
+    section: "1.4.2 a"
+    title: Analoger Kleinsprechfunk 146-174 MHz (20 kHz, 0,1 W)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 0.1
+    until: "2028-12-31"
+    note: Keine neuen Funknetze.
+    simplex: [170.33, 170.35, 170.37]
+  - id: "1.4.2b"
+    section: "1.4.2 b"
+    title: Analoger Kleinsprechfunk 450-470 MHz (20 kHz)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 2
+    until: "2028-12-31"
+    note: Keine neuen Funknetze.
+    simplex: [456.35, 466.03, 466.15, 466.19, 466.31, 466.35, 466.37, 466.39, 466.43, 466.47]
+  - id: "1.4.3"
+    section: "1.4.3"
+    title: Einweisung beim Betreiben von Baukränen (20 kHz)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 2
+    until: "2028-12-31"
+    note: Keine neuen Funknetze; bei Antennenhöhen über 10 m höchstens 0,1 W.
+    simplex: [459.39, 459.41, 459.43]
+  - id: "1.24.2a"
+    section: "1.24.2 a"
+    title: Digitaler Kleinsprechfunk 146-174 MHz
+    modes: [DMR]
+    bandwidth_khz: 12.5
+    max_erp_w: 1
+    note: Nur digital; auch für Veranstaltungen mit professionellem Charakter.
+    simplex: [153.3125, 153.325, 153.3875, 153.6625, 153.675, 153.6875, 153.7, 153.7125]
+    duplex: [[153.025, 148.425], [153.1375, 148.5375], [153.2625, 148.6625],
+             [162.3125, 157.7125], [162.45625, 157.85625]]
+  - id: "1.24.2b"
+    section: "1.24.2 b"
+    title: Digitaler Kleinsprechfunk 450-470 MHz
+    modes: [DMR]
+    bandwidth_khz: 12.5
+    max_erp_w: 2
+    note: Nur digital; auch für Veranstaltungen mit professionellem Charakter.
+    duplex: [[460.2, 450.2], [460.2375, 450.2375], [460.3625, 450.3625], [460.4875, 450.4875],
+             [460.6125, 450.6125], [460.8, 450.8], [460.95, 450.95]]
+  - id: "1.24.5"
+    section: "1.24.5"
+    title: Filialen von Verbrauchermärkten und Handelsketten
+    modes: [DMR]
+    bandwidth_khz: 12.5
+    max_erp_w: 2
+    note: Allgemeinzuteilung Vfg. 42/2022 nur für diesen Personenkreis; nicht im 20-km-Grenzabstand zu BE, FR, CH, AT, CZ, PL.
+    duplex: [[460.0375, 450.0375]]
+  - id: "6.3.1"
+    section: "6.3.1"
+    title: Grundstückssprechfunk (auf einem Grundstück)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 0.05
+    until: "2028-12-31"
+    note: 50 mW, innerhalb allseits von Mauern umgebener Gebäude 500 mW; keine neuen Funknetze.
+    simplex: [466.49, 466.51, 466.53, 466.55, 466.57, 466.59, 466.61, 466.63, 466.65]
+    duplex: [[466.49, 456.49], [466.51, 456.51], [466.53, 456.53], [466.55, 456.55],
+             [466.57, 456.57], [466.59, 456.59], [466.61, 456.61], [466.63, 456.63],
+             [466.65, 456.65]]
+  - id: "1.22"
+    section: "1.22.2"
+    title: Vorführung von Funkanlagen (Hersteller, Händler)
+    modes: [FM, DMR]
+    bandwidth_khz: 12.5
+    max_erp_w: 2.5
+    note: Nur zur Werbung oder zum Verkauf.
+    simplex: [150.06875, 150.10625, 160.26875, 164.86875, 469.59375]
+    duplex: [[164.86875, 160.26875], [460.125, 450.125]]
+  - id: "1.22-20"
+    section: "1.22.2"
+    title: Vorführung von Funkanlagen (20 kHz)
+    modes: [FM]
+    bandwidth_khz: 20
+    max_erp_w: 2.5
+    until: "2028-12-31"
+    note: Nur zur Werbung oder zum Verkauf; keine neuen Funknetze.
+    simplex: [150.07, 150.11, 160.27, 164.87, 469.59]
+    duplex: [[164.87, 160.27]]
+  - id: "1.22-4m"
+    section: "1.22.2 a/d"
+    title: Vorführung von Funkanlagen 68-87,5 MHz (4 m)
+    modes: [FM]
+    bandwidth_khz: 12.5
+    max_erp_w: 2.5
+    note: Nur zur Werbung oder zum Verkauf.
+    duplex: [[77.85, 68.05], [77.84375, 68.04375]]
+  - id: marine
+    section: ITU RR Anhang 18
+    title: Seefunk (UKW)
+    modes: [FM]
+    bandwidth_khz: 25
+    note: Nur Empfang. Senden braucht ein Seefunkzeugnis (SRC/LRC/UBI) und eine Schiffsfunkstelle.
+    source: license_free.MARINE_CHANNELS
+    transmit: false

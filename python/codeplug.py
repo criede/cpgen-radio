@@ -272,6 +272,12 @@ ROAMING_CLUSTER_ZONE_NAME_MARKER = "~"
 # HOTSPOT_ZONE_NAME_MARKER; added to DEFAULT_NAME_CHARS above since it wasn't already there.
 MANUAL_CHANNELS_ZONE_NAME_MARKER = "!"
 
+# Prefix marking the business radio zone (owner decision 2026-12-25: "/" - the one
+# DEFAULT_NAME_CHARS character still unused). Its channels never go into any scan list
+# (DECISIONS #617) - see _build_business_radio_zone().
+BUSINESS_RADIO_ZONE_NAME_MARKER = "/"
+BUSINESS_RADIO_ZONE_LABEL = "BETRIEBSFUNK"
+
 # The one hardcoded fallback contact/talkgroup every digital channel builder (anytone.py's
 # _digital_channel(), opengd77.py's own equivalent, cpsprogrammer.py's _default_contact() for
 # Hytera) uses when Codeplug.resolved_default_talkgroup is None (no "default_talkgroup:"
@@ -474,6 +480,10 @@ class GeneratedChannel:
     # the user allowed transmitting (`<band>_tx`, owner: "Senden erlauben (in DL verboten)"),
     # uses the radio's lowest power level - those plans allow 10 mW to 1 W ERP.
     non_amateur: bool = False
+    # True for a business radio channel (_build_business_radio_zone()): never in a scan list
+    # (DECISIONS #617); a zone-scan radio skips it where its format can (OpenGD77 "Zone
+    # Skip"/"All Skip").
+    business_radio: bool = False
     # True for a 25kHz-wide analog channel (see _build_ov_channels() - German OV round-table
     # frequencies are conventionally run wide, unlike the 12.5kHz default used everywhere
     # else); the manufacturer module turns that into AnyTone's "Band Width"/OpenGD77's
@@ -679,10 +689,11 @@ class GeneratedZone:
         """The channels this zone's scan list holds: `scan_channels` once set, else its FM
         channels a radio can transmit on - the one rule every scan-list writer and the live
         status bar count by (the status bar counted all zone channels and showed a 136-member
-        scan list against a 31 limit)."""
+        scan list against a 31 limit). A business radio channel is never a member, whatever
+        selected it (DECISIONS #617: owner, unchangeable)."""
         if self.scan_channels is not None:
-            return self.scan_channels
-        return [c for c in self.channels if c.mode == "FM" and not c.listen_only]
+            return [c for c in self.scan_channels if not c.business_radio]
+        return [c for c in self.channels if c.mode == "FM" and not c.listen_only and not c.business_radio]
 
 
 @dataclass
@@ -1299,6 +1310,9 @@ class Codeplug:
         pmr_tx: bool = False,
         freenet_tx: bool = False,
         lpd_tx: bool = False,
+        business_radio: list[dict[str, Any]] | None = None,
+        business_radio_antenna_gain_dbi: float = 0.0,
+        business_radio_cable_loss_db: float = 0.0,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
         cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
@@ -1619,6 +1633,11 @@ class Codeplug:
             },
             model,
         )
+        business_radio_zone = _build_business_radio_zone(
+            business_radio or [], model, business_radio_antenna_gain_dbi, business_radio_cable_loss_db,
+        )
+        if business_radio_zone is not None:
+            license_free_zone_list.append(business_radio_zone)
         license_free_channel_ids = {
             id(channel) for zone in license_free_zone_list for channel in zone.channels
         }
@@ -1939,6 +1958,12 @@ class Codeplug:
                 if id(c.repeater) not in geo_zone_dropped_repeater_ids or id(c.repeater) in kept_repeater_ids
             ]
 
+        # DECISIONS #617 (owner, unchangeable): no scan list holds a business radio channel -
+        # a zone or extra list made only of them is no scan list at all.
+        for scan_zone in [*zones, *extra_scan_lists]:
+            if scan_zone.scan_list and scan_zone.channels and all(c.business_radio for c in scan_zone.channels):
+                scan_zone.scan_list = False
+        extra_scan_lists = [z for z in extra_scan_lists if not any(c.business_radio for c in z.channels)]
         self.channels = channels
         self.zones = zones
         self.extra_scan_lists = extra_scan_lists
@@ -4665,6 +4690,73 @@ def _build_license_free_zones(
         if flag_name in _COMBINED_LICENSE_FREE_SCAN_LIST_BANDS and zone.scan_list:
             combined_scan_zones.append(zone)
     return zones, combined_scan_zones
+
+
+# Receive coverage assumed for a radio's bands when the model declares no
+# frequency_ranges_mhz: the usual 136-174 / 400-480 MHz of 2 m / 70 cm radios, 66-88 MHz for
+# 4 m. Business radio lies outside the amateur bands, so model.bands alone says nothing.
+_BUSINESS_RADIO_BAND_COVERAGE = {"2m": (136.0, 174.0), "70cm": (400.0, 480.0), "4m": (66.0, 88.0)}
+
+
+def _business_radio_received(model, frequency: float) -> bool:
+    if not _frequencies_supported(model, frequency, frequency):
+        return False
+    bands = set(getattr(model, "bands", ()) or ("2m", "70cm"))
+    return any(
+        low <= frequency <= high
+        for band, (low, high) in _BUSINESS_RADIO_BAND_COVERAGE.items() if band in bands
+    )
+
+
+def _build_business_radio_zone(
+    rows: list[dict[str, Any]], model, antenna_gain_dbi: float = 0.0, cable_loss_db: float = 0.0,
+) -> GeneratedZone | None:
+    """One zone "/BETRIEBSFUNK" from the active business radio rows (business_radio.py,
+    DECISIONS #624). Every channel is non_amateur (no APRS, no roaming, lowest power) and
+    receive-only unless its row allows transmitting and the radio transmits there. A
+    frequency the radio cannot receive is dropped with a warning. Never a scan list
+    (DECISIONS #617: owner, unchangeable) - scan_list stays False and the channels carry
+    business_radio=True, which every scan-list path refuses."""
+    import business_radio as business_radio_module
+
+    specs = business_radio_module.resolve_rows(rows)
+    if not specs:
+        return None
+    channels: list[GeneratedChannel] = []
+    dropped: list[str] = []
+    for spec in specs:
+        if not (spec.mode in set(model.modes) and _business_radio_received(model, spec.rx)):
+            dropped.append(f"{spec.name} {spec.rx:.5f} MHz {spec.mode}")
+            continue
+        transmit = spec.transmit and transmit_supported_by_model(model, spec.tx) and _business_radio_received(model, spec.tx)
+        repeater = Repeater(
+            callsign=spec.name, rx_frequency=spec.rx, tx_frequency=spec.tx, band="",
+            modes={spec.mode}, color_code=spec.color_code,
+            ctcss_uplink=spec.ctcss_tx, ctcss_downlink=spec.ctcss_rx,
+        )
+        name = sanitize_channel_name(spec.name, model.channel_name_allowed_chars, model.channel_name_max_length)
+        channels.append(GeneratedChannel(
+            name=name, repeater=repeater, mode=spec.mode, non_amateur=True, business_radio=True,
+            listen_only=not transmit, wide_band=spec.bandwidth_khz >= 20,
+        ))
+        if transmit and spec.max_erp_w is not None:
+            warnings.warn(
+                f"Business radio {name!r} transmits: at most "
+                f"{business_radio_module.max_tx_power_w(spec.max_erp_w, antenna_gain_dbi, cable_loss_db):.2f} W "
+                f"at the radio (ERP {spec.max_erp_w:g} W, antenna {antenna_gain_dbi:g} dBi, cable "
+                f"{cable_loss_db:g} dB); set to the radio's lowest power - check that it stays below."
+            )
+    if dropped:
+        warnings.warn(
+            f"Business radio: {len(dropped)} channel(s) dropped - mode or frequency not supported by "
+            f"{getattr(model, 'name', 'the radio')}: {', '.join(dropped)}"
+        )
+    if not channels:
+        return None
+    return GeneratedZone(
+        name=sanitize_zone_name(BUSINESS_RADIO_ZONE_NAME_MARKER + BUSINESS_RADIO_ZONE_LABEL, model),
+        channels=channels, scan_list=False,
+    )
 
 
 def device_zone_content_default(model) -> str:
