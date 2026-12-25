@@ -813,6 +813,11 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [ ] Firmware update dialog on the real radios (DECISIONS #612): "Firmware-Stand lesen" on
   the GD-88 (RadioFoundry, expected: changes behind `main`) and the RT3S (OpenGD77, build of
   2024-07-14, expected: newer firmware available). Read only; ask the owner first.
+- [ ] Dependabot: 3 open alerts (2 high, 1 moderate) for `cryptography` 48.0.1, fixed in 49/50.
+  Only the Intel Mac pin `cryptography<49` uses it (DECISIONS #565: no newer x86_64 macOS
+  wheels); every other platform has 51.0.1. cpgen uses only AESGCM (`secret_store.py`); the
+  alerts are about X.509 path building and PKCS#7 decryption, which cpgen never calls.
+  Decide: dismiss them as not affected, or drop Intel Mac support (or build that wheel).
 - [ ] Shipped DOK reachability list with per-cell counts: cloud build started on `main`
   2026-12-25 (run 51835531834); check its result and the committed
   `data/dok-reachable.json`.
