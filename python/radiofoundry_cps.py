@@ -697,8 +697,11 @@ def aprs_frequency_hz(document: dict) -> int:
     return 0
 
 
-def backup_filename() -> str:
-    return f"radiofoundry-{datetime.now():%Y%m%d-%H%M%S}{BACKUP_SUFFIX}"
+def backup_filename(radiofoundry: bool = True) -> str:
+    """Named after the firmware: an OpenGD77 backup called "radiofoundry-..." misled the
+    owner about which radio it came from."""
+    firmware = "radiofoundry" if radiofoundry else "opengd77"
+    return f"{firmware}-{datetime.now():%Y%m%d-%H%M%S}{BACKUP_SUFFIX}"
 
 
 def radio_info(device: str, offset: int) -> RadioInfo:
@@ -779,7 +782,7 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
     before it are saved with the backup (settings_path()). The YAML is encoded before anything
     is written, so a broken file never reaches the radio."""
     areas = rfimage.regions(radiofoundry)
-    backup = backup_dir / backup_filename()
+    backup = backup_dir / backup_filename(radiofoundry)
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
     with CpsLink(device, offset) as link:
         link.info()

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- OpenGD77 cable backups are named `opengd77-...bin` instead of `radiofoundry-...bin`.
 - DOK and Distrikt maps show the channels per zone against the radio's limit, recalculated
   in the background after each click.
 - Full geo, OV and Distrikt zones are cut instead of refused: by default the repeaters the

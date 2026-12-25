@@ -23,7 +23,10 @@ new ones under the appropriate category, or create a new category when necessary
   DM-1801 Pro, DM-36: 0x700000; RT10: 0x110000) - only the GD-88 (offset 0) was tested.
 - [ ] OpenGD77 cable transfer for the MK22 radios (GD-77, GD-77S, DM-1801, RD-5R): real
   EEPROM written with `W` 4, flash image without the 0x20000 offset (open-firmware-cps.md
-  7.1). Only the STM32 radios (RT3S tested) have it now.
+  7.1). Only the STM32 radios (RT3S tested) have it now. RT3S retest 2026-12-25: changed
+  codeplug written (2 sectors), read back as encoded except the LUCZ block (0x6000, the
+  radio's last-used channel per zone, rewritten by the radio after the reboot - harmless),
+  original restored byte for byte.
 
 ## Country zones
 

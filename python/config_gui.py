@@ -20661,7 +20661,7 @@ class OpenFirmwareCableWidget(QWidget):
         import radiofoundry_cps
 
         self._backup_dir.mkdir(parents=True, exist_ok=True)
-        default = self._backup_dir / radiofoundry_cps.backup_filename()
+        default = self._backup_dir / radiofoundry_cps.backup_filename(self._firmware == "RadioFoundry")
         path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "BIN (*.bin)")
         if not path:
             return
