@@ -304,11 +304,15 @@ with fresh orbit data.
   after a power-off install again or set it under Radio info > Time clock. A RadioFoundry
   radio takes the time from its GPS.
 - **Position.** A radio with GPS takes it from there. Without GPS (or without a fix, e.g.
-  indoors) set a fixed position in the codeplug's "Satellites" tab (latitude and longitude,
-  as fields or on a map). A RadioFoundry radio gets it with the satellite install as its
-  fixed position. OpenGD77 has no command for it: enter it on the radio under Radio info >
-  Location; cpgen shows the values. For a radio without GPS it is required before an
-  install.
+  indoors) set a fixed position in the codeplug's "Satellites" tab (latitude, longitude and
+  altitude, as fields or on a map; a click on the map fills the altitude from the Copernicus
+  terrain model). A RadioFoundry radio gets latitude and longitude with the satellite
+  install; enter the altitude once on the radio under Settings > Location > Fixed position,
+  without it the radio computes no passes. OpenGD77 has no command for the position: enter
+  it under Radio info > Location; cpgen shows the values. For a radio without GPS it is
+  required before an install.
+- **RadioFoundry and the time.** RadioFoundry has no clock command and the GD-88 no clock
+  of its own: it takes UTC from its GPS only, so its passes need a GPS fix now and then.
 
 ### How zones are built from the data
 

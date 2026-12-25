@@ -319,11 +319,16 @@ Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
   solange das Gerät an ist: nach dem Ausschalten neu installieren oder unter Radio info >
   Time clock stellen. Ein RadioFoundry-Gerät nimmt die Uhrzeit vom GPS.
 - **Position.** Ein Gerät mit GPS nimmt sie von dort. Ohne GPS (oder ohne Empfang, etwa im
-  Haus) im Tab „Satelliten“ des Codeplugs eine feste Position festlegen (Breite und Länge,
-  als Felder oder auf der Karte). Ein RadioFoundry-Gerät bekommt sie bei der
-  Satelliten-Installation als feste Position. OpenGD77 hat dafür keinen Befehl: am Gerät
-  unter Radio info > Location eintragen; cpgen zeigt die Werte. Für ein Gerät ohne GPS ist
-  sie vor der Installation Pflicht.
+  Haus) im Tab „Satelliten“ des Codeplugs eine feste Position festlegen (Breite, Länge und
+  Höhe, als Felder oder auf der Karte; ein Klick in die Karte setzt die Höhe aus dem
+  Copernicus-Geländemodell). Ein RadioFoundry-Gerät bekommt Breite und Länge bei der
+  Satelliten-Installation; die Höhe einmal am Gerät unter Settings > Location > Fixed
+  position eintragen, ohne sie berechnet es keine Überflüge. OpenGD77 hat für die Position
+  keinen Befehl: unter Radio info > Location eintragen; cpgen zeigt die Werte. Für ein Gerät
+  ohne GPS ist sie vor der Installation Pflicht.
+- **RadioFoundry und die Uhrzeit.** RadioFoundry hat keinen Befehl zum Stellen der Uhr, und
+  das GD-88 keine eigene Uhr: Es nimmt UTC nur vom GPS, seine Überflüge brauchen also ab und
+  zu einen GPS-Empfang.
 
 ### Wie aus den Daten Zonen werden
 

@@ -10403,3 +10403,12 @@ entry that says so instead (see #11).
      Location (Radio info menu), and the only way is a raw write of `locationLat/Lon` in the settings block
      (0x604B, guarded only by a firmware-version magic number, overwritten from RAM by every
      save), too fragile across firmware builds (research 2026-12-25).
+
+638. The satellite position has its altitude again, overturning #637's removal: RadioFoundry
+     computes no passes from a fixed position without an altitude (`core/satellite/service.c`,
+     `position_fix_for_satellite()`), and its debug link sets only latitude and longitude, so
+     the GUI says to enter the altitude once on the radio. Owner: the altitude is set
+     automatically on a map click from the existing geo data - the Copernicus DEM of the
+     Radio Horizon, looked up in a background worker (a tile may need a download), a later
+     pick superseding a running lookup. No clock is set on RadioFoundry: there is no command,
+     no RTC, and host NMEA time lasts 60 s and is lost at a restart (research 2026-12-25).

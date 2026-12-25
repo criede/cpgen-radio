@@ -3540,6 +3540,29 @@ def _shared_cluster_fetch() -> _SharedClusterFetch:
     return _shared_cluster_fetch_instance
 
 
+class ElevationLookupWorker(_LowPriorityThread):
+    """Ground elevation of one point from the Copernicus DEM (copernicus_dem.CopernicusDem),
+    off the GUI thread: a missing tile is a download of several MB. Emits (meters or None,
+    error text)."""
+
+    looked_up = Signal(object, str)
+
+    def __init__(self, latitude: float, longitude: float, parent=None):
+        super().__init__(parent)
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
+        self.latitude, self.longitude = latitude, longitude
+
+    def run(self) -> None:
+        try:
+            import copernicus_dem
+
+            meters = copernicus_dem.CopernicusDem(self._cpgen_config.copernicus_dem_config()).elevation(
+                self.latitude, self.longitude)
+            self.looked_up.emit(meters, "")
+        except Exception as exc:  # noqa: BLE001 - shown in the field's tooltip
+            self.looked_up.emit(None, str(exc))
+
+
 class DmrIdLookupWorker(_LowPriorityThread):
     """Looks up every DMR ID radioid.net's user database has registered to `callsign`
     (radioid.Radioid.get_dmr_ids() - already sorted ascending, empty if none registered) on a
@@ -21179,8 +21202,10 @@ class OpenFirmwareCableWidget(QWidget):
                                 "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
                                 "ist der Alias des Satelliten, kein WIDE."))
             if result.position_set:
-                lines.append(tr("Feste Position im Funkgerät gesetzt: {where}.").format(
-                    where=_format_position(position.latitude, position.longitude)))
+                lines.append(tr("Feste Position im Funkgerät gesetzt: {where}. Die Höhe ({altitude} m) einmal am "
+                                "Funkgerät unter Settings > Location > Fixed position eintragen - ohne Höhe "
+                                "berechnet es keine Überflüge.").format(
+                    where=_format_position(position.latitude, position.longitude), altitude=position.altitude_m))
             elif result.position_set is False:
                 lines.append(tr("Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > "
                                 "Fixed position eintragen.").format(message=result.position_error))
@@ -21806,7 +21831,9 @@ def _position_entry_hint(manufacturer: str, position) -> str:
     where = _format_position(position.latitude, position.longitude)
     if manufacturer == "RadioFoundry":
         return tr("cpgen schreibt die Position {where} beim Installieren der Satelliten als feste Position "
-                  "ins Funkgerät.").format(where=where)
+                  "ins Funkgerät. Die Höhe ({altitude} m) einmal am Funkgerät unter Settings > Location > "
+                  "Fixed position eintragen - ohne Höhe berechnet es keine Überflüge.").format(
+                      where=where, altitude=position.altitude_m)
     return tr("Am Funkgerät eintragen: Radio info > Location - {where} (Nord/Süd mit Hoch/Runter, Ost/West "
               "mit SK2 + Hoch/Runter). cpgen kann die Position nicht ins Gerät schreiben.").format(where=where)
 
@@ -21890,6 +21917,12 @@ class SatelliteSelectionEditor(QGroupBox):
             spin.setDecimals(5)
             spin.setSingleStep(0.001)
             spin.setSuffix(" °")
+        self.altitude_spin = QSpinBox()
+        self.altitude_spin.setRange(*satellites.ALTITUDE_RANGE_M)
+        self.altitude_spin.setSuffix(" m")
+        self.altitude_spin.setToolTip(tr("Höhe über dem Meeresspiegel; ein Klick in die Karte setzt sie aus dem "
+                                         "Geländemodell (Copernicus DEM)."))
+        self._elevation_generation = 0
         self.map_pick_btn = QPushButton(tr("Auf der Karte wählen…"))
         self.map_pick_btn.clicked.connect(self._pick_position_on_map)
         self.position_hint = _wrapped_label("")
@@ -21898,6 +21931,8 @@ class SatelliteSelectionEditor(QGroupBox):
         fields.addWidget(self.latitude_spin)
         fields.addWidget(QLabel(tr("Länge")))
         fields.addWidget(self.longitude_spin)
+        fields.addWidget(QLabel(tr("Höhe")))
+        fields.addWidget(self.altitude_spin)
         fields.addWidget(self.map_pick_btn)
         fields.addStretch(1)
         box_layout = QVBoxLayout(box)
@@ -21905,7 +21940,7 @@ class SatelliteSelectionEditor(QGroupBox):
         box_layout.addLayout(fields)
         box_layout.addWidget(self.position_hint)
         self.position_check.toggled.connect(self._on_position_edited)
-        for spin in (self.latitude_spin, self.longitude_spin):
+        for spin in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
             spin.valueChanged.connect(self._on_position_edited)
         self._update_position_widgets()
         return box
@@ -21917,7 +21952,8 @@ class SatelliteSelectionEditor(QGroupBox):
         if not self.position_check.isChecked():
             return None
         return satellites.configured_position({satellites.POSITION_KEY: {
-            "latitude": self.latitude_spin.value(), "longitude": self.longitude_spin.value()}})
+            "latitude": self.latitude_spin.value(), "longitude": self.longitude_spin.value(),
+            "altitude_m": self.altitude_spin.value()}})
 
     def set_position(self, position) -> None:
         self._filling = True
@@ -21926,6 +21962,7 @@ class SatelliteSelectionEditor(QGroupBox):
             if position is not None:
                 self.latitude_spin.setValue(position.latitude)
                 self.longitude_spin.setValue(position.longitude)
+                self.altitude_spin.setValue(position.altitude_m)
         finally:
             self._filling = False
         self._update_position_widgets()
@@ -21943,6 +21980,28 @@ class SatelliteSelectionEditor(QGroupBox):
             finally:
                 self._filling = False
             self._on_position_edited()
+            self._look_up_altitude(*dialog.position)
+
+    def _look_up_altitude(self, latitude: float, longitude: float) -> None:
+        """Owner: the altitude is set "automatisch beim Klick in die Karte anhand der vorhandenen
+        Geo-Datenbanken" - the Copernicus DEM the Radio Horizon uses, in the background (a tile
+        may have to be downloaded); a later pick supersedes a lookup still running."""
+        self._elevation_generation += 1
+        generation = self._elevation_generation
+        worker = ElevationLookupWorker(latitude, longitude)
+        worker.looked_up.connect(lambda meters, error: self._on_altitude_looked_up(generation, meters, error))
+        self.altitude_spin.setToolTip(tr("Höhe wird aus dem Geländemodell geholt…"))
+        worker.start()
+
+    def _on_altitude_looked_up(self, generation: int, meters, error: str) -> None:
+        if generation != self._elevation_generation:
+            return
+        if meters is None:
+            self.altitude_spin.setToolTip(tr("Höhe nicht aus dem Geländemodell: {message} - bitte eintragen.").format(
+                message=error or tr("keine Daten für diesen Punkt")))
+            return
+        self.altitude_spin.setToolTip(tr("Geländehöhe aus Copernicus DEM GLO-30."))
+        self.altitude_spin.setValue(round(meters))
 
     def _on_position_edited(self, *_args) -> None:
         self._update_position_widgets()
@@ -21953,7 +22012,7 @@ class SatelliteSelectionEditor(QGroupBox):
         import satellites
 
         on = self.position_check.isChecked()
-        for widget in (self.latitude_spin, self.longitude_spin):
+        for widget in (self.latitude_spin, self.longitude_spin, self.altitude_spin):
             widget.setEnabled(on)
         position = self.position()
         required = self._model is not None and satellites.position_required(self._model)

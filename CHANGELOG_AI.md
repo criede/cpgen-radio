@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Satellites tab: the altitude field is back; a click on the map fills it from the Copernicus terrain model. RadioFoundry needs it entered once on the radio.
+
 ## v0.0.39 (2026-12-25)
 
 - Satellites: a RadioFoundry radio gets the fixed position from the Satellites tab with the install; the altitude field is gone.

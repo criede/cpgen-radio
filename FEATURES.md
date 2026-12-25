@@ -148,8 +148,11 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   is back from its save-and-reboot (the GD-77 family keeps time only while it runs). A
   radio without GPS needs its position entered under Radio info > Location; cpgen does not
   set it. The "Satellites" tab's "Own position" (fields, or a click on a map) keeps a fixed
-  position in the codeplug (`satellite_position:` with latitude and longitude, no altitude)
-  and shows what to enter on an OpenGD77 radio. A RadioFoundry radio gets it with the
+  position in the codeplug (`satellite_position:` with latitude, longitude, altitude_m; a map
+  click fills the altitude from the Copernicus DEM in the background) and shows what to
+  enter on an OpenGD77 radio. RadioFoundry's passes need the altitude too (no altitude, no
+  pass scan), which its debug link cannot set: enter it once under Settings > Location >
+  Fixed position. RadioFoundry has no clock command either; UTC comes from its GPS only. A RadioFoundry radio gets it with the
   satellite install as its fixed position (debug link APRS SET latitude/longitude; a source
   of GPS or Computer becomes Auto, which uses the fixed position whenever no GPS fix is
   younger than 60 s), checked by read-back. Optional; on a radio without GPS (`supports_gps`) the install
