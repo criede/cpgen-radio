@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GUI: the three tab levels (global, codeplugs, settings per codeplug) look different: filled
+  main tabs, folder tabs with an accent line, flat underlined section tabs.
 - Firmware dialog: the RadioFoundry web flasher opens in Chrome or Edge, not in a default
   browser without WebSerial; with neither installed, cpgen says how to install Chrome on
   this system.

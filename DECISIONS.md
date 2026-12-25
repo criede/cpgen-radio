@@ -10355,3 +10355,13 @@ entry that says so instead (see #11).
      the user typed stays. Owner: a radio without 20 kHz gets 25 kHz channels; no supported
      radio has 20 kHz (every backend writes 12.5 or 25 kHz), so anything wider than 12.5 kHz
      is wide.
+
+633. **Three tab levels, three visual weights.** Owner: set the tab bars of global settings,
+     codeplugs and per-codeplug settings apart so the scheme shows. Level 1 (main window):
+     filled tabs, larger font, the selected one in the accent colour and bold, painted by
+     `_TabLabelStyle(filled=True)` - a style sheet there would bypass its per-tab bold
+     ("Codeplugs") and italic ("Kanäle"). Level 2 (codeplugs): file-folder tabs with an
+     accent line on top of the selected one. Level 3 (sections of a codeplug): flat text
+     tabs, underlined in the accent colour. `_style_tab_level()` puts its style sheet on the
+     tab bar only, never on the tab widget, so it cannot cascade into the pages. All colours
+     are palette roles, for light and dark themes.

@@ -54,10 +54,10 @@ from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence
 from generation_progress_widget import ZoneProgressWidget
 
 import yaml
-from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QMimeData, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QThread, QTimer, QMimeData, QUrl, Signal
 from PySide6.QtGui import (
     QActionGroup, QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
-    QKeySequence, QPainter, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
+    QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -103,6 +103,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QStyle,
+    QStyleOptionTab,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -13406,6 +13407,7 @@ class CodeplugWidget(QScrollArea):
         )
         self.section_tabs = QTabWidget()
         _disable_tab_wheel_scroll(self.section_tabs)
+        _style_tab_level(self.section_tabs, 3)
         self.section_tabs.addTab(self.device_defaults_page, tr("Geräte-Standardwerte"))
         self.section_tabs.addTab(self.zones_container, tr("Zonen"))
         self.section_tabs.addTab(self.contacts_container, tr("Kontakte"))
@@ -14256,7 +14258,7 @@ class CodeplugsEditor(QWidget):
         # currentChanged handler toggling fonts by hand, since QTabBar::tab:selected already
         # tracks the actual selection on its own (tab add/remove/reorder, keyboard
         # navigation, ...) with no separate state to keep in sync.
-        self.tabs.setStyleSheet("QTabBar::tab:selected { font-weight: bold; }")
+        _style_tab_level(self.tabs, 2)
 
         add_btn = QPushButton(tr("+ Neuer Codeplug"))
         # Owner: "+ Neuer Codeplug soll den Neuer-Codeplug-Assistent aufrufen" - MainWindow
@@ -25019,6 +25021,37 @@ class _TabBarWheelBlocker(QObject):
         return event.type() == QEvent.Type.Wheel
 
 
+def _style_tab_level(tabs: QTabWidget, level: int) -> None:
+    """Owner: three levels of tabs - global, codeplugs, settings per codeplug - set apart so
+    the scheme shows. One visual weight per level, strongest at the top: 1 filled tabs in
+    the accent colour, larger and bold; 2 file-folder tabs with an accent line on the
+    selected one; 3 flat text tabs, underlined when selected. Colours come from the palette
+    (light and dark themes alike). The style sheet sits on the tab bar only: on the tab
+    widget it would cascade into every page and put the whole GUI under a style sheet style.
+    Level 1 is painted by _TabLabelStyle(filled=True) instead: a style sheet on that bar
+    would bypass its per-tab bold/italic labels."""
+    if level == 1:
+        bar = tabs.tabBar()
+        font = QFont(bar.font())
+        font.setPointSizeF(font.pointSizeF() + 1.5)
+        bar.setFont(font)
+        return
+    sheets = {
+        2: """
+            QTabBar::tab { padding: 4px 10px; margin-right: 1px; background: palette(window);
+                border: 1px solid palette(mid); border-top: 3px solid palette(mid); border-bottom: none; }
+            QTabBar::tab:selected { background: palette(base); border-top: 3px solid palette(highlight);
+                font-weight: bold; }
+            QTabBar::tab:hover:!selected { border-top: 3px solid palette(dark); }""",
+        3: """
+            QTabBar::tab { padding: 3px 12px; background: transparent; border: none;
+                border-bottom: 2px solid transparent; }
+            QTabBar::tab:selected { color: palette(highlight); border-bottom: 2px solid palette(highlight); }
+            QTabBar::tab:hover:!selected { border-bottom: 2px solid palette(mid); }""",
+    }
+    tabs.tabBar().setStyleSheet(sheets[level])
+
+
 def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
     """Installs a _TabBarWheelBlocker on tabs' own tab bar - parented to tabs, so its
     lifetime is tied to it without needing a separate reference kept on self."""
@@ -25104,11 +25137,52 @@ class _TabLabelStyle(QProxyStyle):
 
     def __init__(
         self, bold_labels: AbstractSet[str] = frozenset(), italic_labels: AbstractSet[str] = frozenset(),
-        *args, **kwargs,
+        *args, filled: bool = False, **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self._bold_labels = bold_labels
         self._italic_labels = italic_labels
+        # The top-level look of _style_tab_level(): filled tabs, the selected one in the
+        # accent colour and bold - painted here, since a style sheet would skip this class.
+        self._filled = filled
+
+    def _draw_filled_shape(self, option, painter) -> None:
+        palette = option.palette
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        role = (QPalette.ColorRole.Highlight if selected
+                else QPalette.ColorRole.Light if hover else QPalette.ColorRole.Button)
+        rect = QRectF(option.rect).adjusted(1.5, 2.5, -1.5, 0)
+        radius = 6.0
+        left, top, right, bottom = rect.left(), rect.top(), rect.right(), rect.bottom()
+        # Rounded on top, open at the bottom where the tab meets its page.
+        outline = QPainterPath()
+        outline.moveTo(left, bottom)
+        outline.lineTo(left, top + radius)
+        outline.arcTo(QRectF(left, top, 2 * radius, 2 * radius), 180, -90)
+        outline.lineTo(right - radius, top)
+        outline.arcTo(QRectF(right - 2 * radius, top, 2 * radius, 2 * radius), 90, -90)
+        outline.lineTo(right, bottom)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillPath(outline, palette.color(role))
+        painter.strokePath(outline, QPen(palette.color(
+            QPalette.ColorRole.Highlight if selected else QPalette.ColorRole.Mid), 1))
+        painter.restore()
+
+    def _draw_filled_label(self, option, painter, widget) -> None:
+        tab = QStyleOptionTab(option)
+        selected = bool(tab.state & QStyle.StateFlag.State_Selected)
+        if selected:
+            text_color = tab.palette.color(QPalette.ColorRole.HighlightedText)
+            for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText, QPalette.ColorRole.Text):
+                tab.palette.setColor(role, text_color)
+        font = self._styled_font(painter.font(), tab.text)
+        font.setBold(font.bold() or selected)
+        painter.save()
+        painter.setFont(font)
+        super().drawControl(QStyle.ControlElement.CE_TabBarTabLabel, tab, painter, widget)
+        painter.restore()
 
     def _styled_font(self, base_font: QFont, text: str) -> QFont:
         font = QFont(base_font)
@@ -25118,6 +25192,12 @@ class _TabLabelStyle(QProxyStyle):
 
     def drawControl(self, element, option, painter, widget=None) -> None:
         text = getattr(option, "text", "")
+        if self._filled and element == QStyle.ControlElement.CE_TabBarTabShape:
+            self._draw_filled_shape(option, painter)
+            return
+        if self._filled and element == QStyle.ControlElement.CE_TabBarTabLabel:
+            self._draw_filled_label(option, painter, widget)
+            return
         if element == QStyle.ControlElement.CE_TabBarTabLabel and (text in self._bold_labels or text in self._italic_labels):
             painter.save()
             painter.setFont(self._styled_font(painter.font(), text))
@@ -25133,6 +25213,16 @@ class _TabLabelStyle(QProxyStyle):
         # stub inconsistency between the two overloads, not a real type error here.
         result = super().sizeFromContents(contents_type, option, size, widget)  # pyright: ignore[reportArgumentType]
         text = getattr(option, "text", "")
+        if contents_type == QStyle.ContentsType.CT_TabBarTab and self._filled:
+            # Room for the padding of the filled look and for the bold the selected tab gets
+            # (any tab can be selected, so every tab reserves it).
+            base_font = widget.font() if widget is not None else QFont()
+            styled = self._styled_font(base_font, text)
+            styled.setBold(True)
+            extra = QFontMetrics(styled).horizontalAdvance(text) - QFontMetrics(base_font).horizontalAdvance(text)
+            result.setWidth(result.width() + max(extra, 0) + 16)
+            result.setHeight(result.height() + 6)
+            return result
         if contents_type == QStyle.ContentsType.CT_TabBarTab and (text in self._bold_labels or text in self._italic_labels):
             # sizeFromContents() itself is never told about drawControl()'s own font
             # override above, so the tab bar reserves only the plain-font width for this
@@ -26765,9 +26855,10 @@ class MainWindow(QMainWindow):
         # every tab label silently reverting to the default style) - keeping it on self
         # instead ties its lifetime to MainWindow's own.
         self._tab_bar_style = _TabLabelStyle(
-            bold_labels={tr("Codeplugs")}, italic_labels={tr("Kanäle (Quellenvergleich)")}
+            bold_labels={tr("Codeplugs")}, italic_labels={tr("Kanäle (Quellenvergleich)")}, filled=True,
         )
         tabs.tabBar().setStyle(self._tab_bar_style)
+        _style_tab_level(tabs, 1)
 
         # No top status bar any more - live capacity stats used to be recomputed in the
         # background on every config change (a full BrandMeister/RepeaterBook/geocoding
