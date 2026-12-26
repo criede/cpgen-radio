@@ -10496,3 +10496,11 @@ entry that says so instead (see #11).
      also take mode C4FM (owner: "c4FM-Kanäle auch manuell eintragbar machen"); like a C4FM
      repeater it gives a channel only on a radio with C4FM (RadioFoundry), without CTCSS or
      bandwidth choice in the dialog.
+
+647. The All-DOK log says that a pending cell is only checked, not computed in full (owner:
+     "in jeder Zelle ist mindestens ein solches Relais übrig - diesen Umstand im Log
+     klarstellen"). "953 of 953 OV cells to compute" read as days of work again. The start
+     line names the shipped list's date and sources, and which repeaters are computed
+     instead (sources it is not built from, new or changed ones); the progress and final
+     lines count verdicts from the list and computed ones, and the end gives
+     `unshipped_summary()` per source - the same text the codeplug pass logs.

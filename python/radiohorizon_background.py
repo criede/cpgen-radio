@@ -749,8 +749,23 @@ def _run_all_doks_pass(
         if cancel.is_set():
             return
         repeaters.extend(repeaters_module.cached_country_repeaters(country, sources))
-    log(f"All DOKs: {len(pending)} of {len(jobs)} OV cell(s) to compute, "
+    log(f"All DOKs: {len(pending)} of {len(jobs)} OV cell(s) to check, "
         f"{len(repeaters)} repeaters from {len(countries)} countries.")
+    # Owner: "953 of 953 to compute" read as every cell computed again in full - say that
+    # only the repeaters the shipped list does not know are computed (DECISIONS #647).
+    shipped_names = sorted(
+        source.label for source in sources if source.key in dok_reachability.shipped_sources()
+    )
+    other_names = sorted(
+        source.label for source in sources if source.key not in dok_reachability.shipped_sources()
+    )
+    log(f"All DOKs: per cell the shipped DOK list (as of {dok_reachability.shipped_built()}, sources "
+        f"{', '.join(shipped_names) or '-'}) decides every repeater it knows; only the others are "
+        f"computed - repeaters of {', '.join(other_names) or 'no other source'}, and repeaters new or "
+        "changed since the list was built. A cell is checked as long as at least one of its "
+        "candidates is not in the list.")
+    shipped_total = 0
+    unshipped: list[Any] = []
     elevations = copernicus_dem.CopernicusDem(cpgen_config.copernicus_dem_config())
     quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
     due = radiohorizon_zones._time_gated()
@@ -760,7 +775,7 @@ def _run_all_doks_pass(
             return
         report(state="running", message=label, zone=unit[0], zones_done=position - 1, zones_total=len(pending))
         try:
-            dok_reachability.compute_cell(
+            result = dok_reachability.compute_cell(
                 members, cell, repeaters, assumptions, quality, elevations, cpgen_config.cache_dir,
                 use_shipped=True, progress=lambda message: log(f"BACKGROUND | {message}"),
                 cancel_event=cancel,
@@ -771,10 +786,17 @@ def _run_all_doks_pass(
             log(f"All DOKs: {unit[0]} skipped ({type(exc).__name__}: {exc}).", "WARNING")
             continue
         mark_units({unit})
+        shipped_total += result.shipped_verdict_count
+        unshipped.extend(result.unshipped_repeaters)
         if due():
-            log(f"All DOKs: {position}/{len(pending)} OV cell(s) computed.")
+            log(f"All DOKs: {position}/{len(pending)} OV cell(s) checked; repeater verdicts so far "
+                f"{shipped_total} from the shipped list, {len(unshipped)} computed.")
     report(state="running", message=label, zone="", zones_done=len(pending), zones_total=len(pending))
-    log(f"All DOKs: {len(pending)} OV cell(s) computed.")
+    log(f"All DOKs: {len(pending)} OV cell(s) checked; repeater verdicts {shipped_total} from the "
+        f"shipped list, {len(unshipped)} computed.")
+    summary = radiohorizon_zones.unshipped_summary(unshipped)
+    if summary is not None:
+        log(f"All DOKs: {i18n.render(summary, translate=i18n.english)}")
 
 
 def _run_main_pass(
