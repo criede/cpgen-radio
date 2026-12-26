@@ -159,7 +159,7 @@ DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$~!"
 # Every modulation a device model can declare in its own `modes` set. Spelled exactly like
 # repeaters.Repeater.modes ("D-Star", not "DSTAR") because _build_channels() intersects the
 # two directly - a differently spelled name would silently never match any repeater.
-DEVICE_MODULATIONS = frozenset({"FM", "DMR", "C4FM", "D-Star"})
+DEVICE_MODULATIONS = frozenset({"FM", "DMR", "C4FM", "D-Star", "P25", "NXDN"})
 # Every model shipped so far (AnyTone, OpenGD77, Hytera) is an analog-FM/DMR radio.
 DEFAULT_DEVICE_MODES = frozenset({"FM", "DMR"})
 

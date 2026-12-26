@@ -55,6 +55,7 @@ from datetime import datetime
 from pathlib import Path
 
 import radiofoundry
+from radiofoundry import plan_kinds
 import radiofoundry_image as rfimage
 
 Progress = Callable[[int, int, str], None]
@@ -1183,7 +1184,7 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
              radiofoundry: bool = False, mk22: bool = False, boot_melody: bytes | None = None) -> TransferResult:
     """Back up, encode, write. `boot_melody` (OpenGD77, opengd77_boot_melody()) goes into the
     custom data area in the same write, so one save-and-reboot covers both. RadioFoundry (`radiofoundry`): the codeplug settings area is
-    read and backed up too; `plan` (radiofoundry.transfer_plan()) adds the C4FM tags and
+    read and backed up too; `plan` (radiofoundry.transfer_plan()) adds the channel tags and
     roaming sites to the image, and after the write the debug link sets the zones' roaming
     flags and the APRS send-via and reads the radio's APRS frequency; the radio settings
     before it are saved with the backup (settings_path()). The YAML is encoded before anything
@@ -1199,10 +1200,10 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         except (RadioFoundryCpsError, OSError):
             raw_position = None
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
-    ysf = {str(entry["name"]): bool(entry.get("tx")) for entry in plan.get("ysf") or []} if plan else None
+    kinds = plan_kinds(plan)
 
     def encode(base: bytearray) -> bytearray:
-        image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), ysf,
+        image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), kinds,
                                str((plan or {}).get("ysf_callsign") or ""))
         if boot_melody:
             start, end = OPENGD77_CUSTOM_DATA

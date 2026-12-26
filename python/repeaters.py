@@ -145,6 +145,7 @@ CHANNEL_LABEL_ABBREVIATIONS = {
     "ircDDB": "IRC",
     "D-Star": "DS",
     "C4FM": "C4",
+    "NXDN": "NX",
 }
 
 # Labels written short in every channel name, not only when the full one does not fit -

@@ -41,6 +41,13 @@ other tool see a receive-only DMR channel, as the firmware intends); TRANSFER_FI
 the C4FM channels, and cpgen's transfer writes the tags (radiofoundry_image.encode()). DG-ID
 0 both ways (send 00, hear all): no source gives a repeater's DG-ID. A board whose air
 interface can't run YSF parks such a channel (channel-modes.md 6).
+P25 and NXDN conventional (kinds 2 and 4, p25-codeplug.md 2, nxdn-codeplug.md 2) go the
+same way, for every repeater a source lists with the mode. No source gives a NAC, RAN or
+NXDN rate, so both take what the Codeplug Editor gives a new channel of the kind (mode_p25.js
+/ mode_nxdn.js newParams): P25 NAC 293 both ways, normal squelch; NXDN 9600 bit/s, every RAN
+received, RAN 1 sent, RAN squelch. The YAML leaves `settings` out (a missing key is the new
+channel's default, qdmr-yaml.md 3.7) and the tag's parameter block is zeroed, which the
+firmware reads as the same. Talk target: the stand-in's contact is none, so talk group 1.
 APRS over DMR exists, but send-via and destination are radio settings, not in the codeplug -
 so dmr_aprs stays False (no APRS-via-talkgroup channels); cpgen's transfer sets both
 (aprs_via, the BrandMeister APRS talkgroup) over the debug link. FM APRS is in the codeplug (positioning).
@@ -73,10 +80,12 @@ from codeplug import Codeplug, is_roaming_channel, is_swl_callsign
 CODEPLUG_FILENAME = "radiofoundry-codeplug.yaml"
 README_FILENAME = "README.md"
 # What only cpgen's own transfer writes (module docstring): the zones' roaming flags, the
-# roaming sites, the C4FM channels and the YSF callsign.
+# roaming sites, the channels of a kind (C4FM, P25, NXDN) and the YSF callsign.
 TRANSFER_FILENAME = "radiofoundry-transfer.json"
 # ysf-codeplug.md 1: the YSF callsign, 10 characters of 0-9, A-Z, "-" and "/".
 YSF_CALLSIGN_LENGTH = 10
+# cpgen's mode -> the kind's short name (channel-modes.md 4), for the YAML and the transfer.
+KIND_NAMES = {"C4FM": "YSF", "P25": "P25", "NXDN": "NXDN"}
 
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
@@ -104,9 +113,9 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # The board's openfw_eeprom (physical flash address of the codeplug image), None = no
     # board in the RadioFoundry source yet, so nothing to program over the cable.
     cps_offset: int | None = 0
-    # C4FM (YSF) on top of OpenGD77's FM/DMR (module docstring), by default since full DOK
-    # zones are cut instead of refused (DECISIONS #603).
-    modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM"})
+    # C4FM (YSF), P25 and NXDN on top of OpenGD77's FM/DMR (module docstring); C4FM by
+    # default since full DOK zones are cut instead of refused (DECISIONS #603).
+    modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM", "P25", "NXDN"})
     # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
     aprs_send_via: bool = True
     # TLE records the radio's satellite store holds (docs/spec/satellite.md 6: capacity 10),
@@ -242,10 +251,9 @@ def _notes(codeplug: Codeplug) -> str:
         "zones and the FM APRS configuration. Not included: scan lists - RadioFoundry scans a "
         "zone itself. Only cpgen's own transfer (Actions tab) writes, from "
         f"`{TRANSFER_FILENAME}`: the roaming zones and the APRS send-via (the radio keeps both in "
-        "its settings) and the C4FM channels (in the editor they are receive-only DMR channels, "
-        "the firmware's stand-in). After an editor import, switch roaming on per zone on the radio "
-        "(Tools > Roaming), set APRS Send via there (Tools > APRS) and set C4FM channels with the "
-        "channel editor's Mode row.\n"
+        "its settings). The C4FM, P25 and NXDN channels come with the editor's own block, so the "
+        "editor imports them with their mode. After an editor import, switch roaming on per zone "
+        "on the radio (Tools > Roaming) and set APRS Send via there (Tools > APRS).\n"
     )
 
 
@@ -260,8 +268,9 @@ def ysf_callsign(callsign: str) -> str:
 def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str, aprs_via: str = "rf") -> dict:
     """TRANSFER_FILENAME's content: every zone in image order (the flags follow the zone
     index) with its roaming flag; the channel names that get the Roaming flag (a zone is a
-    roaming zone only with a roaming channel among the members the radio keeps); the C4FM
-    channels with whether they may transmit; the YSF callsign; the APRS send-via with the
+    roaming zone only with a roaming channel among the members the radio keeps); the
+    channels of a kind (C4FM, P25, NXDN) with the kind and whether they may transmit; the YSF
+    callsign; the APRS send-via with the
     BrandMeister APRS talkgroup as DMR destination (None: the radio keeps its own)."""
     zones, sites = [], []
     for zone in codeplug.zones:
@@ -270,23 +279,37 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str,
         zones.append({"name": zone.name, "roaming": roaming})
         if roaming:
             sites.extend(channel.name for channel in members if channel.name not in sites)
-    ysf = [{"name": channel.name, "tx": not channel.listen_only} for channel in codeplug.channels
-           if channel.mode == "C4FM"]
+    kinds = [{"name": channel.name, "mode": KIND_NAMES[channel.mode], "tx": not channel.listen_only}
+             for channel in codeplug.channels if channel.mode in KIND_NAMES]
     aprs = {"via": aprs_via, "dmr_destination": codeplug.aprs_network_talkgroups.get(APRS_DMR_NETWORK)}
-    return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign), "aprs": aprs}
+    return {"zones": zones, "sites": sites, "kinds": kinds, "ysf_callsign": ysf_callsign(callsign),
+            "aprs": aprs}
+
+
+def plan_kinds(plan: dict | None) -> dict[str, tuple[str, bool]] | None:
+    """Channel name -> (kind short name, may transmit) from a transfer plan; a plan written
+    before P25/NXDN lists its C4FM channels under "ysf", each a YSF channel."""
+    if not plan:
+        return None
+    entries = plan.get("kinds")
+    if entries is None:
+        entries = [{**entry, "mode": "YSF"} for entry in plan.get("ysf") or []]
+    return {str(entry["name"]): (str(entry["mode"]), bool(entry.get("tx"))) for entry in entries}
 
 
 def _add_mode_blocks(document: dict, plan: dict) -> None:
-    """The RadioFoundry editor's own YAML block (qdmr-yaml.md 3.7): a C4FM channel's kind and
-    whether it may transmit, and the YSF callsign. Without it the editor imported a C4FM
+    """The RadioFoundry editor's own YAML block (qdmr-yaml.md 3.7): a C4FM, P25 or NXDN
+    channel's kind and whether it may transmit, and the YSF callsign. Without it the editor imported a C4FM
     channel as what qdmr sees, the receive-only DMR stand-in (owner: "rxonly ist quatsch, ich
     will senden"); the cable transfer sets the same through the channel tags. DG-IDs and
-    DN/VW are left out: the kind's defaults, as the tags carry them."""
-    tx = {entry["name"]: entry["tx"] for entry in plan["ysf"]}
+    DN/VW, NACs, RANs and the NXDN rate are left out: the kind's defaults for a new channel,
+    as the zeroed tags carry them."""
+    kinds = plan_kinds(plan) or {}
     for entry in document.get("channels", []):
         for channel in entry.values():
-            if channel.get("name") in tx:
-                channel["radioFoundry"] = {"mode": "YSF", "transmit": tx[channel["name"]]}
+            if channel.get("name") in kinds:
+                mode, transmit = kinds[channel["name"]]
+                channel["radioFoundry"] = {"mode": mode, "transmit": transmit}
     if plan["ysf_callsign"]:
         document["radioFoundry"] = {"modeSettings": {"YSF": {"callsign": plan["ysf_callsign"]}}}
 

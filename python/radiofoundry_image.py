@@ -51,10 +51,15 @@ SETTINGS_AREA = (0x0E000, 0x0F000)
 KV_MAGIC = b"RFKV"
 KV_VERSION = 1
 KV_HEADER = 16
-# channel-modes.md 2-3, ysf-codeplug.md: channel n's tag key, kind 103 (YSF) and its
+# channel-modes.md 2-4, ysf-codeplug.md: channel n's tag key, kind 103 (YSF) and its
 # radio-wide record's key; tag flag bit 0 = transmit allowed.
 KV_CHANNEL_TAGS = (0x0400, 0x07FF)
 KIND_YSF = 103
+# Each kind cpgen writes: (kind id, zeroed parameter block). Zeroed is the kind's default:
+# YSF DG-ID 0 both ways, DN (ysf-codeplug.md); P25 normal squelch, NAC 0x293 both ways
+# (p25-codeplug.md 2); NXDN 9600 bit/s, RAN squelch, every RAN received, RAN 1 sent
+# (nxdn-codeplug.md 2) - what the Codeplug Editor gives a new channel of the kind.
+KIND_TAGS = {"YSF": (KIND_YSF, bytes(3)), "P25": (2, bytes(5)), "NXDN": (4, bytes(3))}
 KV_YSF_RECORD = 0x0A00 + KIND_YSF
 TAG_NO_SYSTEM = 0xFF
 TAG_TX = 0x01
@@ -278,14 +283,14 @@ def _aprs_symbol(icon: str) -> tuple[int, int] | None:
 
 
 def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0,
-           roaming_sites: Collection[str] = (), ysf: Mapping[str, bool] | None = None,
+           roaming_sites: Collection[str] = (), kinds: Mapping[str, tuple[str, bool]] | None = None,
            ysf_callsign: str = "") -> bytearray:
     """`base` (the radio's image as read) with cpgen's records from the qdmr `document`.
     `aprs_frequency_hz`: the band plan's APRS frequency for the APRS record (0 = none, the
     radio keeps its own region). RadioFoundry only (radiofoundry.transfer_plan()):
-    `roaming_sites` are the channel names that get the Roaming flag (0x26 bit 0); `ysf`, the
-    C4FM channels by name (value: may transmit), also means the settings area is written:
-    their tags, no other channel tag, and the YSF callsign."""
+    `roaming_sites` are the channel names that get the Roaming flag (0x26 bit 0); `kinds`, the
+    channels of a kind by name (value: KIND_TAGS key, may transmit), also means the settings
+    area is written: their tags, no other channel tag, and the YSF callsign."""
     image = bytearray(base)
     if len(image) < IMAGE_SIZE:
         image.extend(b"\xff" * (IMAGE_SIZE - len(image)))
@@ -335,12 +340,16 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
             record[0x22:0x24] = _tone_word(body.get("txTone")).to_bytes(2, "little")
         record[0x33] = flag4
         record[0x26] |= 0x01 if body.get("name") in roaming_sites else 0
-        if ysf is not None and body.get("name") in ysf:
+        if kinds is not None and body.get("name") in kinds:
             # The safe stand-in (channel-modes.md 2.3): receive-only DMR, then the live tag.
+            mode, transmit = kinds[body["name"]]
+            if mode not in KIND_TAGS:
+                raise RadioFoundryImageError(f"channel {body.get('name')!r}: unknown kind {mode!r}")
+            kind, block = KIND_TAGS[mode]
             record[0x18], record[0x33] = 1, record[0x33] | 0x04
             tags[KV_CHANNEL_TAGS[0] + number - 1] = (
-                bytes([KIND_YSF, TAG_NO_SYSTEM]) + name_check(bytes(record[0:16])).to_bytes(2, "little")
-                + bytes([TAG_TX if ysf[body["name"]] else 0]) + bytes(3))  # DG-ID 0 both ways, DN
+                bytes([kind, TAG_NO_SYSTEM]) + name_check(bytes(record[0:16])).to_bytes(2, "little")
+                + bytes([TAG_TX if transmit else 0]) + block)
         record[0x2D] = aprs_ids.get(str(body.get("aprs", "")), 0)
         bitmap, address = channel_address(number)
         image[address:address + CHANNEL_SIZE] = record
@@ -426,7 +435,7 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
 
     # LUCZ (7.3.10): each zone and All Channels stay on the channel they were on, by name.
     put_last_used(image, last_used(base))
-    if ysf is not None:
+    if kinds is not None:
         _set_settings_area(image, tags, ysf_callsign)
     return image
 

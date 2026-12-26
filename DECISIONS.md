@@ -10798,3 +10798,24 @@ entry that says so instead (see #11).
      custom build goes to the web installer instead of losing features. (7) A first
      install needs the stock file, codec, bootloader key, backup and codeplug conversion,
      which the web installer does and cpgen would have to keep in step.
+
+675. **RadioFoundry codeplugs get P25 and NXDN channels (owner, 2026-12-26: "bau auf
+     radiofoundry kanäle für alle unterstützten Modulationen, soweit sie in den Quellen
+     stehen").** RadioFoundry's kind registry (channel-modes.md 4) has, besides FM and DMR,
+     YSF (103), P25 conventional (2), P25 trunked (3), NXDN conventional (4), DMR Tier III
+     (1) and DMR AES (5). Repeater sources list P25 and NXDN (RepeaterBook, HearHam,
+     przemienniki.net, UK Repeater, SRAL); no source lists trunked systems, Tier III or
+     AES, and RadioFoundry has no M17 or D-Star kind, so only P25 and NXDN are added
+     (`DEVICE_MODULATIONS`, `RadioFoundryModel.modes`). They are stored like C4FM (#603,
+     #668): the open-firmware record as the safe stand-in (receive-only DMR, contact none =
+     talk group 1, `opengd77.STAND_IN_MODES`), the YAML block `radioFoundry: {mode,
+     transmit}` for an editor import, and a channel tag in cpgen's transfer
+     (`radiofoundry_image.KIND_TAGS`). No source gives a NAC, RAN or NXDN rate, so nothing
+     is guessed: the YAML leaves `settings` out and the tag's parameter block is zeroed,
+     both of which the editor and the firmware read as a new channel of the kind (P25: NAC
+     0x293 both ways, normal squelch; NXDN: 9600 bit/s, every RAN received, RAN 1 sent,
+     RAN squelch; p25-codeplug.md 2, nxdn-codeplug.md 2, `mode_p25.js`/`mode_nxdn.js`
+     `newParams`). The transfer file's list is now `kinds` with each entry's kind; a file
+     written before lists its C4FM channels under `ysf`, read as YSF
+     (`radiofoundry.plan_kinds()`). No NXDN unit ID is written: the radio uses its DMR ID
+     where it fits 16 bits, else 1.

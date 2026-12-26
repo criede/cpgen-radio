@@ -58,6 +58,15 @@ codeplug first, then "Open File" with the YAML, check and write.
   import keeps C4FM too. Both carry the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
   repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
   geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
+- P25 and NXDN: the same way, a channel for every repeater a source lists with the mode
+  (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), with `mode: P25` or
+  `mode: NXDN` in the YAML and the matching channel tag in cpgen's transfer. No source
+  gives a NAC, RAN or NXDN rate, so the channel gets what the
+  [RadioFoundry](https://radiofoundry.org) editor gives a new one: P25 NAC 293 both ways;
+  NXDN 9600 bit/s, every RAN received, RAN 1 sent. The talk target is talk group 1. Change
+  them in the radio's channel editor where a repeater uses others (an MMDVM hotspot or
+  repeater often runs NXDN at 4800 bit/s). The NXDN unit ID is the radio's DMR ID where it
+  fits (up to 65519), else 1; set the NXDN ID from radioid.net on the radio.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
 - No CSV files: [RadioFoundry](https://radiofoundry.org)'s own CSV columns are not documented and its import removes
