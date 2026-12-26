@@ -5115,7 +5115,12 @@ def _build_call_aprs_channels(
     for the digital calling channels - the FM ones were always in every codeplug."""
     device_bands = set(getattr(model, "bands", ())) or None
     channels = []
+    compact = getattr(model, "compact_names", False)
     for label, band, frequency, wide_band, mode in plan:
+        if compact and mode == "FM":
+            # VR-N76: FM only and 10 characters - the mode prefix said nothing and cut the
+            # name ("FMW CAL500"); it stays "CALL 2M500".
+            label = label.removeprefix(bandplan_module.CALL_MODE_PREFIX)
         if device_bands and band not in device_bands:
             continue
         if mode not in model.modes or (modes and mode not in modes):

@@ -50,7 +50,11 @@ _FIELDS = ("band_edges", "call", "dv_call", "aprs", "repeater_shifts")
 
 # Fixed channel labels (the generated simplex "repeater" callsign) - stable across band
 # plans, so codeplug.is_synthetic_aprs_channel() and opengd77.py can recognize them.
-CALL_LABELS = {"2m": "CALL 2M", "70cm": "CALL 70CM"}
+# The FM calling channels run 25 kHz wide (call_plan()); owner: named after their mode like
+# the digital ones, with W(ide)/N(arrow) after "FM" - "FMW CALL 2M".
+CALL_WIDE_BAND = True
+CALL_MODE_PREFIX = f"FM{'W' if CALL_WIDE_BAND else 'N'} "
+CALL_LABELS = {band: f"{CALL_MODE_PREFIX}CALL {band.upper()}" for band in ("2m", "70cm")}
 APRS_LABELS = {"2m": "APRS 2M", "70cm": "APRS 70CM"}
 # The IARU Region 1 digital-voice calling frequency is one channel for every digital mode
 # (owner: "gibt es eine simplex c4fm anruffrequenz? ... dito Dmr?"): one channel per mode
@@ -103,7 +107,7 @@ class Bandplan:
 
     def call_plan(self) -> list[tuple[str, str, float, bool, str]]:
         """(label, band, MHz, wide_band, mode) per known FM calling frequency - run 25 kHz wide."""
-        return [(CALL_LABELS[band], band, mhz, True, "FM") for band, mhz in self.call.items() if band in CALL_LABELS]
+        return [(CALL_LABELS[band], band, mhz, CALL_WIDE_BAND, "FM") for band, mhz in self.call.items() if band in CALL_LABELS]
 
     def dv_call_plan(self) -> list[tuple[str, str, float, bool, str]]:
         """(label, band, MHz, wide_band, mode) per digital-voice calling frequency and mode."""

@@ -10746,3 +10746,10 @@ entry that says so instead (see #11).
      build), and `check_board()` refuses any other name, and a firmware that names none,
      before anything is read or written. Checked live: the GD-88 reports "GD-88", the RT3S
      "MD-UV380"; each was refused for the other's model.
+
+671. **FM calling channels are named "FMW CALL 2M" (owner: "die FM Call Frequenz im Codeplug
+     analog zu c4fm und dmr mit fm bezeichnen. ist das wide oder narrow? entsprechende FMW
+     oder FMN").** They run 25 kHz wide (`call_plan()`), so the prefix is "FMW";
+     `bandplan.CALL_MODE_PREFIX` follows `CALL_WIDE_BAND`, so the name can't disagree with
+     the bandwidth. A radio with `compact_names` (VR-N76: FM only, 10 characters) drops the
+     prefix: it said nothing there and cut the name to "FMW CAL500".

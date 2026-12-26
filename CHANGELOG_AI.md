@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The FM calling channels are named after their mode and width like the digital ones: "FMW CALL 2M" and "FMW CALL 70CM" (25 kHz wide). The VR-N76 keeps "CALL 2M500" (FM only, 10 characters).
+
 ## v0.0.41 (2026-12-26)
 
 - RadioFoundry: backup, install, restore and satellites first check that the connected radio is the codeplug's model (the board name the radio reports); another radio is refused before anything is read or written.
