@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background status: "Hintergrund fertig" when everything is computed and every codeplug
+  is current, "Hintergrund: erzeuge `<codeplug>`" while it generates one, "wartet" while
+  foreground work runs, "ruht" before anything was started.
 - A manual generation no longer waits minutes for a background codeplug that is drawing
   its PDF; the wait message names that codeplug.
 - OpenGD77 CPS download button: the tooltip says what the CPS is still needed for

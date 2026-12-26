@@ -356,7 +356,30 @@ class _BackgroundStatusBar(QStackedWidget):
             ))
             self.setCurrentWidget(self.idle_label)
             return
-        if state in ("idle", "done"):
+        # Owner: "unterscheiden zwischen warten und fertig" - and a codeplug the background
+        # generator writes (after the planner is done) showed as "ruht" while a manual
+        # generation waited for it.
+        generator = _BACKGROUND_GENERATOR
+        running = generator.running_name() if generator is not None else ""
+        if state == "done" and running:
+            self.idle_label.setText(tr("Hintergrund: erzeuge {name}").format(name=running))
+            self.idle_label.setToolTip(tr(
+                "Die Radiohorizont-Vorberechnung ist fertig; jetzt erzeugt der Hintergrund einen "
+                "Codeplug nach dem anderen ({name}), damit Anzeige und Generierung sie fertig "
+                "vorfinden. Eine Generierung von Hand hält das an."
+            ).format(name=running))
+            self.setCurrentWidget(self.idle_label)
+            return
+        if state == "done":
+            self.idle_label.setText(tr("Hintergrund fertig"))
+            self.idle_label.setToolTip(tr(
+                "Hintergrund fertig: Alle Zonen der geladenen Konfiguration sind berechnet und "
+                "alle Codeplugs auf dem Stand der gespeicherten Konfiguration. Nach dem Speichern "
+                "einer Änderung startet die Hintergrundberechnung von selbst wieder."
+            ))
+            self.setCurrentWidget(self.idle_label)
+            return
+        if state == "idle":
             self.idle_label.setText(tr("Hintergrund ruht"))
             self.idle_label.setToolTip(tr(
                 "Hintergrund ruht: Es steht keine Berechnung an - alle Zonen der geladenen "
