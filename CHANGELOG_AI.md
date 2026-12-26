@@ -10,11 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Fixed: repeaters sharing a mast could be shown kilometres away on the map.** Their markers
+are now placed again from the real position after every zoom (DECISIONS #684).
+
 **Tidier interface.** Sections are cards with bold titles, input fields are as wide as their
 content, margins are the same on every page, and the toolbar has two rows with one highlighted
 main button. Colors follow the system's light or dark theme, so hints, warnings and conflict
 rows stay readable in the dark one. A codeplug section using the global settings is marked
-"(global)". The source comparison no longer shows huge, seemingly empty rows (DECISIONS #683).
+"(same as global)". The source comparison no longer shows huge, seemingly empty rows (DECISIONS #683).
 
 - The generation window shows the steps after the last zone (building channels and zones, looking up contacts) as running, instead of standing on "57/57 100 %".
 - Generation progress bars all have the same height (styled and native Windows bars were mixed).

@@ -10900,7 +10900,14 @@ entry that says so instead (see #11).
      the few widgets concerned are styled. Measured: window build and tab switch as before,
      and the collected config is identical. The toolbar has two rows (actions, background
      work) and one accent button. A codeplug section that follows the global settings is now
-     marked " (global)" with a tooltip instead of the long " (globale Einstellungen
+     marked " (wie global)" with a tooltip instead of the long " (globale Einstellungen
      übernommen)", which pushed tabs out of the window. The source comparison caps the
      frequency, mode and source columns: one repeater with many frequencies had made a row
      taller than the window, seen as an empty red box.
+
+684. **Spread markers are laid out again after every zoom, from the true position.** Repeaters
+     on one mast are drawn as a small ring measured in pixels. It was computed once, while the
+     map could still be at a low zoom because its container had no final size; a pixel ring
+     then meant kilometres, and after the map refitted, the repeaters stayed there (seen in a
+     README screenshot: `DB0ZB-2FM` outside its zone). Each entry keeps its real position in
+     `site`, and the ring is recomputed on `zoomend`, before the labels are placed.

@@ -998,7 +998,7 @@ an RX group list per row; a real DoC for the VR-N76 before marking it declared.
   mode only. Enabling shows the notice above and needs a confirmation. Off: the tabs are hidden
   and generation ignores the lists, which stay saved.
 - [ ] Config: global `business_radio: {enabled: false, frequencies: [...]}`, per codeplug an
-  override like `zones` (OverridableSection, tab suffix "(global)"). Written only
+  override like `zones` (OverridableSection, tab suffix "(wie global)"). Written only
   through `config_tools` and `config_store`. Never through MCP (owner 2026-12-25,
   unchangeable, DECISIONS #627): every MCP proposal touching it is refused.
 - [x] Tabs "Betriebsfunk (global)" and "Betriebsfunk" in the codeplug, visible only while

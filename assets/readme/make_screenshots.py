@@ -1,6 +1,6 @@
 """Regenerates the GUI screenshots in assets/readme/ (gui-*.de.png, gui-*.en.png).
 
-    python assets/readme/make_screenshots.py WORKDIR [--lang de en] [--out DIR]
+    python assets/readme/make_screenshots.py WORKDIR [--lang de en] [--out DIR] [--only STEP ...]
 
 Why a sandbox: MainWindow loads/saves the config through recent_files in the user's own
 settings file and writes window state there too - a tour run against the real home
@@ -96,7 +96,7 @@ def prepare(work: Path, lang: str) -> None:
         encoding="utf-8")
 
 
-def tour(work: Path, lang: str, out: Path, x: int) -> None:
+def tour(work: Path, lang: str, out: Path, x: int, only: list[str]) -> None:
     home = work / f"home-{lang}"
     for key, value in {"USERPROFILE": home, "HOME": home, "APPDATA": home / "AppData" / "Roaming",
                        "LOCALAPPDATA": home / "AppData" / "Local"}.items():
@@ -178,10 +178,10 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
                 parent, n = parent.parentWidget(), n + 1
             return n
 
-        # Main tabs first: a codeplug's own tab widget also has a "Zonen" tab.
+        # Main tabs first, with every label: a codeplug's own tab widget also has a "Zonen" tab.
         all_tabs = sorted(w.findChildren(QTabWidget), key=depth)
-        for label in labels:
-            for tabs in all_tabs:
+        for tabs in all_tabs:
+            for label in labels:
                 for i in range(tabs.count()):
                     if tabs.tabText(i) == tr(label):
                         tabs.setCurrentIndex(i)
@@ -225,7 +225,7 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
     def geo_dialog(nxt) -> None:
         main_tab("Zonen (global)", "Zonen")
         app.processEvents()
-        grab_modal_when_open("gui-geo-zone-dialog", 5)
+        grab_modal_when_open("gui-geo-zone-dialog", 10)
         editor = [e for e in w.findChildren(config_gui.GeoZonesEditor) if e.isVisible()][0]
         editor.table.setCurrentCell(0, 0)
         editor._edit()
@@ -274,7 +274,7 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
             grab(dialog, "gui-codeplug-viewer")
             if dialog is not None:
                 dialog.close()
-        when(lambda: finished_dialog() is not None, go, settle=3, timeout=600, what="generation")
+        when(lambda: finished_dialog() is not None, go, settle=10, timeout=600, what="generation")  # large map: many tiles
         click("▶ Alle Codeplugs generieren")
         nxt()
 
@@ -301,11 +301,13 @@ def tour(work: Path, lang: str, out: Path, x: int) -> None:
 
     kept: list = []
     steps = [codeplug_map, geo_dialog, dok_picker, wizard, generate, ai_integration]
+    if only:
+        steps = [step for step in steps if step.__name__ in only]
 
     def run(i: int = 0) -> None:
         if i >= len(steps):
             log("done")
-            app.quit()
+            after(2, app.quit)  # quitting right after closing a map dialog crashed Chromium
             return
         log("step", steps[i].__name__)
         try:
@@ -325,13 +327,15 @@ def main() -> None:
     parser.add_argument("workdir", type=Path)
     parser.add_argument("--lang", nargs="+", default=["de", "en"])
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--only", nargs="*", default=[], metavar="STEP",
+                        help="only these steps: codeplug_map geo_dialog dok_picker wizard generate ai_integration")
     parser.add_argument("--tour", help=argparse.SUPPRESS)
     parser.add_argument("--x", type=int, default=20, help=argparse.SUPPRESS)
     args = parser.parse_args()
     work = args.workdir.resolve()
     out = args.out.resolve()
     if args.tour:
-        tour(work, args.tour, out, args.x)
+        tour(work, args.tour, out, args.x, args.only)
         return
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -342,7 +346,7 @@ def main() -> None:
         # One process per language, side by side: the i18n catalog and Qt translators are
         # process-wide.
         runs.append(subprocess.Popen([sys.executable, __file__, str(work), "--tour", lang, "--out", str(out),
-                                      "--x", str(20 + 60 * index)]))
+                                      "--x", str(20 + 60 * index), "--only", *args.only]))
     for run, lang in zip(runs, args.lang):
         if run.wait() != 0:
             raise SystemExit(f"tour {lang} failed")

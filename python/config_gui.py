@@ -1834,17 +1834,20 @@ def _build_map_html(
   // label anchors to its own marker's final, separated position rather than the original
   // shared spot. Grouped by rounded lat/lon (~1m precision) rather than exact equality -
   // still tight enough to never merge two genuinely distinct nearby repeaters.
+  // Runs again after every zoom, always from the true position kept in `site`: the ring is
+  // in pixels, so one laid out before the map had its final size (a low zoom) put the
+  // repeaters kilometres off their mast once it was zoomed in (DECISIONS #684).
   function declutterCoincidentMarkers(entries) {{
     var groups = {{}};
     entries.forEach(function(entry) {{
-      var latlng = entry.marker.getLatLng();
+      var latlng = entry.site = entry.site || entry.marker.getLatLng();
       var key = latlng.lat.toFixed(5) + ',' + latlng.lng.toFixed(5);
       (groups[key] = groups[key] || []).push(entry);
     }});
     Object.keys(groups).forEach(function(key) {{
       var group = groups[key];
       if (group.length < 2) {{ return; }}
-      var center = map.latLngToLayerPoint(group[0].marker.getLatLng());
+      var center = map.latLngToLayerPoint(group[0].site);
       var spreadRadius = 4 + 2 * group.length;
       group.forEach(function(entry, i) {{
         var angle = (2 * Math.PI * i) / group.length - Math.PI / 2;
@@ -2012,6 +2015,8 @@ def _build_map_html(
   map.whenReady(function() {{
     setTimeout(function() {{
       declutterCoincidentMarkers(allMarkerEntries);
+      // Before the labels' own handler: a label is anchored to its marker's place.
+      map.on('zoomend', function() {{ declutterCoincidentMarkers(allMarkerEntries); }});
       if (repeaterEntries.length > 0 && shouldPlaceLabels) {{
         placeRepeaterLabels(repeaterEntries);
         map.on('zoomend', function() {{ placeRepeaterLabels(repeaterEntries); }});
@@ -13886,7 +13891,7 @@ class CodeplugWidget(QScrollArea):
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
         # to look at or change its zones, not its device-defaults overrides.
         self.section_tabs.setCurrentWidget(self.zones_container)
-        # Suffix each section tab's own label with "(global)" (_label_section_tab())
+        # Suffix each section tab's own label with "(wie global)" (_label_section_tab())
         # while its OverridableSection is unchecked, so it's visible at the tab bar itself -
         # without opening a tab - whether it's using the global default or a local override.
         self._section_tab_base_labels: dict[QWidget, str] = {
@@ -13999,8 +14004,9 @@ class CodeplugWidget(QScrollArea):
 
     def _label_section_tab(self, index: int, base_label: str, *, inherited: bool) -> None:
         """Short mark in the label, the sentence in the tooltip: with it in every label only
-        three of nine tabs fitted a 1300 px window, the rest was behind scroll arrows."""
-        self.section_tabs.setTabText(index, base_label + (tr(" (global)") if inherited else ""))
+        three of nine tabs fitted a 1300 px window, the rest was behind scroll arrows. Not just
+        "(global)": that is the name of the main tab ("Zonen (global)") hints point to."""
+        self.section_tabs.setTabText(index, base_label + (tr(" (wie global)") if inherited else ""))
         self.section_tabs.setTabToolTip(index, tr(
             "Übernimmt die globalen Einstellungen. Eigene Werte für diesen Codeplug: Reiter "
             "öffnen und die eigenen Einstellungen einschalten."

@@ -3664,6 +3664,6 @@ _CATALOG_EN: dict[str, str] = {
     "Kanäle und Zonen bauen": "Building channels and zones",
     "Kontakte und Talkgroups abfragen": "Looking up contacts and talkgroups",
     "Läuft …": "Running …",
-    " (global)": " (global)",
+    " (wie global)": " (same as global)",
     "Übernimmt die globalen Einstellungen. Eigene Werte für diesen Codeplug: Reiter öffnen und die eigenen Einstellungen einschalten.": "Uses the global settings. For values of its own for this codeplug, open the tab and switch its own settings on.",
 }
