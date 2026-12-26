@@ -14,6 +14,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+# The modes a manual channel can have (the GUI's mode choice too).
+MANUAL_CHANNEL_MODES = ("FM", "DMR", "C4FM")
+
+
 class ManualChannelError(RuntimeError):
     """Raised when a "manual_channels:" entry is missing a required field or has an
     invalid value - surfaced as a clear per-entry message rather than an obscure
@@ -25,7 +29,8 @@ class ManualChannelSpec:
     """One manually-defined channel. rx_frequency/tx_frequency are from the operator's own
     radio's perspective (rx = what it receives, i.e. the repeater's output) - same
     convention as repeaters.Repeater itself; a simplex channel simply has the same value
-    for both. "mode" is "FM" (analog) or "DMR" (digital) - color_code only makes sense for
+    for both. "mode" is "FM" (analog), "DMR" or "C4FM" (digital; C4FM only gives a channel on a
+    radio with C4FM, e.g. RadioFoundry, owner request) - color_code only makes sense for
     the latter, ctcss_uplink/ctcss_downlink only for the former, but neither is enforced
     here (an unused field is just ignored downstream, same tolerance codeplug.py already
     has for a repeater missing an optional attribute)."""
@@ -81,9 +86,10 @@ class ManualChannelSpec:
                 f"manual_channels: {callsign!r} has a non-numeric 'tx_frequency' (MHz)."
             ) from exc
         mode = str(data.get("mode") or "FM").strip().upper()
-        if mode not in ("FM", "DMR"):
+        if mode not in MANUAL_CHANNEL_MODES:
             raise ManualChannelError(
-                f"manual_channels: {callsign!r} has mode {mode!r} - must be 'FM' or 'DMR'."
+                f"manual_channels: {callsign!r} has mode {mode!r} - must be one of "
+                f"{', '.join(MANUAL_CHANNEL_MODES)}."
             )
 
         def _optional_float(key: str) -> float | None:

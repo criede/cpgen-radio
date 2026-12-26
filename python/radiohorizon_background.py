@@ -704,11 +704,10 @@ def _dok_plan_info(cpgen_config: Any, jobs: "list[tuple[tuple[str, str], list[st
     sources only (dok_reachability), so a parameter set off the defaults computes every cell
     in full, and the repeaters of a source the list was not built from are computed in each
     cell. Plain data - the GUI words it."""
-    import config
     import dok_reachability
     import radiohorizon_zones
 
-    default = repr(radiohorizon_zones.coverage_assumptions(config.CpgenConfig.from_dict({}), None))
+    default = repr(radiohorizon_zones.shipped_list_assumptions())
     sets = {repr(assumptions) for _unit, _members, _cell, assumptions in jobs}
     shipped = dok_reachability.shipped_sources()
     enabled = list(cpgen_config.repeater_sources())

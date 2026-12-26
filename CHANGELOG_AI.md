@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon settings (global and per codeplug) warn when the values differ from the
+  defaults: no precomputed DOK data exists for them, so the calculation is much slower.
+- Manual channels can be C4FM (a channel only on radios with C4FM, e.g. RadioFoundry).
 - Switching between codeplugs keeps the open sub-tab (Zones, Contacts, ...).
 - A manual channel named like a channel from the databases gets a `!` in front, and the
   log says so. The manual channel dialog explains how the channel gets into zones.

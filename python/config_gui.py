@@ -1992,7 +1992,7 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
 MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]
-MANUAL_CHANNEL_MODES = ["FM", "DMR"]
+MANUAL_CHANNEL_MODES = list(manual_channels.MANUAL_CHANNEL_MODES)
 # No scan-list concept in the generated codeplug (see _refresh_models()).
 _NO_SCAN_LIST_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
 # No DMR roaming zones. RadioFoundry has them: its zone flags are set by cpgen's own transfer
@@ -6313,11 +6313,11 @@ class ManualChannelDialog(QDialog):
             self.tx_spin.setValue(self.rx_spin.value())
 
     def _on_mode_changed(self, mode: str) -> None:
-        is_dmr = mode == "DMR"
-        self.color_code_spin.setEnabled(is_dmr)
-        self.ctcss_uplink_edit.setEnabled(not is_dmr)
-        self.ctcss_downlink_edit.setEnabled(not is_dmr)
-        self.wide_band_combo.setEnabled(not is_dmr)
+        is_analog = mode == "FM"  # C4FM, like DMR, has no CTCSS or bandwidth choice here
+        self.color_code_spin.setEnabled(mode == "DMR")
+        self.ctcss_uplink_edit.setEnabled(is_analog)
+        self.ctcss_downlink_edit.setEnabled(is_analog)
+        self.wide_band_combo.setEnabled(is_analog)
 
     def _on_accept(self) -> None:
         if not self.callsign_edit.text().strip():
@@ -15162,6 +15162,8 @@ class CodeplugsEditor(QWidget):
 class RadioStationSettingsWidget(QWidget):
     """Editable transmitter/link-budget endpoint used by GeneralTab and Radio Horizon."""
 
+    changed = Signal()
+
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self.box = QGroupBox(title)
@@ -15200,6 +15202,9 @@ class RadioStationSettingsWidget(QWidget):
         self.power_w.valueChanged.connect(self._update_effective_power)
         self.cable_loss_db.valueChanged.connect(self._update_effective_power)
         self.antenna_gain_dbi.valueChanged.connect(self._update_effective_power)
+        for spin in (self.power_w, self.cable_loss_db, self.antenna_gain_dbi, self.receiver_sensitivity_dbm):
+            spin.valueChanged.connect(self.changed)
+        self.power_mode.currentIndexChanged.connect(self.changed)
 
     def _update_mode(self) -> None:
         components = self.power_mode.currentData() == "components"
@@ -15267,6 +15272,32 @@ def _radiohorizon_device_defaults(config_values: dict[str, Any]) -> dict[str, An
     }
 
 
+class _ShippedListNote(QLabel):
+    """Owner: a Radio Horizon value off the defaults slows the calculation down - cpgen ships
+    precomputed DOK data only for the defaults (radiohorizon_zones.shipped_list_assumptions()).
+    Shown under the device and the repeater editor, global and per codeplug."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWordWrap(True)
+        self.setStyleSheet("color: #a05a00;")
+        self.setText(tr(
+            "Weicht vom Standard ab: Für diese Werte liefert cpgen keine vorberechneten "
+            "DOK-Daten mit. Codeplugs mit DOK- oder Distrikt-Zonen rechnen dann jede OV-Zelle "
+            "selbst - das verlangsamt die Berechnung deutlich (die Hintergrund-Vorberechnung "
+            "aller DOKs dauert dann Tage)."
+        ))
+        self.setVisible(False)
+
+    def show_for(self, station, default_station, height_m: float, default_height_m: float) -> None:
+        import radiohorizon
+
+        self.setVisible(
+            station != default_station
+            or radiohorizon.meters_to_mm(height_m) != radiohorizon.meters_to_mm(default_height_m)
+        )
+
+
 class RadioHorizonDeviceSettingsEditor(QWidget):
     """Radio-side link-budget assumptions shared globally or overridden per codeplug."""
 
@@ -15296,11 +15327,28 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
 
         form = QFormLayout()
         form.addRow(tr("Antennenhöhe über Grund:"), self.height_preset)
+        self.shipped_note = _ShippedListNote()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
         layout.addLayout(preset_row)
+        layout.addWidget(self.shipped_note)
+        self.station_widget.changed.connect(self._update_shipped_note)
+        self.height_preset.currentIndexChanged.connect(self._update_shipped_note)
+        self._update_shipped_note()
+
+    def _update_shipped_note(self) -> None:
+        import radiohorizon_zones
+
+        height_type = self.height_preset.currentData()
+        if height_type not in self._height_presets:
+            return
+        default = radiohorizon_zones.shipped_list_assumptions()
+        self.shipped_note.show_for(
+            self.station_widget.station(), default.radio_station,
+            self._height_presets[height_type], default.radio_height_m,
+        )
 
     def _apply_preset(self, station, height_type: str) -> None:
         self.station_widget.set_station(station)
@@ -15374,9 +15422,23 @@ class RadioHorizonRepeaterSettingsEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
         form.addRow(tr("Antennenhöhe über Grund:"), self.height_spin)
+        self.shipped_note = _ShippedListNote()
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
         layout.addWidget(preset_button)
+        layout.addWidget(self.shipped_note)
+        self.station_widget.changed.connect(self._update_shipped_note)
+        self.height_spin.valueChanged.connect(self._update_shipped_note)
+        self._update_shipped_note()
+
+    def _update_shipped_note(self) -> None:
+        import radiohorizon_zones
+
+        default = radiohorizon_zones.shipped_list_assumptions()
+        self.shipped_note.show_for(
+            self.station_widget.station(), default.repeater_station,
+            self.height_spin.value(), default.repeater_height_m,
+        )
 
     def values(self) -> dict[str, Any]:
         return {"antenna_height_m": self.height_spin.value(), "station": self.station_widget.values()}

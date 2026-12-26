@@ -595,8 +595,8 @@ BrandMeister meldet.
   fürs Gerät ist, wird nicht gekürzt: Die Erzeugung bricht ab und nennt sie.
 - **Andere Netze werden nicht abgefragt**: Ein DMR-Hotspot auf DMR+ oder TGIF, ein
   FM-Hotspot oder ein C4FM-/WIRES-X-Hotspot steht in keiner Liste, die cpgen lesen kann.
-  Einen DMR- oder FM-Hotspot als [manuellen Kanal](#was-man-von-hand-anlegt) eintragen;
-  C4FM geht dort nicht (manuelle Kanäle sind FM oder DMR). WIRES-X-Knoten, die RepeaterBook
+  Ihn als [manuellen Kanal](#was-man-von-hand-anlegt) eintragen (Modus FM, DMR oder C4FM;
+  ein C4FM-Kanal erscheint nur auf einem Gerät mit C4FM, etwa RadioFoundry). WIRES-X-Knoten, die RepeaterBook
   listet, sind Relais, keine Hotspots: Sie bekommen auf einem Gerät mit C4FM einen
   C4FM-Kanal mit der Kennung WX, auf jedem anderen Gerät nur ihren FM-Kanal (ohne WX), wenn
   sie FM haben.

@@ -536,7 +536,9 @@ drop out.
 Repeater power, height, and sensitivity are stored under General -> Radio Horizon. Radio
 power, cable loss, antenna gain, height, and sensitivity are device defaults under Device
 Defaults -> Radio Horizon and can be overridden by each codeplug in its Device Defaults
-section. The Radio Horizon dialog selects which configured codeplug/radio to calculate;
+section. Both editors warn when their values differ from the defaults: the shipped DOK
+list holds only those, so other values compute every OV cell and are much slower.
+The Radio Horizon dialog selects which configured codeplug/radio to calculate;
 frequency always comes from the selected repeater. Power can be specified as ERP, EIRP, or transmitter power
 plus cable loss and antenna gain. Presets cover a 15 W ERP repeater (default), 5 W
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable

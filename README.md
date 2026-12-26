@@ -563,9 +563,9 @@ BrandMeister, with the frequency and color code BrandMeister reports.
 - A radio without DMR (VR-N76) gets no hotspot zones. A hotspot zone too big for the radio
   is not cut: generation stops and names it.
 - **Other networks are not looked up**: a DMR hotspot on DMR+ or TGIF, an FM hotspot or a
-  C4FM/WIRES-X hotspot has no list cpgen could read. Enter a DMR or FM hotspot as a
-  [manual channel](#what-you-add-by-hand); C4FM cannot be entered there (manual channels
-  are FM or DMR). WIRES-X nodes RepeaterBook lists are repeaters, not hotspots: they get a
+  C4FM/WIRES-X hotspot has no list cpgen could read. Enter it as a
+  [manual channel](#what-you-add-by-hand) (mode FM, DMR or C4FM; a C4FM channel appears
+  only on a radio with C4FM, such as RadioFoundry). WIRES-X nodes RepeaterBook lists are repeaters, not hotspots: they get a
   C4FM channel with the label WX on a radio with C4FM, and on any other radio only their
   FM channel (without WX), if they have FM.
 

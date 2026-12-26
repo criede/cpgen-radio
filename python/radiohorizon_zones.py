@@ -18,6 +18,7 @@ percentage (removed entirely, not just defaulted away - see DECISIONS.md).
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
 import json
 import math
@@ -1230,6 +1231,15 @@ def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssump
     )
 
 
+@functools.lru_cache(maxsize=1)
+def shipped_list_assumptions() -> ZoneCoverageAssumptions:
+    """The Radio Horizon values the shipped DOK list (dok_reachability.py) holds - a new
+    user's defaults. Any other value computes every OV cell itself."""
+    import config
+
+    return coverage_assumptions(config.CpgenConfig.from_dict({}), None)
+
+
 def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, Any]]:
     """i18n.messages naming each Radio Horizon parameter of `codeplug` that keeps the shipped
     DOK list (dok_reachability.py) from serving its DOK/Distrikt zones - the list holds only
@@ -1251,7 +1261,7 @@ def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, 
     }
     if not qualities:
         return []
-    default = coverage_assumptions(config.CpgenConfig.from_dict({}), None)
+    default = shipped_list_assumptions()
     own = coverage_assumptions(cpgen_config, codeplug)
     # Owner: name for each value whether the codeplug's own setting or the global one is
     # meant - the same rule config_tools.reset_radio_parameters() writes by (DECISIONS #574).

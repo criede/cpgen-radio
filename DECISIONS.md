@@ -10487,3 +10487,12 @@ entry that says so instead (see #11).
      codeplug (50 W, 8 dBi, 8 m, no DOK zones) doubled the pass to 1906 cell units, about
      three days; its own GEO zones come from the codeplug pass anyway. A codeplug that gets
      a DOK zone later brings its set back at the next plan.
+
+646. The Radio Horizon device and repeater editors (global and per codeplug) say when their
+     values differ from the shipped DOK list's (owner: "Meldung, dass veränderte Parameter
+     die Berechnung verlangsamen, weil keine vorberechneten Daten vorhanden sind"). One
+     reference for every comparison: `radiohorizon_zones.shipped_list_assumptions()`, also
+     used by `shipped_list_mismatches()` and the background plan's info. Manual channels
+     also take mode C4FM (owner: "c4FM-Kanäle auch manuell eintragbar machen"); like a C4FM
+     repeater it gives a channel only on a radio with C4FM (RadioFoundry), without CTCSS or
+     bandwidth choice in the dialog.
