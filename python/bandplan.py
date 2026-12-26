@@ -1,7 +1,8 @@
 """Band plan of a codeplug, chosen from its callsign: callsign -> country
 (repeaters.country_from_station_callsign()) -> ITU region, with the country's own values over
 the region's (data/bandplans.yaml). Decides the amateur band edges (out-of-band safety
-check), the FM calling channels and the analog APRS frequencies a codeplug gets.
+check), the FM and digital-voice calling channels and the analog APRS frequencies a codeplug
+gets.
 
 Why the ITU region and not the ITU zone: band plans are set per ITU/IARU region (1 Europe/
 Africa/Middle East/Russia, 2 Americas, 3 Asia-Pacific) and nationally; the 90 ITU zones are
@@ -45,12 +46,17 @@ DEFAULT_PATH = (
     / "bandplans.yaml"
 )
 DEFAULT_REGION = 1
-_FIELDS = ("band_edges", "call", "aprs", "repeater_shifts")
+_FIELDS = ("band_edges", "call", "dv_call", "aprs", "repeater_shifts")
 
 # Fixed channel labels (the generated simplex "repeater" callsign) - stable across band
 # plans, so codeplug.is_synthetic_aprs_channel() and opengd77.py can recognize them.
 CALL_LABELS = {"2m": "CALL 2M", "70cm": "CALL 70CM"}
 APRS_LABELS = {"2m": "APRS 2M", "70cm": "APRS 70CM"}
+# The IARU Region 1 digital-voice calling frequency is one channel for every digital mode
+# (owner: "gibt es eine simplex c4fm anruffrequenz? ... dito Dmr?"): one channel per mode
+# cpgen writes as a channel, each named after its mode.
+DV_CALL_MODES = ("DMR", "C4FM")
+DV_CALL_LABELS = {(mode, band): f"{mode} CALL {band.upper()}" for mode in DV_CALL_MODES for band in ("2m", "70cm")}
 
 
 class BandplanError(ValueError):
@@ -64,6 +70,7 @@ class Bandplan:
     # band label -> allowed ranges (several when the allocation has gaps)
     band_edges: dict[str, tuple[tuple[float, float], ...]] = field(default_factory=dict)
     call: dict[str, float] = field(default_factory=dict)
+    dv_call: dict[str, float] = field(default_factory=dict)
     aprs: dict[str, float] = field(default_factory=dict)
     # band label -> ((output low, output high, input shift MHz), ...)
     repeater_shifts: dict[str, tuple[tuple[float, float, float], ...]] = field(default_factory=dict)
@@ -94,13 +101,20 @@ class Bandplan:
         }
         return round(output_mhz + shifts.pop(), 6) if len(shifts) == 1 else None
 
-    def call_plan(self) -> list[tuple[str, str, float, bool]]:
-        """(label, band, MHz, wide_band) per known calling frequency - run 25 kHz wide."""
-        return [(CALL_LABELS[band], band, mhz, True) for band, mhz in self.call.items() if band in CALL_LABELS]
+    def call_plan(self) -> list[tuple[str, str, float, bool, str]]:
+        """(label, band, MHz, wide_band, mode) per known FM calling frequency - run 25 kHz wide."""
+        return [(CALL_LABELS[band], band, mhz, True, "FM") for band, mhz in self.call.items() if band in CALL_LABELS]
 
-    def aprs_plan(self) -> list[tuple[str, str, float, bool]]:
-        """(label, band, MHz, wide_band) per known APRS frequency - 12.5 kHz narrow."""
-        return [(APRS_LABELS[band], band, mhz, False) for band, mhz in self.aprs.items() if band in APRS_LABELS]
+    def dv_call_plan(self) -> list[tuple[str, str, float, bool, str]]:
+        """(label, band, MHz, wide_band, mode) per digital-voice calling frequency and mode."""
+        return [
+            (DV_CALL_LABELS[(mode, band)], band, mhz, False, mode)
+            for band, mhz in self.dv_call.items() for mode in DV_CALL_MODES if (mode, band) in DV_CALL_LABELS
+        ]
+
+    def aprs_plan(self) -> list[tuple[str, str, float, bool, str]]:
+        """(label, band, MHz, wide_band, mode) per known APRS frequency - 12.5 kHz narrow."""
+        return [(APRS_LABELS[band], band, mhz, False, "FM") for band, mhz in self.aprs.items() if band in APRS_LABELS]
 
     def aprs_2m_mhz(self) -> float:
         """The 2m APRS frequency a device needs for its own analog APRS setting (AnyTone
@@ -114,7 +128,9 @@ class Bandplan:
         return self.aprs["2m"]
 
     def missing(self) -> list[str]:
-        """Which of the standard calling/APRS frequencies this plan doesn't know."""
+        """Which of the standard calling/APRS frequencies this plan doesn't know. The
+        digital-voice calling frequency is not one of them: only Region 1 names one, a
+        warning in every other region would never go away."""
         return [CALL_LABELS[b] for b in CALL_LABELS if b not in self.call] + [
             APRS_LABELS[b] for b in APRS_LABELS if b not in self.aprs
         ]
@@ -194,6 +210,7 @@ def for_country(country: str | None, data: dict[str, Any]) -> Bandplan:
         country=country if country_entry else None,
         band_edges=band_edges,
         call={band: float(mhz) for band, mhz in values["call"].items()},
+        dv_call={band: float(mhz) for band, mhz in values["dv_call"].items()},
         aprs={band: float(mhz) for band, mhz in values["aprs"].items()},
         repeater_shifts={
             band: tuple((float(lo), float(hi), float(shift)) for lo, hi, shift in ranges)

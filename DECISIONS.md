@@ -10711,3 +10711,17 @@ entry that says so instead (see #11).
      element stays the stand-in (`rxOnly: true`), as the spec has it, so qdmr still reads a
      channel that never transmits. DG-IDs and DN/VW are left out: the kind's defaults, the
      same as the tag.
+
+668. **Digital-voice calling channels from the band plan (owner: "gibt es eine simplex c4fm
+     anruffrequenz? dann die in den codeplug aufnehmen. dito Dmr?").** IARU Region 1 names
+     one digital-voice calling frequency per band for every digital mode (145.375 and
+     433.450 MHz), not one per mode. `bandplans.yaml` gets it as `dv_call` (Region 1 only;
+     no source for the other regions, and it is not in `Bandplan.missing()`, so they get no
+     warning that never goes away). cpgen writes one channel per mode on it, "DMR CALL 2M"
+     and "C4FM CALL 2M", placed with the FM calling channels; a mode the radio lacks or the
+     codeplug's mode filter leaves out is skipped (the FM calling channels stay unfiltered,
+     as before). The DMR channel uses the simplex convention CC1, TS1, talkgroup 99, as its
+     own contact (`GeneratedChannel.contact`/`timeslot`, the business radio mechanism);
+     `attach_channel_contacts()` now names a missing contact as the channel names it
+     ("99/Simplex"). Hytera's CPSProgrammer format writes TS2 only and warns, as for
+     business radio.

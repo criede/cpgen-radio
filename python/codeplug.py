@@ -1665,6 +1665,7 @@ class Codeplug:
         channels.extend(ov_channel_list)
 
         call_channels = _build_call_aprs_channels(plan.call_plan(), model, frequency_suffix=True)
+        call_channels.extend(_build_call_aprs_channels(plan.dv_call_plan(), model, modes=modes))
         call_channels.extend(_build_manual_call_channels(self.manual_channels, bands, modes, name_builder, model, plan))
         aprs_channels = _build_call_aprs_channels(plan.aprs_plan(), model)
         if plan.missing():
@@ -2200,19 +2201,23 @@ def channel_timeslot(channel: GeneratedChannel, talkgroup_id: int) -> str:
 
 
 def channel_contact_ids(zones: list[GeneratedZone]) -> list[int]:
-    """Contact IDs that channels bring themselves (business radio), sorted - cpgen keeps room
+    """Contact IDs that channels bring themselves (business radio, DMR calling), sorted - cpgen keeps room
     for them in the device's contact list before filling it with catalog talkgroups."""
     return sorted({c.contact[0] for zone in zones for c in zone.channels if c.contact is not None})
 
 
 def attach_channel_contacts(codeplug) -> None:
     """Give every channel with its own contact ID the contact list's entry for that ID,
-    adding one named BUSINESS_RADIO_CONTACT_NAME where the list has none - so the channel's
-    contact always exists in DMRTalkGroups.CSV/Contacts.csv."""
+    adding one where the list has none - named as the channel names it (the DMR calling
+    channel's "99/Simplex"), else BUSINESS_RADIO_CONTACT_NAME - so the channel's contact
+    always exists in DMRTalkGroups.CSV/Contacts.csv."""
     by_id = {talkgroup_id: name for talkgroup_id, name in codeplug.resolved_talkgroups}
+    own_names = {
+        c.contact[0]: c.contact[1] for zone in codeplug.zones for c in zone.channels if c.contact and c.contact[1]
+    }
     for contact_id in channel_contact_ids(codeplug.zones):
         if contact_id not in by_id:
-            by_id[contact_id] = f"{contact_id}/{BUSINESS_RADIO_CONTACT_NAME}"
+            by_id[contact_id] = own_names.get(contact_id) or f"{contact_id}/{BUSINESS_RADIO_CONTACT_NAME}"
             codeplug.resolved_talkgroups.append((contact_id, by_id[contact_id]))
     for zone in codeplug.zones:
         for channel in zone.channels:
@@ -5049,25 +5054,44 @@ def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
     return channel.repeater.callsign in bandplan_module.APRS_LABELS.values()
 
 
+# DMR simplex convention for the digital-voice calling channel: color code 1, timeslot 1,
+# talkgroup 99 ("Create a Digital channel with Tx/Rx frequencies the same, CC 1, TS 1 and
+# Talk Group 99", <https://www.qsl.net/mark/W9MBD%20DMR%20Repeater.pdf>; the DMR-MARC
+# guideline "simplex is TS1 and CC1"). Radios only hear each other with all three equal.
+DV_CALL_DMR_COLOR_CODE = 1
+DV_CALL_DMR_TIMESLOT = 1
+DV_CALL_DMR_CONTACT = (99, "99/Simplex")
+
+
 def _build_call_aprs_channels(
-    plan: list[tuple[str, str, float, bool]], model, frequency_suffix: bool = False,
+    plan: list[tuple[str, str, float, bool, str]], model, frequency_suffix: bool = False,
+    modes: list[str] | None = None,
 ) -> list[GeneratedChannel]:
-    """One simplex GeneratedChannel per (label, band, frequency, wide_band) entry in `plan`
-    (the band plan's call_plan()/aprs_plan()) - like _build_ov_channels(), subject to the
-    normal model.bands filter (these are genuine amateur-radio frequencies, unlike the
-    license-free plans, which deliberately bypass it)."""
+    """One simplex GeneratedChannel per (label, band, frequency, wide_band, mode) entry in
+    `plan` (the band plan's call_plan()/dv_call_plan()/aprs_plan()) - like
+    _build_ov_channels(), subject to the normal model.bands filter (these are genuine
+    amateur-radio frequencies, unlike the license-free plans, which deliberately bypass it).
+    A mode the radio can't do is left out; `modes` (the codeplug's mode filter) is given only
+    for the digital calling channels - the FM ones were always in every codeplug."""
     device_bands = set(getattr(model, "bands", ())) or None
     channels = []
-    for label, band, frequency, wide_band in plan:
+    for label, band, frequency, wide_band, mode in plan:
         if device_bands and band not in device_bands:
+            continue
+        if mode not in model.modes or (modes and mode not in modes):
             continue
         if not _frequencies_supported(model, frequency, frequency):
             continue
+        dmr = mode == "DMR"
         repeater = Repeater(
-            callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={"FM"}
+            callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={mode},
+            color_code=DV_CALL_DMR_COLOR_CODE if dmr else None,
         )
         name = _simplex_channel_name(label, band, frequency, model, frequency_suffix)
-        channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=wide_band))
+        channels.append(GeneratedChannel(
+            name=name, repeater=repeater, mode=mode, wide_band=wide_band,
+            contact=DV_CALL_DMR_CONTACT if dmr else None, timeslot=DV_CALL_DMR_TIMESLOT if dmr else None,
+        ))
     return channels
 
 

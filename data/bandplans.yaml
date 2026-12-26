@@ -9,6 +9,8 @@
 #
 #   band_edges: band label -> [low MHz, high MHz]   (labels as repeaters.BANDS)
 #   call:       band label -> FM simplex calling frequency MHz
+#   dv_call:    band label -> digital-voice simplex calling frequency MHz (one for all digital
+#               modes; cpgen writes a DMR and a C4FM channel on it)
 #   aprs:       band label -> analog 1200 Bd APRS frequency MHz
 #   repeater_shifts: band label -> [[output low MHz, output high MHz, input shift MHz], ...]
 #               repeater output ranges and their input offset; cpgen fills a source's missing
@@ -18,6 +20,9 @@
 #   [r1]   IARU Region 1 VHF/UHF band plans, https://www.iaru-r1.org/wp-content/uploads/2021/03/UHF-Bandplan.pdf
 #          (and its VHF counterpart) - band edges, calling 145.500/433.500 MHz; values cpgen
 #          used before this file existed.
+#   [r1dv] IARU Region 1 band plans, https://www.irts.ie/dnloads/IARU-R1-Bandplan-VHF-UHF.pdf -
+#          "145.375 Digital Voice calling" (12 kHz FM/DV segment 145.206-145.5625) and
+#          "433.450 Digital Voice calling" (FM/DV segment 433.400-433.575).
 #   [2m]   https://en.wikipedia.org/wiki/2-meter_band - 2 m edges per ITU region.
 #   [70cm] https://en.wikipedia.org/wiki/70-centimeter_band - 70 cm edges, regional and US/CA/AU.
 #   [aprs] https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System - APRS frequencies.
@@ -58,6 +63,7 @@ regions:
       70cm: [430.000, 440.000]
       23cm: [1240.000, 1300.000]
     call: {2m: 145.500, 70cm: 433.500}   # [r1]
+    dv_call: {2m: 145.375, 70cm: 433.450}   # [r1dv]
     aprs: {2m: 144.800, 70cm: 432.500}   # [aprs] Europe/Russia/South Africa, [de70]
     repeater_shifts: {2m: [[145.600, 145.7875, -0.6]]}   # [r1v]
   2:
