@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.42 (2026-12-26)
+
 - RadioFoundry and OpenGD77 qdmr YAML: a DMR channel's own contact is kept. Before, every channel sent to the default talkgroup (TG 8), the DMR calling channels' TG 99 and business radio contacts included.
 - The FM calling channels are named after their mode and width like the digital ones: "FMW CALL 2M" and "FMW CALL 70CM" (25 kHz wide). On the VR-N76 (10 characters) they are "FMWCALL2M" and "FMWCALL70".
 
