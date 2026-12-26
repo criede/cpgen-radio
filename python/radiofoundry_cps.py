@@ -385,9 +385,12 @@ class CpsLink:
         for _attempt in range(RETRIES + 1):
             try:
                 self._write_sector_once(image, sector, start, end)
-                if rfimage.same_but_vfo(self.read_range(start, end), image[start:end], start):
+                got = self.read_range(start, end)
+                if rfimage.same_but_vfo(got, image[start:end], start):
                     return
-                error = RadioFoundryCpsError(f"sector {sector:#x}: read back differs")
+                where = ", ".join(f"{low:#x}-{high - 1:#x}"
+                                  for low, high in rfimage.differing_ranges(got, image[start:end], start))
+                error = RadioFoundryCpsError(f"sector {sector:#x}: read back differs at {where}")
             except RadioFoundryCpsError as exc:
                 error = exc
             self._drain()

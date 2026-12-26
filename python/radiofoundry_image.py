@@ -428,6 +428,25 @@ def changed_sectors(image: bytes | bytearray, base: bytes | bytearray,
     return jobs
 
 
+def differing_ranges(got: bytes | bytearray, want: bytes | bytearray, at: int,
+                     limit: int = 4) -> list[tuple[int, int]]:
+    """[start, end) image address ranges where `got` differs from `want` (VFO A left out,
+    as in same_but_vfo()), at most `limit`: a read-back error names them (owner's GD-77:
+    "sector 0x7: read back differs" said nothing about where)."""
+    ranges: list[tuple[int, int]] = []
+    start = None
+    for i in range(len(want) + 1):
+        differs = i < len(want) and got[i:i + 1] != want[i:i + 1] and not VFO_A[0] <= at + i < VFO_A[1]
+        if differs and start is None:
+            start = i
+        elif not differs and start is not None:
+            ranges.append((at + start, at + i))
+            start = None
+            if len(ranges) >= limit:
+                break
+    return ranges
+
+
 def same_but_vfo(got: bytes | bytearray, want: bytes | bytearray, at: int) -> bool:
     """got == want at image address `at`, except the VFO A record: a read there can show the
     radio's live VFO (open-firmware-cps.md 2.2, VFO overlay)."""
