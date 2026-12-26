@@ -10889,3 +10889,18 @@ entry that says so instead (see #11).
      channel/zone build (repeated per country cut) and the live contact lookups ran for
      minutes unreported. `BUILD_PHASE` and `CONTACTS_PHASE` join `STEP_PHASES` (extends #680);
      without a total they show a busy bar and "Running", not an invented percentage.
+
+683. **One place for the GUI's look (`ui_theme.py`); no application style sheet.** Owner: improve
+     design, style and usability "ohne die Funktionalität zu ändern". Colours are looked up by
+     role (text, notices, row tints), each with a light and a dark value readable on that theme
+     (WCAG AA for text): fixed greys and pastel rows left white text on pink in the dark theme.
+     `CardGroupBox` and `FormLayout` replace the plain Qt classes. An application style sheet
+     would put hundreds of widgets behind Qt's style-sheet style, and drawing overrides in the
+     application's proxy style cost a Python call per control (GIL, tab-switch rule), so only
+     the few widgets concerned are styled. Measured: window build and tab switch as before,
+     and the collected config is identical. The toolbar has two rows (actions, background
+     work) and one accent button. A codeplug section that follows the global settings is now
+     marked " (global)" with a tooltip instead of the long " (globale Einstellungen
+     übernommen)", which pushed tabs out of the window. The source comparison caps the
+     frequency, mode and source columns: one repeater with many frequencies had made a row
+     taller than the window, seen as an empty red box.

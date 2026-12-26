@@ -53,6 +53,8 @@ from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence
 
 from generation_progress import CHECKING_COLOR, COMPUTING_COLOR, format_eta_duration, is_computing
 from generation_progress_widget import ZoneProgressWidget, bar_style
+import ui_theme
+from ui_theme import CardGroupBox, FormLayout, style_notice, style_text
 
 import yaml
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QThread, QTimer, QMimeData, QUrl, Signal
@@ -503,7 +505,7 @@ def _style_background_toggle(button: QPushButton, background: dict[str, Any]) ->
 class _BackgroundControlsWidget(QWidget):
     """The Radio Horizon background job's control strip: total CPU load, worker count,
     progress display (colored bar / "Background idle") and the Start/Pause toggle - shared by
-    the main toolbar (top right, with a Log button) and the background log window. It
+    the main toolbar (second row, with a Log button) and the background log window. It
     refreshes itself once a second while visible; user actions go through `main_window`
     (set_background_workers()/_toggle_radiohorizon_background_from_toolbar()), which keeps the
     config, the Allgemein tab and the Rust worker in step."""
@@ -720,7 +722,7 @@ def _source_attribution_label() -> QLabel:
     label = QLabel()
     label.setWordWrap(True)
     label.setOpenExternalLinks(True)
-    label.setStyleSheet("color: #555; font-size: 11px;")
+    style_text(label, "muted", "font-size: 11px;")
     label.setVisible(False)
     return label
 
@@ -3369,6 +3371,7 @@ class ContactsEditor(QWidget):
         self.table.setHorizontalHeaderLabels(
             [tr("Typ"), tr("Rufzeichen / DMR-ID"), tr("Name (nur bei DMR-ID nötig)")]
         )
+        self.table.setColumnWidth(1, 170)  # the default cut its own title
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
 
@@ -4845,7 +4848,7 @@ class GeoZoneDialog(QDialog):
             "nicht ein- oder ausgeschaltet."
         ))
         self.split_by_country_explanation = _wrapped_label("")
-        self.split_by_country_explanation.setStyleSheet("color: #666666;")
+        style_text(self.split_by_country_explanation, "muted")
 
         # Independent of split_by_country_check above (which only reorders WHEN a route's
         # own country split happens, relative to its size split) - this controls whether
@@ -4876,7 +4879,7 @@ class GeoZoneDialog(QDialog):
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
-        filter_box = QGroupBox(tr(
+        filter_box = CardGroupBox(tr(
             "Zusätzlicher Filter nur für diese Zone (leer = keine weitere Einschränkung)"
         ))
         filter_box.setToolTip(tr(
@@ -4884,12 +4887,12 @@ class GeoZoneDialog(QDialog):
             "einen Geo-Zone landen - kann ihn weiter einschränken, aber nie aufweiten: ein "
             "Relais, das der globale Filter schon ausschließt, bleibt auch hier ausgeschlossen."
         ))
-        filter_form = QFormLayout(filter_box)
+        filter_form = FormLayout(filter_box)
         filter_form.addRow(tr("Bänder:"), self.bands_editor)
         filter_form.addRow(tr("Modi:"), self.modes_editor)
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
 
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Name:"), self.name_edit)
         form.addRow(tr("Modus:"), self.mode_combo)
         form.addRow(tr("Radius:"), self.radius_spin)
@@ -5526,7 +5529,7 @@ class GeoZonesEditor(QWidget):
                     else:
                         flags &= ~Qt.ItemFlag.ItemIsEnabled
                     if key == "enabled" and not checked:
-                        item.setForeground(QColor("#c0392b"))
+                        item.setForeground(ui_theme.color("danger"))
                 elif kind == "mode":
                     combo = NoWheelComboBox()
                     combo.addItems(["area", "waypoints"])
@@ -5553,7 +5556,7 @@ class GeoZonesEditor(QWidget):
             count_item = QTableWidgetItem(text)
             count_item.setToolTip(tooltip)
             if muted:
-                count_item.setForeground(QColor("gray"))
+                count_item.setForeground(ui_theme.color("muted"))
             count_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(row, self._channels_column, count_item)
             if self._show_map:
@@ -5561,7 +5564,7 @@ class GeoZonesEditor(QWidget):
                 warning_item = QTableWidgetItem(", ".join(affected))
                 warning_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
                 if affected:
-                    warning_item.setForeground(QColor("#c0392b"))
+                    warning_item.setForeground(ui_theme.color("danger"))
                 self.table.setItem(row, self._channels_column + 1, warning_item)
         finally:
             self._refreshing = False
@@ -6148,7 +6151,7 @@ class HotspotZoneDialog(QDialog):
         self.name_edit = QLineEdit()
         self.callsigns_editor = StringListEditor(add_label=tr("Rufzeichen"))
 
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Name:"), self.name_edit)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -6355,7 +6358,7 @@ class ManualChannelDialog(QDialog):
             "Vereins- oder Treffpunkt-Frequenz, die überall gebraucht wird."
         ))
         self.call_frequency_check.toggled.connect(self._on_call_frequency_toggled)
-        self.zones_box = QGroupBox(tr("Fest zugeordnete Zonen"))
+        self.zones_box = CardGroupBox(tr("Fest zugeordnete Zonen"))
         self.zones_box.setToolTip(tr(
             "Der Kanal gehört immer zu den angehakten Zonen, egal wo er liegt; beim Kürzen "
             "einer vollen Zone wird er dort nie gestrichen. Er muss in einem Land des Codeplugs "
@@ -6379,7 +6382,7 @@ class ManualChannelDialog(QDialog):
         zones_scroll.setMinimumHeight(110)
         QVBoxLayout(self.zones_box).addWidget(zones_scroll)
 
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Rufzeichen/Kurzbezeichnung:"), self.callsign_edit)
         form.addRow(tr("Land:"), self.country_combo)
         form.addRow(tr("RX-Frequenz (Radio empfängt):"), self.rx_spin)
@@ -7519,7 +7522,7 @@ def _unsupported_features_label(dmr_supported: bool, gps_supported: bool, scan_s
     ).format(features=", ".join(missing))
     label = _wrapped_label(text)
     if missing:
-        label.setStyleSheet("QLabel { background-color: #fff4c2; border: 1px solid #d9b800; padding: 4px 8px; }")
+        style_notice(label, "warning")
     return label
 
 
@@ -7999,7 +8002,7 @@ class _ToggleList(QListWidget):
         return QSize(200, max(24, self.height()))
 
 
-class _CollapsibleGroupBox(QGroupBox):
+class _CollapsibleGroupBox(CardGroupBox):
     """A QGroupBox whose contents fold away: click the title (▾ open / ▸ closed) or use
     set_collapsed(). Build its layout on `body` (QVBoxLayout(box.body)), never on the box
     itself: the content widget exists from the start, so folding only hides it. Moving a
@@ -8064,7 +8067,7 @@ class _CollapsibleGroupBox(QGroupBox):
             # A box with a fixed/large height (e.g. the channel map's 450 px) must not keep it.
             self._saved_height_limits = (self.minimumHeight(), self.maximumHeight())
             self.setMinimumHeight(0)
-            self.setMaximumHeight(self.fontMetrics().height() + 16)
+            self.setMaximumHeight(self.header_height())
         elif self._saved_height_limits is not None:
             self.setMinimumHeight(self._saved_height_limits[0])
             self.setMaximumHeight(self._saved_height_limits[1])
@@ -8077,7 +8080,7 @@ class _CollapsibleGroupBox(QGroupBox):
         self._content.setVisible(not collapsed)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        title_height = self.fontMetrics().height() + 10
+        title_height = self.header_height()
         if (
             self._collapsible and event.button() == Qt.MouseButton.LeftButton
             and event.position().y() <= title_height
@@ -9058,7 +9061,7 @@ class RoamingZonesEditor(QWidget):
 
         self.device_limits_label = QLabel()
         self.device_limits_label.setTextFormat(Qt.TextFormat.RichText)
-        self.device_limits_label.setStyleSheet("color: gray;")
+        style_text(self.device_limits_label, "muted")
         self.device_limits_label.setWordWrap(True)
         self.device_limits_label.setVisible(False)
         # Recompute the "X von max. Y ausgewählt" counts live whenever any of the six
@@ -9073,7 +9076,7 @@ class RoamingZonesEditor(QWidget):
             checklist.itemChanged.connect(lambda _item: self._refresh_device_limits_label())
 
         self.cluster_status_label = QLabel(tr("Lade BrandMeister-Cluster ..."))
-        self.cluster_status_label.setStyleSheet("color: gray;")
+        style_text(self.cluster_status_label, "muted")
         cluster_reload_btn = QPushButton(tr("↻ Neu laden"))
         cluster_reload_btn.setToolTip(tr(
             "Lädt die Cluster-Liste erneut live von BrandMeister (umgeht den lokalen Cache)."
@@ -9114,9 +9117,7 @@ class RoamingZonesEditor(QWidget):
         # Shown when the lists hold global zones a codeplug took over (set_inherited_global_roaming()).
         self._global_note = QLabel()
         self._global_note.setWordWrap(True)
-        self._global_note.setStyleSheet(
-            "background: #eef4fb; border: 1px solid #9bb8d8; border-radius: 4px; padding: 6px;"
-        )
+        style_notice(self._global_note, "info")
         self._global_note.hide()
         layout.addWidget(self._global_note)
         # BrandMeister-Cluster first - explicitly requested ordering ("als erstes im Block
@@ -9606,7 +9607,7 @@ _ZONE_CONTENT_LABELS = {
 }
 
 
-class _ZoneContentList(QGroupBox):
+class _ZoneContentList(CardGroupBox):
     """One row per zone (geo name, DOK or Distrikt) with its content combo - see
     ZoneContentEditor. Only explicit choices are stored; "Standard" means none. Choices for
     zones not listed right now are kept until a list arrives (lazy building), then only
@@ -9621,7 +9622,7 @@ class _ZoneContentList(QGroupBox):
         self._items: list[tuple[str, str]] | None = None
         self._default_text = tr("Standard")
         self._empty_label = QLabel(tr("(keine Zonen)"))
-        self._empty_label.setStyleSheet("color: gray;")
+        style_text(self._empty_label, "muted")
         self._layout.addWidget(self._empty_label, 0, 0)
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
@@ -9697,7 +9698,7 @@ class ZoneContentEditor(QWidget):
             "(Name mit „.“ davor) - jede Zone zählt dann doppelt gegen die Zonenzahl des Geräts."
         ))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: gray;")
+        style_text(hint, "muted")
         row = QHBoxLayout()
         for box in (self._geo, self._dok, self._distrikt):
             row.addWidget(box, 1)
@@ -9810,9 +9811,9 @@ class _IncludedGlobalZonesEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._geo_box = QGroupBox(tr("Geo-Zonen"))
-        self._dok_box = QGroupBox(tr("DOKs"))
-        self._distrikt_box = QGroupBox(tr("Distrikte"))
+        self._geo_box = CardGroupBox(tr("Geo-Zonen"))
+        self._dok_box = CardGroupBox(tr("DOKs"))
+        self._distrikt_box = CardGroupBox(tr("Distrikte"))
         self._empty_geo_note = QLabel(tr("(keine globalen Geo-Zonen konfiguriert)"))
         self._empty_dok_note = QLabel(tr("(keine globalen DOKs konfiguriert)"))
         self._empty_distrikt_note = QLabel(tr("(keine globalen Distrikte konfiguriert)"))
@@ -10208,7 +10209,7 @@ class ZonesEditor(QWidget):
         ))
         coverage_box = _CollapsibleGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
         coverage_form = QWidget()
-        coverage_layout = QFormLayout(coverage_form)
+        coverage_layout = FormLayout(coverage_form)
         coverage_layout.setContentsMargins(0, 0, 0, 0)
         coverage_layout.addRow(self.coverage_for_geo_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_zones_check)
@@ -10235,7 +10236,7 @@ class ZonesEditor(QWidget):
         ))
         coverage_explanation.setWordWrap(True)
         coverage_explanation.setTextFormat(Qt.TextFormat.RichText)
-        coverage_explanation.setStyleSheet("color: gray;")
+        style_text(coverage_explanation, "muted")
         coverage_explanation.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         coverage_box_layout = QHBoxLayout(coverage_box.body)
         coverage_box_layout.addWidget(coverage_form, 0, Qt.AlignmentFlag.AlignTop)
@@ -10322,7 +10323,7 @@ class ZonesEditor(QWidget):
         ))
         self._license_free_scan_warning = QLabel()
         self._license_free_scan_warning.setWordWrap(True)
-        self._license_free_scan_warning.setStyleSheet("color: #a00000;")
+        style_text(self._license_free_scan_warning, "danger")
 
         # The summary needs at least two selected source scan lists. It deliberately leaves
         # the individual lists active: the summary is an additional convenience list, not a
@@ -10472,7 +10473,7 @@ class ZonesEditor(QWidget):
             "innerhalb einer einzelnen Geo-Zone (kann diesen globalen Filter weiter "
             "einschränken, aber nie aufweiten) siehe deren eigenes Filter-Feld."
         ))
-        filter_form = QFormLayout(filter_box.body)
+        filter_form = FormLayout(filter_box.body)
         filter_form.addRow(tr("Bänder:"), self.bands_editor)
         filter_form.addRow(tr("Modi:"), self.modes_editor)
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
@@ -10480,7 +10481,7 @@ class ZonesEditor(QWidget):
         self._filter_box = filter_box
 
         split_box = _CollapsibleGroupBox(tr("Aufteilung der Zonen"))
-        split_form = QFormLayout(split_box.body)
+        split_form = FormLayout(split_box.body)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
         split_form.addRow(self.capacity_countries_label)
@@ -11249,7 +11250,7 @@ class GenericSettingsEditor(QWidget):
             lambda value: self._track_explicit_clear("aprs_comment", value)
         )
 
-        form = QFormLayout(self)
+        form = FormLayout(self)
         form.addRow(tr("APRS-Digipeater-Pfad:"), self.aprs_digipeater_path_combo)
         form.addRow(tr("APRS-Kommentar:"), self.aprs_comment_edit)
 
@@ -11982,10 +11983,7 @@ class _ExpensiveZonesBanner(QFrame):
 
     def __init__(self, entries: list[tuple[str, list]], parent=None):
         super().__init__(parent)
-        self.setStyleSheet(
-            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
-            "QLabel { border: none; color: #3b2f00; }"
-        )
+        style_notice(self, "warning")
         lines = [
             tr("⏱️ Rechenintensive Zonen bei {codeplug}:").format(codeplug=name)
             + "\n" + "\n".join("• " + i18n.render(hint) for hint in found)
@@ -12011,10 +12009,7 @@ class _NonstandardRadioBanner(QFrame):
         super().__init__(parent)
         self._names = [name for name, _found in entries]
         self._restart = restart
-        self.setStyleSheet(
-            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
-            "QLabel { border: none; color: #3b2f00; }"
-        )
+        style_notice(self, "warning")
         lines = [
             tr("⚠️ Nicht-Standard-Funkparameter bei {codeplug}: {details}.").format(
                 codeplug=name, details=i18n.render(found, separator="; "),
@@ -12498,7 +12493,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.error_label = QLabel()
         self.error_label.setWordWrap(True)
         self.error_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.error_label.setStyleSheet("color: #b00020; font-weight: bold;")
+        style_text(self.error_label, "danger", "font-weight: bold;")
         error_layout.addWidget(self.error_label, 1)
         self.error_log_btn = QPushButton(tr("Log anzeigen"))
         self.error_log_btn.clicked.connect(
@@ -12552,10 +12547,10 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_table_legend = QLabel()
         self.zone_table_legend.setTextFormat(Qt.TextFormat.RichText)
         self.zone_table_legend.setText(tr("Konflikt in den Quellen:") + " " + " ".join(
-            f'<span style="background-color: {ChannelComparisonTab.SEVERITY_COLORS[key].name()};">'
+            f'<span style="{ui_theme.tint_css(key)}">'
             f"&nbsp;{html.escape(tr(ChannelComparisonTab.SEVERITY_LABELS[key]))}&nbsp;</span>"
             for key in ("critical", "medium", "low")
-        ) + " " + html.escape(tr("weiß = kein Konflikt")))
+        ) + " " + html.escape(tr("ohne Farbe = kein Konflikt")))
         self.zone_table_legend.setToolTip(tr(REPEATER_SOURCES_HINT))
         zone_table_layout.addWidget(self.zone_table_legend)
         self._map_splitter.addWidget(zone_table_box)
@@ -13151,7 +13146,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_table.setRowCount(len(rows))
         for row_index, (name, frequency, mode, callsign, has_position, *rest) in enumerate(rows):
             # rest: the conflict severity (CodeplugChannelsWorker); absent in saved snapshots.
-            color = ChannelComparisonTab.SEVERITY_COLORS.get(rest[0]) if rest else None
+            color = ui_theme.tint(rest[0]) if rest else None
             for column, text in enumerate((name, frequency, mode, callsign, "✓" if has_position else "–")):
                 cell = QTableWidgetItem(str(text))
                 if color is not None:
@@ -13673,7 +13668,7 @@ class CodeplugWidget(QScrollArea):
         device_defaults_layout.addWidget(self.radiohorizon_repeater_override)
         device_defaults_layout.addStretch(1)
 
-        identity_form = QFormLayout()
+        identity_form = FormLayout()
         identity_form.addRow(tr("Rufzeichen:"), self.callsign_edit)
         identity_form.addRow(tr("Gerätename:"), self.device_id_edit)
         identity_form.addRow(tr("Hersteller:"), self.manufacturer_combo)
@@ -13708,7 +13703,7 @@ class CodeplugWidget(QScrollArea):
         # (not added as a bare QLayout) purely so set_analog_aprs_supported() can hide the
         # whole row as one unit for Hytera (no analog APRS output at all - see that
         # method's own docstring) - a bare QHBoxLayout has no single setVisible() of its own.
-        symbol_fields = QFormLayout()
+        symbol_fields = FormLayout()
         symbol_fields.addRow(tr("APRS-Symboltabelle:"), self.aprs_symbol_table_edit)
         symbol_fields.addRow(tr("APRS-Symbolcode:"), self.aprs_symbol_code_edit)
         symbol_row = QHBoxLayout()
@@ -13891,7 +13886,7 @@ class CodeplugWidget(QScrollArea):
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
         # to look at or change its zones, not its device-defaults overrides.
         self.section_tabs.setCurrentWidget(self.zones_container)
-        # Suffix each section tab's own label with "(globale Einstellungen übernommen)"
+        # Suffix each section tab's own label with "(global)" (_label_section_tab())
         # while its OverridableSection is unchecked, so it's visible at the tab bar itself -
         # without opening a tab - whether it's using the global default or a local override.
         self._section_tab_base_labels: dict[QWidget, str] = {
@@ -13936,8 +13931,8 @@ class CodeplugWidget(QScrollArea):
         identity_page_layout.setContentsMargins(0, 0, 0, 0)
         # Owner: the radio's properties in the empty area right of the form, so what the
         # chosen model holds and does is visible while picking it (_refresh_model_capabilities()).
-        self.device_properties_box = QGroupBox(tr("Eigenschaften des Funkgeräts"))
-        self.device_properties_form = QFormLayout(self.device_properties_box)
+        self.device_properties_box = CardGroupBox(tr("Eigenschaften des Funkgeräts"))
+        self.device_properties_form = FormLayout(self.device_properties_box)
         identity_row = QHBoxLayout()
         identity_row.addLayout(identity_form, 3)
         identity_row.addWidget(self.device_properties_box, 2, Qt.AlignmentFlag.AlignTop)
@@ -14000,8 +13995,16 @@ class CodeplugWidget(QScrollArea):
         index = self.section_tabs.indexOf(tab_widget)
         if index < 0:
             return
-        suffix = "" if section.enabled() else tr(" (globale Einstellungen übernommen)")
-        self.section_tabs.setTabText(index, base_label + suffix)
+        self._label_section_tab(index, base_label, inherited=not section.enabled())
+
+    def _label_section_tab(self, index: int, base_label: str, *, inherited: bool) -> None:
+        """Short mark in the label, the sentence in the tooltip: with it in every label only
+        three of nine tabs fitted a 1300 px window, the rest was behind scroll arrows."""
+        self.section_tabs.setTabText(index, base_label + (tr(" (global)") if inherited else ""))
+        self.section_tabs.setTabToolTip(index, tr(
+            "Übernimmt die globalen Einstellungen. Eigene Werte für diesen Codeplug: Reiter "
+            "öffnen und die eigenen Einstellungen einschalten."
+        ) if inherited else "")
 
     def _update_device_defaults_tab_label(self) -> None:
         """Same idea as _update_section_tab_label(), for the "Geräte-Standardwerte" tab -
@@ -14014,8 +14017,7 @@ class CodeplugWidget(QScrollArea):
             and not self.radiohorizon_device_override.enabled()
             and not self.radiohorizon_repeater_override.enabled()
         )
-        suffix = tr(" (globale Einstellungen übernommen)") if inherited else ""
-        self.section_tabs.setTabText(index, tr("Geräte-Standardwerte") + suffix)
+        self._label_section_tab(index, tr("Geräte-Standardwerte"), inherited=inherited)
 
     def _refresh_section_tabs_layout(self, _index: int | None = None) -> None:
         """Recalculate the nested tab's page height after deferred editor population."""
@@ -14568,11 +14570,11 @@ class _PrebuildProgressDialog(QDialog):
         layout.addWidget(self._bar)
         self._detail = QLabel("")
         self._detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._detail.setStyleSheet("color: #666666;")
+        style_text(self._detail, "muted")
         layout.addWidget(self._detail)
         hint = QLabel(tr("Danach lässt sich zwischen den Codeplugs ohne Wartezeit umschalten."))
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hint.setStyleSheet("color: #666666;")
+        style_text(hint, "muted")
         layout.addWidget(hint)
         self.adjustSize()
         if parent is not None:
@@ -15243,7 +15245,7 @@ class RadioStationSettingsWidget(QWidget):
 
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
-        self.box = QGroupBox(title)
+        self.box = CardGroupBox(title)
         self.power_mode = QComboBox()
         self.power_mode.addItem("EIRP", "eirp")
         self.power_mode.addItem("ERP", "erp")
@@ -15265,7 +15267,7 @@ class RadioStationSettingsWidget(QWidget):
         self.receiver_sensitivity_dbm.setDecimals(1)
         self.receiver_sensitivity_dbm.setSuffix(" dBm")
         self.effective_power_label = QLabel()
-        form = QFormLayout(self.box)
+        form = FormLayout(self.box)
         form.addRow(tr("Leistungsangabe:"), self.power_mode)
         form.addRow(tr("Leistung:"), self.power_w)
         form.addRow(tr("Kabelverlust:"), self.cable_loss_db)
@@ -15357,7 +15359,7 @@ class _ShippedListNote(QLabel):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWordWrap(True)
-        self.setStyleSheet("color: #a05a00;")
+        style_text(self, "warning")
         self.setText(tr(
             "Weicht vom Standard ab: Für diese Werte liefert cpgen keine vorberechneten "
             "DOK-Daten mit. Codeplugs mit DOK- oder Distrikt-Zonen rechnen dann jede OV-Zelle "
@@ -15402,13 +15404,14 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
             )
             preset_row.addWidget(button)
 
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Antennenhöhe über Grund:"), self.height_preset)
         self.shipped_note = _ShippedListNote()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
+        preset_row.addStretch(1)
         layout.addLayout(preset_row)
         layout.addWidget(self.shipped_note)
         self.station_widget.changed.connect(self._update_shipped_note)
@@ -15497,12 +15500,12 @@ class RadioHorizonRepeaterSettingsEditor(QWidget):
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Antennenhöhe über Grund:"), self.height_spin)
         self.shipped_note = _ShippedListNote()
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
-        layout.addWidget(preset_button)
+        layout.addWidget(preset_button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.shipped_note)
         self.station_widget.changed.connect(self._update_shipped_note)
         self.height_spin.valueChanged.connect(self._update_shipped_note)
@@ -16444,7 +16447,8 @@ class RadioHorizonDialog(QDialog):
         self._busy_popup = QFrame(self)
         self._busy_popup.setFrameShape(QFrame.Shape.StyledPanel)
         self._busy_popup.setStyleSheet(
-            "QFrame { background: #fafafa; border: 1px solid #777; border-radius: 6px; }"
+            "QFrame { background: palette(base); border: 1px solid palette(mid); border-radius: 6px; }"
+            "QLabel { border: none; }"
         )
         busy_popup_layout = QVBoxLayout(self._busy_popup)
         busy_popup_layout.setContentsMargins(28, 22, 28, 22)
@@ -16552,7 +16556,7 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.setEnabled(False)
         self.zone_combo.currentIndexChanged.connect(self._zone_selected)
         self.radio_coordinates = []
-        coordinates_form = QFormLayout()
+        coordinates_form = FormLayout()
         for label, minimum, maximum in (
             (tr("Funkgerät Breitengrad:"), -90.0, 90.0),
             (tr("Funkgerät Längengrad:"), -180.0, 180.0),
@@ -16583,7 +16587,7 @@ class RadioHorizonDialog(QDialog):
         controls_layout = QVBoxLayout(controls_widget)
         controls_layout.setContentsMargins(4, 4, 4, 4)
         bottom = QHBoxLayout()
-        repeater_form = QFormLayout()
+        repeater_form = FormLayout()
         repeater_form.addRow(tr("Funkgerät/Codeplug:"), self.device_combo)
         repeater_form.addRow(tr("Erreichbare Relais:"), self.repeater_combo)
         repeater_form.addRow(tr("GEO-/DOK-/Distriktzone:"), self.zone_combo)
@@ -17911,7 +17915,7 @@ class GeneralTab(QWidget):
             self._secret_save_buttons[storage_key] = save_btn
 
         self.radiohorizon_repeater_editor = RadioHorizonRepeaterSettingsEditor()
-        radiohorizon_box = QGroupBox(tr("Radiohorizont"))
+        radiohorizon_box = CardGroupBox(tr("Radiohorizont"))
         radiohorizon_layout = QVBoxLayout(radiohorizon_box)
         radiohorizon_layout.addWidget(_wrapped_label(tr(
             "Relaisseitige Standardannahmen für die Reichweitenberechnung. Die Werte des "
@@ -17958,7 +17962,7 @@ class GeneralTab(QWidget):
         )
         self.connectivity_check_btn.clicked.connect(lambda checked=False: self._check_connectivity())
 
-        self._form = QFormLayout(self)
+        self._form = FormLayout(self)
         self._cache_dir_row = cache_dir_row
         self._radioid_header = QLabel("<b>radioid.net</b>")
         self._geoapi_header = QLabel(
@@ -18108,7 +18112,7 @@ class GeneralTab(QWidget):
             "Anzahl paralleler Worker der Hintergrundberechnung (1 bis Anzahl logischer "
             "Kerne inkl. Hyperthreading; Standard: die Hälfte)."
         ))
-        background_box = QGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
+        background_box = CardGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
         background_outer = QVBoxLayout(background_box)
         background_layout = QHBoxLayout()
         background_layout.addWidget(self.background_enabled_check)
@@ -18160,7 +18164,7 @@ class GeneralTab(QWidget):
         import repeater_sources as repeater_sources_registry
 
 
-        sources_box = QGroupBox(tr("Repeater-Datenquellen"))
+        sources_box = CardGroupBox(tr("Repeater-Datenquellen"))
         sources_layout = QVBoxLayout(sources_box)
         sources_layout.addWidget(_wrapped_label(tr(
             "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
@@ -18206,9 +18210,9 @@ class GeneralTab(QWidget):
         sources_layout.addLayout(sources_grid)
         self._form.addRow(sources_box)
 
-        connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))
+        connectivity_box = CardGroupBox(tr("Zugänge zu den Datenquellen"))
         connectivity_layout = QVBoxLayout(connectivity_box)
-        connectivity_layout.addWidget(self.connectivity_check_btn)
+        connectivity_layout.addWidget(self.connectivity_check_btn, 0, Qt.AlignmentFlag.AlignLeft)
         connectivity_layout.addWidget(self.connectivity_table)
         self._form.addRow(connectivity_box)
 
@@ -18327,7 +18331,7 @@ class GeneralTab(QWidget):
             self.business_radio_check.setChecked(False)
 
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
-    _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
+    _CONNECTIVITY_STATUS_COLORS = {"ok": "success", "skipped": "muted", "error": "danger"}
 
     def _set_connectivity_buttons_enabled(self, enabled: bool) -> None:
         self.connectivity_check_btn.setEnabled(enabled)
@@ -18366,7 +18370,8 @@ class GeneralTab(QWidget):
             message = i18n.render(raw_message)
             label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))
             item = QTableWidgetItem(f"{label} - {message}")
-            item.setForeground(QColor(self._CONNECTIVITY_STATUS_COLORS.get(status, "#000000")))
+            if status in self._CONNECTIVITY_STATUS_COLORS:
+                item.setForeground(ui_theme.color(self._CONNECTIVITY_STATUS_COLORS[status]))
             # An "error" message now includes the actual request headers (see each data-
             # source module's own _download(), which appends "(sent headers: {...})" to
             # every raised exception) - a tooltip makes that fully readable even though the
@@ -18617,17 +18622,17 @@ class DeviceDefaultsTab(QWidget):
         from anytone import OPTIONAL_SETTINGS_IMPORT_WARNING
         self.import_optional_settings_check = QCheckBox(tr("Optional Settings mit importieren"))
         self.import_optional_settings_check.setToolTip(tr(OPTIONAL_SETTINGS_IMPORT_WARNING))
-        anytone_box = QGroupBox("AnyTone")
+        anytone_box = CardGroupBox("AnyTone")
         anytone_layout = QVBoxLayout(anytone_box)
         anytone_layout.addWidget(self.import_optional_settings_check)
         anytone_layout.addWidget(_wrapped_label(tr("Warnung: ") + tr(OPTIONAL_SETTINGS_IMPORT_WARNING)))
         self._anytone_box = anytone_box
 
         self.generic_editor = GenericSettingsEditor()
-        generic_box = QGroupBox(tr("Generisch (gemeinsame Standardwerte, herstellerübergreifend)"))
+        generic_box = CardGroupBox(tr("Generisch (gemeinsame Standardwerte, herstellerübergreifend)"))
         QVBoxLayout(generic_box).addWidget(self.generic_editor)
         self.radiohorizon_device_editor = RadioHorizonDeviceSettingsEditor()
-        radiohorizon_box = QGroupBox(tr("Radiohorizont – Funkgerät"))
+        radiohorizon_box = CardGroupBox(tr("Radiohorizont – Funkgerät"))
         QVBoxLayout(radiohorizon_box).addWidget(self.radiohorizon_device_editor)
 
         layout = QVBoxLayout(self)
@@ -18767,7 +18772,7 @@ class _CorrectionHelpDialog(QDialog):
         if correction.hint:
             hint = QLabel(tr(correction.hint))
             hint.setWordWrap(True)
-            hint.setStyleSheet("color: #666666;")
+            style_text(hint, "muted")
             layout.addWidget(hint)
         table = QTableWidget(len(diffs), 4, self)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -18818,11 +18823,6 @@ class _ChannelComparisonDetailDialog(QDialog):
     group's conflicts/warnings. One instance is reused, non-modal, so clicking through
     the table updates it in place."""
 
-    # Taken over by the fusion. Blue, not green: green is the "Harmlos" conflict color.
-    _FUSED_COLOR = QColor(207, 226, 255)
-    # A field the source never delivers (ChannelComparison.provided) - neither a gap nor fused.
-    _NOT_DELIVERED_COLOR = QColor(238, 238, 238)
-
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("Kanal - alle Quellen"))
@@ -18848,10 +18848,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         # Owner: "Hinweis, wenn es weitere Relais gibt mit dem gleichen Rufzeichen, und Knopf
         # dazu, um dessen Detailseite zu öffnen." Filled by show_comparison() from `siblings`.
         self.siblings_box = QFrame(self)
-        self.siblings_box.setStyleSheet(
-            "QFrame { background: #fff4ce; border: 1px solid #e0c060; border-radius: 4px; }"
-            "QLabel { border: none; }"
-        )
+        style_notice(self.siblings_box, "warning")
         siblings_layout = QVBoxLayout(self.siblings_box)
         self.siblings_label = QLabel()
         self.siblings_label.setWordWrap(True)
@@ -18955,7 +18952,7 @@ class _ChannelComparisonDetailDialog(QDialog):
             "enrich_only": tr("Kein Kanal: nur Quellen kennen ihn, die bestehende Kanäle nur ergänzen."),
             "": tr("Ergebnis noch unbekannt - der Vergleich läuft noch."),
         }[verdict]
-        color = "#15803d" if verdict == "channel" else "#b91c1c"
+        color = ui_theme.color_name("success" if verdict == "channel" else "danger")
         self.setWindowTitle(tr("Kanal {callsign} - alle Quellen").format(callsign=comparison.callsign))
         self.verdict_label.setText(
             f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(i18n.country(comparison.country))} · "
@@ -18964,10 +18961,10 @@ class _ChannelComparisonDetailDialog(QDialog):
                 "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) "
                 "und das Funkgerät, ob er im Codeplug landet."
             ))
-            + "<br><span style='background:#cfe2ff'>&nbsp;" + html.escape(tr("Blau")) + "&nbsp;</span> "
+            + "<br><span style='" + ui_theme.tint_css("fused") + "'>&nbsp;" + html.escape(tr("Blau")) + "&nbsp;</span> "
             + html.escape(tr(
                 "= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die "
-                "Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß."
+                "Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt ohne Farbe."
             ))
             + " " + html.escape(tr("\u201e–\u201c = fehlt in der Quelle, \u201en. v.\u201c = liefert die Quelle nicht."))
         )
@@ -19002,8 +18999,8 @@ class _ChannelComparisonDetailDialog(QDialog):
                 if not value and column_keys[col] and not source_corrections.delivers(comparison, column_keys[col], label):
                     # The source never delivers this field - not a gap in this record.
                     item.setText(tr("n. v."))
-                    item.setForeground(QColor("#888888"))
-                    item.setBackground(self._NOT_DELIVERED_COLOR)
+                    item.setForeground(ui_theme.color("muted"))
+                    item.setBackground(ui_theme.tint("not_delivered") or QColor())
                     item.setToolTip(tr("Diese Quelle liefert dieses Feld nicht an cpgen (nicht in ihrer Schnittstelle/Liste, auch wenn ihre Webseite es zeigt)."))
                 elif not value and column_keys[col]:
                     item.setToolTip(tr("Bei dieser Quelle für dieses Relais nicht angegeben."))
@@ -19011,7 +19008,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                     item.setToolTip(_wrapped_tooltip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
                                     .format(value=getter(record))))
                 fault = fault_cells.get((column_keys[col], label))
-                fault_color = ChannelComparisonTab.SEVERITY_COLORS.get(fault) if fault else None
+                fault_color = ui_theme.tint(fault)
                 if fault_color is not None:
                     # This source causes a conflict in this row (the same attribution as the
                     # "Fehlerquelle" filter and the correction report), even where its value
@@ -19020,18 +19017,24 @@ class _ChannelComparisonDetailDialog(QDialog):
                 elif merged is not None and value and value != "–" and (
                     col == 0 or source_corrections.agrees(label, getter, record, merged, column_modes[col])
                 ):
-                    item.setBackground(self._FUSED_COLOR)
+                    item.setBackground(ui_theme.tint("fused") or QColor())
                     item.setToolTip(fused_tip)
                 if merged is not None and col == 0:
                     item.setFont(bold)
                 self.fields_table.setItem(row, col, item)
         self._add_correction_buttons(sources_in_group, records, 1 if merged is not None else 0)
         self.fields_table.resizeColumnsToContents()
+        # Qt measures items only, so the correction buttons and notes were cut off.
+        for column in range(self.fields_table.columnCount()):
+            widget = self.fields_table.cellWidget(self.fields_table.rowCount() - 1, column)
+            if widget is not None:
+                needed = widget.sizeHint().width() + 4
+                self.fields_table.setColumnWidth(column, max(self.fields_table.columnWidth(column), needed))
         self.fields_table.resizeRowsToContents()
         self.notes_view.clear()
         for conflict in comparison.conflicts:
             item = QListWidgetItem(f"[{tr(self._severity_label(conflict.severity))}] {conflict.text}")
-            color = ChannelComparisonTab.SEVERITY_COLORS.get(conflict.severity)
+            color = ui_theme.tint(conflict.severity)
             if color is not None:
                 item.setBackground(color)
             self.notes_view.addItem(item)
@@ -19137,7 +19140,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                 note = QLabel(tr(correction.short or correction.hint) if correction is not None
                               else tr("Kein Korrekturweg bekannt."))
                 note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                note.setStyleSheet("color: #555; padding: 2px 4px;")
+                style_text(note, "muted", "padding: 2px 4px;")
                 note.setToolTip(tr(correction.hint) if correction is not None else "")
                 self.fields_table.setCellWidget(row, column, note)
                 continue
@@ -19195,7 +19198,7 @@ class _ChannelComparisonDetailDialog(QDialog):
         ))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        form = QFormLayout()
+        form = FormLayout()
         edits = {}
         for field_name, label, value in (
             ("callsign", tr("Eigenes Rufzeichen:"), sender.callsign),
@@ -19251,12 +19254,12 @@ class _ComparisonTableModel(QAbstractTableModel):
         super().__init__(parent)
         self._headers = headers
         self._rows: list[list[str]] = []
-        self._colors: list[QColor | None] = []
+        self._severities: list[str] = []
 
-    def set_rows(self, rows: list[list[str]], colors: list[QColor | None]) -> None:
+    def set_rows(self, rows: list[list[str]], severities: list[str]) -> None:
         self.beginResetModel()
         self._rows = rows
-        self._colors = colors
+        self._severities = severities
         self.endResetModel()
 
     def text(self, row: int, column: int) -> str:
@@ -19274,7 +19277,7 @@ class _ComparisonTableModel(QAbstractTableModel):
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return self._rows[index.row()][index.column()]
         if role == Qt.ItemDataRole.BackgroundRole:
-            return self._colors[index.row()]
+            return ui_theme.tint(self._severities[index.row()])
         return None
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):
@@ -19339,14 +19342,6 @@ class ChannelComparisonTab(QWidget):
         "medium": "Mittel",
         "low": "Harmlos",
         "none": "Kein Konflikt",
-    }
-    SEVERITY_COLORS = {
-        # A warm ramp red -> orange -> pale yellow: no green (it read as "fine"), and none
-        # close to the detail window's fusion blue.
-        "critical": QColor(245, 188, 188),
-        "medium": QColor(252, 214, 168),
-        "low": QColor(255, 244, 184),
-        "none": None,
     }
     SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2, "none": 3}
 
@@ -19576,6 +19571,9 @@ class ChannelComparisonTab(QWidget):
         """Label, then the check boxes and "Alle an/aus" - wrapping onto further lines when
         narrow instead of cutting the source names off."""
         row = QHBoxLayout()
+        # On the first line's check boxes, and the same width in every filter row.
+        label.setMinimumWidth(80)
+        label.setContentsMargins(0, 5, 0, 0)
         row.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
         holder = QWidget()
         flow = _FlowLayout(holder)
@@ -19992,13 +19990,13 @@ class ChannelComparisonTab(QWidget):
 
         self._shown_rows = rows
         texts: list[list[str]] = []
-        colors: list[QColor | None] = []
+        severities: list[str] = []
         for comparison in rows:
-            colors.append(self.SEVERITY_COLORS.get(self._severity_of(comparison)))
+            severities.append(self._severity_of(comparison))
             texts.append(self._comparison_texts(comparison))
         self.table.setUpdatesEnabled(False)
         try:
-            self.table_model.set_rows(texts, colors)
+            self.table_model.set_rows(texts, severities)
             # Columns 0-3 fit their widest value. Measured once per distinct string -
             # few severities/countries/source sets, so this stays cheap at any row count.
             metrics = QFontMetrics(self.table.font())
@@ -20011,9 +20009,12 @@ class ChannelComparisonTab(QWidget):
                 widest = max((metrics.horizontalAdvance(value) for value in longest), default=0)
                 title = str(self.table_model.headerData(col, Qt.Orientation.Horizontal) or "")
                 width = max(widest, header_metrics.horizontalAdvance(title)) + 20
-                if col == self.COL_SOURCES:
-                    # A long source list wraps instead of starving "Details" of width.
-                    width = min(width, max(header_metrics.horizontalAdvance(title) + 20, 260))
+                cap = {self.COL_FREQUENCY: 170, self.COL_MODES: 120, self.COL_SOURCES: 220}.get(col)
+                if cap is not None:
+                    # A long list wraps instead of starving "Details" of width: one channel
+                    # listed with many frequencies made that column 830 px wide and its own
+                    # row taller than the window - the table looked like an empty red box.
+                    width = min(width, max(header_metrics.horizontalAdvance(title) + 20, cap))
                 header.resizeSection(col, width)
             self._row_texts = texts
             self._update_row_heights()
@@ -20298,7 +20299,6 @@ class GenerationWorker(_LowPriorityThread):
 
 
 _NUMBER_PATTERN = re.compile(r"^-?\d+(?:[.,]\d+)?$")
-_SOURCES_COLUMN_TINT = QColor(207, 226, 255)
 
 
 def _read_csv_rows(path: Path) -> list[list[str]]:
@@ -20392,9 +20392,9 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
         if sources_column is not None:
             links = channel_sources.get(name) or []
             item = QTableWidgetItem(", ".join(label for label, _url in links))
-            item.setBackground(_SOURCES_COLUMN_TINT)
+            item.setBackground(ui_theme.tint("fused") or QColor())
             if links:
-                item.setForeground(QColor("#1a56c4"))
+                item.setForeground(ui_theme.color("link"))
                 font = item.font()
                 font.setUnderline(True)
                 item.setFont(font)
@@ -20434,7 +20434,7 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
         container_layout = QVBoxLayout(container)
         container_layout.setContentsMargins(0, 0, 0, 0)
         hint = _wrapped_label(hint_text)
-        hint.setStyleSheet("color: #555;")
+        style_text(hint, "muted")
         container_layout.addWidget(hint)
         container_layout.addWidget(table, 1)
         return container
@@ -20460,7 +20460,7 @@ def _highlight_fatal_log_lines(text_edit: QPlainTextEdit, log_text: str) -> None
     if marker_index < 0:
         return
     marker_line = log_text.count("\n", 0, marker_index)
-    fatal_color = QColor("#c0392b")
+    fatal_color = ui_theme.color("danger")
     document = text_edit.document()
     block = document.findBlockByNumber(marker_line)
     while block.isValid():
@@ -20725,7 +20725,7 @@ class HyteraActionsWidget(QWidget):
             "einschließlich Zonen wurde ausführlich live gegen eine echte CPS-Instanz getestet. Bei Unsicherheit "
             "zuerst mit einem unwichtigen Test-Codeplug prüfen."
         ))
-        warning.setStyleSheet("color: #b45309;")
+        style_text(warning, "warning")
 
         self.run_btn = QPushButton(tr("📥 Dateien in Hytera CPS importieren"))
         self.run_btn.clicked.connect(self._on_run_clicked)
@@ -20916,7 +20916,7 @@ class VgcBluetoothWidget(QWidget):
         self.progress_bar.setVisible(False)
         self.log_view = _device_log_view()
 
-        box = QGroupBox(tr("Per Bluetooth auf das Funkgerät schreiben"))
+        box = CardGroupBox(tr("Per Bluetooth auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
         box_layout.addWidget(_wrapped_label(tr(
             "Schreibt alle {zones} Zonen mit je {channels} Kanälen; Platz {aprs} ist in jeder Zone "
@@ -21204,7 +21204,7 @@ class VgcBluetoothWidget(QWidget):
         import html
 
         self.log_view.appendHtml(
-            f'<p style="color:#1b7f2a; font-weight:bold;">✔ {html.escape(headline)}</p>'
+            f'<p style="color:{ui_theme.color_name("success")}; font-weight:bold;">✔ {html.escape(headline)}</p>'
         )
         for line in details:
             self._append_log("   " + line)
@@ -21391,7 +21391,7 @@ class OpenFirmwareCableWidget(QWidget):
         self.progress_bar.setVisible(False)
         self.log_view = _device_log_view()
 
-        box = QGroupBox(tr("Firmware-Stand per Kabel oder USB lesen") if firmware_only
+        box = CardGroupBox(tr("Firmware-Stand per Kabel oder USB lesen") if firmware_only
                         else tr("Satelliten per Kabel oder USB ins Funkgerät schreiben") if satellites_only
                         else tr("Per Kabel oder USB auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
@@ -22018,7 +22018,7 @@ def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
         "beheben: auf einen Konflikt klicken, dann \"Daten korrigieren\" bei der Quelle mit "
         "dem falschen Eintrag."
     ))
-    hint.setStyleSheet("background: #eef4ff; border: 1px solid #cfe2ff; padding: 6px;")
+    style_notice(hint, "info")
     layout.addWidget(hint)
     layout.addWidget(ChannelComparisonTab(countries=countries, channel_keys=keys), 1)
     return container
@@ -22547,7 +22547,7 @@ def _position_entry_hint(manufacturer: str, position) -> str:
               "mit SK2 + Hoch/Runter). cpgen kann die Position nicht ins Gerät schreiben.").format(where=where)
 
 
-class SatelliteSelectionEditor(QGroupBox):
+class SatelliteSelectionEditor(CardGroupBox):
     """The codeplug's "Satelliten" section: which satellites cpgen installs on the radio
     (config key "satellites:", catalog numbers). Owner: "Liste der Satelliten von SatNOGS,
     unter Berücksichtigung der Kapazität des Geräts auswählbar" and "nur unterstützte
@@ -22616,7 +22616,7 @@ class SatelliteSelectionEditor(QGroupBox):
         required before an install on a radio without GPS (satellites.position_required())."""
         import satellites
 
-        box = QGroupBox(tr("Eigene Position"))
+        box = CardGroupBox(tr("Eigene Position"))
         self.position_check = QCheckBox(tr("Feste Position verwenden"))
         self.latitude_spin = QDoubleSpinBox()
         self.latitude_spin.setRange(-90.0, 90.0)
@@ -23053,13 +23053,13 @@ class FirmwareUpdateDialog(QDialog):
                 output_root / "firmware", model, manufacturer, self, firmware_only=True)
             self.cable.info_read.connect(self._on_info)
             layout.addWidget(self.cable, 1)
-        state_box = QGroupBox(tr("Firmware-Stand"))
+        state_box = CardGroupBox(tr("Firmware-Stand"))
         state_layout = QVBoxLayout(state_box)
         self.state_label = _wrapped_label(tr("Prüfe den neuesten Stand…"))
         self.state_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         state_layout.addWidget(self.state_label)
         layout.addWidget(state_box)
-        action_box = QGroupBox(tr("Neue Firmware einspielen"))
+        action_box = CardGroupBox(tr("Neue Firmware einspielen"))
         action_layout = QVBoxLayout(action_box)
         if self._kind == "radiofoundry":
             action_layout.addWidget(_wrapped_label(tr(
@@ -23296,7 +23296,7 @@ def _opengd77_cps_button() -> QPushButton:
     return button
 
 
-class CpsInstructionsWidget(QGroupBox):
+class CpsInstructionsWidget(CardGroupBox):
     """"Ins Funkgerät laden" for a manufacturer without an automated transfer (AnyTone,
     OpenGD77): the steps in the vendor's CPS, the file to pick and a button to its folder.
     Owner: after the first-run wizard the "Aktionen" tab showed only the PDF and nothing
@@ -23397,7 +23397,7 @@ class CodeplugActionsWidget(QWidget):
         layout.addLayout(pdf_row)
         # The source conflicts of this codeplug's channels, right here rather than in a tab
         # of their own (owner) - below the device actions, splitter-resizable against them.
-        conflicts_box = QGroupBox(tr("Quellenkonflikte der Kanäle dieses Codeplugs"))
+        conflicts_box = CardGroupBox(tr("Quellenkonflikte der Kanäle dieses Codeplugs"))
         QVBoxLayout(conflicts_box).addWidget(_codeplug_conflicts_widget(snapshot))
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.setChildrenCollapsible(False)
@@ -24263,7 +24263,7 @@ class RecommendationsWidget(QWidget):
         item.setText(f"{mark}  {summary} - {outcome}" + (f"\n      {levels}" if levels else ""))
         item.setData(self._VARIANT_OK_ROLE, bool(event.get("ok")))
         if event.get("ok") and event.get("fits"):
-            item.setForeground(QColor("#1e8449"))
+            item.setForeground(ui_theme.color("success"))
         self.variants_list.scrollToItem(item)
         self._update_variant_button()
 
@@ -24506,8 +24506,6 @@ class CodeplugViewerWidget(QWidget):
     window/menu/toolbar case instead, adding the window chrome and bottom button row this
     widget itself deliberately doesn't have."""
 
-    _FAILED_TAB_COLOR = QColor("#c0392b")
-
     def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
         import cpgen as cpgen_module
@@ -24646,7 +24644,7 @@ class CodeplugViewerWidget(QWidget):
                 fix_widget = RecommendationsWidget(codeplug_dir, "fix", self._config_path)
                 self._recommendation_widgets.append(fix_widget)
                 fix_index = file_tabs.addTab(fix_widget, tr("Empfehlungen"))
-                file_tabs.tabBar().setTabTextColor(fix_index, self._FAILED_TAB_COLOR)
+                file_tabs.tabBar().setTabTextColor(fix_index, ui_theme.color("danger"))
                 # Owner: a refused codeplug opens on its recommendations, not the log.
                 _select_tab_silently(file_tabs, fix_index)
             # Connected only now: adding the first tab to an empty QTabWidget emits
@@ -24657,7 +24655,7 @@ class CodeplugViewerWidget(QWidget):
             )
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
-                self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
+                self._codeplug_tabs.tabBar().setTabTextColor(tab_index, ui_theme.color("danger"))
 
         self.codeplug_status_bar.set_names(status_names)
         self.codeplug_status_bar.setMaximumHeight(min(self.codeplug_status_bar.natural_height(), 260))
@@ -25201,7 +25199,7 @@ class CacheManagerDialog(QDialog):
 
     def _build_source_box(self, cache_source) -> QGroupBox:
         source = cache_source.key
-        box = QGroupBox(cache_source.label)
+        box = CardGroupBox(cache_source.label)
         box_layout = QVBoxLayout(box)
 
         country_list = None
@@ -25250,7 +25248,7 @@ class CacheManagerDialog(QDialog):
         one tile per 1x1-degree map cell touched so far, no api_token, never stale, so no
         "Aktualisieren" either. Just a status line (tile/marker count, total size on disk)
         and one "Invalidieren" button that clears the whole cache."""
-        box = QGroupBox(tr("Copernicus DEM (Höhendaten)"))
+        box = CardGroupBox(tr("Copernicus DEM (Höhendaten)"))
         box_layout = QVBoxLayout(box)
         self._elevation_status_label = _wrapped_label("…")
         box_layout.addWidget(self._elevation_status_label)
@@ -25263,7 +25261,7 @@ class CacheManagerDialog(QDialog):
         return box
 
     def _build_radiohorizon_cache_box(self) -> QGroupBox:
-        box = QGroupBox(tr("Radiohorizont"))
+        box = CardGroupBox(tr("Radiohorizont"))
         box_layout = QVBoxLayout(box)
         self._radiohorizon_cache_status_label = _wrapped_label("…")
         box_layout.addWidget(self._radiohorizon_cache_status_label)
@@ -25282,7 +25280,7 @@ class CacheManagerDialog(QDialog):
         return box
 
     def _build_last_heard_box(self) -> QGroupBox:
-        box = QGroupBox(tr("BrandMeister Last Heard (Tagesläufe)"))
+        box = CardGroupBox(tr("BrandMeister Last Heard (Tagesläufe)"))
         box_layout = QVBoxLayout(box)
         box_layout.addWidget(_wrapped_label(tr(
             "Pro Tag und Abfrage wird ein Snapshot 90 Tage aufbewahrt. Die Codeplug-"
@@ -25314,7 +25312,7 @@ class CacheManagerDialog(QDialog):
         return box
 
     def _build_radiohorizon_background_box(self) -> QGroupBox:
-        box = QGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
+        box = CardGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
         layout = QVBoxLayout(box)
         self._radiohorizon_background_label = _wrapped_label("…")
         layout.addWidget(self._radiohorizon_background_label)
@@ -25961,7 +25959,7 @@ def _style_tab_level(tabs: QTabWidget, level: int) -> None:
     if level == 1:
         bar = tabs.tabBar()
         font = QFont(bar.font())
-        font.setPointSizeF(font.pointSizeF() + 1.5)
+        font.setPointSizeF(font.pointSizeF() + 0.5)
         bar.setFont(font)
         return
     sheets = {
@@ -26103,10 +26101,11 @@ class _TabLabelStyle(QProxyStyle):
     def _draw_filled_label(self, option, painter, widget) -> None:
         tab = QStyleOptionTab(option)
         selected = bool(tab.state & QStyle.StateFlag.State_Selected)
-        if selected:
-            text_color = tab.palette.color(QPalette.ColorRole.HighlightedText)
-            for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText, QPalette.ColorRole.Text):
-                tab.palette.setColor(role, text_color)
+        # Unselected too: the native style greys them, weak contrast for the main navigation.
+        text_color = tab.palette.color(
+            QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.WindowText)
+        for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText, QPalette.ColorRole.Text):
+            tab.palette.setColor(role, text_color)
         font = self._styled_font(painter.font(), tab.text)
         font.setBold(font.bold() or selected)
         painter.save()
@@ -26150,7 +26149,7 @@ class _TabLabelStyle(QProxyStyle):
             styled = self._styled_font(base_font, text)
             styled.setBold(True)
             extra = QFontMetrics(styled).horizontalAdvance(text) - QFontMetrics(base_font).horizontalAdvance(text)
-            result.setWidth(result.width() + max(extra, 0) + 16)
+            result.setWidth(result.width() + max(extra, 0) + 4)
             result.setHeight(result.height() + 6)
             return result
         if contents_type == QStyle.ContentsType.CT_TabBarTab and (text in self._bold_labels or text in self._italic_labels):
@@ -26202,9 +26201,9 @@ class CodeplugStatusBar(QWidget):
 
     # <=70% used: green. <=100%: amber. Only above 100% (genuinely over the device's own
     # limit, not just at it): red.
-    _COLOR_OK = "#1a7f37"
-    _COLOR_WARNING = "#b7791f"
-    _COLOR_CRITICAL = "#c0392b"
+    _COLOR_OK = "success"
+    _COLOR_WARNING = "warning"
+    _COLOR_CRITICAL = "danger"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26483,10 +26482,10 @@ class CodeplugStatusBar(QWidget):
         else:
             item = QTableWidgetItem(f"{used_max_text} {cls._text_bar(fraction)} {percent:>3}%{suffix}")
         if fraction > 1.0:
-            item.setBackground(QColor(cls._COLOR_CRITICAL))  # over the limit: red background
+            item.setBackground(QColor("#c0392b"))  # over the limit: red background
             item.setForeground(QColor("#ffffff"))
         else:
-            item.setForeground(QColor(color))
+            item.setForeground(ui_theme.color(color))
         return item
 
     @staticmethod
@@ -26724,7 +26723,7 @@ class _WizardIdentityPage(QWizardPage):
         self.manufacturer_combo.currentTextChanged.connect(self._refresh_models)
         self._refresh_models(self.manufacturer_combo.currentText())
 
-        form = QFormLayout(self)
+        form = FormLayout(self)
         form.addRow(tr("Gerätename:"), self.name_edit)
         form.addRow(tr("Rufzeichen:"), self.callsign_edit)
         form.addRow(tr("Hersteller:"), self.manufacturer_combo)
@@ -26882,7 +26881,7 @@ class _WizardDokPage(QWizardPage):
 
         self.explanation_label = QLabel()
         self.explanation_label.setWordWrap(True)
-        explanation_box = QGroupBox(tr("Was passiert?"))
+        explanation_box = CardGroupBox(tr("Was passiert?"))
         explanation_layout = QVBoxLayout(explanation_box)
         explanation_layout.addWidget(self.explanation_label)
         # Owner: "wenn der first time wizard eine DOK zone anlegt, dann ... erklären, was das
@@ -26893,13 +26892,13 @@ class _WizardDokPage(QWizardPage):
         self.dok_meaning_label.setTextFormat(Qt.TextFormat.RichText)
         explanation_layout.addWidget(self.dok_meaning_label)
 
-        form = QFormLayout()
+        form = FormLayout()
         form.addRow(tr("Heimat-DOK:"), self.dok_combo)
 
         # Owner: ask whether the neighbouring DOKs go into the zone, list the DOKs that
         # come in, and show the area on a map (dok_zone_members(), DECISIONS #529).
         self.neighbor_degree_spin = _dok_neighbor_degree_spin()
-        self.neighbor_box = QGroupBox(tr("Nachbar-DOKs einbeziehen"))
+        self.neighbor_box = CardGroupBox(tr("Nachbar-DOKs einbeziehen"))
         neighbor_layout = QVBoxLayout(self.neighbor_box)
         neighbor_layout.addWidget(_wrapped_label(tr(
             "Die Zone kann zusätzlich die Gebiete der benachbarten Ortsverbände umfassen. "
@@ -27210,7 +27209,7 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self._last_sequence = 0
         layout = QVBoxLayout(self)
         explanation = _wrapped_label(tr(RADIOHORIZON_PAUSE_EXPLANATION))
-        explanation.setStyleSheet("color: #a05000;")
+        style_text(explanation, "warning")
         layout.addWidget(explanation)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
@@ -27799,6 +27798,14 @@ class MainWindow(QMainWindow):
         # while still editing.
         self.setCentralWidget(tabs)
         self._main_tabs = tabs
+        # One margin on every page: some editors have none of their own (they also sit inside
+        # an override section), so their text touched the window edge.
+        for page in (self.general_tab, self.device_defaults_tab, self.manual_channels_tab, self.zones_tab,
+                     self.contacts_tab, self.talkgroups_tab, self.aprs_talkgroups_tab, self.business_radio_tab,
+                     self.channel_comparison_tab):
+            page_layout = page.layout()
+            if page_layout is not None:
+                page_layout.setContentsMargins(*(ui_theme.PAGE_MARGIN,) * 4)
         self._update_business_radio_tabs()
         self._update_global_tab_labels(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self._update_global_tab_labels)
@@ -28523,9 +28530,11 @@ class MainWindow(QMainWindow):
         self.addToolBar(toolbar)
         content = QWidget(toolbar)
         content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        content_layout = QHBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(6)
+        # Two rows: actions, then the background job. Side by side the job's controls left the
+        # actions so little width that they wrapped to five rows at 1300 px.
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(8, 4, 8, 4)
+        content_layout.setSpacing(4)
         action_container = _FlowContainer(content)
         action_flow = _FlowLayout(action_container, margin=0, h_spacing=4, v_spacing=2)
 
@@ -28536,15 +28545,23 @@ class MainWindow(QMainWindow):
             action_flow.addWidget(button)
             return button
 
-        add_button(tr("💾 Speichern"), self.save_file)
+        def add_separator() -> None:
+            line = QFrame(action_container)
+            line.setFixedSize(1, add_height)
+            line.setStyleSheet("background: palette(mid);")
+            action_flow.addWidget(line)
+
+        add_height = add_button(tr("💾 Speichern"), self.save_file).sizeHint().height()
+        add_separator()
         # See generate_menu_action's own comment above on why this can't be a direct connection.
-        add_button(tr("▶ Alle Codeplugs generieren"), lambda checked=False: self._generate_codeplugs())
+        ui_theme.style_primary(
+            add_button(tr("▶ Alle Codeplugs generieren"), lambda checked=False: self._generate_codeplugs())
+        )
         # Owner: "Codeplug generieren" with a dropdown - only the chosen codeplug is built.
         # The list is read when the menu opens, so added/renamed codeplugs are always there.
-        single_button = QToolButton(action_container)
-        single_button.setText(tr("▶ Codeplug generieren"))
-        single_button.setAutoRaise(True)
-        single_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        # A push button like its neighbours: a tool button sat a few pixels higher.
+        single_button = QPushButton(tr("▶ Codeplug generieren"), action_container)
+        single_button.setFlat(True)
         single_menu = QMenu(single_button)
         single_button.setMenu(single_menu)
 
@@ -28560,8 +28577,10 @@ class MainWindow(QMainWindow):
 
         single_menu.aboutToShow.connect(fill_single_menu)
         action_flow.addWidget(single_button)
+        add_separator()
         add_button(tr("📄 Codeplugs anzeigen"), self._view_codeplugs)
         add_button(tr("📂 Codeplug-Ordner öffnen"), self._open_codeplug_folder)
+        add_separator()
         # The rest of the Tools menu's own actions, also as toolbar buttons - explicitly
         # requested ("alle Punkte im Tools-Menü auch als Knopf oben"). Same trigger
         # connections as their Tools-menu counterparts in _build_menu(); "Sprache" (a
@@ -28577,13 +28596,13 @@ class MainWindow(QMainWindow):
         )
         add_button(tr("🗄️ Cache-Management"), lambda: CacheManagerDialog(self).exec())
         add_button(tr("🧭 Neuer-Codeplug-Assistent"), lambda: NewCodeplugWizard(self).exec())
-        content_layout.addWidget(action_container, 1)
+        content_layout.addWidget(action_container)
 
-        # CPU load, worker count, progress and Start/Pause - top right (shared with the log window).
+        # CPU load, worker count, progress and Start/Pause (shared with the log window).
         self._background_controls = _BackgroundControlsWidget(
             self, show_log_button=True, parent=content
         )
-        content_layout.addWidget(self._background_controls, 0, Qt.AlignmentFlag.AlignTop)
+        content_layout.addWidget(self._background_controls, 0, Qt.AlignmentFlag.AlignLeft)
         toolbar.addWidget(content)
         global _BACKGROUND_GENERATOR
         self._background_generator = _BackgroundGenerator(self)

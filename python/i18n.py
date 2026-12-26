@@ -1250,7 +1250,7 @@ _CATALOG_EN: dict[str, str] = {
     'HearHam-Kommentar zum Eintrag (Anmeldung nötig): Text aus der Zwischenablage einfügen.': 'HearHam comment on the entry (login required): paste the text from the clipboard.',
     'Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; muss nicht korrekt sein, auch die Mehrheit kann irren.': 'Taken over by the data fusion - majority vote or most reliable source; not necessarily correct, the majority can be wrong too.',
     'Blau': 'Blue',
-    '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict white.',
+    '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt ohne Farbe.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict no color.',
     'Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'While cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
     'Dein Eintrag: {entry}': 'Your entry: {entry}',
     'Links zu den Quellen:': 'Links to the sources:',
@@ -1330,7 +1330,7 @@ _CATALOG_EN: dict[str, str] = {
     "Gilt für alle Karten in cpgen und im PDF des Codeplugs. OpenStreetMap selbst bietet nur die Straßenkarte; topographisch, hell und Satellit kommen von OpenTopoMap, CARTO und Esri.": "Applies to every map in cpgen and to the codeplug's PDF. OpenStreetMap itself offers only the street map; topographic, light and satellite come from OpenTopoMap, CARTO and Esri.",
     "Keine Quelle kennt dieses Relais.": "No source knows this repeater.",
     "Konflikt in den Quellen:": "Conflict in the sources:",
-    "weiß = kein Konflikt": "white = no conflict",
+    "ohne Farbe = kein Konflikt": "no color = no conflict",
     "Konflikt in den Quellen: {severity} - Klick zeigt die Quellen und den Konflikt.": "Conflict in the sources: {severity} - click shows the sources and the conflict.",
     "(geraten)": "(guessed)",
     "(geraten, {source} ohne Eingabe)": "(guessed, {source} has no input)",
@@ -1818,7 +1818,6 @@ _CATALOG_EN: dict[str, str] = {
     "Talkgroups": "Talkgroups",
     "APRS-Talkgroups": "APRS talkgroups",
     "Manuelle Kanäle": "Manual channels",
-    " (globale Einstellungen übernommen)": " (global settings inherited)",
     "leer = globaler Wert / Hersteller-Default": "empty = global value / manufacturer default",
     "Default-Talkgroup (ID oder Name, überschreibt global):":
         "Default talkgroup (ID or name, overrides global):",
@@ -3665,4 +3664,6 @@ _CATALOG_EN: dict[str, str] = {
     "Kanäle und Zonen bauen": "Building channels and zones",
     "Kontakte und Talkgroups abfragen": "Looking up contacts and talkgroups",
     "Läuft …": "Running …",
+    " (global)": " (global)",
+    "Übernimmt die globalen Einstellungen. Eigene Werte für diesen Codeplug: Reiter öffnen und die eigenen Einstellungen einschalten.": "Uses the global settings. For values of its own for this codeplug, open the tab and switch its own settings on.",
 }

@@ -817,6 +817,11 @@ below) - only "Generic" is shared across both manufacturers now.
 
 ## GUI architecture (`config_gui.py`)
 
+The look lives in `ui_theme.py`: colours by role with a light and a dark value,
+`CardGroupBox`, `FormLayout`, notices and the accent button. `style_text()`/`style_notice()`
+remember their widget and restyle it when the system theme changes; there is no application
+style sheet (DECISIONS #683).
+
 - Localization (`i18n.py`): German is the source language; `tr()` looks a German text up
   in `_CATALOG_EN` when English is active. Texts built from data and stored before they
   are shown - source-comparison conflicts and warnings (`ChannelConflict.description` +

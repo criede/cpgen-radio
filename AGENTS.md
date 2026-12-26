@@ -57,6 +57,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI
   reads, with a live map/stats preview reusing `cpgen.build_codeplug_channels()` so the
   preview never diverges from what a real generation run would produce.
+- `ui_theme.py` - the GUI's look: colours by role for light and dark, `CardGroupBox`,
+  `FormLayout`, the accent button.
 - `repeaters.py` - merges `repeaterbook.py`/`brandmeister.py`/`repeatermapde.py`/
   `manual_channels.py` into one deduplicated `Repeater` list per country.
 - `repeaterbook.py`, `brandmeister.py`, `repeatermapde.py`, `radioid.py`,
@@ -239,6 +241,9 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
   A map page is loaded only with `_set_map_html()` into a `_map_web_view()` (CSP with
   nonces: no inline `on...=` handlers, no external scripts); a download is read with
   `source_cache.read_response()` and a cache file written with `write_atomic()`.
+- GUI colours come from `ui_theme` by role (`style_text()`, `style_notice()`, `color()`,
+  `tint()`), never as fixed values in a widget; group boxes are `CardGroupBox`, forms
+  `FormLayout`. No application style sheet (DECISIONS #683). Map pages keep their own colours.
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.

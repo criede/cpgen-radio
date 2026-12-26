@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Tidier interface.** Sections are cards with bold titles, input fields are as wide as their
+content, margins are the same on every page, and the toolbar has two rows with one highlighted
+main button. Colors follow the system's light or dark theme, so hints, warnings and conflict
+rows stay readable in the dark one. A codeplug section using the global settings is marked
+"(global)". The source comparison no longer shows huge, seemingly empty rows (DECISIONS #683).
+
 - The generation window shows the steps after the last zone (building channels and zones, looking up contacts) as running, instead of standing on "57/57 100 %".
 - Generation progress bars all have the same height (styled and native Windows bars were mixed).
 - NXDN ID dropdown on a RadioFoundry codeplug's page: with several NXDN IDs at radioid.net, pick the one the radio sends, as for the DMR ID.
