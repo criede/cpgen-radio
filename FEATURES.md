@@ -67,8 +67,9 @@ codeplug first, then "Open File" with the YAML, check and write.
   MMDVM hotspots and repeaters (WPSD, Pi-Star) and the NXDN reflector network run NXDN at
   4800 bit/s only. The talk target is talk group 1. Change them in the radio's channel
   editor where a repeater uses others. The NXDN unit ID is the callsign's NXDN ID from
-  radioid.net (its NXDN database, separate from the DMR one; the smallest if there are
-  several). Without one the radio sends unit ID 1 and the generation warns: hotspots,
+  radioid.net (its NXDN database, separate from the DMR one). With several, the "NXDN ID"
+  dropdown on the codeplug's page picks one like the DMR ID (shown only for a radio with
+  NXDN; config key `nxdn_id`), else the smallest is used. Without one the radio sends unit ID 1 and the generation warns: hotspots,
   repeaters and the reflector network then show no callsign, and one that admits only
   registered IDs ignores the radio. Request an NXDN ID at radioid.net and generate again.
   The DMR ID is no fallback: a 7-digit one does not fit the 16-bit NXDN unit ID.

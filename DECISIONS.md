@@ -10875,3 +10875,11 @@ entry that says so instead (see #11).
      events (`generation_progress.STEP_PHASES`, shared with the PDF step: own bar, button
      text "Retrying reduced countries 3/6"), checks the cancel event before every try, and
      `generate_zones()` takes a `cancel_check` it calls between its build stages.
+
+681. **Several NXDN IDs are chosen like DMR IDs, through one shared selector.** Owner: a
+     user with several NXDN IDs gets a dropdown as for DMR. The per-codeplug config key
+     `nxdn_id` (also settable through `config_tools`/MCP) is preferred, else the smallest of
+     `available_nxdn_ids`; a saved ID radioid.net no longer lists stays selectable. The GUI's
+     DMR-ID dropdown logic moved into `_OwnIdSelector` (lookup method, texts) with
+     `OwnIdLookupWorker`, and both dropdowns use it instead of a second copy; the NXDN row is
+     shown only for a model with NXDN in `modes`.
