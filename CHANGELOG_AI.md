@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.43 (2026-12-26)
+
 **Fixed: repeaters sharing a mast could be shown kilometres away on the map.** Their markers
 are now placed again from the real position after every zoom (DECISIONS #684).
 
