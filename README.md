@@ -937,7 +937,8 @@ Pin a talkgroup by hand when you want it for sure and it is static on none of yo
 repeaters - e.g. **91 World-wide**, **92 Europe** or a talkgroup of your interest group: you
 switch it on dynamically by keying it, so no repeater lists it as static. Pinned talkgroups
 come first in the list and form the receive group "BM Pinned" (which every DMR channel
-listens to), your own ones also "BM manual". Also needed for IDs BrandMeister's registry
+listens to, except the simplex channels on TG 99: they get the receive group "Simplex",
+TG 99 alone), your own ones also "BM manual". Also needed for IDs BrandMeister's registry
 does not know, e.g. 7 for an XLX reflector module (enter them with a name).
 
 **Contacts** (tab "Contacts") - automatically you get, with "Collect contacts from the

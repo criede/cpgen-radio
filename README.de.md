@@ -988,7 +988,8 @@ Von Hand anpinnen, wenn man eine Talkgroup sicher haben will und sie auf keinem 
 Relais statisch ist - z. B. **91 World-wide**, **92 Europe** oder die Talkgroup der eigenen
 Interessengruppe: Die schaltet man dynamisch durch Drücken auf, also listet sie kein Relais
 als statisch. Angepinnte Talkgroups stehen vorne in der Liste und bilden die Empfangsgruppe
-„BM Pinned“ (die jeder DMR-Kanal mithört), die eigenen zusätzlich „BM manual“. Auch nötig
+„BM Pinned“ (die jeder DMR-Kanal mithört, außer den Simplexkanälen auf TG 99: die bekommen
+die Empfangsgruppe „Simplex“, nur TG 99), die eigenen zusätzlich „BM manual“. Auch nötig
 für IDs, die die BrandMeister-Liste nicht kennt, z. B. 7 für ein XLX-Reflektormodul (mit
 Namen eintragen).
 

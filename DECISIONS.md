@@ -10725,3 +10725,14 @@ entry that says so instead (see #11).
      `attach_channel_contacts()` now names a missing contact as the channel names it
      ("99/Simplex"). Hytera's CPSProgrammer format writes TS2 only and warns, as for
      business radio.
+
+669. **DMR simplex channels on TG 99 get the receive group "Simplex" (owner: "Brauchen wir
+     eine eigene empfangsgruppe für die simplex-verbindungen?" - "ja").** "BM Pinned", the
+     group every other DMR channel references, lacks 99: a radio that filters by receive
+     group dropped every simplex call, and a simplex frequency needs none of the network
+     talkgroups. `is_simplex_talkgroup_channel()` (DMR, no network, RX = TX, contact 99,
+     never business radio) covers the DMR calling channel and a manual simplex channel with
+     `default_talkgroup: 99`; `build_receive_group_lists()` adds the group only when such a
+     channel exists. The choice per channel is `receive_group_chooser()`, shared by AnyTone,
+     OpenGD77 and CPSProgrammer, which before each computed the "BM Pinned" or none choice
+     on their own.

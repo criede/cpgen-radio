@@ -49,7 +49,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codeplug import (
-    RX_GROUP_PINNED,
     BUSINESS_RADIO_NOT_DECLARED,
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
@@ -62,6 +61,7 @@ from codeplug import (
     RoamingChannel,
     band_digits,
     build_receive_group_lists,
+    receive_group_chooser,
     is_swl_callsign,
     is_synthetic_aprs_channel,
     normalize_device_modes,
@@ -1002,29 +1002,17 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     transmitter to do that with; the every-channel listen-only flagging alone
     (cpgen._apply_dmr_id_policy()) wouldn't stop these being generated in the first place,
     since they're built here from codeplug.aprs_* config, not from codeplug.channels."""
-    # Every digital channel's own "Receive Group List" references RX_GROUP_PINNED (every one
-    # of this codeplug's own pinned talkgroups, regardless of timeslot - explicitly requested
-    # over the narrower, TS2-only RX_GROUP_PINNED_TS2 this used to default to) - but only if
-    # codeplug.receive_group_list_enabled (default True; see its own docstring) is set, AND
-    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
-    # members, so this checks once, up front, rather than referencing a
-    # ReceiveGroupCallList.CSV row that might not exist. Disabled (or no members) leaves
-    # every digital channel receiving only its own configured contact - the more common
-    # shape of a hand-built codeplug, explicitly requested as an opt-out of the previously
-    # unconditional default.
-    receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
-    receive_group_list_name = (
-        RX_GROUP_PINNED
-        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED in receive_group_names
-        else "None"
-    )
+    # Each digital channel's "Receive Group List": codeplug.receive_group_chooser() (shared
+    # with OpenGD77/CPSProgrammer). Disabled or no list leaves "None" - the channel then
+    # receives only its own contact, the more common shape of a hand-built codeplug.
+    receive_group = receive_group_chooser(codeplug, "None")
     channels: list[dict[str, str]] = []
     via = config.resolved_aprs_via()
     for generated in codeplug.channels:
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, radio_id_name, codeplug, via))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, codeplug, radio_id_name, receive_group_list_name, via))
+            channels.append(_digital_channel(generated, codeplug, radio_id_name, receive_group(generated), via))
     if not is_swl_callsign(codeplug.callsign):
         channels.extend(_aprs_channels(config, codeplug, radio_id_name))
     for index, channel in enumerate(channels, start=1):

@@ -58,13 +58,13 @@ from dataclasses import dataclass
 
 import bandplan
 from codeplug import (
-    RX_GROUP_PINNED,
     BUSINESS_RADIO_NOT_DECLARED,
     aprs_path_hops,
     Codeplug,
     channel_contact,
     channel_contact_ids,
     channel_timeslot,
+    receive_group_chooser,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     default_channel_name,
@@ -397,26 +397,15 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
 def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
     aprs_channel_name = _default_aprs_channel_name(codeplug)
-    # Every digital channel's own "TG List" references RX_GROUP_PINNED (every one of this
-    # codeplug's own pinned talkgroups, regardless of timeslot - explicitly requested over the
-    # narrower, TS2-only RX_GROUP_PINNED_TS2 this used to default to) - but only if
-    # codeplug.receive_group_list_enabled (default True; see its own docstring) is set, AND
-    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
-    # members (e.g. no config "talkgroups:" entries at all), so this checks once, up front,
-    # rather than referencing a TG_Lists.csv row that might not exist. Disabled (or no
-    # members) leaves every digital channel receiving only its own configured contact.
-    receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
-    tg_list_name = (
-        RX_GROUP_PINNED
-        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED in receive_group_names
-        else "None"
-    )
+    # Each digital channel's "TG List": codeplug.receive_group_chooser() (shared with
+    # AnyTone/CPSProgrammer); "None" leaves the channel receiving only its own contact.
+    tg_list = receive_group_chooser(codeplug, "None")
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, aprs_channel_name))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, codeplug, aprs_channel_name, tg_list_name))
+            channels.append(_digital_channel(generated, codeplug, aprs_channel_name, tg_list(generated)))
         elif generated.mode == "C4FM":
             # Only a model with C4FM in `modes` generates one (RadioFoundry): the open-firmware
             # record has no C4FM, so the row is the firmware's own safe stand-in (receive-only

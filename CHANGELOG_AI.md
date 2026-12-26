@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DMR simplex channels on TG 99 (the DMR calling channels, manual simplex channels on TG 99) get their own receive group "Simplex" with TG 99 instead of "BM Pinned", so a radio that filters by receive group plays simplex calls.
 - New calling channels for digital voice: "DMR CALL 2M/70CM" (CC1, TS1, TG 99 "Simplex") and "C4FM CALL 2M/70CM" on the IARU Region 1 digital-voice calling frequencies 145.375 and 433.450 MHz, placed like the FM calling channels; only for radios with that mode.
 - RadioFoundry YAML: C4FM channels carry the editor's YSF block (C4FM, transmit allowed) and the YSF callsign, so an import in the RadioFoundry Codeplug Editor no longer makes them receive-only DMR channels.
 - Background run with everything cached is much faster: coverage shares are cached per repeater (a cut pass with fewer repeaters computes nothing again) and the cache check reads a compact binary index. The old 2.1 GB JSON index is deleted.

@@ -2296,6 +2296,11 @@ def _truncate_unique(names: list[str], max_length: int) -> list[str]:
     ["BM Regional", "DMR+", "BM Pinned", "BM Pinned TS1", "BM Pinned TS2", "BM manual"],
     MAX_RECEIVE_GROUP_LIST_NAME_LENGTH,
 )
+# The receive group of the DMR simplex channels: talkgroup 99 alone (owner: "Brauchen wir eine
+# eigene empfangsgruppe für die simplex-verbindungen?" - "ja"). "BM Pinned" lacks 99, so a
+# radio filtering by its receive group dropped every simplex call, and would only add network
+# talkgroups nobody uses on a simplex frequency.
+RX_GROUP_SIMPLEX = "Simplex"
 
 # Every manufacturer this project supports caps a single receive-group/TG-list entry at 32
 # members (AnyTone's own ReceiveGroupCallList.CSV, OpenGD77's TG_Lists.csv - see
@@ -2376,7 +2381,41 @@ def build_receive_group_lists(
         ReceiveGroupList(RX_GROUP_PINNED_TS2, resolve(ts2_pinned | codeplug.manual_talkgroup_ids)),
         ReceiveGroupList(RX_GROUP_MANUAL, resolve(codeplug.manual_talkgroup_ids)),
     ]
+    if any(is_simplex_talkgroup_channel(channel, codeplug) for channel in codeplug.channels):
+        candidates.append(ReceiveGroupList(RX_GROUP_SIMPLEX, resolve({SIMPLEX_TALKGROUP_ID})))
     return [group for group in candidates if group.members]
+
+
+def is_simplex_talkgroup_channel(channel: GeneratedChannel, codeplug) -> bool:
+    """A DMR simplex channel on talkgroup 99: the DMR calling channel, and a manual DMR
+    channel without a network whose contact is 99 (`default_talkgroup: 99`). Business radio
+    has its own contacts and is never one."""
+    repeater = channel.repeater
+    return (
+        channel.mode == "DMR" and not channel.business_radio and not channel.network
+        and repeater.rx_frequency == repeater.tx_frequency
+        and channel_contact(channel, codeplug)[0] == SIMPLEX_TALKGROUP_ID
+    )
+
+
+def receive_group_chooser(
+    codeplug, none_name: str, max_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS,
+) -> Callable[[GeneratedChannel], str]:
+    """The receive group each digital channel references (AnyTone "Receive Group List",
+    OpenGD77 "TG List", CPSProgrammer "rxgroup2"): RX_GROUP_SIMPLEX for a simplex channel on
+    talkgroup 99, else RX_GROUP_PINNED (every pinned talkgroup, regardless of timeslot). Only a
+    list build_receive_group_lists() really built is named, never a missing row;
+    `receive_group_list_enabled` off, or no such list, gives `none_name` (the format's "no
+    list"), so the channel receives only its own contact."""
+    names = {group.name for group in build_receive_group_lists(codeplug, max_members)}
+    enabled = codeplug.receive_group_list_enabled
+    default = RX_GROUP_PINNED if enabled and RX_GROUP_PINNED in names else none_name
+    simplex = RX_GROUP_SIMPLEX if enabled and RX_GROUP_SIMPLEX in names else default
+
+    def choose(channel: GeneratedChannel) -> str:
+        return simplex if is_simplex_talkgroup_channel(channel, codeplug) else default
+
+    return choose
 
 
 # Maps Codeplug.manufacturer to the module providing its channel_name(repeater, mode, model)
@@ -5060,7 +5099,8 @@ def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
 # guideline "simplex is TS1 and CC1"). Radios only hear each other with all three equal.
 DV_CALL_DMR_COLOR_CODE = 1
 DV_CALL_DMR_TIMESLOT = 1
-DV_CALL_DMR_CONTACT = (99, "99/Simplex")
+SIMPLEX_TALKGROUP_ID = 99
+DV_CALL_DMR_CONTACT = (SIMPLEX_TALKGROUP_ID, "99/Simplex")
 
 
 def _build_call_aprs_channels(
