@@ -10412,3 +10412,13 @@ entry that says so instead (see #11).
      Radio Horizon, looked up in a background worker (a tile may need a download), a later
      pick superseding a running lookup. No clock is set on RadioFoundry: there is no command,
      no RTC, and host NMEA time lasts 60 s and is lost at a restart (research 2026-12-25).
+
+639. Background progress: the remaining time is computed from the units done in the last
+     two hours of the current plan only (radiohorizon_background.ETA_WINDOW_S), and not
+     before five minutes and two units have passed. The start of a plan marks whole cached
+     codeplugs done in seconds; a rate over the whole run would promise far too early an end.
+     A paused or replanned run starts a new rate (samples are kept per plan), so paused time
+     never counts as slow progress. Owner: the bar names what its percentage refers to (the
+     whole plan, not the current codeplug or zone) and which pass runs. The radio properties
+     beside the Codeplug-Einstellungen form are read from the model fields with getattr
+     (_device_property_rows()), so a new manufacturer needs no branch.

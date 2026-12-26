@@ -42,9 +42,25 @@ _status: dict[str, Any] = {
     "zone": "", "zones_done": 0, "zones_total": 0,
     # Unique (zone, device parameters) units across ALL codeplugs - the overall progress.
     "units_done": 0, "units_total": 0,
+    # Which pass runs: PASS_CODEPLUGS (the loaded codeplugs' zones) or PASS_ALL_DOKS (every OV
+    # cell) - owner: the progress bar says which of the two it is counting right now.
+    "pass": "",
 }
+PASS_CODEPLUGS = "codeplugs"
+PASS_ALL_DOKS = "all_doks"
 _log_sequence = 0
 _log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
+# (monotonic time, units_done) of the current plan, for the remaining-time estimate. Kept per
+# plan (its cancel event): a paused or replanned run starts a new rate, so time spent paused
+# never counts as slow progress.
+_unit_samples: deque[tuple[float, int]] = deque(maxlen=2000)
+_unit_samples_plan: threading.Event | None = None
+# The estimate uses the progress of the last ETA_WINDOW_S only: the start of a plan marks
+# whole cached codeplugs done in seconds, and its rate would promise far too early an end.
+ETA_WINDOW_S = 2 * 3600.0
+# Below this much observed time or this few units the rate is noise - no estimate yet.
+ETA_MIN_SPAN_S = 300.0
+ETA_MIN_UNITS = 2
 
 
 # Toolbar switch (config key radiohorizon_background_scope). Owner: "Lokale Vorberechnung
@@ -86,7 +102,25 @@ def set_workers(count: int | None) -> None:
 
 def status() -> dict[str, Any]:
     with _lock:
-        return dict(_status, enabled=_enabled, paused=_paused)
+        return dict(_status, enabled=_enabled, paused=_paused, eta_s=_eta_seconds_locked())
+
+
+def _eta_seconds_locked() -> int | None:
+    """Seconds until every unit is done at the rate of the recent window, or None while there
+    is no running plan or not enough progress to tell."""
+    if _status["state"] != "running" or len(_unit_samples) < 2:
+        return None
+    total, done = int(_status["units_total"]), int(_status["units_done"])
+    if done >= total:
+        return None
+    now = time.monotonic()
+    start = next(
+        (sample for sample in _unit_samples if now - sample[0] <= ETA_WINDOW_S), _unit_samples[-1]
+    )
+    span, units = now - start[0], done - start[1]
+    if span < ETA_MIN_SPAN_S or units < ETA_MIN_UNITS:
+        return None
+    return int((total - done) * span / units)
 
 
 def log_entries(after_sequence: int = 0) -> list[dict[str, Any]]:
@@ -573,12 +607,14 @@ def _run_plan(
             )
             warm_thread.start()
             try:
+                report(**{"pass": PASS_CODEPLUGS})
                 _run_main_pass(
                     definitions, cpgen_config, geo_client, ov_channels, ov_sites, cept_data,
                     codeplug_units, completed_units, mark_units, warm_queue, cancel, report, log,
                     config_path, fingerprint,
                 )
                 if dok_jobs and not cancel.is_set():
+                    report(**{"pass": PASS_ALL_DOKS})
                     _run_all_doks_pass(cpgen_config, ov_sites, dok_jobs, completed_units, mark_units, cancel, report, log)
             finally:
                 warm_queue.put(None)
@@ -587,7 +623,8 @@ def _run_plan(
                 warm_thread.join()
             if cancel.is_set():
                 return
-        report(state="done", done=len(definitions), message="", zone="", units_done=len(all_units))
+        report(**{"state": "done", "done": len(definitions), "message": "", "zone": "",
+                  "units_done": len(all_units), "pass": ""})
         log("Background planning finished.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
         if cancel.is_set():
@@ -868,7 +905,17 @@ def _apply_report(cancel: threading.Event, updates: dict[str, Any]) -> None:
     one would otherwise overwrite the newer state."""
     with _lock:
         if _cancel is cancel and not cancel.is_set():
+            global _unit_samples_plan
+            if _unit_samples_plan is not cancel or (
+                "units_total" in updates and updates["units_total"] != _status["units_total"]
+            ):
+                _unit_samples.clear()
+                _unit_samples_plan = cancel
             _status.update(updates)
+            if "units_done" in updates and (
+                not _unit_samples or _unit_samples[-1][1] != int(updates["units_done"])
+            ):
+                _unit_samples.append((time.monotonic(), int(updates["units_done"])))
 
 
 class _PipeWriter:

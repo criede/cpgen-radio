@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
+from generation_progress import format_eta_duration
 from generation_progress_widget import ZoneProgressWidget
 
 import yaml
@@ -258,7 +259,7 @@ class _BackgroundStatusBar(QStackedWidget):
     ERROR_COLOR = "#c0392b"
 
     def __init__(
-        self, parent: QWidget | None = None, *, mode: str = "units", bar_format: str = "%p%",
+        self, parent: QWidget | None = None, *, mode: str = "units", bar_format: str | None = None,
         limit_width: bool = True,
     ):
         """`mode` "units": progress over unique (zone, device parameters) units; "codeplugs":
@@ -267,15 +268,18 @@ class _BackgroundStatusBar(QStackedWidget):
         self._mode = mode
         self.bar = QProgressBar()
         self.bar.setTextVisible(True)
-        self._bar_format = bar_format
-        self.bar.setFormat(bar_format)
+        # Owner: the bar says what its percentage refers to - the whole plan (every codeplug
+        # zone and, with "Alle DOKs vorberechnen", every OV cell), not the current pass.
+        self._bar_format = bar_format or (tr("Gesamt %p%") if mode != "codeplugs" else "%p%")
+        self.bar.setFormat(self._bar_format)
         self.idle_label = QLabel()
         self.idle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.addWidget(self.bar)
         self.addWidget(self.idle_label)
         if limit_width:
             self.setMinimumWidth(210)
-            self.setMaximumWidth(280)
+            # Room for "Gesamt 10% · jetzt DOKs · noch ca. 2 d 23 h".
+            self.setMaximumWidth(340)
         # Exactly as tall as a push button, so it lines up with the Start/Pause and Log
         # buttons beside it instead of stretching to whatever row height the parent gives it.
         self.setFixedHeight(QPushButton("M").sizeHint().height())
@@ -292,6 +296,8 @@ class _BackgroundStatusBar(QStackedWidget):
         )
 
     def update_from_status(self, background: dict[str, Any]) -> None:
+        import radiohorizon_background
+
         state = str(background["state"])
         current = str(background["zone"] or i18n.render(background["message"] or ""))
         error = str(background["error"] or "")
@@ -336,17 +342,26 @@ class _BackgroundStatusBar(QStackedWidget):
         # Coverage units all done, but Last Heard/RadioID still warming: say so instead of a
         # bare 100 % beside an active log (owner: "Hintergrund 100 % fertig, aber trotzdem
         # Aktivität im Log").
+        eta_s = background.get("eta_s") if self._mode != "codeplugs" else None
+        eta = tr("noch ca. {eta}").format(eta=format_eta_duration(int(eta_s))) if eta_s is not None else ""
+        pass_label = {
+            radiohorizon_background.PASS_CODEPLUGS: tr("jetzt Codeplugs"),
+            radiohorizon_background.PASS_ALL_DOKS: tr("jetzt DOKs"),
+        }.get(str(background.get("pass") or "")) if self._mode != "codeplugs" else None
+        bar_format = " · ".join(part for part in (self._bar_format, pass_label, eta) if part)
         self.bar.setFormat(
             tr("Abdeckung fertig – Last Heard / RadioID …")
             if state == "running" and self._mode != "codeplugs" and done >= total > 0
-            and background["units_total"] else self._bar_format
+            and background["units_total"]
+            else bar_format
         )
         if state == "running":
             self._set_bar_color(self.RUNNING_COLOR)
             explanation = tr(
-                "Grün: Die Hintergrundberechnung läuft gerade. Der Balken zeigt den Anteil der "
-                "fertig berechneten Kombinationen aus Zone und Geräteparametern über alle "
-                "Codeplugs."
+                "Grün: Die Hintergrundberechnung läuft gerade. Der Prozentwert ist der "
+                "Gesamtfortschritt: der Anteil der fertig berechneten Kombinationen aus Zone und "
+                "Geräteparametern über alle Codeplugs und, bei „Alle DOKs vorberechnen“, über alle "
+                "OV-Zellen - nicht der Stand des einzelnen Codeplugs oder der einzelnen Zone."
             )
         elif state == "paused":
             self._set_bar_color(self.PAUSED_COLOR)
@@ -361,6 +376,20 @@ class _BackgroundStatusBar(QStackedWidget):
                 "Behebung der Ursache mit „Start“ neu planen."
             )
         tooltip = explanation
+        if pass_label:
+            tooltip += "\n" + {
+                radiohorizon_background.PASS_CODEPLUGS: tr(
+                    "Gerade dran: die Zonen der geladenen Codeplugs."
+                ),
+                radiohorizon_background.PASS_ALL_DOKS: tr(
+                    "Gerade dran: alle DOKs (jede OV-Zelle), damit jede DOK- und Distrikt-Zone "
+                    "später sofort aus dem Cache kommt."
+                ),
+            }[str(background["pass"])]
+        if eta:
+            tooltip += "\n" + tr(
+                "{done} von {total} fertig, {eta} (Tempo der letzten zwei Stunden)."
+            ).format(done=done, total=total, eta=eta)
         if current:
             tooltip += f"\n{current}"
         if error:
@@ -2189,6 +2218,99 @@ def _models_for_manufacturer(manufacturer: str) -> list[str]:
     """Shared by CodeplugWidget._refresh_models() and NewCodeplugWizard's own identity
     page, so the two never drift apart on which model list a manufacturer maps to."""
     return sorted(_manufacturer_models(manufacturer))
+
+
+def _radiofoundry_status_label(model: Any) -> str | None:
+    """RadioFoundry's own support status of the radio in the display language, or None for a
+    fully supported one (and for every other manufacturer's model)."""
+    import radiofoundry
+
+    return {
+        radiofoundry.STATUS_PARTLY: tr("teilweise am Gerät getestet"),
+        radiofoundry.STATUS_DEVELOPMENT: tr("in Entwicklung, noch ohne Release"),
+        radiofoundry.STATUS_BRINGUP: tr("in der Inbetriebnahme"),
+        radiofoundry.STATUS_IN_PROGRESS: tr("Portierung läuft, noch kein Release"),
+        radiofoundry.STATUS_PLANNED: tr("geplant, noch keine Firmware"),
+    }.get(getattr(model, "status", radiofoundry.STATUS_SUPPORTED))
+
+
+def _device_property_rows(model: Any) -> list[tuple[str, str]]:
+    """(label, value) rows describing what the radio can hold and do, read from the model's
+    own fields with getattr - a field a model does not declare yields no row, so a new
+    manufacturer needs no branch here. Owner: show them in the empty area right of the
+    Codeplug-Einstellungen form."""
+    if model is None:
+        return []
+    import codeplug as codeplug_module
+
+    rows: list[tuple[str, str]] = []
+    no = tr("nein")
+
+    def value(name: str) -> Any:
+        return getattr(model, name, None)
+
+    def by(first: str, second: str) -> str | None:
+        a, b = value(first), value(second)
+        return f"{a} × {b}" if a and b else None
+
+    modes = value("modes")
+    if modes:
+        order = ("FM", "DMR", "C4FM")
+        rows.append((tr("Betriebsarten:"), ", ".join(
+            sorted(modes, key=lambda mode: (order.index(mode) if mode in order else len(order), mode))
+        )))
+    if value("bands"):
+        rows.append((tr("Bänder:"), ", ".join(value("bands"))))
+    ranges = value("tx_ranges_mhz") or value("frequency_ranges_mhz")
+    if ranges:
+        rows.append((tr("Sendebereiche:"), ", ".join(f"{low:g}–{high:g} MHz" for low, high in ranges)))
+    if value("max_channels"):
+        rows.append((tr("Kanäle:"), str(value("max_channels"))))
+    zones = by("max_zones", "max_channels_per_zone")
+    if zones:
+        rows.append((tr("Zonen × Kanäle je Zone:"), zones))
+    if value("max_contacts"):
+        rows.append((tr("Kontakte:"), str(value("max_contacts"))))
+    tg_lists = by("max_tg_lists", "max_contacts_per_tg_list")
+    if tg_lists:
+        rows.append((tr("RX-Gruppenlisten × Einträge:"), tg_lists))
+    if value("channel_name_max_length"):
+        rows.append((tr("Namenslänge:"), str(value("channel_name_max_length"))))
+    if hasattr(model, "max_scan_lists"):
+        scan = by("max_scan_lists", "max_scan_list_channels")
+        if value("scan_lists_supported") is False:
+            scan = tr("{lists} (zurzeit aus)").format(lists=scan) if scan else no
+        rows.append((tr("Scanlisten × Kanäle:"), scan or no))
+    if value("separate_roaming_zones"):
+        roaming = by("max_roaming_zones", "max_roaming_channels_per_zone") or ""
+        if value("max_roaming_channels"):
+            roaming = tr("{zones}, {channels} Roaming-Kanäle").format(
+                zones=roaming, channels=value("max_roaming_channels"),
+            ) if roaming else str(value("max_roaming_channels"))
+        rows.append((tr("DMR-Roaming-Zonen:"), roaming or tr("ja")))
+    elif value("max_channels_per_roaming_zone"):
+        rows.append((tr("DMR-Roaming:"), tr("auf normalen Zonen, {channels} Kanäle je Liste").format(
+            channels=value("max_channels_per_roaming_zone"),
+        )))
+    if value("max_gps_roaming_zones"):
+        rows.append((tr("GPS-Roaming-Zonen:"), str(value("max_gps_roaming_zones"))))
+    if hasattr(model, "supports_gps"):
+        rows.append((tr("GPS:"), tr("ja") if value("supports_gps") else no))
+    aprs = [name for flag, name in (("analog_aprs", tr("analog")), ("dmr_aprs", "DMR")) if value(flag)]
+    rows.append((tr("APRS:"), ", ".join(aprs) if aprs else no))
+    if hasattr(model, "satellite_capacity"):
+        rows.append((tr("Satelliten:"), str(value("satellite_capacity")) if value("satellite_capacity") else no))
+    if value("bluetooth_programming"):
+        rows.append((tr("Programmierung:"), tr("Bluetooth")))
+    conformity = codeplug_module.business_radio_conformity(model)
+    rows.append((tr("Betriebsfunk-Konformität:"), {
+        codeplug_module.BUSINESS_RADIO_DECLARED: tr("ja"),
+        codeplug_module.BUSINESS_RADIO_NOT_DECLARED: no,
+    }.get(conformity, tr("unbekannt"))))
+    status = _radiofoundry_status_label(model)
+    if status:
+        rows.append((tr("Firmware-Stand:"), status))
+    return rows
 
 
 def _device_model(manufacturer: str, model_name: str):
@@ -13486,7 +13608,14 @@ class CodeplugWidget(QScrollArea):
         self.identity_page = QWidget()
         identity_page_layout = QVBoxLayout(self.identity_page)
         identity_page_layout.setContentsMargins(0, 0, 0, 0)
-        identity_page_layout.addLayout(identity_form)
+        # Owner: the radio's properties in the empty area right of the form, so what the
+        # chosen model holds and does is visible while picking it (_refresh_model_capabilities()).
+        self.device_properties_box = QGroupBox(tr("Eigenschaften des Funkgeräts"))
+        self.device_properties_form = QFormLayout(self.device_properties_box)
+        identity_row = QHBoxLayout()
+        identity_row.addLayout(identity_form, 3)
+        identity_row.addWidget(self.device_properties_box, 2, Qt.AlignmentFlag.AlignTop)
+        identity_page_layout.addLayout(identity_row)
         self.default_talkgroup_label = QLabel(tr("Default-Talkgroup (ID oder Name, überschreibt global):"))
         identity_page_layout.addWidget(self.default_talkgroup_label)
         identity_page_layout.addWidget(self.default_talkgroup_edit)
@@ -13661,8 +13790,20 @@ class CodeplugWidget(QScrollArea):
         self._business_radio_visible = visible
         self._set_section_tab_visible(self.business_radio_override, visible and self._expert_mode)
 
+    def _show_device_properties(self, device_model: Any) -> None:
+        while self.device_properties_form.rowCount():
+            self.device_properties_form.removeRow(0)
+        rows = _device_property_rows(device_model)
+        for label, text in rows:
+            value = QLabel(text)
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.device_properties_form.addRow(label, value)
+        self.device_properties_box.setVisible(bool(rows))
+
     def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
+        self._show_device_properties(device_model)
         # Per model, not per manufacturer (see each model class's own analog_aprs field);
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
@@ -20925,11 +21066,7 @@ class OpenFirmwareCableWidget(QWidget):
             "Funkgeräts gesichert. Funkgerät mit {firmware} einschalten und per USB oder "
             "Programmierkabel anschließen."
         ).format(firmware=manufacturer) + " " + alternative))
-        status = {
-            radiofoundry.STATUS_PARTLY: tr("teilweise am Gerät getestet"),
-            radiofoundry.STATUS_DEVELOPMENT: tr("in Entwicklung, noch ohne Release"),
-            radiofoundry.STATUS_BRINGUP: tr("in der Inbetriebnahme"),
-        }.get(getattr(model, "status", radiofoundry.STATUS_SUPPORTED))
+        status = _radiofoundry_status_label(model)
         if status:
             box_layout.addWidget(_wrapped_label(tr(
                 "RadioFoundry führt dieses Gerät als „{status}“ - Ergebnis am Gerät prüfen."
@@ -24571,7 +24708,7 @@ class CacheManagerDialog(QDialog):
             mode="codeplugs", bar_format=tr("Codeplugs: %v/%m"), limit_width=False
         )
         self._radiohorizon_background_progress = _BackgroundStatusBar(
-            mode="units", bar_format=tr("Zonen: %v/%m (%p%)"), limit_width=False
+            mode="units", bar_format=tr("Gesamt: %v/%m Zonen und OV-Zellen (%p%)"), limit_width=False
         )
         layout.addWidget(self._radiohorizon_background_codeplug_progress)
         layout.addWidget(self._radiohorizon_background_progress)

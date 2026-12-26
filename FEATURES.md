@@ -573,6 +573,10 @@ Cache Management reports sizes and separately invalidates attenuation values or 
 zone memberships. It also controls idle Radio Horizon precomputation: enable or disable it,
 pause or resume it, and inspect live codeplug/zone progress. Invalidating related caches
 automatically starts a fresh plan when background calculation is enabled.
+The progress bar at the top right shows the overall progress (every codeplug zone and,
+with "Alle DOKs vorberechnen", every OV cell - not the current codeplug or zone), which
+pass runs now (codeplugs or DOKs) and, after a few minutes, the time left at the rate of
+the last two hours.
 Independent external-repeater checks run concurrently. Worker count follows the available
 logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.
 During codeplug generation, repeaters outside the selected radio model's supported bands or

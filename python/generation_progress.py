@@ -47,6 +47,9 @@ PDF_PHASE_LABEL = "PDF-Dokumentation"
 def format_eta_duration(total_seconds: int) -> str:
     hours, remainder = divmod(max(0, total_seconds), 3600)
     minutes, seconds = divmod(remainder, 60)
+    if hours >= 24:
+        # Seconds are noise at this length (the All-DOK precomputation runs for days).
+        return f"{hours // 24} d {hours % 24} h"
     if hours:
         return f"{hours} h {minutes:02} min {seconds:02} s"
     if minutes:

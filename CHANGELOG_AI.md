@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background progress bar: says the percentage is the overall progress, which pass runs
+  (codeplugs or all DOKs) and the time left. Codeplug-Einstellungen: the radio's properties
+  (channels, zones, contacts, scan lists, roaming, GPS, APRS, satellites, ...) beside the form.
 - Satellites tab: the altitude field is back; a click on the map fills it from the Copernicus terrain model. RadioFoundry needs it entered once on the radio.
 
 ## v0.0.39 (2026-12-25)
