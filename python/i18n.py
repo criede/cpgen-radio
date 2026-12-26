@@ -3650,4 +3650,6 @@ _CATALOG_EN: dict[str, str] = {
     "Wie vor der Übertragung eingestellt: {where}.": "Set as before the transfer: {where}.",
     "Wie vor der Übertragung eingestellt: Dual Watch {a} und {b}, gewählt {sel}.": "Set as before the transfer: dual watch {a} and {b}, {sel} selected.",
     "Kanal wie vor der Übertragung eingestellt: {where}. Dual Watch über zwei Zonen (oder VFO und Kanal) kann cpgen über das Kabel nicht einschalten - am Funkgerät wieder starten: {a} und {b}, gewählt {sel}.": "Channel set as before the transfer: {where}. Dual watch across two zones (or of a VFO and a channel) can't be switched on by cpgen over the cable - start it again on the radio: {a} and {b}, {sel} selected.",
+    "Jede Zone steht wieder auf ihrem Kanal von vorher.": "Every zone is on its channel from before again.",
+    "Die Kanalliste ist neu: das Funkgerät zeigt jetzt „Alle Kanäle“ (so macht es die Firmware) - die Zone von vorher am Funkgerät wählen, ihr Kanal ist schon eingestellt.": "The channel list is new: the radio now shows “All Channels” (the firmware does that) - pick the zone from before on the radio, its channel is already set.",
 }

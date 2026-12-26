@@ -10676,3 +10676,18 @@ entry that says so instead (see #11).
      45 s per zone, although every link was cached and Rust had touched only that zone's
      candidates. A job without the ground height still refreshes every cache: its key is
      then Rust's own.
+
+665. An OpenGD77 transfer carries each zone's and All Channels' last channel (LUCZ, EEPROM
+     0x6000) into the new codeplug by name (`last_used()`, `put_last_used()` in `encode()`),
+     instead of resetting every zone to its first channel. LUCZ indexes zone slots and raw
+     member positions (codeplug.c `codeplugZoneGetDataForNumber()`,
+     `codeplugGetLastUsedChannelInZone()`). An MK22 radio holds the LUCZ in RAM and writes it
+     only at power off (main.c) or at `C 6 0` (usb_com.c), so before a write cpgen sends
+     `C 6 0` and reads the LUCZ again (`_fresh_last_used()`, one extra reboot; the owner's
+     GD-77 had a zone two channels further than its EEPROM said). The written LUCZ is kept:
+     the radio then does not save its own copy over it (luczRewritten). The current zone is
+     not restored: no CPS command sets it, after a write into channel bank 0 the firmware
+     always switches to All Channels (channelsRewritten), and its settings field moves by
+     4 bytes in the NMEA builds (`gpsLogMemOffset`, LOG_GPS_DATA), which the radio info does
+     not tell apart. STM32 OpenGD77 radios get the LUCZ carried as read, without the
+     `C 6 0` first: their firmware source is not at hand.

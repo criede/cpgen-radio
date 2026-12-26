@@ -129,6 +129,12 @@ away and came back.
   B, with the same pane selected. A dual watch of two zones, or of a VFO and a channel, can't
   be set over the cable (the debug link has no command for it); cpgen then sets the selected
   channel and names the pair to start again on the radio. The transfer report says which.
+- Channel per zone (OpenGD77, GD-77, DM-1801, RD-5R): each zone and All Channels keep the
+  channel they were on, found by name in the new codeplug. Before a write cpgen has the
+  radio save its last channels first (it keeps them in memory until power off), which costs
+  one extra restart. The zone itself can't be set over the cable, and after a new channel
+  list the firmware always switches to All Channels: pick your zone on the radio, its
+  channel is already set.
 - Radio settings in the backup (RadioFoundry): a transfer and a restore change settings the
   radio keeps outside the codeplug image (roaming per zone, APRS region, frequency, send-via,
   DMR destination). So every backup, the one before a transfer too, first reads them over

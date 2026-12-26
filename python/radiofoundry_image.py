@@ -75,6 +75,10 @@ CHANNEL_SIZE = 56
 CHANNELS_PER_BANK = 128
 BANK_STRIDE = 16 + CHANNELS_PER_BANK * CHANNEL_SIZE
 LUCZ = 0x6000
+LUCZ_END = LUCZ + 4 + 68 + 2  # the tag, a byte per zone slot, All Channels (7.3.10)
+# Channel bank 0 (EEPROM): a write inside it makes OpenGD77 switch to All Channels at "save and
+# reboot" (usb_com.c channelsRewritten, CODEPLUG_ADDR_CHANNEL_HEADER_EEPROM 0x3780, 0x1C10).
+CHANNEL_BANK0 = (0x3780, 0x3780 + 0x1C10)
 BOOT_TEXT = 0x7540
 VFO_A = (0x7590, 0x7590 + CHANNEL_SIZE)
 # Quick-key slots (open-firmware-cps.md 7.2, 10 x 2 bytes): the firmware keeps its own values
@@ -420,9 +424,8 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
     _put_name(image, BOOT_TEXT, 16, settings.get("introLine1", ""))
     _put_name(image, BOOT_TEXT + 16, 16, settings.get("introLine2", ""))
 
-    # LUCZ (7.3.10): the last used channel of each zone and of All Channels back to the first.
-    if bytes(image[LUCZ:LUCZ + 4]) == b"LUCZ":
-        image[LUCZ + 4:LUCZ + 4 + MAX_ZONES + 2] = bytes(MAX_ZONES + 2)
+    # LUCZ (7.3.10): each zone and All Channels stay on the channel they were on, by name.
+    put_last_used(image, last_used(base))
     if ysf is not None:
         _set_settings_area(image, tags, ysf_callsign)
     return image
@@ -441,6 +444,76 @@ def _channel_in_use(image: bytes | bytearray, number: int) -> bool:
     bitmap, record = channel_address(number)
     bit = (number - 1) % CHANNELS_PER_BANK
     return bool(image[bitmap + bit // 8] >> (bit % 8) & 1) and image[record] not in (0x00, 0xFF)
+
+
+def channel_name(image: bytes | bytearray, number: int) -> str | None:
+    if not _channel_in_use(image, number):
+        return None
+    record = channel_address(number)[1]
+    return _stored_name(image[record:record + 16])
+
+
+def _zone_slots(image: bytes | bytearray) -> list[tuple[int, str, list[int]]] | None:
+    """(slot, zone name, member channel numbers) of every slot whose bitmap bit is set, the
+    members up to the first 0: the zones as OpenGD77 numbers them and the positions its LUCZ
+    index counts (codeplug.c codeplugZoneGetDataForNumber(), codeplugGetLastUsedChannelInZone()).
+    None for the old 16-channel layout."""
+    if image[ZONE_LAYOUT] > 0x04:
+        return None
+    slots = []
+    for slot in range(MAX_ZONES):
+        if not image[ZONE_BITMAP + slot // 8] >> (slot % 8) & 1:
+            continue
+        record = ZONE_DATA + slot * ZONE_RECORD
+        members = []
+        for index in range(MAX_ZONE_CHANNELS):
+            number = int.from_bytes(image[record + 16 + 2 * index:record + 18 + 2 * index], "little")
+            if number == 0:
+                break
+            members.append(number)
+        slots.append((slot, _stored_name(image[record:record + 16]), members))
+    return slots
+
+
+def last_used(image: bytes | bytearray) -> dict | None:
+    """The LUCZ by name: {"zones": {zone name: channel name}, "all": channel name or None};
+    None without the "LUCZ" tag (every zone then starts at its first channel anyway)."""
+    slots = _zone_slots(image)
+    if slots is None or bytes(image[LUCZ:LUCZ + 4]) != b"LUCZ":
+        return None
+    zones = {}
+    for slot, name, members in slots:
+        index = image[LUCZ + 4 + slot]
+        if index < len(members):
+            channel = channel_name(image, members[index])
+            if channel is not None:
+                zones.setdefault(name, channel)
+    all_channels = int.from_bytes(image[LUCZ + 4 + MAX_ZONES:LUCZ + 6 + MAX_ZONES], "little") + 1
+    return {"zones": zones, "all": channel_name(image, all_channels)}
+
+
+def put_last_used(image: bytearray, last: dict | None) -> None:
+    """Writes last_used()'s channels into the LUCZ of `image`, found by name in its zones
+    and channels; a zone or channel no longer there starts at the first. The write itself
+    matters too: a LUCZ written over the cable is kept, else the radio saves its own copy
+    over it at "save and reboot" (usb_com.c luczRewritten), whose indexes name other
+    channels once the codeplug moved them."""
+    slots = _zone_slots(image)
+    if last is None or slots is None:
+        return
+    lucz = bytearray(b"LUCZ" + bytes(MAX_ZONES + 2))
+    for slot, name, members in slots:
+        wanted = last["zones"].get(name)
+        names = [channel_name(image, number) for number in members]
+        lucz[4 + slot] = names.index(wanted) if wanted in names else 0
+    numbers = {}
+    for number in range(MAX_CHANNELS, 0, -1):
+        found = channel_name(image, number)
+        if found is not None:
+            numbers[found] = number
+    number = numbers.get(last["all"] or "", 1)
+    lucz[4 + MAX_ZONES:6 + MAX_ZONES] = (number - 1).to_bytes(2, "little")
+    image[LUCZ:LUCZ + len(lucz)] = lucz
 
 
 def zone_names(image: bytes | bytearray) -> list[tuple[str, list[str]]] | None:

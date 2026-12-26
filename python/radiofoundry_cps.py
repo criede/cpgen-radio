@@ -1136,6 +1136,11 @@ class TransferResult:
     # again after it; None when it couldn't be read. position_error: why it wasn't set again.
     position: dict | None = None
     position_error: str | None = None
+    # OpenGD77: each zone's and All Channels' channel before the transfer (rfimage.last_used()),
+    # carried into the new codeplug by name; all_channels: the channel list was rewritten, so
+    # the firmware switched the radio to All Channels (usb_com.c C 6 0, channelsRewritten).
+    last_used: dict | None = None
+    all_channels: bool = False
 
 
 def _after_write(device: str, zone_count: int, plan: dict | None,
@@ -1171,20 +1176,34 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         except (RadioFoundryCpsError, OSError):
             raw_position = None
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
-    with CpsLink(device, offset, mk22) as link:
-        link.check_family()
-        base = _read_regions(link, progress, cancelled, areas)
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        backup.write_bytes(bytes(base))
-        ysf = {str(entry["name"]): bool(entry.get("tx")) for entry in plan.get("ysf") or []} if plan else None
+    ysf = {str(entry["name"]): bool(entry.get("tx")) for entry in plan.get("ysf") or []} if plan else None
+
+    def encode(base: bytearray) -> bytearray:
         image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), ysf,
                                str((plan or {}).get("ysf_callsign") or ""))
         if boot_melody:
             start, end = OPENGD77_CUSTOM_DATA
             image[start:end] = opengd77_set_custom_block(base[start:end], OPENGD77_MELODY_BLOCK, boot_melody)
+        return image
+
+    link = CpsLink(device, offset, mk22)
+    try:
+        link.check_family()
+        base = _read_regions(link, progress, cancelled, areas)
+        image = encode(base)
+        if not radiofoundry and mk22 and rfimage.changed_sectors(image, base, areas):
+            link = _fresh_last_used(link, base, device, offset, progress)
+            image = encode(base)
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup.write_bytes(bytes(base))
+        jobs = rfimage.changed_sectors(image, base, areas)
         sectors = _write(link, image, base, progress, areas)
+    finally:
+        link.close()
     if not radiofoundry:
-        return TransferResult(backup, sectors)
+        bank = rfimage.CHANNEL_BANK0
+        return TransferResult(backup, sectors, last_used=rfimage.last_used(base) if mk22 else None,
+                              all_channels=any(start < bank[1] and bank[0] < end for _, start, end in jobs))
     position = named_position(raw_position, base) if raw_position is not None else None
     try:
         switched, radio_aprs_hz, via_changed = _after_write(device, len(document.get("zones") or []), plan,
@@ -1195,6 +1214,23 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
     return TransferResult(backup, sectors, switched, radio_aprs_hz, settings_error=settings_error,
                           aprs_via_changed=via_changed, position=position,
                           position_error=_set_position(device, position, image, progress))
+
+
+def _fresh_last_used(link: CpsLink, base: bytearray, device: str, offset: int, progress: Progress) -> CpsLink:
+    """Puts the radio's own LUCZ into `base` and returns a new link. An OpenGD77 MK22 radio
+    keeps each zone's last channel in RAM and writes it to EEPROM only at power off (main.c)
+    or at "save and reboot" (usb_com.c C 6 0, codeplugSaveLastUsedChannelInZone()), so the
+    LUCZ just read can be days old. C 6 0 here saves it (no channel rewrite yet in this
+    session, so the radio stays in its zone), then it is read again. Only before a write: it
+    costs a reboot."""
+    link.control(6, bytes([0]))
+    link.close()
+    time.sleep(OPENGD77_RESET_GRACE_S)
+    link = _after_reboot(device, progress, lambda: CpsLink(device, offset, True), CpsLink.info)
+    link.opening(False)
+    base[rfimage.LUCZ:rfimage.LUCZ_END] = link.read_range(rfimage.LUCZ, rfimage.LUCZ_END)
+    link.control(5)
+    return link
 
 
 def _set_position(device: str, position: dict | None, image: bytes | bytearray, progress: Progress) -> str | None:

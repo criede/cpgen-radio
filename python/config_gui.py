@@ -21625,6 +21625,8 @@ class OpenFirmwareCableWidget(QWidget):
                     count=count, switched=result.roaming_switched))
             if rf:
                 lines.append(_radio_position_line(result.position, result.position_error))
+            elif result.sectors and result.last_used is not None:
+                lines.append(_last_used_line(result.all_channels))
             if satellite_outcome is not None and selection is not None:
                 lines.extend(self._satellite_lines(satellite_outcome, *selection))
             elif satellite_error is not None:
@@ -22438,6 +22440,13 @@ def _wrong_radio_text(radio: str, model: str) -> str:
               "Darum wurde nichts gelesen oder geschrieben. Abhilfe: in den Codeplug-Einstellungen das Modell "
               "des angeschlossenen Funkgeräts wählen (z. B. „GD77“) und neu erzeugen - oder das Funkgerät "
               "anschließen, für das der Codeplug gedacht ist.").format(radio=radio, model=model)
+
+
+def _last_used_line(all_channels: bool) -> str:
+    """OpenGD77 (TransferResult.last_used): every zone keeps its channel; the zone itself has no
+    CPS command, and after a channel rewrite the firmware is on All Channels."""
+    line = tr("Jede Zone steht wieder auf ihrem Kanal von vorher.")
+    return line + " " + tr("Die Kanalliste ist neu: das Funkgerät zeigt jetzt „Alle Kanäle“ (so macht es die Firmware) - die Zone von vorher am Funkgerät wählen, ihr Kanal ist schon eingestellt.") if all_channels else line
 
 
 def _radio_position_line(position: dict | None, error: str | None) -> str:
