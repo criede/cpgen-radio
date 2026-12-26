@@ -44,10 +44,12 @@ interface can't run YSF parks such a channel (channel-modes.md 6).
 P25 and NXDN conventional (kinds 2 and 4, p25-codeplug.md 2, nxdn-codeplug.md 2) go the
 same way, for every repeater a source lists with the mode. No source gives a NAC, RAN or
 NXDN rate, so both take what the Codeplug Editor gives a new channel of the kind (mode_p25.js
-/ mode_nxdn.js newParams): P25 NAC 293 both ways, normal squelch; NXDN 9600 bit/s, every RAN
-received, RAN 1 sent, RAN squelch. The YAML leaves `settings` out (a missing key is the new
-channel's default, qdmr-yaml.md 3.7) and the tag's parameter block is zeroed, which the
-firmware reads as the same. Talk target: the stand-in's contact is none, so talk group 1.
+/ mode_nxdn.js newParams): P25 NAC 293 both ways, normal squelch; NXDN every RAN received,
+RAN 1 sent, RAN squelch - but 4800 bit/s, not the editor's 9600: MMDVM, the ham hotspots and
+the NXDN reflector network, runs NXDN at 4800 only (DECISIONS #676). The YAML names only the
+rate (a missing key is the new channel's default, qdmr-yaml.md 3.7); the tag's parameter
+block is zeroed but for the rate bit. Talk target: the stand-in's contact is none, so talk
+group 1.
 APRS over DMR exists, but send-via and destination are radio settings, not in the codeplug -
 so dmr_aprs stays False (no APRS-via-talkgroup channels); cpgen's transfer sets both
 (aprs_via, the BrandMeister APRS talkgroup) over the debug link. FM APRS is in the codeplug (positioning).
@@ -86,6 +88,9 @@ TRANSFER_FILENAME = "radiofoundry-transfer.json"
 YSF_CALLSIGN_LENGTH = 10
 # cpgen's mode -> the kind's short name (channel-modes.md 4), for the YAML and the transfer.
 KIND_NAMES = {"C4FM": "YSF", "P25": "P25", "NXDN": "NXDN"}
+# The kind's parameter block in the YAML where cpgen differs from a new channel's defaults
+# (radiofoundry_image.KIND_TAGS writes the same into the tag).
+KIND_SETTINGS = {"NXDN": {"rate9600": False}}
 
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
@@ -302,14 +307,16 @@ def _add_mode_blocks(document: dict, plan: dict) -> None:
     channel's kind and whether it may transmit, and the YSF callsign. Without it the editor imported a C4FM
     channel as what qdmr sees, the receive-only DMR stand-in (owner: "rxonly ist quatsch, ich
     will senden"); the cable transfer sets the same through the channel tags. DG-IDs and
-    DN/VW, NACs, RANs and the NXDN rate are left out: the kind's defaults for a new channel,
-    as the zeroed tags carry them."""
+    DN/VW, NACs and RANs are left out: the kind's defaults for a new channel, as the tags
+    carry them; KIND_SETTINGS adds the NXDN rate."""
     kinds = plan_kinds(plan) or {}
     for entry in document.get("channels", []):
         for channel in entry.values():
             if channel.get("name") in kinds:
                 mode, transmit = kinds[channel["name"]]
                 channel["radioFoundry"] = {"mode": mode, "transmit": transmit}
+                if mode in KIND_SETTINGS:
+                    channel["radioFoundry"]["settings"] = dict(KIND_SETTINGS[mode])
     if plan["ysf_callsign"]:
         document["radioFoundry"] = {"modeSettings": {"YSF": {"callsign": plan["ysf_callsign"]}}}
 

@@ -55,11 +55,14 @@ KV_HEADER = 16
 # radio-wide record's key; tag flag bit 0 = transmit allowed.
 KV_CHANNEL_TAGS = (0x0400, 0x07FF)
 KIND_YSF = 103
-# Each kind cpgen writes: (kind id, zeroed parameter block). Zeroed is the kind's default:
-# YSF DG-ID 0 both ways, DN (ysf-codeplug.md); P25 normal squelch, NAC 0x293 both ways
-# (p25-codeplug.md 2); NXDN 9600 bit/s, RAN squelch, every RAN received, RAN 1 sent
-# (nxdn-codeplug.md 2) - what the Codeplug Editor gives a new channel of the kind.
-KIND_TAGS = {"YSF": (KIND_YSF, bytes(3)), "P25": (2, bytes(5)), "NXDN": (4, bytes(3))}
+# Each kind cpgen writes: (kind id, parameter block). Zeroed is the kind's default, what the
+# Codeplug Editor gives a new channel: YSF DG-ID 0 both ways, DN (ysf-codeplug.md); P25
+# normal squelch, NAC 0x293 both ways (p25-codeplug.md 2). NXDN differs in one bit: byte 0
+# bit 2 = 4800 bit/s (nxdn-codeplug.md 2), because MMDVM - every ham hotspot and the NXDN
+# reflector network - runs NXDN at 4800 bit/s only (DECISIONS #676); RAN squelch, every RAN
+# received, RAN 1 sent stay the defaults.
+NXDN_RATE_4800 = 0x04
+KIND_TAGS = {"YSF": (KIND_YSF, bytes(3)), "P25": (2, bytes(5)), "NXDN": (4, bytes([NXDN_RATE_4800, 0, 0]))}
 KV_YSF_RECORD = 0x0A00 + KIND_YSF
 TAG_NO_SYSTEM = 0xFF
 TAG_TX = 0x01

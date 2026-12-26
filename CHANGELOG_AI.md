@@ -10,7 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- RadioFoundry codeplugs get P25 and NXDN channels for every repeater a source lists with the mode (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), in the Codeplug Editor's YAML and in cpgen's own transfer. NAC, RAN and NXDN rate are the editor's defaults for a new channel (P25 NAC 293; NXDN 9600 bit/s, RAN 1 sent, every RAN received), since no source lists them.
+- RadioFoundry codeplugs get P25 and NXDN channels for every repeater a source lists with the mode (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), in the Codeplug Editor's YAML and in cpgen's own transfer. NAC, RAN and NXDN rate are the editor's defaults for a new channel (P25 NAC 293; NXDN RAN 1 sent, every RAN received), since no source lists them. NXDN runs at 4800 bit/s, the rate of MMDVM hotspots (WPSD, Pi-Star) and the NXDN reflector network.
 - Cache files written by two processes at once (GUI and CLI, two GUIs) no longer fail on Windows with "PermissionError: [WinError 5]" while the other one reads the file; the write is retried for up to 3 s.
 - GUI screenshots in README and QUICKSTART renewed; README shows Tools > AI integration.
 

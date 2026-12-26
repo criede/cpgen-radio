@@ -63,9 +63,10 @@ codeplug first, then "Open File" with the YAML, check and write.
   `mode: NXDN` in the YAML and the matching channel tag in cpgen's transfer. No source
   gives a NAC, RAN or NXDN rate, so the channel gets what the
   [RadioFoundry](https://radiofoundry.org) editor gives a new one: P25 NAC 293 both ways;
-  NXDN 9600 bit/s, every RAN received, RAN 1 sent. The talk target is talk group 1. Change
-  them in the radio's channel editor where a repeater uses others (an MMDVM hotspot or
-  repeater often runs NXDN at 4800 bit/s). The NXDN unit ID is the radio's DMR ID where it
+  NXDN every RAN received, RAN 1 sent. The NXDN rate is 4800 bit/s, not the editor's 9600:
+  MMDVM hotspots and repeaters (WPSD, Pi-Star) and the NXDN reflector network run NXDN at
+  4800 bit/s only. The talk target is talk group 1. Change them in the radio's channel
+  editor where a repeater uses others. The NXDN unit ID is the radio's DMR ID where it
   fits (up to 65519), else 1; set the NXDN ID from radioid.net on the radio.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.

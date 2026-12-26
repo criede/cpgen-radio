@@ -10819,3 +10819,16 @@ entry that says so instead (see #11).
      written before lists its C4FM channels under `ysf`, read as YSF
      (`radiofoundry.plan_kinds()`). No NXDN unit ID is written: the radio uses its DMR ID
      where it fits 16 bits, else 1.
+
+676. **NXDN channels run at 4800 bit/s by default (owner, 2026-12-26: "mit welcher nxdn
+     bitrate arbeitet wpsd? Die sollte der default sein").** Overrides #675's NXDN rate,
+     which was RadioFoundry's editor default (9600 bit/s). WPSD and Pi-Star run MMDVMHost
+     on the MMDVM firmware, whose NXDN demodulator is fixed at 4800 bit/s: g4klx/MMDVM
+     `NXDNDefines.h` has `NXDN_RADIO_SYMBOL_LENGTH = 10` samples at 24 kHz, so 2400
+     symbols/s of 2 bits, and a 384-bit frame. The author moved MMDVM to NXDN 4800 in
+     December 2017 and did not make 9600 switchable, so that systems stay compatible with
+     the existing network. A RadioFoundry channel at 9600 bit/s would neither reach a
+     hotspot nor an MMDVM repeater. The tag's NXDN block sets byte 0 bit 2
+     (`radiofoundry_image.NXDN_RATE_4800`, nxdn-codeplug.md 2) and the YAML block carries
+     `settings: {rate9600: false}` (`radiofoundry.KIND_SETTINGS`); RAN and squelch stay
+     the editor's defaults.
