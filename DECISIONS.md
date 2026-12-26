@@ -10857,3 +10857,11 @@ entry that says so instead (see #11).
      for all of them. `_raise_if_cancelled()` now runs between these steps, the static-TG,
      heard-contact and `_radioid_talkgroup_names()` loops get the event, and the existing
      `ZoneCheckCancelled` path ends the run.
+
+679. **P25 and NXDN calling channels on the IARU digital-voice calling frequency.** IARU
+     Region 1 names one "Digital Voice calling" frequency per band (145.375 and 433.450 MHz)
+     and no separate one for P25 or NXDN, so `bandplan.DV_CALL_MODES` gains both and a radio
+     with the mode (RadioFoundry today) gets "P25 CALL 2M" and
+     "NXDN CALL 2M" next to DMR and C4FM. They run with the modes' default parameters
+     (P25 NAC 0x293, NXDN 4800 bit/s, TX RAN 1, RX every RAN) - no invented calling
+     convention; a radio without the mode keeps getting none (`model.modes`).

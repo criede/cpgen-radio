@@ -1169,7 +1169,7 @@ Mit cpgen mitgeliefert, ohne Download:
 - **Bandpläne** je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
   CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa),
   FM-Anruffrequenzen 2 m und 70 cm (25 kHz) und die Digital-Voice-Anruffrequenzen (Region 1:
-  145,375 und 433,450 MHz, je ein Kanal für DMR - CC1, TS1, TG 99 - und C4FM, wenn das
+  145,375 und 433,450 MHz, je ein Kanal für DMR - CC1, TS1, TG 99 -, C4FM, P25 und NXDN, wenn das
   Gerät die Betriebsart kann). Das Rufzeichen des Codeplugs bestimmt das Land;
   die genutzten Pläne werden in `cpgen-config.yaml` unter `bandplans:` kopiert und lassen
   sich dort ändern.

@@ -1104,8 +1104,8 @@ Shipped with cpgen, no download:
 - **Band plans** per ITU region and country (`data/bandplans.yaml`, band edges also from the
   CEPT country list): band edges, APRS frequencies 2 m and 70 cm (analog, not LoRa), FM
   calling frequencies 2 m and 70 cm (25 kHz) and the digital-voice calling frequencies
-  (Region 1: 145.375 and 433.450 MHz, one channel each for DMR - CC1, TS1, TG 99 - and
-  C4FM, where the radio has the mode). The codeplug's callsign selects the country;
+  (Region 1: 145.375 and 433.450 MHz, one channel each for DMR - CC1, TS1, TG 99 -,
+  C4FM, P25 and NXDN, where the radio has the mode). The codeplug's callsign selects the country;
   the plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited
   there.
 - **Repeater shifts** from the band plans (IARU Region 1 2 m, DARC 70 cm for Germany): a

@@ -10,7 +10,7 @@
 #   band_edges: band label -> [low MHz, high MHz]   (labels as repeaters.BANDS)
 #   call:       band label -> FM simplex calling frequency MHz
 #   dv_call:    band label -> digital-voice simplex calling frequency MHz (one for all digital
-#               modes; cpgen writes a DMR and a C4FM channel on it)
+#               modes; cpgen writes a DMR, C4FM, P25 and NXDN channel on it)
 #   aprs:       band label -> analog 1200 Bd APRS frequency MHz
 #   repeater_shifts: band label -> [[output low MHz, output high MHz, input shift MHz], ...]
 #               repeater output ranges and their input offset; cpgen fills a source's missing

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry codeplugs get P25 and NXDN calling channels ("P25 CALL 2M", "NXDN CALL 70CM") on the IARU digital-voice calling frequencies.
 - Stopping a background generation no longer hangs after the last zone: the BrandMeister and radioid.net lookups that follow now stop on the interrupt.
 - RadioFoundry NXDN channels send the callsign's NXDN ID from radioid.net. Without one the unit ID is 1 and the generation warns what that means and how to request an NXDN ID.
 - RadioFoundry codeplugs get P25 and NXDN channels for every repeater a source lists with the mode (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), in the Codeplug Editor's YAML and in cpgen's own transfer. NAC, RAN and NXDN rate are the editor's defaults for a new channel (P25 NAC 293; NXDN RAN 1 sent, every RAN received), since no source lists them. NXDN runs at 4800 bit/s, the rate of MMDVM hotspots (WPSD, Pi-Star) and the NXDN reflector network.

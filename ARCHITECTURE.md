@@ -250,7 +250,7 @@ repeater-data fetch or channel build.
   these ScanList.CSV names includes its member count, while the editor warns using the
   selected AnyTone model's per-list capacity.
 - **CALL/APRS zone** (`.`) - always present: the calling and APRS frequencies of the
-  codeplug's band plan (FM calling, and digital-voice calling as one DMR and one C4FM
+  codeplug's band plan (FM calling, and digital-voice calling as one DMR, C4FM, P25 and NXDN
   channel per band, `dv_call_plan()`, each where the radio and the mode filter allow it) (`bandplan.py`: callsign -> country -> ITU region, country values
   over region values, config `bandplans:` over both; a value unknown there is left out with
   a warning); the calling channels are also appended to

@@ -61,8 +61,10 @@ COMPACT_CALL_LABELS = {"2m": f"{CALL_MODE_PREFIX.strip()}CALL2M", "70cm": f"{CAL
 APRS_LABELS = {"2m": "APRS 2M", "70cm": "APRS 70CM"}
 # The IARU Region 1 digital-voice calling frequency is one channel for every digital mode
 # (owner: "gibt es eine simplex c4fm anruffrequenz? ... dito Dmr?"): one channel per mode
-# cpgen writes as a channel, each named after its mode.
-DV_CALL_MODES = ("DMR", "C4FM")
+# cpgen writes as a channel, each named after its mode. P25 and NXDN (owner: "p25 und nxdn
+# anrufkanäle auch generieren") use the same IARU "Digital Voice calling" frequency - the band
+# plan names no separate one for them - with their default parameters (NAC 0x293, RAN 1).
+DV_CALL_MODES = ("DMR", "C4FM", "P25", "NXDN")
 DV_CALL_LABELS = {(mode, band): f"{mode} CALL {band.upper()}" for mode in DV_CALL_MODES for band in ("2m", "70cm")}
 
 
