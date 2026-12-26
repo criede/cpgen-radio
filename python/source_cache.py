@@ -80,14 +80,34 @@ def write_atomic(path: Path, data: bytes) -> None:
     """Write `data` to `path` via a temporary file and os.replace(): a crash or a full disk
     leaves the old file or the new one, never a truncated cache that a later run reads. The
     temporary name carries the thread too: worker threads of one process write the same
-    cache file (a zone's coverage shares)."""
+    cache file (a zone's coverage shares).
+
+    On Windows os.replace() fails with PermissionError while another process has the target
+    open (Python opens files without FILE_SHARE_DELETE): two GUIs, or the GUI and the CLI,
+    reading and writing the same cache. Seen in the screenshot tour, whose two language
+    processes share one cache - the map showed "PermissionError: [WinError 5]". The reader
+    holds the file for milliseconds, so the replace is tried again for up to
+    REPLACE_RETRY_S before the error is raised."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         temporary.write_bytes(data)
-        os.replace(temporary, path)
+        deadline = time.monotonic() + REPLACE_RETRY_S
+        delay = 0.01
+        while True:
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(delay)
+                delay = min(delay * 2, 0.2)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+REPLACE_RETRY_S = 3.0
 
 
 class SourceFetchError(RuntimeError):

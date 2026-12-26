@@ -1421,6 +1421,8 @@ der Dialog, was im Werkzeug zu tun ist (ganz beenden, neu starten, Server einsch
 Beispiel-Fragen zum Kopieren. Ohne Haken bei „Assistent darf Codeplugs generieren“ kommt
 `--no-generate` dazu.
 
+![Tools > KI-Integration: links die KI-Werkzeuge, rechts Datei und Eintrag, den cpgen für Claude Desktop schreibt, die Schritte im Werkzeug und Beispiel-Fragen](assets/readme/gui-ai-integration.de.png)
+
 Dateien, die der Dialog schreibt (für den Benutzer, gültig in jedem Projekt):
 
 | Werkzeug | Datei | Eintrag |

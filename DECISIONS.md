@@ -10763,3 +10763,11 @@ entry that says so instead (see #11).
      an unknown name instead of guessing a number. This also fixes business radio contacts.
      Overrides #671 for `compact_names`: the radio keeps the mode prefix without blanks and
      drops the frequency digits (`bandplan.COMPACT_CALL_LABELS`).
+
+673. **`write_atomic()` retries `os.replace()` on PermissionError for up to 3 s.** On
+     Windows a replace fails while another process has the target open (Python opens files
+     without FILE_SHARE_DELETE). The screenshot tour's two language processes share one
+     cache and the English map showed "PermissionError: [WinError 5]" with the user's
+     path; the GUI and the CLI, or two GUIs, hit the same. A reader holds a cache file for
+     milliseconds, so a short retry with backoff (10 ms doubling to 200 ms) is enough; a
+     file still locked after `REPLACE_RETRY_S` raises as before.

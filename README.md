@@ -1342,6 +1342,8 @@ original next to it (`<file>.before-cpgen.bak`; a marker when there was no file 
 lists what to do in the tool (quit it completely, restart, switch the server on) and
 example questions to copy. "Assistant may generate codeplugs" off adds `--no-generate`.
 
+![Tools > AI integration: the AI tools on the left, the file and the entry cpgen writes for Claude Desktop, the steps in the tool and example questions](assets/readme/gui-ai-integration.en.png)
+
 Files the dialog writes (user scope, valid for every project):
 
 | Tool | File | Entry |

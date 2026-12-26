@@ -1210,10 +1210,9 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
   - [ ] Phase 6: model test (local models on CPU/8 GB GPU against fixed scenarios).
   - [ ] T7: FEATURES chapter on how proposals arise (algorithms in words, reserve, no
     truncation) - partly in "Recommendations and free space".
-  - [ ] Screenshot of Tools > KI-Integration (owner): `make_screenshots.py` now grabs it
-    (`gui-ai-integration`, Claude Desktop selected, home/repo paths shown as `~`/`cpgen`).
-    Open: run the script, check both PNGs, embed them under "The easy way: Tools > AI
-    integration" in README.md / README.de.md.
+  - [x] Screenshot of Tools > KI-Integration (owner): `make_screenshots.py` grabs it
+    (`gui-ai-integration`, Claude Desktop selected, home/repo paths shown as `~`/`cpgen`),
+    embedded under "The easy way: Tools > AI integration" in README.md / README.de.md.
   - [ ] Try everything with real configs, above all the refused multi-limit case from the
     owner's screenshot; then merge `feature/assistant` into `main`.
 - Known limits of the first version (by design for now, revisit later):

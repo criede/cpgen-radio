@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Cache files written by two processes at once (GUI and CLI, two GUIs) no longer fail on Windows with "PermissionError: [WinError 5]" while the other one reads the file; the write is retried for up to 3 s.
+- GUI screenshots in README and QUICKSTART renewed; README shows Tools > AI integration.
+
 ## v0.0.42 (2026-12-26)
 
 - RadioFoundry and OpenGD77 qdmr YAML: a DMR channel's own contact is kept. Before, every channel sent to the default talkgroup (TG 8), the DMR calling channels' TG 99 and business radio contacts included.
