@@ -320,6 +320,19 @@ class _BackgroundStatusBar(QStackedWidget):
         # buttons beside it instead of stretching to whatever row height the parent gives it.
         self.setFixedHeight(QPushButton("M").sizeHint().height())
         self._bar_color: str | None = "unset"
+        # Owner: a click on the progress opens the background log, as the Log button does.
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton or not self.rect().contains(event.position().toPoint()):
+            super().mouseReleaseEvent(event)
+            return
+        window = self.window()
+        show = getattr(window, "_show_radiohorizon_background_log", None)
+        if show is not None:
+            show()
+        else:
+            _open_radiohorizon_background_log(window)
 
     def _set_bar_color(self, color: str | None) -> None:
         if color == self._bar_color:

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A click on the background progress bar opens the background log, as the Log button does.
 - Coverage share: after each zone's Rust run only that zone's path-loss caches are read again, not every loaded one (saved about 45 s per zone in a background run with everything cached).
 - RadioFoundry transfer: the radio is put back on the zone, channel or VFO and the dual watch it had before, found by name in the new codeplug. A dual watch across two zones can't be set over the cable: the selected channel is set, the report names the pair.
 - RadioFoundry transfer: the roaming/APRS step and the radio settings backup no longer fail
