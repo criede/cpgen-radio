@@ -77,15 +77,17 @@ away and came back.
   DM-1701/RT-84 and MD-2017/RT-82, from their `qdmr/codeplug.yaml`. The GD-77, GD-77S,
   DM-1801 and RD-5R (MK22) hold the same codeplug in a real EEPROM plus their flash:
   cpgen writes the EEPROM part with the protocol's EEPROM write and the flash part without
-  the STM32 radios' 128 KB offset (RadioFoundry `open-firmware-cps.md` 7.1). That path is
-  checked against a simulated radio only, not yet on a real GD-77. The radio is read first and that image is saved as a `.bin`
+  the STM32 radios' 128 KB offset (RadioFoundry `open-firmware-cps.md` 7.1). Tested on a
+  real GD-77 (OpenGD77 20260202). The radio is read first and that image is saved as a `.bin`
   backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
   opens such a file too.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
   name (callsign) and the DMR ID; on RadioFoundry also the channel tags and the YSF callsign
   in the codeplug settings area (other keys there stay; the area is in the backup too, and a
   backup restores it only if it holds one). Calibration, the radio's settings, VFOs, key assignment and
-  RadioFoundry's own settings area stay as read.
+  RadioFoundry's own settings area stay as read. The radio's settings block (EEPROM 0x604B
+  on) is never written, as in the official CPS and the RadioFoundry editor; the firmware
+  never writes the quick keys (0x7524-0x7537), so the read-back leaves them out.
 - A radio that ran another firmware before (OpenGD77, the stock one) can still hold that
   firmware's data where RadioFoundry keeps its settings. RadioFoundry then refuses every
   write - codeplug, C4FM channels, satellites - and forgets its settings at each restart.

@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GD-77, GD-77S, DM-1801 and RD-5R cable transfer fixed: backups and the kept bytes were
+  read from the radio's flash instead of its EEPROM, and a transfer wrote the start of the
+  radio's own settings block, so an aborted transfer reset every setting ("Settings
+  update"). Both now match the official CPS; the quick keys no longer fail the read-back.
+  Backups made on these radios before this fix are no EEPROM images.
+
 - "Transfer codeplug" also installs the chosen satellites with fresh orbital data (TLEs).
 - DOK and Distrikt map selection: a click no longer jumps back to the start zoom.
 - The map selection named the radio "unknown" for radios without scan lists, which also

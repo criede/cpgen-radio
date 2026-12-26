@@ -10598,3 +10598,25 @@ entry that says so instead (see #11).
      went to COM60 ("cannot open COM60") and the radio showed nothing. A port that is gone
      is replaced by the one radio USB port if exactly one is there, with a log line;
      otherwise the list is refreshed and the user picks.
+
+659. The MK22 radios' EEPROM regions are read through `CpsLink.wire()` too, and a transfer
+     no longer writes 0x604B-0x6060. `_read_regions()` read area 1 at address + offset,
+     which on a GD-77 is flash (MK22 flash 0 is the custom data), so the backups and the
+     bytes cpgen keeps "as read" came from flash and went into the EEPROM: on the owner's
+     GD-77, 40,768 bytes of the three regions. The read now goes through `read_range()`,
+     the one mapped reader. Region 1 stopped at qdmr's 0x6060, which covers the start of
+     the radio's own settings block (OpenGD77 `settingsStorage.c`, `STORAGE_BASE_ADDRESS`
+     0x604B). The official CPS ends that segment at 0x6000 (opengd77_web_cps
+     `webserial.js`, `writeCodeplugMK22Serial`, `writeCodeplugSTM32`) and the RadioFoundry
+     editor keeps 0x604B-0x6060 out (`transport.js`, `KEEP_OUT`). A transfer that failed
+     before "save and reboot" (`C` 6 0, which saves the settings again) left bad bytes
+     there, the radio booted with a wrong magic and reset every setting ("Settings
+     update"). Region 1 now ends at 0x604B; the LUCZ (0x6000-0x6049) is still written, as
+     both firmwares handle a rewritten one (`usb_com.c`, `luczRewritten`). The quick-key
+     slots 0x7524-0x7537 are left out of the read-back: OpenGD77's EEPROM write never
+     writes them (`usb_com.c`, "Temporary hack to prevent the QuickKeys getting
+     overwritten"). The owner's GD-77 was repaired once by hand: every byte still equal to
+     the first flash read went to 0xFF, as the official CPS's `G77.serialize()` fills
+     unknown bytes, with boot screen and password flags 0; then the codeplug was written
+     and read back equal after the reboot. Owner rule from this: never guess a protocol,
+     read the original sources first.

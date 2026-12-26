@@ -143,6 +143,10 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   proposal that changes `business_radio` (global or per codeplug, including via the old
   `marine` flag); never add an MCP tool or recommendation for it. Companion rule: business
   radio channels never go into a scan list (DECISIONS #617).
+- **Never guess a device protocol (owner rule).** Addresses, segments, commands, block
+  sizes and the order of steps come from the original sources (firmware source, the
+  official CPS, vendor docs), read before the code is written and cited in it. A guessed
+  MK22 read path once wrote flash bytes into a real GD-77's EEPROM (DECISIONS #659).
 - **Never fabricate a device capacity number.** Every `max_*` limit in `anytone.py`/
   `opengd77.py`/`hytera.py` is either from a vendor spec sheet or explicitly marked
   "user-confirmed, not independently verified" in its own docstring - if you don't have a

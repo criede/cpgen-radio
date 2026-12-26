@@ -333,7 +333,7 @@ class CpsLink:
             raise RadioFoundryCpsError(f"read {address:#x}: short reply")
         return data
 
-    def _wire(self, address: int) -> tuple[int, int]:
+    def wire(self, address: int) -> tuple[int, int]:
         """(read area, wire address) of an image address (open-firmware-cps.md 7.1)."""
         if not self.mk22:
             return 1, address + self.offset
@@ -350,7 +350,7 @@ class CpsLink:
         data = bytearray()
         while address < end:
             count = _block(address, end)
-            data += self.read(*self._wire(address), count)
+            data += self.read(*self.wire(address), count)
             address += count
             if step is not None:
                 step(count)
@@ -398,7 +398,7 @@ class CpsLink:
         raise error
 
     def _write_sector_once(self, image: bytes | bytearray, sector: int, start: int, end: int) -> None:
-        area, wire_start = self._wire(sector * rfimage.SECTOR)
+        area, wire_start = self.wire(sector * rfimage.SECTOR)
         if area == 2:  # MK22 EEPROM: `W` 4 writes it directly, no sector to prepare
             address = start
             while address < end:
@@ -420,7 +420,7 @@ class CpsLink:
         address = start
         while address < end:
             count = min(MK22_WRITE_BLOCK if self.mk22 else WRITE_BLOCK, end - address)
-            self._send(bytes([self._write_command, 2]) + self._wire(address)[1].to_bytes(4, "big")
+            self._send(bytes([self._write_command, 2]) + self.wire(address)[1].to_bytes(4, "big")
                        + count.to_bytes(2, "big") + bytes(image[address:address + count]))
             self._ack(2, f"data {address:#x}")
             address += count
@@ -893,18 +893,21 @@ def _read_regions(link: CpsLink, progress: Progress, cancelled: Cancelled,
     image = rfimage.blank_image()
     total = sum(end - start for start, end in areas)
     done = 0
+
+    def step(count: int) -> None:
+        nonlocal done
+        done += count
+        progress(done, total, "reading")
+        if cancelled():
+            link.control(5)
+            raise TransferCancelled("cancelled")
+
     link.opening(False)
     for start, end in areas:
-        address = start
-        while address < end:
-            if cancelled():
-                link.control(5)
-                raise TransferCancelled("cancelled")
-            count = _block(address, end)
-            image[address:address + count] = link.read(1, address + link.offset, count)
-            address += count
-            done += count
-            progress(done, total, "reading")
+        # read_range() maps through link.wire(): a read of area 1 at address + offset got
+        # the MK22 radios' flash where their EEPROM image belongs (owner's GD-77: the backup
+        # and the bytes written back as read came from flash, DECISIONS #659).
+        image[start:end] = link.read_range(start, end, step)
     link.control(5)
     return image
 

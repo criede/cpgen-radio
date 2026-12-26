@@ -38,9 +38,14 @@ SECTOR = 0x1000
 FLASH = 0x20000  # the flash image's start in the image file (the STM32 "128 KB offset")
 
 # The regions a transfer reads and writes: EEPROM image parts 1 and 2 and the flash codeplug
-# (open-firmware-cps.md 7.1, the ones qdmr transfers). Not the custom data (boot melody,
-# satellites) and not the codeplug settings area (keyed settings, the radio keeps its own).
-REGIONS = ((0x00080, 0x06060), (0x07500, 0x0B000), (0x9B000, 0xAEE60))
+# (open-firmware-cps.md 7.1). Not the custom data (boot melody, satellites) and not the
+# codeplug settings area (keyed settings, the radio keeps its own). Part 1 stops at 0x604B,
+# not at qdmr's 0x6060: 0x604B on is the radio's own settings block (OpenGD77
+# settingsStorage.c STORAGE_BASE_ADDRESS; RadioFoundry editor transport.js KEEP_OUT). The
+# official CPS never writes it either (segment 1 ends at 0x6000). Written with stale bytes
+# and no "save and reboot" after, the radio boots with a bad magic and resets every
+# setting (owner's GD-77, "Settings update", DECISIONS #659).
+REGIONS = ((0x00080, 0x0604B), (0x07500, 0x0B000), (0x9B000, 0xAEE60))
 # RadioFoundry's codeplug settings area (codeplug-settings.md 1-2): one sector, "RFKV".
 SETTINGS_AREA = (0x0E000, 0x0F000)
 KV_MAGIC = b"RFKV"
@@ -72,6 +77,13 @@ BANK_STRIDE = 16 + CHANNELS_PER_BANK * CHANNEL_SIZE
 LUCZ = 0x6000
 BOOT_TEXT = 0x7540
 VFO_A = (0x7590, 0x7590 + CHANNEL_SIZE)
+# Quick-key slots (open-firmware-cps.md 7.2, 10 x 2 bytes): the firmware keeps its own values
+# there. Owner's GD-77 (OpenGD77 20260202): the slots read back as zeros after cpgen wrote
+# the bytes it had read ("sector 0x7: read back differs at 0x7524-0x7537"), the radio
+# showing "Settings update". Written as read, never compared.
+QUICK_KEYS = (0x7524, 0x7538)
+# Bytes the radio itself may change between the write and the read-back.
+_RADIO_OWNED = (VFO_A, QUICK_KEYS)
 ZONE_BITMAP = 0x8010
 ZONE_DATA = 0x8030
 ZONE_RECORD = 0xB0
@@ -430,13 +442,13 @@ def changed_sectors(image: bytes | bytearray, base: bytes | bytearray,
 
 def differing_ranges(got: bytes | bytearray, want: bytes | bytearray, at: int,
                      limit: int = 4) -> list[tuple[int, int]]:
-    """[start, end) image address ranges where `got` differs from `want` (VFO A left out,
-    as in same_but_vfo()), at most `limit`: a read-back error names them (owner's GD-77:
+    """[start, end) image address ranges where `got` differs from `want` (_RADIO_OWNED left
+    out, as in same_but_vfo()), at most `limit`: a read-back error names them (owner's GD-77:
     "sector 0x7: read back differs" said nothing about where)."""
     ranges: list[tuple[int, int]] = []
     start = None
     for i in range(len(want) + 1):
-        differs = i < len(want) and got[i:i + 1] != want[i:i + 1] and not VFO_A[0] <= at + i < VFO_A[1]
+        differs = i < len(want) and got[i:i + 1] != want[i:i + 1] and not _radio_owned(at + i)
         if differs and start is None:
             start = i
         elif not differs and start is not None:
@@ -447,7 +459,11 @@ def differing_ranges(got: bytes | bytearray, want: bytes | bytearray, at: int,
     return ranges
 
 
+def _radio_owned(address: int) -> bool:
+    return any(low <= address < high for low, high in _RADIO_OWNED)
+
+
 def same_but_vfo(got: bytes | bytearray, want: bytes | bytearray, at: int) -> bool:
-    """got == want at image address `at`, except the VFO A record: a read there can show the
-    radio's live VFO (open-firmware-cps.md 2.2, VFO overlay)."""
-    return all(got[i] == want[i] for i in range(len(want)) if not VFO_A[0] <= at + i < VFO_A[1])
+    """got == want at image address `at`, except what the radio owns: the VFO A record (a
+    read there can show the live VFO, open-firmware-cps.md 2.2) and the quick-key slots."""
+    return all(got[i] == want[i] for i in range(len(want)) if not _radio_owned(at + i))
