@@ -10645,3 +10645,13 @@ entry that says so instead (see #11).
      `ZoneCheckCancelled` through the best-effort PDF handler into the codeplug's own
      cancel path; the PDF fingerprint is written only after a finished PDF, so the next
      run draws it again. The wait message now names the codeplug it waits for.
+
+662. A zone selection over the RadioFoundry debug link is sent again each second until the
+     core view shows the zone, for 20 s (`_select_zone()`). The firmware drops a zone
+     request without a reply while the radio transmits or is a hotspot (`radio_sm.c`,
+     `zone_request()`, busy = `RS_TX` or hotspot), and the radio transmits on its own
+     (`debuglink.md` core `tx_auto`: APRS boot beacon, ARS, roaming probe). Once the
+     owner's RT3S had claimed its storage, its APRS and data settings took effect, and the
+     GUI transfer failed its roaming and APRS step and the settings backup with "radio
+     did not select zone 13 within 3 s" (one request, 3 s). The error now names the
+     radio's state.

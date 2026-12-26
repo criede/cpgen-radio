@@ -126,6 +126,13 @@ DEBUG_BUSY_WAIT_S = 2.0
 REBOOT_WAIT_S = 40.0
 # The radio core takes a queued request within a few ticks; the view shows it after that.
 SETTLE_WAIT_S = 3.0
+# A zone request the radio gets while it transmits is dropped without a reply (RadioFoundry
+# radio_sm.c zone_request(): busy = RS_TX or hotspot), and it transmits on its own (debuglink.md
+# core `tx_auto`: APRS boot beacon, ARS, roaming probe). Owner's RT3S after the storage claim:
+# "radio did not select zone 13 within 3 s". So the request is sent again each
+# ZONE_RETRY_S until the view shows the zone, for ZONE_WAIT_S in all.
+ZONE_RETRY_S = 1.0
+ZONE_WAIT_S = 20.0
 
 
 class RadioFoundryCpsError(RuntimeError):
@@ -701,9 +708,7 @@ def _walk_zones(link: DebugLink, count: int, visit: Callable[[int, dict[str, str
             link.radio(OP_VFO, b"\0")
             link.wait_view(VIEW_CORE, lambda values: values.get("vfo") == "0", "leave the VFO")
         for index in range(count):
-            link.radio(OP_ZONE, index.to_bytes(2, "little"))
-            visit(index, link.wait_view(VIEW_CORE, lambda values, i=index: _number(values, "zone_index") == i,
-                                        f"select zone {index}"))
+            visit(index, _select_zone(link, index))
     finally:
         if 0 <= saved_zone < count:
             link.radio(OP_ZONE, saved_zone.to_bytes(2, "little"))
@@ -711,6 +716,22 @@ def _walk_zones(link: DebugLink, count: int, visit: Callable[[int, dict[str, str
                 link.radio(OP_ZONE_POS, saved_pos.to_bytes(2, "little"))
         if saved_vfo == "1":
             link.radio(OP_VFO, b"\1")
+
+
+def _select_zone(link: DebugLink, index: int) -> dict[str, str]:
+    """Selects zone `index`, asking again while the radio drops the request (ZONE_RETRY_S);
+    returns the core view showing it."""
+    deadline = time.monotonic() + ZONE_WAIT_S
+    while True:
+        link.radio(OP_ZONE, index.to_bytes(2, "little"))
+        try:
+            return link.wait_view(VIEW_CORE, lambda values: _number(values, "zone_index") == index,
+                                  f"select zone {index}", min(ZONE_RETRY_S, max(0.0, deadline - time.monotonic())))
+        except RadioFoundryCpsError:
+            if time.monotonic() >= deadline:
+                state = link.view(VIEW_CORE).get("state", "?")
+                raise RadioFoundryCpsError(f"radio did not select zone {index} within {ZONE_WAIT_S:.0f} s "
+                                           f"(radio state {state})") from None
 
 
 def set_zone_roaming(link: DebugLink, zones: list[dict], progress: Progress) -> int:

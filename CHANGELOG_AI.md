@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry transfer: the roaming/APRS step and the radio settings backup no longer fail
+  with "radio did not select zone … within 3 s" while the radio sends on its own (APRS
+  beacon, ARS); the zone request is repeated until the radio takes it.
 - Background status: "Hintergrund fertig" when everything is computed and every codeplug
   is current, "Hintergrund: erzeuge `<codeplug>`" while it generates one, "wartet" while
   foreground work runs, "ruht" before anything was started.
