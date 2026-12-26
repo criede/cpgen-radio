@@ -22,10 +22,10 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import copy
 import hashlib
 import io
 import json
+import pickle
 import re
 import shutil
 import sys
@@ -56,6 +56,7 @@ import hytera
 import log_levels
 import map_tiles
 import manual_channels
+import memory_store
 import opengd77
 import radiofoundry
 import ov_frequenzen
@@ -1834,10 +1835,12 @@ def _country_repeaters(country: str, repeater_sources: list, manual_channels_con
         tuple((type(source).__name__, repr(getattr(source, "config", None))) for source in repeater_sources),
     )
     if key not in memo:
-        memo[key] = repeaters.cached_country_sources(country, repeater_sources)
-    # A copy each time: estimate_missing_locations(), the zone build and the manual
-    # channels change repeaters.
-    return repeaters.add_manual_channels(copy.deepcopy(memo[key]), country, manual_channels_config)
+        memo[key] = pickle.dumps(
+            repeaters.cached_country_sources(country, repeater_sources), protocol=pickle.HIGHEST_PROTOCOL)
+    # Its own repeaters each time: estimate_missing_locations(), the zone build and the manual
+    # channels change them. Pickled, because loading is several times faster than
+    # copy.deepcopy() and the bytes take a fraction of the objects' memory.
+    return repeaters.add_manual_channels(pickle.loads(memo[key]), country, manual_channels_config)
 
 
 def build_codeplug_channels(
@@ -1902,6 +1905,8 @@ def build_codeplug_channels(
     into a ManualChannelsConfig here, per codeplug, rather than being passed in from the
     caller - each codeplug can now have its own manual channels, not just one config-wide
     list shared by all of them."""
+    if coverage_cpgen_config is not None:
+        memory_store.STORE.configure(coverage_cpgen_config.memory_cache)
     manual_channels_config = manual_channels.ManualChannelsConfig.from_list(codeplug.manual_channels)
     countries = codeplug.zone_filters.get("countries") or []
     if not countries:

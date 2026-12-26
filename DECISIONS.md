@@ -10973,3 +10973,36 @@ entry that says so instead (see #11).
      `cut_full_zones_by` says (#596). Changes the last sentence of #689. With `"distance"` a
      circle behaves as before, refusal included. An AnyTone route is still split along the
      route instead. The cut is reported (it was silent) and named in the zone's tooltip.
+
+691. **Results kept in RAM share one budget, and the slow part was geometry, not reading.**
+     Owner: keep parts of the cache in memory to build faster, in tiers per memory size, "RAM
+     zur beschleunigung ausnutzen, aber nicht rumasen", and small computers must stay usable.
+     Profile first: with every verdict cached, a DOK codeplug still took over five minutes. More
+     than half of that was one shapely `Point` per repeater and zone part, and one `Polygon` per
+     hexagon for the coverage shares; reading files was under a tenth.
+     Array geometry: `_project_points()` with `shapely.points()`, `shapely.distance()` and
+     `shapely.polygons()` - the same arithmetic and library calls on arrays, so the same results
+     to the last digit. The candidates' keys and coordinates are prepared once per zone
+     (`_CandidateSet`), not once per part.
+     RAM: `memory_store.STORE`, two pools, least recently used first out. A kept zone result is a
+     few KB: positions in the sorted candidate keys, never repeater objects, because every
+     build changes its own. A result that used other zones' cells (`contained_parts`) is not kept,
+     as its key cannot say when those change. Elevation tiles and candidate plans are not kept:
+     tens of GB, and only needed when something is really computed.
+     `_shared_repeater_caches` kept every loaded path-loss file until the process ended, meant for
+     a short command line run. It is now a weak dictionary (one object per file while anyone holds
+     it - Rust results are imported into that object) and the store keeps them within its limit,
+     never dropping unsaved values. Two sorted arrays replace the dictionary of texts: 16 bytes a
+     cell, about a seventh.
+     Limits: 8 GB in all on a 32 GB machine (owner), other sizes scaled; at most a quarter of the
+     free memory; nothing below a reserve of 2 GB, or an eighth of the installed memory where that
+     is less, since an 8 GB machine rarely has 2 GB free. The results come before the path losses
+     when memory is short. A thread checks every 20 s and empties the store after 15 idle minutes,
+     so an open window does not hold memory for nothing.
+     Compared with the code before on copies of the owner's caches (AT-D890UV and PD755): same
+     channels and zones; 334 s and 302 s became 30 s and 34 s, a second build in the same process 9 s
+     and 6 s. The finished results of three large codeplugs took 10 MB. A simulated 8 GB machine
+     with 1.5 GB free was as fast; with the store off the builds took 60 s and 34 s. Really
+     computed zones (Rust, elevation data) gave the same verdicts, shares and path-loss files.
+     Only the order inside `accepted_outside_repeaters` of a freshly computed zone varies, as it did
+     before (worker threads).

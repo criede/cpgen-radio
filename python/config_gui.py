@@ -147,6 +147,7 @@ from device_models import (
 )
 import country_borders
 import map_tiles
+import memory_store
 import secret_store
 import source_cache
 import source_corrections
@@ -2489,7 +2490,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
     "radiohorizon_background_enabled", "radiohorizon_background_workers",
     "radiohorizon_background_scope", "repeater_sources",
-    "auto_save",
+    "auto_save", "memory_cache",
     # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
     # _populate()/collect() and _warn_bandplan_overrides().
     "bandplans",
@@ -17777,6 +17778,25 @@ class GeneralTab(QWidget):
         log_level_row.addWidget(self._log_level_label)
         log_level_row.addWidget(self.log_level_combo)
         log_level_row.addStretch(1)
+        self.memory_cache_combo = QComboBox()
+        self.memory_cache_combo.addItem(tr("Automatisch"), memory_store.MODE_AUTO)
+        self.memory_cache_combo.addItem(tr("Aus"), memory_store.MODE_OFF)
+        self.memory_cache_combo.setToolTip(tr(
+            "Automatisch: cpgen behält fertige Zwischenergebnisse im Arbeitsspeicher, damit "
+            "weitere Zonen und Codeplugs schneller fertig sind. Wie viel, richtet sich nach dem "
+            "eingebauten Speicher, höchstens ein Viertel des gerade freien. Wird der Speicher "
+            "knapp oder rechnet cpgen 15 Minuten lang nichts, gibt es ihn wieder frei. "
+            "Aus: nichts behalten. Das Ergebnis ist in beiden Fällen dasselbe."
+        ))
+        self.memory_cache_combo.currentIndexChanged.connect(
+            lambda _index: memory_store.STORE.configure(str(self.memory_cache_combo.currentData())))
+        self._memory_cache_label = QLabel(tr("Zwischenergebnisse im Arbeitsspeicher:"))
+        self._memory_usage_label = QLabel()
+        memory_cache_row = QHBoxLayout()
+        memory_cache_row.addWidget(self._memory_cache_label)
+        memory_cache_row.addWidget(self.memory_cache_combo)
+        memory_cache_row.addWidget(self._memory_usage_label)
+        memory_cache_row.addStretch(1)
         self.expert_mode_check.setChecked(True)
         self.expert_mode_check.setToolTip(
             tr(
@@ -18200,6 +18220,7 @@ class GeneralTab(QWidget):
         # nach unten, ans untere Ende des Allgemein-Tabs").
         self._form.addRow(self.expert_mode_check)
         self._form.addRow(log_level_row)
+        self._form.addRow(memory_cache_row)
         # Owner: auto-save one minute after the last change; switchable only in expert mode,
         # always on without it (MainWindow.auto_save_enabled()).
         self.auto_save_check = QCheckBox(tr("Automatisch speichern (1 Minute nach der letzten Änderung)"))
@@ -18247,6 +18268,8 @@ class GeneralTab(QWidget):
             tr("Gesamt-Systemlast (CPU): {load:.0f} %").format(load=load) if load is not None
             else tr("Gesamt-Systemlast (CPU): …")
         )
+        used = sum(pool_used for _entries, pool_used, _limit in memory_store.STORE.usage().values())
+        self._memory_usage_label.setText(tr("belegt: {size} MB").format(size=round(used / memory_store.MIB)))
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -18289,10 +18312,13 @@ class GeneralTab(QWidget):
         # off, which this keeps in sync with what's actually shown.
         self._log_level_label.setVisible(enabled)
         self.log_level_combo.setVisible(enabled)
+        for widget in (self._memory_cache_label, self.memory_cache_combo, self._memory_usage_label):
+            widget.setVisible(enabled)
         self.auto_save_check.setVisible(enabled)
         self.business_radio_check.setVisible(enabled)
         if not enabled:
             self.log_level_combo.setCurrentText(log_levels.DEFAULT_LOG_LEVEL)
+            self.memory_cache_combo.setCurrentIndex(0)
 
     def _on_business_radio_clicked(self, checked: bool) -> None:
         if not checked:
@@ -18421,6 +18447,8 @@ class GeneralTab(QWidget):
             "radiohorizon": self._radiohorizon_values(),
             "repeater_sources": {key: check.isChecked() for key, check in self.repeater_source_checks.items()},
         }
+        if self.memory_cache_combo.currentData() != memory_store.MODE_AUTO:
+            result["memory_cache"] = str(self.memory_cache_combo.currentData())
         # Only when set: an untouched config gets no empty keys.
         for key, edit in (("operator_name", self.operator_name_edit), ("operator_email", self.operator_email_edit)):
             if edit.text().strip():
@@ -18494,6 +18522,9 @@ class GeneralTab(QWidget):
         self.log_level_combo.setCurrentText(
             log_level if log_level in log_levels.LOG_LEVELS else log_levels.DEFAULT_LOG_LEVEL
         )
+        # A bare off in YAML is false, as in config.CpgenConfig.from_dict().
+        self.memory_cache_combo.setCurrentIndex(
+            1 if data.get("memory_cache") in (memory_store.MODE_OFF, False) else 0)
         horizon = data.get("radiohorizon") or {}
         import radiohorizon
         self._radio_height_presets = radiohorizon.radio_antenna_height_presets(horizon)

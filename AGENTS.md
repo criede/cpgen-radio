@@ -85,6 +85,9 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `source_corrections.py` - correction reports for one source's record against the merged
   channel (detail-window rows, differences with reasons, mail/comment text).
 - `webserial_browser.py` - finds Chrome or Edge for WebSerial pages (web flasher).
+- `memory_store.py` - the one RAM budget for results kept only for speed (pools "results" and
+  "path_loss", sized by installed and free memory). Keep something in RAM across zones,
+  codeplugs or runs through it, never in an unbounded module dictionary (DECISIONS #691).
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files
   touched by separate GUI/CLI processes or the Rust prewarmer; callers choose operation-sized timeouts.

@@ -1231,8 +1231,8 @@ before.
   zones; they count as not set (no filter, no extra splitting, no PMR446/Freenet/LPD433
   zones).
 - The "General" tab hides "Cache Directory", "Max. Cache Age", "HTTP Timeout", "User-Agent
-  Override", the
-  radioid.net and geoapi.world keys and the log level.
+  Override", the radioid.net and geoapi.world keys, the log level and "Interim results in
+  memory".
 - The AnyTone box in "Device defaults" is hidden and "Import Optional Settings" is switched
   off (it can overwrite the radio's own boot text and key assignments).
 

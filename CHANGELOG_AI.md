@@ -10,6 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Codeplugs with many zones are built about ten times faster.** Zones and channels of a
+  large DOK codeplug took over 5 minutes although everything was cached; now about half a
+  minute, and 5 to 9 seconds when it is built again in the same session. The distances from
+  thousands of repeaters to each part of a zone and the hexagons of a zone are computed in one
+  step instead of one by one, and finished results stay in memory for neighbouring zones,
+  other codeplugs and the next run. The codeplugs themselves are unchanged.
+- **The program window no longer collects gigabytes of memory.** Loaded path losses stayed
+  until the program ended. They now take about a seventh of the space and have a limit that
+  depends on the installed and the free memory; after 15 minutes without use everything is
+  given back. New setting in expert mode: General -> "Interim results in memory" (Automatic
+  or Off).
 - **Full roaming lists for DOK and Distrikt zones over the zone size.** The roaming members
   were chosen before the zone was cut and lost those the cut removed, so a list could hold 17
   repeaters although 31 fit. They are now chosen from the repeaters that stay.

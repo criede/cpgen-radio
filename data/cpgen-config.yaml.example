@@ -20,6 +20,10 @@ callsign: DL1TEST
 # subdirectory underneath (repeaterbook/, radioid/, brandmeister/).
 cache_dir: ~/.cache/cpgen
 
+# "auto": finished interim results stay in memory, so further zones and codeplugs are done
+# faster; how much depends on the installed and the free memory. "off": keep nothing.
+memory_cache: auto
+
 # Base directory for generated codeplug folders and zip files. The GUI's "Codeplugs
 # generieren" action and a plain "python cpgen.py" run both use this value.
 output_dir: ~/Documents/cpgen-Radio

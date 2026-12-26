@@ -71,7 +71,7 @@ cpgen-config.yaml
       |                 settings, code); each codeplug's manual channels go on top after;
       |                 (a call_frequency manual channel joins the calling channels instead,
       |                 a pinned one its zones' extra members - DECISIONS #643);
-      |                 cpgen.main() also keeps one list per country for the whole run
+      |                 cpgen.main() also keeps one list per country for the whole run (pickled)
       v
   cpgen.build_codeplug_channels()
       |                 filters by bands/modes/networks, resolves any geo_zones place-name
@@ -1327,6 +1327,32 @@ feed the "Über" menu and the About dialog (`repeater_sources.attributions()`).
 sources.
 
 ## Caching
+
+### In RAM: `memory_store.STORE`
+
+Results kept in memory only to be faster all go through one store with one byte budget per
+pool, least recently used first out (DECISIONS #691):
+
+- `results`: finished zone parts (`_KeptZoneResult`: positions in the sorted candidate keys,
+  never repeater objects, which each build has its own of), coverage shares and support-cell
+  digests per zone, pickled merged repeater lists. Keys hold everything a value depends on,
+  file stamps included, so a changed file is a miss.
+- `path_loss`: loaded `_RepeaterPathLossCache` objects. `_shared_repeater_caches` itself only
+  holds weak references: one object per file while anyone uses it. Values are two sorted
+  numpy arrays (`_LossTable`) plus a small dict of new ones. An entry with unsaved values is
+  never dropped.
+
+The budget is a tier by installed memory, at most a quarter of what is free now, and nothing
+below a reserve of 2 GB (an eighth of the memory on a small computer). A daemon thread checks
+every 20 s while the store holds anything, and empties it after 15 idle minutes.
+`cache_admin.py` clears it with the files. `memory_cache: off` keeps nothing. The background
+planner is its own process with its own store; both see the same free memory.
+
+`select_repeaters_for_zone_parts()` prepares the candidates once per zone (`_CandidateSet`:
+keys, coordinates, band keys) for all of its parts; distances and support cells are computed
+as arrays (`shapely.points()`/`shapely.polygons()`), not one shapely object at a time.
+
+### On disk
 
 Each live data source (`repeaterbook.py`, `brandmeister.py`, `repeatermapde.py`,
 `radioid.py`, `geoapi_world.py`) keeps its own on-disk JSON cache under a per-source

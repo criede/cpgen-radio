@@ -3411,6 +3411,14 @@ def _repeater_in_germany(lat: float | None, lon: float | None) -> bool:
 
 
 def _bounded_voronoi_cells(sites: list[tuple[float, float]]) -> list[list[tuple[float, float]] | None]:
+    """_compute_voronoi_cells(), remembered: every build of every codeplug asks for the same
+    Ortsverband sites two or three times, about a second each (DECISIONS #691). Fresh lists
+    each call, so a caller may change them."""
+    return [None if cell is None else list(cell) for cell in _compute_voronoi_cells(tuple(sites))]
+
+
+@functools.lru_cache(maxsize=2)
+def _compute_voronoi_cells(sites: tuple[tuple[float, float], ...]) -> list[list[tuple[float, float]] | None]:
     """The real Voronoi cell polygon for each of `sites` (lat, lon pairs) - a genuine
     geometric tessellation (every point on the map belongs to whichever site is nearest),
     not a hull approximated around wherever that site's own repeaters happen to be. Used by

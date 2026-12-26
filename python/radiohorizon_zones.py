@@ -17,7 +17,6 @@ percentage (removed entirely, not just defaulted away - see DECISIONS.md).
 
 from __future__ import annotations
 
-import ctypes
 import functools
 import hashlib
 import json
@@ -27,6 +26,7 @@ import sys
 import struct
 import threading
 import time
+import weakref
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -39,6 +39,7 @@ from cache_lock import cross_process_file_lock
 
 import i18n
 import log_levels
+import memory_store
 import source_cache
 from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 
@@ -223,9 +224,12 @@ _PATH_CACHE_LOCKS_GUARD = threading.Lock()
 # its own run, so nothing computed is ever actually lost, just written less often while
 # still running.
 MIN_CACHE_FLUSH_INTERVAL_S = 5.0
-# Every loaded cache remains available across the many zones in one generation run. Disk
-# JSON parsing is slower than retaining these dictionaries; the process ends after the run.
-_shared_repeater_caches: dict[Path, "_RepeaterPathLossCache"] = {}
+# Every path-loss cache object in use or kept, one per file: whoever asks for a file gets the
+# same object while anyone holds it, so a Rust result imported into it reaches them all. Kept
+# beyond that only by memory_store's "path_loss" pool. They used to stay until the process
+# ended, which was written for a short command line run - the GUI stays open for days and
+# collected gigabytes (DECISIONS #691).
+_shared_repeater_caches: "weakref.WeakValueDictionary[Path, _RepeaterPathLossCache]" = weakref.WeakValueDictionary()
 _shared_repeater_caches_lock = threading.Lock()
 # _cross_process_file_lock()'s own tuning - see its docstring for why a SECOND, file-based
 # lock exists at all on top of _PATH_CACHE_LOCKS above.
@@ -264,28 +268,6 @@ def _performance_summary(
         phase("sort/prefilter/overhead", other_ns),
         f"parallelism {effective_parallelism:.1f}x/{worker_count} workers ({utilization:.0f}%)",
     ))
-
-
-def available_memory_bytes() -> int | None:
-    """Read available physical memory without adding a psutil dependency."""
-    if sys.platform == "win32":
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [
-                ("length", ctypes.c_ulong), ("memory_load", ctypes.c_ulong),
-                ("total_phys", ctypes.c_ulonglong), ("avail_phys", ctypes.c_ulonglong),
-                ("total_page", ctypes.c_ulonglong), ("avail_page", ctypes.c_ulonglong),
-                ("total_virtual", ctypes.c_ulonglong), ("avail_virtual", ctypes.c_ulonglong),
-                ("avail_extended_virtual", ctypes.c_ulonglong),
-            ]
-        status = MemoryStatus()
-        status.length = ctypes.sizeof(status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            return int(status.avail_phys)
-        return None
-    try:
-        return int(os.sysconf("SC_AVPHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
-    except (AttributeError, OSError, ValueError):
-        return None
 
 
 _worker_limit_context = threading.local()
@@ -329,7 +311,7 @@ def _coverage_worker_count(candidate_count: int, *, bytes_per_worker: int = 768 
     OS, filesystem cache, and GUI either way. Falls back to `os.cpu_count()` itself (no
     memory-based reduction) if available memory can't be determined at all."""
     cpu_count = os.cpu_count() or 1
-    memory = available_memory_bytes()
+    memory = memory_store.available_memory_bytes()
     memory_workers = max(1, int((memory * 0.5) // bytes_per_worker)) if memory else cpu_count
     limit = getattr(_worker_limit_context, "limit", None)
     cap = max(1, cpu_count - 1) if limit is None else max(1, limit)
@@ -381,14 +363,14 @@ class ZoneRepeaterResult:
 
 
 def _not_in_shipped_list(
-    candidates: Iterable[Any], polygons: Sequence[Sequence[tuple[float, float]]],
+    candidates: _CandidateSet, positions: Iterable[int], polygons: Sequence[Sequence[tuple[float, float]]],
     repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
     repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
     use_shipped: bool,
-) -> tuple[Any, ...]:
-    """Candidates the shipped list has no verdict for, when it has this cell at all."""
+) -> list[int]:
+    """Those of `positions` the shipped list has no verdict for, when it has this cell at all."""
     if not use_shipped:
-        return ()
+        return []
     import dok_reachability
 
     shipped = dok_reachability.shipped_cell(zone_verdict_digest(
@@ -396,11 +378,8 @@ def _not_in_shipped_list(
         repeater_height_m, radio_height_m, minimum_quality_percent,
     ))
     if shipped is None:
-        return ()
-    return tuple(
-        repeater for repeater in candidates
-        if dok_reachability.repeater_band_key(repeater) not in shipped.known
-    )
+        return []
+    return [position for position in positions if candidates.band_keys[position] not in shipped.known]
 
 
 def unshipped_summary(repeaters: Iterable[Any]) -> dict[str, Any] | None:
@@ -1369,6 +1348,19 @@ def _project(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tu
     )
 
 
+def _project_points(
+    lats: np.ndarray, lons: np.ndarray, origin_lat: float, origin_lon: float,
+) -> np.ndarray:
+    """_project() for many points at once, one x/y row each - the same arithmetic, so the
+    same doubles."""
+    radius = radiohorizon.EARTH_RADIUS_M
+    longitude_delta = (lons - origin_lon + 180.0) % 360.0 - 180.0
+    return np.column_stack((
+        np.radians(longitude_delta) * radius * math.cos(math.radians(origin_lat)),
+        np.radians(lats - origin_lat) * radius,
+    ))
+
+
 def _unproject(x: float, y: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
     longitude = origin_lon + math.degrees(x / (radius * math.cos(math.radians(origin_lat))))
@@ -1396,6 +1388,54 @@ def _repeater_key(repeater: Any) -> str:
             f"{float(getattr(repeater, 'longitude')):.6f}",
         )
     )
+
+
+class _CandidateSet:
+    """The repeaters a zone is checked against, deduplicated, with what every part of the
+    zone asks about each of them: built once per zone instead of once per part (up to 40
+    parts, thousands of repeaters; DECISIONS #691). Positions into `repeaters` stand for
+    the repeaters everywhere below."""
+
+    def __init__(self, repeaters: Iterable[Any]):
+        by_key = {
+            _repeater_key(repeater): repeater for repeater in repeaters
+            if getattr(repeater, "latitude", None) is not None
+            and getattr(repeater, "longitude", None) is not None
+            and float(getattr(repeater, "rx_frequency", 0.0)) > 0
+        }
+        self.keys: list[str] = list(by_key)
+        self.repeaters: list[Any] = list(by_key.values())
+        self.lats = np.array([float(repeater.latitude) for repeater in self.repeaters], dtype=np.float64)
+        self.lons = np.array([float(repeater.longitude) for repeater in self.repeaters], dtype=np.float64)
+        # Positions in key order and back: a result kept in RAM is written down in key order,
+        # because another codeplug holds the same repeaters in another order.
+        self.by_key_order = np.array(sorted(range(len(self.keys)), key=self.keys.__getitem__), dtype=np.int32)
+        self.key_rank = np.empty(len(self.keys), dtype=np.int32)
+        self.key_rank[self.by_key_order] = np.arange(len(self.keys), dtype=np.int32)
+
+    @functools.cached_property
+    def sorted_keys_json(self) -> str:
+        """The keys' part of _zone_result_cache_key()'s payload."""
+        return json.dumps([self.keys[i] for i in self.by_key_order.tolist()], separators=(",", ":"))
+
+    @functools.cached_property
+    def band_keys(self) -> list[str]:
+        """dok_reachability.repeater_band_key() per repeater."""
+        import dok_reachability
+
+        return [dok_reachability.repeater_band_key(repeater) for repeater in self.repeaters]
+
+    @functools.cached_property
+    def position_of_key(self) -> dict[str, int]:
+        return {key: position for position, key in enumerate(self.keys)}
+
+    @functools.cached_property
+    def key_of_id(self) -> dict[int, str]:
+        """id(repeater) -> _repeater_key(), for repeaters taken from `repeaters`."""
+        return {id(repeater): key for repeater, key in zip(self.repeaters, self.keys)}
+
+    def pick(self, positions: Iterable[int]) -> tuple[Any, ...]:
+        return tuple(self.repeaters[position] for position in positions)
 
 
 def _normalized_polygons(
@@ -1544,12 +1584,39 @@ def remove_legacy_path_loss_index(cache_dir: Path, report: Callable[[str], None]
         pass
 
 
-def _read_cache_file(path: Path) -> dict[str, float]:
-    """Just the `values` half of _read_cache_body() - see its own docstring. Kept separate
-    since most callers (stage-2 coarse-cell readback, refresh()'s/flush()'s values half)
-    only ever need this half and needn't reason about failed-link bookkeeping."""
-    values, _failed = _read_cache_body(path)
-    return values
+class _LossTable:
+    """Path losses of one repeater as two arrays sorted by cell number: 16 bytes a cell. A
+    dict of cell id texts and float objects took about ten times that, which is what made
+    the kept caches fill the memory. Immutable."""
+
+    __slots__ = ("cells", "losses")
+
+    def __init__(self, values: dict[str, float]):
+        cells = _cell_numbers(values)
+        order = np.argsort(cells)
+        self.cells = cells[order]
+        self.losses = np.fromiter(values.values(), dtype=np.float64, count=len(values))[order]
+
+    def __len__(self) -> int:
+        return len(self.cells)
+
+    def lookup(self, numbers: np.ndarray) -> np.ndarray:
+        """The path loss per cell number, NaN where the table has none."""
+        if not len(self.cells):
+            return np.full(len(numbers), np.nan)
+        positions = np.minimum(np.searchsorted(self.cells, numbers), len(self.cells) - 1)
+        return np.where(self.cells[positions] == numbers, self.losses[positions], np.nan)
+
+    def as_dict(self) -> dict[str, float]:
+        return {format(number, "x"): loss for number, loss in zip(self.cells.tolist(), self.losses.tolist())}
+
+    @property
+    def memory_bytes(self) -> int:
+        return int(self.cells.nbytes + self.losses.nbytes)
+
+
+# Imported results kept beside the table until there are this many; then they join it.
+_MAX_LOOSE_PATH_LOSSES = 4096
 
 
 class _RepeaterPathLossCache:
@@ -1566,7 +1633,11 @@ class _RepeaterPathLossCache:
 
     def __init__(self, path: Path, preload_path: Path | None = None):
         self._path = path
-        self._values, self._failed = _read_cache_body(path)
+        values, self._failed = _read_cache_body(path)
+        self._table = _LossTable(values)
+        # What arrived since the table was built: put() (still to be saved) and Rust results
+        # (already saved). Wins over the table.
+        self._loose: dict[str, float] = {}
         # Cell ids clear_failed() has decided are stale - see its own docstring on why
         # flush()/refresh() must apply these explicitly instead of relying on a plain dict
         # merge (which can only ADD/overwrite keys, never remove one still present on disk).
@@ -1574,27 +1645,59 @@ class _RepeaterPathLossCache:
         self._dirty = False
         self._last_flush_attempt = 0.0
         # Read-only baseline from the bundled preload cache (see PRELOAD_CACHE_DIR),
-        # deliberately kept OUT of self._values so flush() can never persist a preload
+        # deliberately kept OUT of the table so flush() can never persist a preload
         # value into the user's own writable file - a value the preload data covers should
         # keep coming from there even if that file is later regenerated with a correction,
         # not get frozen into the user's own cache the first time it's looked up.
-        self._preload_values: dict[str, float] = (
-            _read_cache_file(preload_path) if preload_path is not None else {}
-        )
+        self._preload = _LossTable(_read_cache_body(preload_path)[0] if preload_path is not None else {})
+
+    @property
+    def dirty(self) -> bool:
+        return self._dirty
+
+    @property
+    def memory_bytes(self) -> int:
+        """Rough: the arrays, and about 150 bytes per dict entry (key text, float, slot)."""
+        return (self._table.memory_bytes + self._preload.memory_bytes
+                + 150 * (len(self._loose) + len(self._failed) + len(self._failed_removed)) + 1000)
 
     def get(self, cell_id: str) -> float | None:
-        value = self._values.get(cell_id)
-        return value if value is not None else self._preload_values.get(cell_id)
+        value = self._loose.get(cell_id)
+        if value is not None:
+            return value
+        number = np.array([int(cell_id, 16)], dtype=np.int64)
+        for table in (self._table, self._preload):
+            if len(table):
+                found = float(table.lookup(number)[0])
+                if found == found:  # not NaN
+                    return found
+        return None
+
+    def get_many(self, cells: Sequence["_SupportCell"]) -> np.ndarray:
+        """get() for all of `cells` at once, NaN where there is no value."""
+        numbers = _cell_numbers(cell.cell_id for cell in cells)
+        losses = self._table.lookup(numbers)
+        if len(self._preload):
+            losses = np.where(np.isnan(losses), self._preload.lookup(numbers), losses)
+        if self._loose:
+            for index, cell in enumerate(cells):
+                value = self._loose.get(cell.cell_id)
+                if value is not None:
+                    losses[index] = value
+        return losses
 
     def put(self, cell_id: str, path_loss_db: float) -> None:
-        self._values[cell_id] = path_loss_db
+        self._loose[cell_id] = path_loss_db
         self._dirty = True
 
     def import_persisted_value(self, cell_id: str, path_loss_db: float) -> None:
         """Import a Rust event whose matching disk merge already succeeded."""
-        self._values[cell_id] = path_loss_db
+        self._loose[cell_id] = path_loss_db
         self._failed.pop(cell_id, None)
         self._failed_removed.discard(cell_id)
+        if len(self._loose) >= _MAX_LOOSE_PATH_LOSSES and not self._dirty:
+            self._table = _LossTable(self._table.as_dict() | self._loose)
+            self._loose = {}
 
     def failed_at(self, cell_id: str) -> float | None:
         """Unix timestamp Rust (or a previous call to cached_path_loss_db()) last recorded
@@ -1609,7 +1712,7 @@ class _RepeaterPathLossCache:
 
     def import_persisted_failure(self, cell_id: str, timestamp: float) -> None:
         """Import a durable Rust failure without making Python rewrite the same file."""
-        if cell_id not in self._values:
+        if self.get(cell_id) is None:
             self._failed[cell_id] = timestamp
             self._failed_removed.discard(cell_id)
 
@@ -1627,8 +1730,11 @@ class _RepeaterPathLossCache:
             path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
         with path_lock:
             values, failed = _read_cache_body(self._path)
-            for cell_id, value in values.items():
-                self._values.setdefault(cell_id, value)
+            # What is in memory wins; an unreadable file (another process replacing it)
+            # must not empty the table.
+            self._table = _LossTable(values | self._table.as_dict() if len(self._table) > len(values) else values)
+            if not self._dirty:
+                self._loose = {cell: loss for cell, loss in self._loose.items() if cell not in values}
             for cell_id, timestamp in failed.items():
                 # Don't resurrect a failure this same cache object already decided is
                 # stale and is waiting to purge on its own next flush() - see that
@@ -1637,7 +1743,7 @@ class _RepeaterPathLossCache:
                     self._failed.setdefault(cell_id, timestamp)
 
     def flush(self, *, force: bool = False) -> None:
-        """Writes self._values/self._failed to disk if dirty - unless a caller keeps
+        """Writes the new values and self._failed to disk if dirty - unless a caller keeps
         calling this often (e.g. once per candidate evaluated against this same repeater)
         and it's been under MIN_CACHE_FLUSH_INTERVAL_S since the last actual write, in
         which case this is a no-op (still dirty, so a later call - or `force=True`, which
@@ -1664,7 +1770,10 @@ class _RepeaterPathLossCache:
             # (in this process, via path_lock above, or in another one entirely, via
             # _cross_process_file_lock() - see its own docstring).
             latest_values, latest_failed = _read_cache_body(self._path)
-            latest_values.update(self._values)
+            if len(latest_values) < len(self._table):
+                # The file vanished or could not be read: write what is known, not a stub.
+                latest_values = self._table.as_dict() | latest_values
+            latest_values.update(self._loose)
             latest_failed.update(self._failed)
             # A plain dict.update() above can only add/overwrite keys, never remove one a
             # concurrent writer's own disk copy still has - apply our own removal
@@ -1676,13 +1785,14 @@ class _RepeaterPathLossCache:
             # such writes).
             for cell_id in self._failed_removed:
                 latest_failed.pop(cell_id, None)
-            self._values = latest_values
+            self._table = _LossTable(latest_values)
+            self._loose = {}
             self._failed = latest_failed
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
             temporary.write_text(
                 json.dumps({
-                    "algorithm": ALGORITHM_VERSION, "values": self._values, "failed": self._failed,
+                    "algorithm": ALGORITHM_VERSION, "values": latest_values, "failed": self._failed,
                 }), encoding="utf-8",
             )
             os.replace(temporary, self._path)
@@ -1712,7 +1822,13 @@ def _repeater_path_loss_cache(
         if cache is None:
             cache = _RepeaterPathLossCache(path, preload_path)
             _shared_repeater_caches[path] = cache
-        return cache
+    # Put again on every use: its size changes, and unsaved results keep it from being
+    # dropped (evictable), so nothing computed is lost with it.
+    memory_store.STORE.put(
+        memory_store.PATH_LOSS, path, cache, cache.memory_bytes, evictable=lambda kept: not kept.dirty,
+    )
+    return cache
+
 
 
 def refresh_shared_repeater_caches(
@@ -1726,7 +1842,7 @@ def refresh_shared_repeater_caches(
     directory = (Path(cache_dir) / "radiohorizon-path-loss").resolve()
     with _shared_repeater_caches_lock:
         caches = [
-            cache for path, cache in _shared_repeater_caches.items()
+            cache for path, cache in list(_shared_repeater_caches.items())
             if (path in paths if paths is not None else path.parent.resolve() == directory)
         ]
     progress_due = _time_gated()
@@ -1878,6 +1994,20 @@ class RepeaterPathLossEvaluator:
             self.radio_height_mm, self.cache, self.timings,
         )
 
+    def path_losses_db(self, cells: Sequence[_SupportCell]) -> np.ndarray:
+        """path_loss_db() for all of `cells` at once: NaN where that raises
+        MissingPathLossCacheError."""
+        started_ns = time.perf_counter_ns()
+        losses = self.cache.get_many(cells)
+        if self.timings is not None:
+            self.timings.cache_lookup_ns += time.perf_counter_ns() - started_ns
+        for index in np.flatnonzero(np.isnan(losses)).tolist():
+            try:
+                losses[index] = self.path_loss_db(cells[index])[0]
+            except MissingPathLossCacheError:
+                pass
+        return losses
+
     def flush(self) -> None:
         self.cache.flush()
 
@@ -1935,7 +2065,7 @@ def _support_cells(
     itself ever passes a coarser one in, for its own hex-grid display."""
     try:
         import h3
-        from shapely.geometry import Polygon
+        import shapely
     except ImportError as exc:
         raise RuntimeError("Zone coverage needs the 'h3' dependency") from exc
 
@@ -1946,16 +2076,26 @@ def _support_cells(
             h3.h3shape_to_cells_experimental(shape, resolution, contain="overlap")
         )
     cells = []
-    for cell_id in sorted(cell_ids):
-        boundary = h3.cell_to_boundary(cell_id)
-        cell_polygon = Polygon([
-            _project(lat, lon, origin_lat, origin_lon) for lat, lon in boundary
-        ])
-        intersection_area = float(area.intersection(cell_polygon).area)
-        if intersection_area <= 0.0 or cell_polygon.area <= 0.0:
-            continue
-        lat, lon = h3.cell_to_latlng(cell_id)
-        cells.append(_SupportCell(str(cell_id), float(lat), float(lon)))
+    ordered = sorted(cell_ids)
+    if ordered:
+        # All hexagons in one go: one shapely Polygon each made this the longest part of a
+        # codeplug's build (DECISIONS #691). A pentagon or an icosahedron edge has another
+        # number of corners, so the rings go by index.
+        boundaries = [h3.cell_to_boundary(cell_id) for cell_id in ordered]
+        corners = np.array([corner for boundary in boundaries for corner in boundary], dtype=np.float64)
+        hexagons = np.asarray(shapely.polygons(shapely.linearrings(
+            _project_points(corners[:, 0], corners[:, 1], origin_lat, origin_lon),
+            indices=np.repeat(np.arange(len(ordered)), [len(boundary) for boundary in boundaries]),
+        )), dtype=object)
+        shapely.prepare(area)
+        # A hexagon wholly inside overlaps with all of its area; only the others are cut.
+        overlaps = shapely.area(hexagons)
+        partly = (overlaps > 0.0) & ~shapely.contains_properly(area, hexagons)
+        overlaps[partly] = shapely.area(shapely.intersection(area, hexagons[partly]))
+        for cell_id, overlap in zip(ordered, overlaps.tolist()):
+            if overlap > 0.0:
+                lat, lon = h3.cell_to_latlng(cell_id)
+                cells.append(_SupportCell(str(cell_id), float(lat), float(lon)))
     if not cells:
         representative = area.representative_point()
         lat, lon = _unproject(representative.x, representative.y, origin_lat, origin_lon)
@@ -2306,14 +2446,22 @@ def coverage_shares(
     ]
     if not polygons or not usable:
         return None
-    _area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
-    support_cells = _support_cells(area, normalized, origin_lat, origin_lon)
-    if not support_cells:
+    # Covering a zone with cells takes longer than reading its shares, and only their digest is
+    # needed to find them: kept, so the cells themselves are built only to compute.
+    support_cells: list[_SupportCell] | None = None
+    cells_key = ("support cells", hashlib.sha256(json.dumps(polygons).encode("utf-8")).digest())
+    cells_digest = memory_store.STORE.get(memory_store.RESULTS, cells_key)
+    if cells_digest is None:
+        support_cells = _support_cells_of(polygons)
+        cells_digest = "" if not support_cells else hashlib.sha256(
+            ",".join(cell.cell_id for cell in support_cells).encode("utf-8")).hexdigest()
+        memory_store.STORE.put(memory_store.RESULTS, cells_key, cells_digest, 500)
+    if not cells_digest:
         return None
     payload = {
         "cache_version": COVERAGE_SHARE_CACHE_VERSION, "algorithm_version": ALGORITHM_VERSION,
         "h3_resolution": H3_RESOLUTION,
-        "cells": hashlib.sha256(",".join(cell.cell_id for cell in support_cells).encode("utf-8")).hexdigest(),
+        "cells": cells_digest,
         "repeater_station": _station_cache_payload(repeater_station),
         "radio_station": _station_cache_payload(radio_station),
         "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
@@ -2322,7 +2470,7 @@ def coverage_shares(
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     path = Path(cache_dir) / "radiohorizon-zone-shares" / f"{digest}.json"
-    stored_shares = _read_zone_shares(path)
+    stored_shares = _kept_zone_shares(path)
     wanted = {_repeater_key(repeater) for repeater in usable}
     if wanted <= stored_shares.keys():
         return {key: stored_shares[key] for key in wanted}
@@ -2336,6 +2484,8 @@ def coverage_shares(
     if getattr(_cached_only_context, "active", False):
         return None
     report = progress or (lambda _message: None)
+    if support_cells is None:
+        support_cells = _support_cells_of(polygons)
     known_shares = {key: stored_shares[key] for key in wanted if key in stored_shares}
     usable = [repeater for repeater in usable if _repeater_key(repeater) not in known_shares]
     grid = _ZoneLinkGrid.build(
@@ -2372,13 +2522,8 @@ def coverage_shares(
                 repeater, repeater_height_m, radio_height_m, elevations, Path(cache_dir))
         except ValueError:
             continue
-        losses = []
-        for cell in plan.fine_cells:
-            try:
-                losses.append(evaluator.path_loss_db(cell)[0])
-            except MissingPathLossCacheError:
-                pass
-        known = np.array(losses, dtype=float)
+        losses = evaluator.path_losses_db(plan.fine_cells)
+        known = losses[~np.isnan(losses)]
         if len(known) * 2 < len(plan.fine_cells):
             continue  # most links unknown: unranked rather than ranked on a corner
         quality = grid.quality(known)
@@ -2396,6 +2541,25 @@ def coverage_shares(
             "cache_version": COVERAGE_SHARE_CACHE_VERSION, "shares": {k: list(v) for k, v in merged.items()},
         }).encode("utf-8"))
     return known_shares | shares
+
+
+def _support_cells_of(polygons: Sequence[Sequence[tuple[float, float]]]) -> list[_SupportCell]:
+    _area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
+    return _support_cells(area, normalized, origin_lat, origin_lon)
+
+
+def _kept_zone_shares(path: Path) -> dict[str, tuple[float, float]]:
+    """_read_zone_shares(), from RAM while the file is unchanged. Not to be modified."""
+    stamp = _file_stamp(path)
+    if stamp is None:
+        return {}
+    key = ("shares", str(path), stamp)
+    shares = memory_store.STORE.get(memory_store.RESULTS, key)
+    if shares is None:
+        shares = _read_zone_shares(path)
+        # About 300 bytes an entry: key text, two floats, tuple and dict slot.
+        memory_store.STORE.put(memory_store.RESULTS, key, shares, 1000 + 300 * len(shares))
+    return shares
 
 
 def _read_zone_shares(path: Path) -> dict[str, tuple[float, float]]:
@@ -2451,8 +2615,7 @@ def _shipped_coverage_shares(
 def zone_support_cell_count(polygons: Sequence[Sequence[tuple[float, float]]]) -> int:
     """How many fixed-resolution H3 support cells cover `polygons` - the denominator of
     coverage_shares()."""
-    _area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
-    return len(_support_cells(area, normalized, origin_lat, origin_lon))
+    return len(_support_cells_of(polygons))
 
 
 def coverage_share_key(repeater: Any) -> str:
@@ -2492,7 +2655,8 @@ def zone_map_data(
     polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[Any],
 ) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[Any]]:
     """Return exact boundary, buffered search boundary, and displayed candidate repeaters."""
-    from shapely.geometry import Point, Polygon
+    import shapely
+    from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
     polygons = _normalized_polygons(polygons)
@@ -2510,13 +2674,20 @@ def zone_map_data(
         [_unproject(x, y, origin_lat, origin_lon) for x, y in geometry.exterior.coords]
         for geometry in geometries if not geometry.is_empty
     ]
-    displayed_by_key = {}
-    for repeater in repeaters:
-        if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
-            continue
-        point = Point(_project(float(repeater.latitude), float(repeater.longitude), origin_lat, origin_lon))
-        if buffered.covers(point):
-            displayed_by_key[_repeater_key(repeater)] = repeater
+    located = [
+        repeater for repeater in repeaters
+        if getattr(repeater, "latitude", None) is not None and getattr(repeater, "longitude", None) is not None
+    ]
+    points = shapely.points(_project_points(
+        np.array([float(repeater.latitude) for repeater in located], dtype=np.float64),
+        np.array([float(repeater.longitude) for repeater in located], dtype=np.float64),
+        origin_lat, origin_lon,
+    ))
+    shapely.prepare(buffered)
+    displayed_by_key = {
+        _repeater_key(located[position]): located[position]
+        for position in np.flatnonzero(shapely.covers(buffered, points)).tolist()
+    }
     return polygons, buffer_polygons, list(displayed_by_key.values())
 
 
@@ -2558,9 +2729,12 @@ def _station_cache_payload(station: radiohorizon.RadioStation) -> dict:
     }
 
 
+_KEYS_PLACEHOLDER = "<repeater keys>"
+
+
 def _zone_result_cache_key(
     polygons: list[list[tuple[float, float]]],
-    repeaters: list[Any],
+    candidates: _CandidateSet,
     repeater_station: radiohorizon.RadioStation,
     radio_station: radiohorizon.RadioStation,
     repeater_height_m: float,
@@ -2569,7 +2743,7 @@ def _zone_result_cache_key(
 ) -> str:
     """Identifies a zone by its actual geometry and evaluation parameters, deliberately
     NOT by `zone_name` - a rename must still hit this cache, and two differently-configured
-    zones that happen to share a name must not collide. `repeaters` is the full deduplicated
+    zones that happen to share a name must not collide. `candidates` is the full deduplicated
     candidate universe handed to select_repeaters_for_zone(), keyed the same way as the
     per-repeater path-loss cache (callsign/frequency/position) and sorted so candidate order
     doesn't affect the digest - if the underlying repeater data changes at all (a new
@@ -2578,9 +2752,12 @@ def _zone_result_cache_key(
         polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
         minimum_quality_percent,
     )
-    payload["repeater_keys"] = sorted(_repeater_key(repeater) for repeater in repeaters)
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    # The keys are the same for every part of a zone, so their JSON text is made once and put
+    # in here: the same digest as serializing all of it, which existing cache files need.
+    payload["repeater_keys"] = _KEYS_PLACEHOLDER
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).replace(
+        json.dumps(_KEYS_PLACEHOLDER), candidates.sorted_keys_json, 1)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def _zone_parameter_payload(
@@ -2682,6 +2859,69 @@ def _load_zone_result(path: Path) -> dict | None:
         return None
 
 
+def _file_stamp(path: Path) -> tuple[int, int] | None:
+    """(mtime, size), None without the file: what a copy of its content in RAM is good for."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
+
+
+@dataclass(frozen=True)
+class _KeptZoneResult:
+    """A cached zone part's result as kept in RAM: ranks in the candidate keys' sorted order
+    (_CandidateSet.key_rank), a few KB. Never the repeater objects - every build has its own
+    and changes them."""
+
+    inside: np.ndarray
+    accepted: np.ndarray
+    rejected: np.ndarray
+    unshipped: np.ndarray
+    support_point_count: int
+    shipped_count: int
+    shipped_as_of: str
+
+    def result(self, candidates: _CandidateSet) -> ZoneRepeaterResult:
+        inside, accepted, rejected, unshipped = (
+            candidates.pick(candidates.by_key_order[ranks].tolist())
+            for ranks in (self.inside, self.accepted, self.rejected, self.unshipped)
+        )
+        return ZoneRepeaterResult(
+            repeaters=tuple(sorted(
+                [*inside, *accepted],
+                key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
+            )),
+            inside_count=len(inside),
+            outside_candidate_count=len(accepted) + len(rejected),
+            accepted_outside_count=len(accepted),
+            support_point_count=self.support_point_count,
+            cache_hit=True,
+            inside_repeaters=inside,
+            accepted_outside_repeaters=accepted,
+            rejected_outside_repeaters=rejected,
+            shipped_verdict_count=self.shipped_count,
+            shipped_as_of=self.shipped_as_of,
+            unshipped_repeaters=unshipped,
+        )
+
+
+def _keep_zone_result(
+    key: Any, candidates: _CandidateSet, inside: list[int], accepted: list[int], rejected: list[int],
+    unshipped: list[int], *, support_point_count: int, shipped_count: int = 0, shipped_as_of: str = "",
+) -> _KeptZoneResult:
+    """The result in its RAM form, kept under `key` unless that is None."""
+    ranks = [
+        candidates.key_rank[np.array(positions, dtype=np.int32)]
+        for positions in (inside, accepted, rejected, unshipped)
+    ]
+    kept = _KeptZoneResult(ranks[0], ranks[1], ranks[2], ranks[3], support_point_count, shipped_count, shipped_as_of)
+    if key is not None:
+        # 1000 bytes: the key's text, four array objects and the store's own entry.
+        memory_store.STORE.put(memory_store.RESULTS, key, kept, 1000 + sum(rank.nbytes for rank in ranks))
+    return kept
+
+
 def _save_zone_result(path: Path, data: dict) -> None:
     # Thread-unique temp name (same pattern as _RepeaterPathLossCache.flush()) - a fixed
     # ".tmp" suffix here let two threads racing to save the SAME zone-result identity
@@ -2697,12 +2937,12 @@ def _save_zone_result(path: Path, data: dict) -> None:
 def _accepted_by_contained_parts(
     area: Any, origin_lat: float, origin_lon: float,
     parts: Sequence[Sequence[Sequence[tuple[float, float]]]],
-    candidates: Sequence[tuple[float, Any]], cache_dir: Path,
+    candidates: _CandidateSet, positions: Iterable[int], cache_dir: Path,
     repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
     repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
     use_shipped: bool,
-) -> tuple[list[Any], int, str]:
-    """Candidates a part wholly inside `area` already reaches (select_repeaters_for_zone()'s
+) -> tuple[list[int], int, str]:
+    """Those of `positions` a part wholly inside `area` already reaches (select_repeaters_for_zone()'s
     `contained_parts`): (accepted, how many of them only the shipped list knew, its date)."""
     from shapely.geometry import Polygon
 
@@ -2738,13 +2978,13 @@ def _accepted_by_contained_parts(
             if shipped is not None and shipped.reachable:
                 reachable_shipped.update(shipped.reachable)
                 as_of = max(as_of, shipped.as_of)
-    accepted: list[Any] = []
+    accepted: list[int] = []
     shipped_only = 0
-    for _distance, repeater in candidates:
-        if _repeater_key(repeater) in reachable_own:
-            accepted.append(repeater)
-        elif dok_reachability.repeater_band_key(repeater) in reachable_shipped:
-            accepted.append(repeater)
+    for position in positions:
+        if candidates.keys[position] in reachable_own:
+            accepted.append(position)
+        elif candidates.band_keys[position] in reachable_shipped:
+            accepted.append(position)
             shipped_only += 1
     return accepted, shipped_only, as_of if shipped_only else ""
 
@@ -2766,6 +3006,7 @@ def select_repeaters_for_zone(
     cancel_event: threading.Event | None = None,
     use_shipped: bool = True,
     contained_parts: Sequence[Sequence[Sequence[tuple[float, float]]]] = (),
+    prepared: _CandidateSet | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
 
@@ -2794,6 +3035,9 @@ def select_repeaters_for_zone(
     list, same parameters) reaches the zone - accepted without computing. Only "reachable"
     carries over; the zone has more cells, so "unreachable" is still checked here
     (DECISIONS #576).
+
+    `prepared` (select_repeaters_for_zone_parts()): the candidate set of `repeaters`, so a
+    zone's parts do not each prepare it again.
 
     `elevations` is shared, unwrapped, across every worker thread evaluating a candidate
     repeater in parallel below (see _coverage_worker_count()) - it must be safe to call
@@ -2828,7 +3072,8 @@ def select_repeaters_for_zone(
     """
     try:
         import h3
-        from shapely.geometry import Point, Polygon
+        import shapely
+        from shapely.geometry import Polygon
         from shapely.ops import unary_union
     except ImportError as exc:
         raise RuntimeError("Zone coverage selection needs the 'shapely' dependency") from exc
@@ -2872,57 +3117,53 @@ def select_repeaters_for_zone(
                     "sync. Details:\n" + "\n".join(cache_miss_details)
                 )
     polygons = _normalized_polygons(polygons)
-    repeaters = [
-        repeater
-        for repeater in repeaters
-        if getattr(repeater, "latitude", None) is not None
-        and getattr(repeater, "longitude", None) is not None
-        and float(getattr(repeater, "rx_frequency", 0.0)) > 0
-    ]
-    deduplicated = {_repeater_key(repeater): repeater for repeater in repeaters}
-    repeaters = list(deduplicated.values())
+    candidate_set = prepared if prepared is not None else _CandidateSet(repeaters)
 
     zone_result_digest = _zone_result_cache_key(
-        polygons, repeaters, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        polygons, candidate_set, repeater_station, radio_station, repeater_height_m, radio_height_m,
         minimum_quality_percent,
     )
     zone_result_cache_path = Path(cache_dir) / "radiohorizon-zone-result" / f"{zone_result_digest}.json"
+    verdict_path = _zone_verdict_cache_path(
+        Path(cache_dir), polygons, repeater_station, radio_station, repeater_height_m,
+        radio_height_m, minimum_quality_percent,
+    )
+    # The verdict file's stamp: new own verdicts replace shipped ones, a cleared cache ends it.
+    kept_key = (str(zone_result_cache_path), use_shipped, _file_stamp(verdict_path))
+
+    def cached_result(kept: _KeptZoneResult) -> ZoneRepeaterResult:
+        """The result object for this call's own repeater objects, and the "cached" phases."""
+        if phase_progress is not None:
+            for stage in PHASE_LABELS:
+                phase_progress(ZoneProgress(stage, status="cached"))
+        return kept.result(candidate_set)
+
+    kept_result = memory_store.STORE.get(memory_store.RESULTS, kept_key)
+    if kept_result is not None:
+        report(f"Zone {zone_name}: result still in memory.")
+        return cached_result(kept_result)
     cached_zone_result = _load_zone_result(zone_result_cache_path)
     if cached_zone_result is not None:
-        repeater_by_key = {_repeater_key(repeater): repeater for repeater in repeaters}
-        inside = [repeater_by_key[key] for key in cached_zone_result["inside_keys"]]
-        accepted = [repeater_by_key[key] for key in cached_zone_result["accepted_outside_keys"]]
-        rejected_outside = [repeater_by_key[key] for key in cached_zone_result["rejected_outside_keys"]]
-        selected = sorted(
-            inside + accepted,
-            key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
-        )
+        position_of = candidate_set.position_of_key
+        inside = [position_of[key] for key in cached_zone_result["inside_keys"]]
+        accepted = [position_of[key] for key in cached_zone_result["accepted_outside_keys"]]
+        rejected_outside = [position_of[key] for key in cached_zone_result["rejected_outside_keys"]]
         report(
-            f"Zone {zone_name}: complete result taken from cache - {len(selected)} repeaters "
+            f"Zone {zone_name}: complete result taken from cache - {len(inside) + len(accepted)} repeaters "
             f"({len(inside)} inside, {len(accepted)} added by radio coverage); originally "
             f"{cached_zone_result['cached_link_count']} path losses from cache, "
             f"{cached_zone_result['calculated_link_count']} newly computed "
             f"({_cache_hit_percent(cached_zone_result['cached_link_count'], cached_zone_result['calculated_link_count'])} "
             f"cache hit rate), {cached_zone_result['assumed_unreachable_link_count']} assumed as 0 %/200 dB."
         )
-        if phase_progress is not None:
-            for stage in PHASE_LABELS:
-                phase_progress(ZoneProgress(stage, status="cached"))
-        return ZoneRepeaterResult(
-            repeaters=tuple(selected),
-            inside_count=len(inside),
-            outside_candidate_count=len(accepted) + len(rejected_outside),
-            accepted_outside_count=len(accepted),
-            support_point_count=int(cached_zone_result["support_point_count"]),
-            cache_hit=True,
-            inside_repeaters=tuple(inside),
-            accepted_outside_repeaters=tuple(accepted),
-            rejected_outside_repeaters=tuple(rejected_outside),
-            unshipped_repeaters=_not_in_shipped_list(
-                [*accepted, *rejected_outside], polygons, repeater_station, radio_station,
+        return cached_result(_keep_zone_result(
+            kept_key, candidate_set, inside, accepted, rejected_outside,
+            _not_in_shipped_list(
+                candidate_set, [*accepted, *rejected_outside], polygons, repeater_station, radio_station,
                 repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
             ),
-        )
+            support_point_count=int(cached_zone_result["support_point_count"]),
+        ))
 
     _check_cancelled()
     uncached_started_ns = time.perf_counter_ns()
@@ -2937,29 +3178,37 @@ def select_repeaters_for_zone(
         raise ValueError("The zone polygons do not form a valid geographic area")
 
     candidate_catalog_started_ns = time.perf_counter_ns()
-    inside = []
-    outside = []
-    for repeater in repeaters:
-        point = Point(
-            _project(float(repeater.latitude), float(repeater.longitude), origin_lat, origin_lon)
-        )
-        if area.covers(point):
-            inside.append(repeater)
-        else:
-            distance = area.distance(point)
-            if distance <= MAX_CANDIDATE_DISTANCE_KM * 1000.0:
-                outside.append((distance, repeater))
-    outside.sort(key=lambda item: item[0])
+    # Positions into candidate_set.repeaters, from here to the evaluation.
+    points = _project_points(candidate_set.lats, candidate_set.lons, origin_lat, origin_lon)
+    maximum_distance_m = MAX_CANDIDATE_DISTANCE_KM * 1000.0
+    min_x, min_y, max_x, max_y = area.bounds
+    # Farther from the zone's bounding box than that is farther from the zone as well.
+    near = np.flatnonzero(
+        (points[:, 0] >= min_x - maximum_distance_m) & (points[:, 0] <= max_x + maximum_distance_m)
+        & (points[:, 1] >= min_y - maximum_distance_m) & (points[:, 1] <= max_y + maximum_distance_m)
+    )
+    near_points = np.asarray(shapely.points(points[near]), dtype=object)
+    shapely.prepare(area)
+    is_inside = shapely.covers(area, near_points)
+    inside = near[is_inside].tolist()
+    beyond = near[~is_inside]
+    distances = shapely.distance(area, near_points[~is_inside])
+    in_reach = distances <= maximum_distance_m
+    beyond, distances = beyond[in_reach], distances[in_reach]
+    nearest_first = np.argsort(distances, kind="stable")
+    outside = beyond[nearest_first].tolist()
+    distance_of = dict(zip(outside, distances[nearest_first].tolist()))
     candidate_catalog_ns = time.perf_counter_ns() - candidate_catalog_started_ns
     report(
         f"Zone {zone_name}: {len(inside)} repeaters inside; {len(outside)} outside candidates "
         f"up to {MAX_CANDIDATE_DISTANCE_KM:g} km are checked by distance."
     )
 
-    unshipped = _not_in_shipped_list(
-        [repeater for _distance, repeater in outside], polygons, repeater_station, radio_station,
+    unshipped_positions = _not_in_shipped_list(
+        candidate_set, outside, polygons, repeater_station, radio_station,
         repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
     )
+    unshipped = candidate_set.pick(unshipped_positions)
     unshipped_text = unshipped_summary(unshipped)
     if unshipped_text is not None:
         import i18n
@@ -2968,19 +3217,10 @@ def select_repeaters_for_zone(
 
     # Per-candidate verdicts (see _zone_verdict_cache_path()): only candidates without one
     # are evaluated below. With every verdict known, the H3 grid and DEM are skipped too.
-    verdict_path = _zone_verdict_cache_path(
-        Path(cache_dir), polygons, repeater_station, radio_station, repeater_height_m,
-        radio_height_m, minimum_quality_percent,
-    )
     known_verdicts, known_support_point_count = _load_zone_verdicts(verdict_path)
-    known_accepted = [
-        repeater for _distance, repeater in outside
-        if known_verdicts.get(_repeater_key(repeater)) is True
-    ]
-    unknown_outside = [
-        (distance, repeater) for distance, repeater in outside
-        if _repeater_key(repeater) not in known_verdicts
-    ]
+    keys = candidate_set.keys
+    known_accepted = [position for position in outside if known_verdicts.get(keys[position]) is True]
+    unknown_outside = [position for position in outside if keys[position] not in known_verdicts]
     shipped_count = 0
     shipped_as_of = ""
     if unknown_outside and use_shipped:
@@ -2992,14 +3232,14 @@ def select_repeaters_for_zone(
         ))
         if shipped is not None:
             still_unknown = []
-            for distance, repeater in unknown_outside:
-                band_key = dok_reachability.repeater_band_key(repeater)
+            for position in unknown_outside:
+                band_key = candidate_set.band_keys[position]
                 if band_key not in shipped.known:
-                    still_unknown.append((distance, repeater))
+                    still_unknown.append(position)
                     continue
                 shipped_count += 1
                 if band_key in shipped.reachable:
-                    known_accepted.append(repeater)
+                    known_accepted.append(position)
             unknown_outside = still_unknown
             shipped_as_of = shipped.as_of if shipped_count else ""
             if shipped_count:
@@ -3008,19 +3248,18 @@ def select_repeaters_for_zone(
                     f"DOK list (as of {shipped.as_of}); {len(unknown_outside)} left to compute.",
                     level="DEBUG",
                 )
+    # What other zones' cells say is not in kept_key, so such a result is not kept in RAM.
+    independent = not (unknown_outside and contained_parts)
     if unknown_outside and contained_parts:
         from_parts, from_parts_shipped, parts_as_of = _accepted_by_contained_parts(
-            area, origin_lat, origin_lon, contained_parts, unknown_outside, Path(cache_dir),
+            area, origin_lat, origin_lon, contained_parts, candidate_set, unknown_outside, Path(cache_dir),
             repeater_station, radio_station, repeater_height_m, radio_height_m,
             minimum_quality_percent, use_shipped,
         )
         if from_parts:
-            accepted_keys = {_repeater_key(repeater) for repeater in from_parts}
             known_accepted.extend(from_parts)
-            unknown_outside = [
-                (distance, repeater) for distance, repeater in unknown_outside
-                if _repeater_key(repeater) not in accepted_keys
-            ]
+            reached = set(from_parts)
+            unknown_outside = [position for position in unknown_outside if position not in reached]
             # A shipped verdict keeps the whole result from being stored, as above.
             shipped_count += from_parts_shipped
             shipped_as_of = max(shipped_as_of, parts_as_of)
@@ -3030,46 +3269,33 @@ def select_repeaters_for_zone(
                 f"{len(unknown_outside)} left to compute.",
             )
     if not unknown_outside:
-        rejected_outside = [repeater for _distance, repeater in outside if repeater not in known_accepted]
-        selected = sorted(
-            inside + known_accepted,
-            key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
-        )
+        accepted_positions = set(known_accepted)
+        rejected_outside = [position for position in outside if position not in accepted_positions]
         report(
             f"Zone {zone_name}: result rebuilt from {len(outside)} cached repeater verdicts "
-            f"- {len(selected)} repeaters ({len(inside)} inside, {len(known_accepted)} added "
+            f"- {len(inside) + len(known_accepted)} repeaters ({len(inside)} inside, {len(known_accepted)} added "
             "by radio coverage); the candidate set changed, no verdict did."
         )
         if not shipped_count:
             _save_zone_result(zone_result_cache_path, {
                 "cache_version": ZONE_RESULT_CACHE_VERSION,
-                "inside_keys": [_repeater_key(repeater) for repeater in inside],
-                "accepted_outside_keys": [_repeater_key(repeater) for repeater in known_accepted],
-                "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
+                "inside_keys": [keys[position] for position in inside],
+                "accepted_outside_keys": [keys[position] for position in known_accepted],
+                "rejected_outside_keys": [keys[position] for position in rejected_outside],
                 "support_point_count": known_support_point_count,
                 "cached_link_count": 0,
                 "calculated_link_count": 0,
                 "assumed_unreachable_link_count": 0,
             })
-        if phase_progress is not None:
-            for stage in PHASE_LABELS:
-                phase_progress(ZoneProgress(stage, status="cached"))
-        return ZoneRepeaterResult(
-            repeaters=tuple(selected),
-            inside_count=len(inside),
-            outside_candidate_count=len(outside),
-            accepted_outside_count=len(known_accepted),
-            support_point_count=known_support_point_count,
-            cache_hit=True,
-            inside_repeaters=tuple(inside),
-            accepted_outside_repeaters=tuple(known_accepted),
-            rejected_outside_repeaters=tuple(rejected_outside),
-            shipped_verdict_count=shipped_count,
-            shipped_as_of=shipped_as_of,
-            unshipped_repeaters=unshipped,
-        )
+        return cached_result(_keep_zone_result(
+            kept_key if independent else None, candidate_set, inside, known_accepted, rejected_outside,
+            unshipped_positions, support_point_count=known_support_point_count,
+            shipped_count=shipped_count, shipped_as_of=shipped_as_of,
+        ))
     if getattr(_cached_only_context, "active", False):
         raise ZoneNotCached(f"Zone {zone_name}: Radio Horizon not cached yet.")
+    # The evaluation below works on the repeater objects themselves.
+    unknown_candidates = [(distance_of[position], candidate_set.repeaters[position]) for position in unknown_outside]
     report(
         f"Zone {zone_name}: reachability cache missed "
         f"(hit rate {cache_hit_summary(0, 1)}); checking {len(unknown_outside)} of "
@@ -3136,7 +3362,7 @@ def select_repeaters_for_zone(
         )
         _check_cancelled()
 
-    prewarm([repeater for _distance, repeater in unknown_outside])
+    prewarm([repeater for _distance, repeater in unknown_candidates])
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
@@ -3282,12 +3508,11 @@ def select_repeaters_for_zone(
                 evaluated = 0
                 for chunk_start in range(0, len(cells), _CANDIDATE_CELL_BATCH_SIZE):
                     chunk = cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
-                    chunk_path_loss = np.empty(len(chunk))
-                    for i, cell in enumerate(chunk):
-                        path_loss_db, cache_hit = evaluator.path_loss_db(cell)
-                        chunk_path_loss[i] = path_loss_db
-                        local_cached += int(cache_hit)
-                        local_calculated += int(not cache_hit)
+                    chunk_path_loss = evaluator.path_losses_db(chunk)
+                    missing = np.flatnonzero(np.isnan(chunk_path_loss))
+                    if len(missing):
+                        evaluator.path_loss_db(chunk[int(missing[0])])  # raises, naming the cell
+                    local_cached += len(chunk)
                     quality_ab = _direction_quality_percent_batch(
                         chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db,
                         radio_rx_sensitivity_dbm,
@@ -3377,7 +3602,7 @@ def select_repeaters_for_zone(
 
     candidates = [
         (candidate_index, boundary_distance, repeater)
-        for candidate_index, (boundary_distance, repeater) in enumerate(unknown_outside, start=1)
+        for candidate_index, (boundary_distance, repeater) in enumerate(unknown_candidates, start=1)
     ]
     # Only real verdicts are stored for reuse - a skipped candidate (no terrain at the
     # site, a path-loss cache miss) counts as rejected in THIS result but is checked again.
@@ -3513,10 +3738,14 @@ def select_repeaters_for_zone(
             cached_link_count=cached_link_count,
             calculated_link_count=calculated_link_count,
         ))
-    accepted = known_accepted + accepted
-    rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
+    inside_repeaters = candidate_set.pick(inside)
+    accepted = [*candidate_set.pick(known_accepted), *accepted]
+    accepted_ids = {id(repeater) for repeater in accepted}
+    rejected_outside = [
+        repeater for repeater in candidate_set.pick(outside) if id(repeater) not in accepted_ids
+    ]
     selected = sorted(
-        inside + accepted,
+        [*inside_repeaters, *accepted],
         key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
     )
     result = ZoneRepeaterResult(
@@ -3531,7 +3760,7 @@ def select_repeaters_for_zone(
         cached_link_count=cached_link_count,
         calculated_link_count=calculated_link_count,
         assumed_unreachable_link_count=assumed_unreachable_link_count,
-        inside_repeaters=tuple(inside),
+        inside_repeaters=inside_repeaters,
         accepted_outside_repeaters=tuple(accepted),
         rejected_outside_repeaters=tuple(rejected_outside),
         shipped_verdict_count=shipped_count,
@@ -3543,7 +3772,7 @@ def select_repeaters_for_zone(
     if not shipped_count:
         _save_zone_result(zone_result_cache_path, {
             "cache_version": ZONE_RESULT_CACHE_VERSION,
-            "inside_keys": [_repeater_key(repeater) for repeater in inside],
+            "inside_keys": [_repeater_key(repeater) for repeater in inside_repeaters],
             "accepted_outside_keys": [_repeater_key(repeater) for repeater in accepted],
             "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
             "support_point_count": len(support_cells),
@@ -3600,12 +3829,13 @@ def select_repeaters_for_zone_parts(
     neighbour degree and every Distrikt was a separate cache entry for the same cells."""
     parts = [part for part in parts if part]
     repeaters = list(repeaters)
+    candidates = _CandidateSet(repeaters)
     def one(name: str, polygons: Sequence[Sequence[tuple[float, float]]]) -> ZoneRepeaterResult:
         return select_repeaters_for_zone(
             name, polygons, repeaters, repeater_station, radio_station, repeater_height_m,
             radio_height_m, elevations, cache_dir, minimum_quality_percent=minimum_quality_percent,
             progress=progress, phase_progress=phase_progress, cancel_event=cancel_event,
-            use_shipped=use_shipped, contained_parts=contained_parts,
+            use_shipped=use_shipped, contained_parts=contained_parts, prepared=candidates,
         )
 
     if len(parts) <= 1:
@@ -3614,14 +3844,15 @@ def select_repeaters_for_zone_parts(
         one(f"{zone_name} [{index}/{len(parts)}]", part)
         for index, part in enumerate(parts, start=1)
     ]
-    inside = {_repeater_key(r): r for result in results for r in result.inside_repeaters}
+    key_of = candidates.key_of_id
+    inside = {key_of[id(r)]: r for result in results for r in result.inside_repeaters}
     accepted = {
-        _repeater_key(r): r for result in results for r in result.accepted_outside_repeaters
-        if _repeater_key(r) not in inside
+        key: r for result in results for r in result.accepted_outside_repeaters
+        if (key := key_of[id(r)]) not in inside
     }
     rejected = {
-        _repeater_key(r): r for result in results for r in result.rejected_outside_repeaters
-        if _repeater_key(r) not in inside and _repeater_key(r) not in accepted
+        key: r for result in results for r in result.rejected_outside_repeaters
+        if (key := key_of[id(r)]) not in inside and key not in accepted
     }
     selected = sorted(
         [*inside.values(), *accepted.values()],
@@ -3643,7 +3874,7 @@ def select_repeaters_for_zone_parts(
         shipped_verdict_count=sum(result.shipped_verdict_count for result in results),
         shipped_as_of=max((result.shipped_as_of for result in results), default=""),
         unshipped_repeaters=tuple({
-            _repeater_key(r): r for result in results for r in result.unshipped_repeaters
+            key_of[id(r)]: r for result in results for r in result.unshipped_repeaters
         }.values()),
         computed_count=sum(result.computed_count for result in results),
     )

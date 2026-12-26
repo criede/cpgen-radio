@@ -1304,7 +1304,8 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
   lizenzfreien Zonen aus; sie gelten als nicht gesetzt (kein Filter, keine zusätzliche
   Aufteilung, keine PMR446-/Freenet-/LPD433-Zonen).
 - Der Tab „Allgemein“ blendet „Cache-Verzeichnis“, „Max. Cache-Alter“, „HTTP-Timeout“,
-  „User-Agent-Override“, die Schlüssel für radioid.net und geoapi.world und das Log-Level aus.
+  „User-Agent-Override“, die Schlüssel für radioid.net und geoapi.world, das Log-Level und
+  „Zwischenergebnisse im Arbeitsspeicher“ aus.
 - Der AnyTone-Kasten in „Geräte-Standardwerte“ ist ausgeblendet und „Optional Settings mit
   importieren“ ausgeschaltet (es kann Starttext und Tastenbelegung des Geräts überschreiben).
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import i18n
+import memory_store
 
 from brandmeister import Brandmeister, BrandmeisterConfig
 from manual_channels import ManualChannels, ManualChannelsConfig
@@ -707,8 +708,14 @@ def cached_country_sources(country: str, sources: Sequence[Any]) -> list[Repeate
     if cache_dir is None or not all(source.cache_fresh(country) for source in sources if source.covers(country)):
         return merge_country_sources(country, sources)
     path = cache_dir / f"{re.sub(r'[^A-Za-z0-9]+', '_', country)}-{_merged_cache_key(country, sources)[:20]}.pickle"
+    # The file's bytes, kept in RAM over runs: its name holds everything the list depends on,
+    # and loading them gives each caller its own repeaters, faster than a copy would.
+    data = memory_store.STORE.get(memory_store.RESULTS, ("merged", str(path)))
     try:
-        stored = pickle.loads(path.read_bytes())
+        if data is None:
+            data = path.read_bytes()
+            memory_store.STORE.put(memory_store.RESULTS, ("merged", str(path)), data, len(data))
+        stored = pickle.loads(data)
         if isinstance(stored, list):
             print(f"{country}: repeater sources unchanged - merged list reused.")
             try:
@@ -784,8 +791,9 @@ def _code_stamp() -> str:
 
 
 _IMPORT_LINE = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)[ \t]+import\b|import[ \t]+([\w, \t]+))", re.MULTILINE)
-# Display texts only - an edited translation must not merge every country again.
-_CODE_STAMP_IGNORED = frozenset({"i18n", "country_names"})
+# Display texts, and the RAM budget: no change there changes a merged list, so none may merge
+# every country again.
+_CODE_STAMP_IGNORED = frozenset({"i18n", "country_names", "memory_store"})
 
 
 def _merge_module_closure(here: Path) -> set[str]:

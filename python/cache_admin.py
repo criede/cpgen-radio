@@ -157,6 +157,9 @@ def radiohorizon_cache_status(cache_dir: Path) -> dict[str, dict]:
 
 
 def _invalidate_directory_cache(cache_dir: Path, name: str) -> int:
+    import memory_store
+
+    memory_store.STORE.clear()  # or the next run would go on using what was just deleted
     directory = Path(cache_dir) / name
     if not directory.is_dir():
         return 0

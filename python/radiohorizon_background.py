@@ -589,8 +589,10 @@ def _run_plan(
             zone="", zones_done=0, zones_total=0,
         )
         log(f"Plan contains {len(definitions)} codeplug(s).")
+        import memory_store
         import radiohorizon_zones
 
+        memory_store.STORE.configure(cpgen_config.memory_cache)
         radiohorizon_zones.remove_legacy_path_loss_index(cpgen_config.cache_dir, log)
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()

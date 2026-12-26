@@ -1804,6 +1804,7 @@ _CATALOG_EN: dict[str, str] = {
     "(globale Einstellung übernehmen)": "(use global setting)",
     "An": "On",
     "Aus": "Off",
+    "Automatisch": "Automatic",
     "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
     "gepinnten Talkgroups setzt (globaler Schalter im \"Kontakte "
     "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen).":
@@ -2069,6 +2070,17 @@ _CATALOG_EN: dict[str, str] = {
         "actually prevent codeplug generation. Progress bars stay active at "
         "every level.",
     "Log-Level:": "Log level:",
+    "Zwischenergebnisse im Arbeitsspeicher:": "Interim results in memory:",
+    "belegt: {size} MB": "in use: {size} MB",
+    "Automatisch: cpgen behält fertige Zwischenergebnisse im Arbeitsspeicher, damit "
+    "weitere Zonen und Codeplugs schneller fertig sind. Wie viel, richtet sich nach dem "
+    "eingebauten Speicher, höchstens ein Viertel des gerade freien. Wird der Speicher "
+    "knapp oder rechnet cpgen 15 Minuten lang nichts, gibt es ihn wieder frei. "
+    "Aus: nichts behalten. Das Ergebnis ist in beiden Fällen dasselbe.":
+        "Automatic: cpgen keeps finished interim results in memory, so that further zones and "
+        "codeplugs are done faster. How much depends on the installed memory, at most a quarter "
+        "of what is free right now. When memory runs low, or cpgen has computed nothing for 15 "
+        "minutes, it is given back. Off: keep nothing. The result is the same either way.",
     "Token löschen": "Delete token",
     "Gespeicherten Token/Key wirklich löschen?": "Really delete the saved token/key?",
     "Dateien in Hytera CPS importieren": "Import files into Hytera CPS",

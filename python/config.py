@@ -253,6 +253,9 @@ class CpgenConfig:
     # local sources, API-key ones included; "codeplugs" only the zones of the codeplugs
     # (radiohorizon_background.SCOPES).
     radiohorizon_background_scope: str = "all_doks"
+    # "auto" (default) or "off": whether finished results stay in RAM between zones,
+    # codeplugs and runs (memory_store.MODES, DECISIONS #691). Only speed, never the result.
+    memory_cache: str = "auto"
     # "repeater_sources:" - {source key: enabled} (repeater_sources.SOURCE_CLASSES); a key
     # missing here is enabled, so a new source is used without editing old configs.
     repeater_source_enabled: dict[str, bool] = field(default_factory=dict)
@@ -332,6 +335,8 @@ class CpgenConfig:
             radiohorizon_background_scope=(
                 "codeplugs" if data.get("radiohorizon_background_scope") == "codeplugs" else "all_doks"
             ),
+            # YAML reads a bare off as false.
+            memory_cache="off" if data.get("memory_cache") in ("off", False) else "auto",
             # "verbose_generation_log: true" was this field's own old, boolean-only shape -
             # honored as a fallback only for a config saved before "log_level" existed at
             # all, never written back to that old key again (see GeneralTab.values()).

@@ -306,6 +306,26 @@ default) enables detailed zone/Rust messages. Progress bars, concise status and 
 errors remain available with it off. Progress uses JSON Lines, not parsing of log text;
 after updating, rebuild the Rust binary and restart the GUI.
 
+### Interim results in memory
+
+General -> **Interim results in memory** (expert mode; `memory_cache: auto` or `off`). On
+"Automatic", cpgen keeps finished results in RAM: which repeaters reach a DOK cell, how much of
+a zone they cover, the merged repeater lists, and loaded path losses. Neighbouring zones and
+other codeplugs use them again instead of reading or computing them. The result is the same
+either way.
+
+| Installed memory | Finished results, at most | Path losses, at most |
+| --- | --- | --- |
+| 8 GB | 256 MB | 512 MB |
+| 16 GB | 1 GB | 2 GB |
+| 32 GB | 2 GB | 6 GB |
+| 64 GB and more | 4 GB | 16 GB |
+
+Together never more than a quarter of the memory that is free at the moment. With less than
+2 GB free (1 GB on an 8 GB computer) cpgen keeps nothing. After 15 minutes without
+use it gives everything back. The number beside the setting shows what is in use now, usually
+a few MB: a large codeplug's finished results take less than 10 MB.
+
 ## Recommendations and free space
 
 When a codeplug exceeds a device limit, cpgen refuses it - it never cuts channels silently.
