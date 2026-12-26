@@ -447,7 +447,7 @@ class CpgenConfig:
     _CODEPLUG_FIELDS = (
         "callsign", "device_id", "manufacturer",
         "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code",
-        "dmr_id",
+        "dmr_id", "nxdn_id",
     )
 
     # Maps Codeplug.manufacturer to (its config class, the shared-settings CpgenConfig attribute
@@ -486,12 +486,12 @@ class CpgenConfig:
         GenerationWorker when the GUI's "Expert-Modus" is off - never by the plain CLI or by
         anything that also writes this config back out, since it would otherwise look like
         every override had silently disappeared. Per-codeplug identity fields (callsign, device_id, manufacturer,
-        aprs_ssid/aprs_symbol_table/aprs_symbol_code, dmr_id) are unaffected either way -
+        aprs_ssid/aprs_symbol_table/aprs_symbol_code, dmr_id, nxdn_id) are unaffected either way -
         they're not overrides of anything global, they're what makes each entry its own
         codeplug in the first place.
 
         Each entry's fields are split by name: "callsign", "device_id", "manufacturer",
-        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "dmr_id" become the
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "dmr_id" and "nxdn_id" become the
         Codeplug - taken only from that entry itself, with no shared default
         across codeplugs, since a codeplug's identity and APRS/DMR-ID setup are specific to
         the operator/device it's built for. "callsign"/"device_id" are deliberately NOT
@@ -704,6 +704,13 @@ class CpgenConfig:
                 if receive_group_list_override is not None
                 else self.receive_group_list_enabled
             )
+            if codeplug_fields.get("nxdn_id") is not None:
+                try:
+                    codeplug_fields["nxdn_id"] = int(codeplug_fields["nxdn_id"])
+                except (TypeError, ValueError):
+                    raise CpgenConfigError(
+                        f"codeplug {label}: 'nxdn_id' must be a number, got {codeplug_fields['nxdn_id']!r}."
+                    ) from None
             codeplug = Codeplug(**codeplug_fields)
             codeplug.bandplan = bandplan.for_callsign(codeplug.callsign, bandplan_data)
             if not codeplug.zone_filters.get("hotspot_zones"):

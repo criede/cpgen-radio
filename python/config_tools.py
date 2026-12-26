@@ -399,7 +399,7 @@ def set_geo_zone_enabled(data, codeplug, zone_name: str, on: bool) -> ConfigChan
 # Codeplug identity and per-radio settings a tool may set, with their type. Others (zones,
 # talkgroups, contacts, business radio) have their own operations or none.
 CODEPLUG_FIELDS: dict[str, type] = {
-    "dmr_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
+    "dmr_id": int, "nxdn_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
 }
 APRS_VIAS = ("rf", "dmr", "both")
 

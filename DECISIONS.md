@@ -10865,3 +10865,13 @@ entry that says so instead (see #11).
      "NXDN CALL 2M" next to DMR and C4FM. They run with the modes' default parameters
      (P25 NAC 0x293, NXDN 4800 bit/s, TX RAN 1, RX every RAN) - no invented calling
      convention; a radio without the mode keeps getting none (`model.modes`).
+
+680. **The capacity take-back is a reported, cancellable step.** Owner screenshot: the
+     background button stood on "Zone 57/57" for over 30 minutes while the log showed
+     "trying Italy again whole", then Czech Republic, Poland and so on - #590 tries each
+     country cut for capacity again whole, and each try is a full `generate_zones()` of
+     several minutes for a many-country codeplug, with no progress event and no cancel check,
+     so a manual generation also waited for it. The take-back now sends `CAPACITY_PHASE`
+     events (`generation_progress.STEP_PHASES`, shared with the PDF step: own bar, button
+     text "Retrying reduced countries 3/6"), checks the cancel event before every try, and
+     `generate_zones()` takes a `cancel_check` it calls between its build stages.

@@ -334,12 +334,12 @@ class _BackgroundStatusBar(QStackedWidget):
             _open_radiohorizon_background_log(window)
 
     def _show_generation(self, name: str, event: Any) -> None:
-        from generation_progress import PHASE_LABELS, PDF_PHASE, overall_eta_seconds
+        from generation_progress import PHASE_LABELS, STEP_PHASES, overall_eta_seconds
 
         parts = [tr("Erzeuge {name}").format(name=name)]
-        if event is not None and event.phase == PDF_PHASE:
+        if event is not None and event.phase in STEP_PHASES:
             total, done = max(1, event.total), min(event.done, max(1, event.total))
-            parts.append(tr("PDF"))
+            parts.append(tr(STEP_PHASES[event.phase]) + (f" {event.done}/{event.total}" if event.total else ""))
         elif event is not None and event.zones_total:
             total, done = event.zones_total, event.zones_done
             parts.append(tr("Zone {done}/{total}").format(done=done, total=total))

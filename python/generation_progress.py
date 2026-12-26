@@ -42,6 +42,12 @@ PHASE_LABELS: dict[str, str] = {
 # the per-zone radio-horizon stages (radiohorizon_zones.py emits each of those per zone).
 PDF_PHASE = "pdf"
 PDF_PHASE_LABEL = "PDF-Dokumentation"
+# Owner: the background button stood on "Zone 57/57" for half an hour while every country cut
+# for capacity was tried again whole - each try a full zone build, minutes each, unreported.
+CAPACITY_PHASE = "capacity"
+CAPACITY_PHASE_LABEL = "Gekürzte Länder erneut probieren"
+# Steps after the zones, in run order: each has its own bar, and leaves the zone rows alone.
+STEP_PHASES: dict[str, str] = {CAPACITY_PHASE: CAPACITY_PHASE_LABEL, PDF_PHASE: PDF_PHASE_LABEL}
 
 
 # Owner: a progress bar shows whether links are really computed or only checked in the cache.

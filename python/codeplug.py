@@ -1092,9 +1092,12 @@ class Codeplug:
     # Every DMR ID radioid.net's user database has for `callsign` - populated by cpgen.py
     # via radioid.Radioid.get_dmr_ids(), same lifecycle as channels/zones below.
     available_dmr_ids: list[int] = field(default_factory=list)
-    # The operator's NXDN ID (radioid.net's NXDN database, the smallest if several), None if
-    # none is registered - filled by cpgen.py only for a radio with NXDN.
+    # The operator's NXDN ID: the configured "nxdn_id" (chosen in the GUI like the DMR ID,
+    # owner: several NXDN IDs are handled like DMR), else the smallest of available_nxdn_ids;
+    # None if neither - resolved by cpgen.py only for a radio with NXDN.
     nxdn_id: int | None = None
+    # Every NXDN ID radioid.net's NXDN database has for `callsign` (cpgen.py).
+    available_nxdn_ids: list[int] = field(default_factory=list)
     # Raw "contacts:" config entries to add as Private Call contacts (e.g. AnyTone's
     # DMRTalkGroups.CSV): each is either a plain callsign string (resolved against
     # radioid.net) or a {"dmr_id": ..., "name": ...} / {"callsign": ..., "name": ...} dict
@@ -1360,6 +1363,9 @@ class Codeplug:
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         no_country_zone_countries: Collection[str] = (),
+        # Raises to stop the build (cpgen: on the run's cancel event). A build with many
+        # countries takes minutes, and the capacity take-back repeats it per cut country.
+        cancel_check: Callable[[], None] | None = None,
         roaming_zone_names: list[str] | None = None,
         roaming_clusters: list[Any] | None = None,
         roaming_dok_zones: list[str] | None = None,
@@ -1642,6 +1648,8 @@ class Codeplug:
         plan = self.resolved_bandplan
         channels = _build_channels(filtered, modes, name_builder, model, plan)
         channels.extend(_build_channels(hotspot_pool, None, name_builder, model, plan))
+        check_cancel = cancel_check or (lambda: None)
+        check_cancel()
 
         license_free_zone_list, combined_license_free_scan_zones = _build_license_free_zones(
             {
@@ -1718,6 +1726,7 @@ class Codeplug:
         )
         geo_zone_list.sort(key=lambda z: z.name)
         geo_zone_list = _place_calls_zones(geo_zone_list)
+        check_cancel()
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         license_free_zone_list.sort(key=lambda z: z.name)
@@ -1786,6 +1795,7 @@ class Codeplug:
         )
         dok_voronoi_zone_list.sort(key=lambda z: z.name)
         dok_voronoi_zone_list = _place_calls_zones(dok_voronoi_zone_list)
+        check_cancel()
         dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
             dok_groups, cell_by_dok, dok_to_distrikt, site_by_dok,
             set(dok_distrikt_zones or []), model,
@@ -1954,6 +1964,7 @@ class Codeplug:
             for zone in dok_distrikt_zone_list if id(zone) in dok_distrikt_zone_label_anchors_by_id
         }
 
+        check_cancel()
         roaming_channels, roaming_zones, roaming_zone_points = _build_roaming(zones, model)
         gps_roaming_zones = _build_gps_roaming_zones(zones)
 

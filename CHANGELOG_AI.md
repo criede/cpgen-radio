@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Retrying countries cut for capacity now shows its own progress ("Retrying reduced countries 3/6") instead of standing on the last zone, and stops on an interrupt.
 - RadioFoundry codeplugs get P25 and NXDN calling channels ("P25 CALL 2M", "NXDN CALL 70CM") on the IARU digital-voice calling frequencies.
 - Stopping a background generation no longer hangs after the last zone: the BrandMeister and radioid.net lookups that follow now stop on the interrupt.
 - RadioFoundry NXDN channels send the callsign's NXDN ID from radioid.net. Without one the unit ID is 1 and the generation warns what that means and how to request an NXDN ID.

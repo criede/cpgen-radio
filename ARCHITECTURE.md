@@ -213,6 +213,9 @@ map/table pair via its own `progress_callback`, used by `cpgen.py`'s `main()` to
 generation-time PDF progress the same way it already relays every other generation phase.
 It arrives as `ZoneProgress` phase `PDF_PHASE` (`generation_progress.py`), shown as its own
 row in `ZoneProgressWidget`, hidden until the first PDF event (the preview has none).
+The capacity take-back (each country cut for capacity tried again whole, one full zone
+build per try) reports the same way as `CAPACITY_PHASE`; both are `STEP_PHASES`, the steps
+after the zones, and both check the run's cancel event.
 The Codeplug viewer's first "Karte" tab displays that exact output without a second
 repeater-data fetch or channel build.
 

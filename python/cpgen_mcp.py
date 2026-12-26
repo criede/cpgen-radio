@@ -424,7 +424,7 @@ def build_server(state: CpgenMcp):
         set_zone_option{key, value} (any key of zone_options; null removes it), set_zone_flag{flag: roaming|gps_roaming|
         scan_list, kind: geo|dok|distrikt, zone, on}, set_geo_zone{zone: a geo_zones entry, replaces the one with its
         name}, remove_geo_zone{zone_name}, set_geo_zone_enabled{zone_name, on}, set_codeplug_field{key: dmr_id|
-        aprs_ssid|aprs_symbol_table|aprs_symbol_code|aprs_via (rf|dmr|both), value; null removes it},
+        nxdn_id|aprs_ssid|aprs_symbol_table|aprs_symbol_code|aprs_via (rf|dmr|both), value; null removes it},
         add_codeplug{callsign, device_id, manufacturer, model} (codeplug ignored), copy_codeplug{device_id} (a copy
         of codeplug, without business radio), remove_codeplug{} (confirm with the user first). License-free
         transmitting (pmr_tx/freenet_tx/lpd_tx true) is refused: only the GUI switches it on. Returns proposal_id,

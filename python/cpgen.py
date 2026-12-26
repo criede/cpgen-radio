@@ -38,7 +38,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from generation_progress import PDF_PHASE, ProgressSink, ZoneProgress
+from generation_progress import CAPACITY_PHASE, PDF_PHASE, ProgressSink, ZoneProgress
 
 import anytone
 import bandplan
@@ -920,13 +920,11 @@ def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> li
     return radioid_client.get_dmr_ids(callsign)
 
 
-def _resolve_own_nxdn_id(radioid_client: "radioid.Radioid", callsign: str) -> int | None:
-    """The operator's NXDN ID from radioid.net (the smallest if several), None for an SWL
-    profile or a callsign without one."""
+def _resolve_own_nxdn_ids(radioid_client: "radioid.Radioid", callsign: str) -> list[int]:
+    """Every NXDN ID radioid.net has for `callsign`, ascending; none for an SWL profile."""
     if is_swl_callsign(callsign):
-        return None
-    ids = radioid_client.get_nxdn_ids(callsign)
-    return ids[0] if ids else None
+        return []
+    return radioid_client.get_nxdn_ids(callsign)
 
 
 def default_brandmeister_aprs_talkgroup(callsign: str, repeaters) -> int | None:
@@ -2222,6 +2220,7 @@ def build_codeplug_channels(
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
                 zone_ranking=zone_ranking, pinned_repeaters=pinned_repeaters,
                 no_country_zone_countries=[country for country, _ in geo_only_repeaters],
+                cancel_check=lambda: _raise_if_cancelled(cancel_event),
                 **{key: value for key, value in codeplug.zone_filters.items() if key != "exclude_repeaters"}
             )
             return True
@@ -2289,10 +2288,18 @@ def build_codeplug_channels(
     restored_countries: list[str] = []
     if generation_ok and (dropped_countries or reduced_countries):
         current_ok = True
+        retry = [country for country, _ in configured_countries
+                 if country in dropped_countries or country in reduced_countries]
         for country, reps in configured_countries:
-            if country not in dropped_countries and country not in reduced_countries:
+            if country not in retry:
                 continue
-            print(f"[{label}] trying {country} again whole …")
+            # Each try is a whole zone build (minutes with many countries): reported and
+            # cancellable, not a silent stretch behind the last zone event.
+            _raise_if_cancelled(cancel_event)
+            if zone_progress is not None:
+                zone_progress(ZoneProgress(CAPACITY_PHASE, done=retry.index(country), total=len(retry),
+                                           codeplug=label, zone=country))
+            print(f"[{label}] trying {country} again whole ({retry.index(country) + 1}/{len(retry)}) …")
             saved = (list(country_repeaters), list(geo_only_repeaters))
             whole = {name for name, _ in country_repeaters} | {country}
             country_repeaters[:] = [entry for entry in configured_countries if entry[0] in whole]
@@ -2305,8 +2312,12 @@ def build_codeplug_channels(
                 current_ok = False
         dropped_countries = [c for c in dropped_countries if c not in restored_countries]
         reduced_countries = [c for c in reduced_countries if c not in restored_countries]
+        _raise_if_cancelled(cancel_event)
         if not current_ok:
             generation_ok = _try_generate()
+        if zone_progress is not None:
+            zone_progress(ZoneProgress(CAPACITY_PHASE, done=len(retry), total=len(retry), codeplug=label,
+                                       status="done"))
         if restored_countries:
             print(f"[{label}] countries taken back in whole (fit once others were cut): {', '.join(restored_countries)}")
 
@@ -2492,7 +2503,9 @@ def assemble_codeplug(
     radioid_client = radioid.Radioid(ctx.radioid_config)
     codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
     if "NXDN" in getattr(model, "modes", ()):
-        codeplug.nxdn_id = _resolve_own_nxdn_id(radioid_client, codeplug.callsign)
+        codeplug.available_nxdn_ids = _resolve_own_nxdn_ids(radioid_client, codeplug.callsign)
+        if codeplug.nxdn_id is None and codeplug.available_nxdn_ids:
+            codeplug.nxdn_id = codeplug.available_nxdn_ids[0]
     codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
     _add_service_contacts(codeplug, model)
 

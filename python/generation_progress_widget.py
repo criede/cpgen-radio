@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QProgressBar, QSizePolicy, QV
 
 from i18n import tr
 from generation_progress import (
-    CHECKING_COLOR, COMPUTING_COLOR, LINK_PHASES, PDF_PHASE, PDF_PHASE_LABEL, PHASE_LABELS, ZoneProgress,
+    CHECKING_COLOR, COMPUTING_COLOR, LINK_PHASES, PHASE_LABELS, STEP_PHASES, ZoneProgress,
     format_eta_duration, overall_eta_seconds,
 )
 
@@ -61,7 +61,7 @@ class ZoneProgressWidget(QWidget):
         self._elapsed_labels: dict[str, QLabel] = {}
         self._cache_labels: dict[str, QLabel] = {}
         self._row_widgets: dict[str, list[QWidget]] = {}
-        rows = (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items(), (PDF_PHASE, PDF_PHASE_LABEL))
+        rows = (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items(), *STEP_PHASES.items())
         for row, (key, label_text) in enumerate(rows):
             label = QLabel(tr(label_text))
             grid.addWidget(label, row, 0)
@@ -103,11 +103,12 @@ class ZoneProgressWidget(QWidget):
         self._reset_row("zones")
         for phase in PHASE_LABELS:
             self._reset_row(phase)
-        self._reset_row(PDF_PHASE)
-        # Only a real generation renders the PDF; the channel preview shares this widget.
-        for widget in self._row_widgets[PDF_PHASE]:
-            widget.setVisible(False)
-        self._cache_labels[PDF_PHASE].setText("")
+        # Only a real generation runs these steps; the channel preview shares this widget.
+        for step in STEP_PHASES:
+            self._reset_row(step)
+            for widget in self._row_widgets[step]:
+                widget.setVisible(False)
+            self._cache_labels[step].setText("")
 
     @staticmethod
     def _numeric_label(align_right: bool = True) -> QLabel:
@@ -151,13 +152,13 @@ class ZoneProgressWidget(QWidget):
 
     def on_event(self, text: str) -> None:
         event = ZoneProgress(**json.loads(text))
-        if event.phase == PDF_PHASE:
+        if event.phase in STEP_PHASES:
             # Not a zone event: leaves the "Zonen abgeschlossen" row alone.
-            for widget in self._row_widgets[PDF_PHASE]:
+            for widget in self._row_widgets[event.phase]:
                 widget.setVisible(True)
-            self.title.setText(f"{_codeplug_title(event.codeplug)} · {tr(PDF_PHASE_LABEL)}")
-            self._set_phase(PDF_PHASE, event.done, event.total, event.status)
-            self._cache_labels[PDF_PHASE].setText("")
+            self.title.setText(f"{_codeplug_title(event.codeplug)} · {tr(STEP_PHASES[event.phase])}")
+            self._set_phase(event.phase, event.done, event.total, event.status)
+            self._cache_labels[event.phase].setText("")
             return
         if event.phase == "zones":
             self.started["zones"] = time.monotonic()
