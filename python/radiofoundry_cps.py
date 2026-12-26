@@ -1197,6 +1197,14 @@ def _set_opengd77_clock_after_reboot(device: str, offset: int, progress: Progres
     return None
 
 
+def wait_for_opengd77(device: str, offset: int, progress: Progress) -> None:
+    """Returns once an OpenGD77 radio answers again after a write's save-and-reboot - the
+    satellites installed right after a codeplug transfer need it (the RadioFoundry debug
+    link waits by itself, _open_debug_link())."""
+    time.sleep(OPENGD77_RESET_GRACE_S)
+    _after_reboot(device, progress, lambda: CpsLink(device, offset), CpsLink.info).close()
+
+
 def install_opengd77_satellites(device: str, offset: int, choices: list, tles: dict, backup_dir: Path,
                                 progress: Progress, cancelled: Cancelled) -> SatelliteResult:
     """Writes the satellites into an OpenGD77 radio's custom data area and sets its clock;

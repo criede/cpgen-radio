@@ -132,7 +132,10 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   new download does not help. The list fills the tab's width in columns. "All on" ticks the list from the top
   until the radio is full, "All off" clears it. "Load list" downloads the list again.
 - Install with "🛰 Into the radio now…" there, "🛰 Install satellites" in the codeplug
-  viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu. The
+  viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu.
+  "📡 Transfer codeplug" installs the chosen satellites right after the codeplug as well
+  (OpenGD77: once the radio is back from its restart); a failure there leaves the codeplug
+  in and is reported. The
   orbital data is downloaded at that moment: the cache counts only while at most 10 minutes
   old, and a failed download stops the install instead of writing older data (owner). Renew
   it every one or two weeks - the radios warn at 14 days. The install dialog and the Actions

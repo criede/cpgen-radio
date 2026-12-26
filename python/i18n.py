@@ -3622,4 +3622,6 @@ _CATALOG_EN: dict[str, str] = {
     "Weicht vom Standard ab: Für diese Werte liefert cpgen keine vorberechneten DOK-Daten mit. Codeplugs mit DOK- oder Distrikt-Zonen rechnen dann jede OV-Zelle selbst - das verlangsamt die Berechnung deutlich (die Hintergrund-Vorberechnung aller DOKs dauert dann Tage).": "Differs from the default: cpgen ships no precomputed DOK data for these values. Codeplugs with DOK or Distrikt zones then compute every OV cell themselves - that slows the calculation down considerably (the background precalculation of all DOKs then takes days).",
     "Logfenster schließen": "Close log window",
     "keins (globale Zonen gelten für jeden Codeplug)": "none (global zones apply to every codeplug)",
+    "Danach werden die {count} gewählten Satelliten mit frischen Bahndaten (AMSAT) installiert.": "Afterwards the {count} chosen satellites are installed with fresh orbital data (AMSAT).",
+    "Satelliten nicht installiert: {message} - mit „Satelliten installieren“ erneut versuchen.": "Satellites not installed: {message} - try again with \"Install satellites\".",
 }

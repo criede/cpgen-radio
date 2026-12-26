@@ -10514,3 +10514,12 @@ entry that says so instead (see #11).
      "die Karte springt beim Klicken auf ein DOK zurück auf den Start-Zoomwert". The same
      dialogs named no device for a radio without scan lists: `set_device_limits()` got the
      name and roaming limits from the scan-list model only; it now reads the device itself.
+
+649. A codeplug transfer installs the chosen satellites with fresh TLEs too (owner: "beim
+     Übertragen des Codeplugs immer die Satelliten TLEs auch installieren"), in the same
+     worker job after the codeplug. Skipped without a log line when the radio cannot take
+     satellites or none are chosen; a radio without GPS and no fixed position logs why.
+     OpenGD77 restarts after the write, so `radiofoundry_cps.wait_for_opengd77()` waits for
+     it first (RadioFoundry's debug link waits by itself). A satellite failure never
+     undoes or hides the codeplug: it is one line of the transfer report. The button and
+     the transfer share `_satellite_job()`/`_satellite_lines()`.

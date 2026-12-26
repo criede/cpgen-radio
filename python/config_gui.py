@@ -21469,23 +21469,46 @@ class OpenFirmwareCableWidget(QWidget):
             except (OSError, ValueError) as exc:
                 self._append_log(tr("Codeplug nicht lesbar: {error}").format(error=exc))
                 return
-        answer = QMessageBox.question(
-            self, tr("Codeplug übertragen"),
-            tr(
-                "Kanäle, Zonen, Kontakte, RX-Gruppenlisten und APRS-Einstellungen des Funkgeräts werden "
-                "durch diesen Codeplug ersetzt ({channels} Kanäle, {zones} Zonen).\n\nVorher wird das "
-                "Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht "
-                "bedienen; danach startet es neu. Fortfahren?"
-            ).format(channels=len(document.get("channels") or []), zones=len(document.get("zones") or []),
-                     backup_dir=self._backup_dir),
-        )
+        import satellites
+
+        # Owner: the transfer always installs the chosen satellites with fresh TLEs too.
+        selection = (self._satellite_selection()
+                     if satellites.installable(self._model) and self._selected_satellite_ids() else None)
+        question = tr(
+            "Kanäle, Zonen, Kontakte, RX-Gruppenlisten und APRS-Einstellungen des Funkgeräts werden "
+            "durch diesen Codeplug ersetzt ({channels} Kanäle, {zones} Zonen).\n\nVorher wird das "
+            "Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht "
+            "bedienen; danach startet es neu. Fortfahren?"
+        ).format(channels=len(document.get("channels") or []), zones=len(document.get("zones") or []),
+                 backup_dir=self._backup_dir)
+        if selection is not None:
+            question += "\n\n" + tr(
+                "Danach werden die {count} gewählten Satelliten mit frischen Bahndaten (AMSAT) installiert."
+            ).format(count=len(selection[0]))
+        answer = QMessageBox.question(self, tr("Codeplug übertragen"), question)
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._remember_port()
         offset, backup_dir = self._model.cps_offset, self._backup_dir
         aprs_hz = radiofoundry_cps.aprs_frequency_hz(document)
 
-        def done(result) -> None:
+        rf = self._firmware == "RadioFoundry"
+        satellite_job = self._satellite_job(port, *selection) if selection is not None else None
+
+        def job(progress, cancelled):
+            result = radiofoundry_cps.transfer(
+                port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan, radiofoundry=rf)
+            if satellite_job is None or cancelled():
+                return result, None, None
+            try:
+                if not rf and result.sectors:
+                    radiofoundry_cps.wait_for_opengd77(port, offset, progress)
+                return result, satellite_job(progress, cancelled), None
+            except Exception as exc:  # noqa: BLE001 - the codeplug is in; the satellites are reported apart
+                return result, None, exc
+
+        def done(outcome) -> None:
+            result, satellite_outcome, satellite_error = outcome
             lines = [
                 tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors) if result.sectors
                 else tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."),
@@ -21500,6 +21523,11 @@ class OpenFirmwareCableWidget(QWidget):
                 count = sum(1 for zone in (plan or {}).get("zones") or [] if zone.get("roaming"))
                 lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
                     count=count, switched=result.roaming_switched))
+            if satellite_outcome is not None and selection is not None:
+                lines.extend(self._satellite_lines(satellite_outcome, *selection))
+            elif satellite_error is not None:
+                lines.append(tr("Satelliten nicht installiert: {message} - mit „Satelliten installieren“ "
+                                "erneut versuchen.").format(message=satellite_error))
             self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
             self._log_settings_backup(result.backup, result.settings_error, self._firmware == "RadioFoundry")
             radio_hz = result.radio_aprs_hz
@@ -21507,9 +21535,7 @@ class OpenFirmwareCableWidget(QWidget):
                 # Asked once this worker is gone: _run() starts no second one meanwhile.
                 self._after_worker = lambda: self._offer_aprs_frequency(port, radio_hz, aprs_hz)
 
-        self._run(lambda progress, cancelled: radiofoundry_cps.transfer(
-            port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan,
-            radiofoundry=self._firmware == "RadioFoundry"), done, tr("Übertrage…"))
+        self._run(job, done, tr("Übertrage…"))
 
     def _codeplug_entry(self) -> dict:
         """The saved codeplug entry, {} when it cannot be read."""
@@ -21536,23 +21562,31 @@ class OpenFirmwareCableWidget(QWidget):
             return self._satellite_position
         return satellites.configured_position(self._codeplug_entry())
 
-    def _install_satellites(self) -> None:
-        port = self._selected_port()
-        if port is None:
-            return
-        import radiofoundry_cps
+    def _satellite_selection(self):
+        """(ids, position) for an install, or None after logging why not (none chosen, a
+        radio without GPS lacking its fixed position)."""
         import satellites
 
         ids = self._selected_satellite_ids()
         if not ids:
             self._append_log(tr("Keine Satelliten gewählt - in den Codeplug-Einstellungen unter „Satelliten“ "
                                 "auswählen und speichern."))
-            return
+            return None
         position = self._selected_satellite_position()
         if position is None and satellites.position_required(self._model):
             self._append_log(tr("Dieses Funkgerät hat kein GPS: erst unter „Satelliten“ > „Eigene Position“ die "
                                 "feste Position eintragen - ohne sie berechnet es keine Überflüge."))
+            return None
+        return ids, position
+
+    def _install_satellites(self) -> None:
+        port = self._selected_port()
+        if port is None:
             return
+        selection = self._satellite_selection()
+        if selection is None:
+            return
+        ids, position = selection
         answer = QMessageBox.question(self, tr("Satelliten installieren"), tr(
             "Die Satelliten des Funkgeräts werden durch {count} gewählte ersetzt (Bahndaten von AMSAT, "
             "Frequenzen von SatNOGS, beides wird jetzt geladen). Der Codeplug bleibt. Vorher werden die "
@@ -21561,6 +21595,22 @@ class OpenFirmwareCableWidget(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._remember_port()
+        job = self._satellite_job(port, ids, position)
+
+        def done(outcome) -> None:
+            self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."),
+                              self._satellite_lines(outcome, ids, position))
+
+        self._run(job, done, tr("Lade Bahndaten und schreibe Satelliten…"))
+
+    def _satellite_job(self, port: str, ids: list[int], position):
+        """The worker job installing `ids`: loads fresh TLEs, writes them; returns (result,
+        choices, catalog) for _satellite_lines(). Shared by the satellite button and the
+        codeplug transfer (owner: "beim Übertragen des Codeplugs immer die Satelliten TLEs
+        auch installieren")."""
+        import radiofoundry_cps
+        import satellites
+
         model, rf, backup_dir = self._model, self._firmware == "RadioFoundry", self._backup_dir
         cache_dir = _satellite_cache_dir(self._config_path)
 
@@ -21578,46 +21628,48 @@ class OpenFirmwareCableWidget(QWidget):
                                                                       backup_dir, progress, cancelled)
             return result, choices, catalog
 
-        def done(outcome) -> None:
-            result, choices, catalog = outcome
-            names = ", ".join(choice.name for choice in choices if choice.catalog_id in result.installed)
-            lines = [tr("Satelliten: {names}").format(names=names),
-                     tr("Sicherung der vorherigen Satellitendaten: {path}").format(path=result.backup)]
-            skipped = len(ids) - len(choices)
-            if skipped > 0:
-                lines.append(tr("{count} gewählte Satelliten übersprungen (Band oder Betriebsart des Funkgeräts, "
-                                "Kapazität oder keine Bahndaten).").format(count=skipped))
-            stale = sorted(((catalog.tles[c.catalog_id].age_days(), c.name) for c in choices
-                            if c.catalog_id in result.installed
-                            and catalog.tles[c.catalog_id].age_days() > satellites.TLE_STALE_DAYS), reverse=True)
-            if stale:
-                lines.append(tr("Achtung: alte Bahndaten bei AMSAT (keine neueren): {names}").format(
-                    names=", ".join(tr("{name} {days:.0f} Tage").format(name=name, days=days)
-                                    for days, name in stale)))
-            if result.clock_set is False:
-                lines.append(tr("Uhr des Funkgeräts nicht gestellt: {message} - Datum und Uhrzeit (UTC) am "
-                                "Funkgerät prüfen, sonst stimmen die Überflüge nicht.").format(
-                                    message=result.clock_error))
-            elif result.clock_set:
-                lines.append(tr("Uhr des Funkgeräts auf UTC gestellt."))
-            if any(choice.aprs_hz for choice in choices):
-                # Owner, after the research: beacons yes, but sparingly, only in a pass.
-                lines.append(tr("APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle "
-                                "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
-                                "ist der Alias des Satelliten, kein WIDE."))
-            if result.position_set:
-                lines.append(tr("Feste Position im Funkgerät gesetzt: {where}. Die Höhe ({altitude} m) einmal am "
-                                "Funkgerät unter Settings > Location > Fixed position eintragen - ohne Höhe "
-                                "berechnet es keine Überflüge.").format(
-                    where=_format_position(position.latitude, position.longitude), altitude=position.altitude_m))
-            elif result.position_set is False:
-                lines.append(tr("Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > "
-                                "Fixed position eintragen.").format(message=result.position_error))
-            elif position is not None:
-                lines.append(_position_entry_hint(self._firmware, position))
-            self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."), lines)
+        return job
 
-        self._run(job, done, tr("Lade Bahndaten und schreibe Satelliten…"))
+    def _satellite_lines(self, outcome, ids: list[int], position) -> list[str]:
+        import satellites
+
+        result, choices, catalog = outcome
+        names = ", ".join(choice.name for choice in choices if choice.catalog_id in result.installed)
+        lines = [tr("Satelliten: {names}").format(names=names),
+                 tr("Sicherung der vorherigen Satellitendaten: {path}").format(path=result.backup)]
+        skipped = len(ids) - len(choices)
+        if skipped > 0:
+            lines.append(tr("{count} gewählte Satelliten übersprungen (Band oder Betriebsart des Funkgeräts, "
+                            "Kapazität oder keine Bahndaten).").format(count=skipped))
+        stale = sorted(((catalog.tles[c.catalog_id].age_days(), c.name) for c in choices
+                        if c.catalog_id in result.installed
+                        and catalog.tles[c.catalog_id].age_days() > satellites.TLE_STALE_DAYS), reverse=True)
+        if stale:
+            lines.append(tr("Achtung: alte Bahndaten bei AMSAT (keine neueren): {names}").format(
+                names=", ".join(tr("{name} {days:.0f} Tage").format(name=name, days=days)
+                                for days, name in stale)))
+        if result.clock_set is False:
+            lines.append(tr("Uhr des Funkgeräts nicht gestellt: {message} - Datum und Uhrzeit (UTC) am "
+                            "Funkgerät prüfen, sonst stimmen die Überflüge nicht.").format(
+                                message=result.clock_error))
+        elif result.clock_set:
+            lines.append(tr("Uhr des Funkgeräts auf UTC gestellt."))
+        if any(choice.aprs_hz for choice in choices):
+            # Owner, after the research: beacons yes, but sparingly, only in a pass.
+            lines.append(tr("APRS über Satellit: Positionsbake nur während eines Überflugs und höchstens alle "
+                            "1-2 Minuten senden (PTT auf dem Satelliten-Bildschirm sendet sofort eine); der Pfad "
+                            "ist der Alias des Satelliten, kein WIDE."))
+        if result.position_set:
+            lines.append(tr("Feste Position im Funkgerät gesetzt: {where}. Die Höhe ({altitude} m) einmal am "
+                            "Funkgerät unter Settings > Location > Fixed position eintragen - ohne Höhe "
+                            "berechnet es keine Überflüge.").format(
+                where=_format_position(position.latitude, position.longitude), altitude=position.altitude_m))
+        elif result.position_set is False:
+            lines.append(tr("Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > "
+                            "Fixed position eintragen.").format(message=result.position_error))
+        elif position is not None:
+            lines.append(_position_entry_hint(self._firmware, position))
+        return lines
 
     def _offer_aprs_frequency(self, port: str, radio_hz: int, codeplug_hz: int) -> None:
         """Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät, wenn nicht

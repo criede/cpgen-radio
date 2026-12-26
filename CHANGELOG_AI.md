@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Transfer codeplug" also installs the chosen satellites with fresh orbital data (TLEs).
 - DOK and Distrikt map selection: a click no longer jumps back to the start zoom.
 - The map selection named the radio "unknown" for radios without scan lists, which also
   lost their roaming limits; in the global zones it now says that no single radio applies.
