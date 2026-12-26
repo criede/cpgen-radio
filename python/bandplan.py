@@ -55,6 +55,9 @@ _FIELDS = ("band_edges", "call", "dv_call", "aprs", "repeater_shifts")
 CALL_WIDE_BAND = True
 CALL_MODE_PREFIX = f"FM{'W' if CALL_WIDE_BAND else 'N'} "
 CALL_LABELS = {band: f"{CALL_MODE_PREFIX}CALL {band.upper()}" for band in ("2m", "70cm")}
+# Radios with compact_names (VR-N76: FM only, 10 characters): no blanks, 70 cm as "70"
+# (owner: "FMWCALL70 ist am besten"), no frequency digits.
+COMPACT_CALL_LABELS = {"2m": f"{CALL_MODE_PREFIX.strip()}CALL2M", "70cm": f"{CALL_MODE_PREFIX.strip()}CALL70"}
 APRS_LABELS = {"2m": "APRS 2M", "70cm": "APRS 70CM"}
 # The IARU Region 1 digital-voice calling frequency is one channel for every digital mode
 # (owner: "gibt es eine simplex c4fm anruffrequenz? ... dito Dmr?"): one channel per mode

@@ -5117,10 +5117,11 @@ def _build_call_aprs_channels(
     channels = []
     compact = getattr(model, "compact_names", False)
     for label, band, frequency, wide_band, mode in plan:
-        if compact and mode == "FM":
-            # VR-N76: FM only and 10 characters - the mode prefix said nothing and cut the
-            # name ("FMW CAL500"); it stays "CALL 2M500".
-            label = label.removeprefix(bandplan_module.CALL_MODE_PREFIX)
+        suffix = frequency_suffix
+        if compact and label == bandplan_module.CALL_LABELS.get(band):
+            # VR-N76: 10 characters - "FMW CALL 2M" with its frequency digits was cut to
+            # "FMW CAL500" (bandplan.COMPACT_CALL_LABELS).
+            label, suffix = bandplan_module.COMPACT_CALL_LABELS[band], False
         if device_bands and band not in device_bands:
             continue
         if mode not in model.modes or (modes and mode not in modes):
@@ -5132,7 +5133,7 @@ def _build_call_aprs_channels(
             callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={mode},
             color_code=DV_CALL_DMR_COLOR_CODE if dmr else None,
         )
-        name = _simplex_channel_name(label, band, frequency, model, frequency_suffix)
+        name = _simplex_channel_name(label, band, frequency, model, suffix)
         channels.append(GeneratedChannel(
             name=name, repeater=repeater, mode=mode, wide_band=wide_band,
             contact=DV_CALL_DMR_CONTACT if dmr else None, timeslot=DV_CALL_DMR_TIMESLOT if dmr else None,

@@ -206,6 +206,7 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             scans.append({"id": f"scan{i}", "name": row["Scan List Name"],
                           "channels": [member_id(name) for name in row["Scan Channel Member"].split("|") if name]})
     scan_ids = {scan["name"]: scan["id"] for scan in scans}
+    talkgroup_numbers = {name: number for number, name in codeplug.resolved_talkgroups}
     default_number, default_name = codeplug.resolved_default_talkgroup or (
         DEFAULT_CONTACT_TALKGROUP_ID, f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}")
     for row in rows:
@@ -219,8 +220,17 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             "admit": "Always",
         }
         if digital:
-            number = int(row["Contact/Talk Group TG/DMR ID"]) if anytone else default_number
-            name = row[contact_column] if anytone else default_name
+            # OpenGD77's row names its contact only: its number from the contact list. Before,
+            # every OpenGD77/RadioFoundry channel got the default talkgroup here, the DMR
+            # calling channel's 99 and business radio contacts included (owner: "die dmr call
+            # frequenzen stehen hier auf TG8 senden").
+            if anytone:
+                number, name = int(row["Contact/Talk Group TG/DMR ID"]), row[contact_column]
+            else:
+                name = row["Contact"] if row["Contact"] not in ("", "None") else default_name
+                number = talkgroup_numbers.get(name, default_number if name == default_name else None)
+                if number is None:
+                    raise ValueError(f"qdmr: channel {row['Channel Name']!r} names unknown contact {name!r}")
             channel.update({"colorCode": int(row["RX Color Code" if anytone else "Colour Code"]),
                             "timeSlot": "TS" + row["Slot" if anytone else "Timeslot"],
                             "contact": contact(number, name, anytone and row["Contact/Talk Group Call Type"] == "Private Call"),

@@ -10753,3 +10753,13 @@ entry that says so instead (see #11).
      `bandplan.CALL_MODE_PREFIX` follows `CALL_WIDE_BAND`, so the name can't disagree with
      the bandwidth. A radio with `compact_names` (VR-N76: FM only, 10 characters) drops the
      prefix: it said nothing there and cut the name to "FMW CAL500".
+
+672. **qdmr YAML takes an OpenGD77 row's contact from its "Contact" name; the VR-N76's FM
+     calling channels are "FMWCALL2M"/"FMWCALL70" (owner: "die dmr call frequenzen stehen
+     hier auf TG8 senden. das ist falsch", "FMWCALL70 ist am besten").** `qdmr.py` gave
+     every OpenGD77/RadioFoundry channel the default talkgroup, because the OpenGD77 table
+     has no contact number column; it now looks the row's contact name up in
+     `resolved_talkgroups` (empty or "None", the C4FM stand-in, is the default) and refuses
+     an unknown name instead of guessing a number. This also fixes business radio contacts.
+     Overrides #671 for `compact_names`: the radio keeps the mode prefix without blanks and
+     drops the frequency digits (`bandplan.COMPACT_CALL_LABELS`).
