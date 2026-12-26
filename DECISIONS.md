@@ -10453,3 +10453,19 @@ entry that says so instead (see #11).
      (<http://www.aprs.org/aprs11/SSIDs.txt>, 2012-02-06) instead of descriptions of our
      own; -5 was wrongly "other mobile use" (the source: other networks such as D-Star and
      smartphone apps).
+
+643. Manual channels can decide their zones themselves (owner: "eine eigenschaft, die aus
+     dem kanal einen call-frequenz macht ... Ausserdem zonen auswählbar machen ..., denen
+     die Frequenz hart zugeordnet werden kann"). `call_frequency: true` makes the channel
+     one of the calling channels (codeplug._build_manual_call_channels(), appended to the
+     band plan's): every zone with calls, the CALL/APRS zone, protected from cuts, no
+     country zone - it is left out of the country pool (ManualChannels.get_country()), so
+     it also needs no configured country. `zones: [geo:<name>, dok:<DOK>, distrikt:<name>]`
+     pins it: cpgen._pin_manual_channels() adds the pool's own repeater object to the
+     zones' extra members (the same path as Radio Horizon coverage, so a country dropped
+     for capacity keeps it), and generate_zones(pinned_repeaters=...) protects its channels
+     in every cut - the geo cut, the sort-by-distance slice and the DOK/Distrikt cut. The
+     protection holds in every zone the channel is in, not only the pinned ones; one set
+     instead of one per zone kept the plumbing small. A pinned channel outside the
+     codeplug's countries is reported and not pinned: generate_zones() never creates an
+     out-of-scope channel.

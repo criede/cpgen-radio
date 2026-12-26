@@ -862,6 +862,16 @@ all manual channels" (tab "Zones (global)") also collects them in a zone `!MANUE
 of their own. Not for a
 repeater whose data is wrong - correct it at the source.
 
+Two options in the channel's dialog decide its zones instead of its location:
+
+- **Calling frequency**: the channel is treated like the band plan's calling channels - it
+  goes into every GEO, DOK and Distrikt zone that gets calling channels and into the
+  CALL/APRS zone, at the end of the zone, and a full zone is never cut there. It goes into
+  no country zone. For a frequency needed everywhere, such as a club frequency.
+- **Pinned zones**: check the GEO, DOK and Distrikt zones of the current configuration the
+  channel always belongs to, wherever it lies; cutting a full zone never removes it there.
+  The channel must lie in one of the codeplug's countries.
+
 **Talkgroups** (tab "Talkgroups") - automatically you get:
 
 - 8 (Regional) and 9 (Local), always pinned;

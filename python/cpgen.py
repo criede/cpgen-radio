@@ -2179,6 +2179,14 @@ def build_codeplug_channels(
     elif zone_progress is not None:
         zone_progress(ZoneProgress("zones", codeplug=label, status="done"))
 
+    pinned_repeaters = _pin_manual_channels(
+        manual_channels_config,
+        [repeater for _country, country_reps in country_repeaters for repeater in country_reps],
+        {"geo": geo_zone_extra_repeaters, "dok": dok_zone_extra_repeaters,
+         "distrikt": dok_distrikt_zone_extra_repeaters},
+        label,
+    )
+
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
     # repeaters are kept anyway - separate from country_repeaters since it must never be
     # popped/dropped again itself (its own non-geo-zone repeaters are already gone; popping
@@ -2199,7 +2207,7 @@ def build_codeplug_channels(
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
                 dok_zone_extra_repeaters=dok_zone_extra_repeaters,
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
-                zone_ranking=zone_ranking,
+                zone_ranking=zone_ranking, pinned_repeaters=pinned_repeaters,
                 no_country_zone_countries=[country for country, _ in geo_only_repeaters],
                 **{key: value for key, value in codeplug.zone_filters.items() if key != "exclude_repeaters"}
             )
@@ -2310,6 +2318,32 @@ def build_codeplug_channels(
     return sum(len(country_reps) for _, country_reps in country_repeaters) + sum(
         len(geo_reps) for _, geo_reps in geo_only_repeaters
     )
+
+
+def _pin_manual_channels(
+    config: manual_channels.ManualChannelsConfig, pool: list, targets: dict[str, dict[str, list]], label: str,
+) -> list:
+    """Adds each manual channel pinned to zones (ManualChannelSpec.zones) to those zones'
+    extra members and returns the pinned repeaters (generate_zones() never cuts them,
+    DECISIONS #643). Uses the pool's own object - the extra members must be in the
+    repeaters passed to generate_zones(); a channel outside the codeplug's countries (or
+    excluded) has none and is reported instead."""
+    pinned: list = []
+    for spec in config.channels:
+        refs = [ref for ref in map(manual_channels.parse_zone_ref, spec.zones) if ref is not None]
+        if spec.call_frequency or not refs:
+            continue
+        match = repeaters._find_match(pool, spec.to_repeater())
+        if match is None:
+            print(f"[{label}] manual channel {spec.callsign!r}: not among the codeplug's repeaters "
+                  f"(country {spec.country!r} not configured, or excluded) - not pinned to its zones.")
+            continue
+        for kind, key in refs:
+            bucket = targets[kind].setdefault(key, [])
+            if all(member is not match for member in bucket):
+                bucket.append(match)
+        pinned.append(match)
+    return pinned
 
 
 class AssemblyFailed(RuntimeError):

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Manual channels: new option "Calling frequency" (the channel is placed like the band plan's calling channels, not by its location) and checkboxes to pin a channel to GEO, DOK and Distrikt zones of the current configuration; a cut never removes a pinned channel.
 - Background progress: the time left now appears even while you work in the GUI (only
   running time counts, across the restarts each map or generation causes); the tooltip
   explains what came precomputed and what is computed again, and why. Radio properties:

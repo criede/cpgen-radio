@@ -3610,4 +3610,12 @@ _CATALOG_EN: dict[str, str] = {
     "Relais aus weiteren eingeschalteten Quellen ({sources}) - die Liste kennt sie nicht.": "Repeaters from further enabled sources ({sources}) - the list does not know them.",
     "{custom} von {sets} Parametersätzen weichen von den Standardwerten ab (Antennenhöhe, Leistung, Mindestqualität): Für sie gilt die Liste nicht, jede OV-Zelle wird ganz gerechnet - das dauert am längsten.": "{custom} of {sets} parameter sets differ from the defaults (antenna height, power, minimum quality): the list does not apply to them, every OV cell is computed in full - this takes longest.",
     "kein anderes Gerät": "no other radio",
+    "Anruffrequenz": "Calling frequency",
+    "Behandelt den Kanal wie die Anruffrequenzen des Bandplans: er kommt in jede GEO-, DOK- und Distrikt-Zone mit Anruffrequenzen und in die CALL/APRS-Zone, steht am Zonenende und wird beim Kürzen einer vollen Zone nie gestrichen. Er wird nicht nach seinem Ort einer Zone zugeteilt und kommt in keine Länderzone.\n\nNutzen, wenn die Frequenz nicht nach dem Ort zugeteilt werden soll - z.B. eine Vereins- oder Treffpunkt-Frequenz, die überall gebraucht wird.": "Treats the channel like the band plan's calling frequencies: it goes into every GEO, DOK and Distrikt zone with calling frequencies and into the CALL/APRS zone, sits at the end of the zone and is never removed when a full zone is cut. It is not assigned to a zone by its location and goes into no country zone.\n\nUse it when the frequency should not be assigned by location - e.g. a club or meeting frequency needed everywhere.",
+    "Fest zugeordnete Zonen": "Pinned zones",
+    "Der Kanal gehört immer zu den angehakten Zonen, egal wo er liegt; beim Kürzen einer vollen Zone wird er dort nie gestrichen. Er muss in einem Land des Codeplugs liegen. Die Liste zeigt die GEO-, DOK- und Distrikt-Zonen der aktuellen Konfiguration.": "The channel always belongs to the checked zones, wherever it is; when a full zone is cut it is never removed there. It must lie in one of the codeplug's countries. The list shows the GEO, DOK and Distrikt zones of the current configuration.",
+    "Keine GEO-, DOK- oder Distrikt-Zonen konfiguriert.": "No GEO, DOK or Distrikt zones configured.",
+    "DOK: {name}": "DOK: {name}",
+    "Distrikt: {name}": "Distrikt: {name}",
+    "GEO: {name}": "GEO: {name}",
 }

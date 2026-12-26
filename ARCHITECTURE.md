@@ -69,6 +69,8 @@ cpgen-config.yaml
       |                 list once per country under <cache_dir>/merged_repeaters and reuses
       |                 it while every source cache is fresh and unchanged (mtimes,
       |                 settings, code); each codeplug's manual channels go on top after;
+      |                 (a call_frequency manual channel joins the calling channels instead,
+      |                 a pinned one its zones' extra members - DECISIONS #643);
       |                 cpgen.main() also keeps one list per country for the whole run
       v
   cpgen.build_codeplug_channels()

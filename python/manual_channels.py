@@ -49,6 +49,15 @@ class ManualChannelSpec:
     latitude: float | None = None
     longitude: float | None = None
     notes: str = ""
+    # Owner: "eine eigenschaft, die aus dem kanal einen call-frequenz macht" - placed like the
+    # band plan's calling channels (every geo/DOK/Distrikt zone with calls, the CALL/APRS
+    # zone, never cut), not by its location; such a channel is no repeater of the country
+    # pool (ManualChannels.get_country() leaves it out) - DECISIONS #643.
+    call_frequency: bool = False
+    # Zones this channel always belongs to, whatever its location: "geo:<name>",
+    # "dok:<DOK>", "distrikt:<name>" (ZONE_REF_KINDS). cpgen.build_codeplug_channels() adds
+    # it to their extra members; a zone cut never removes it there.
+    zones: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ManualChannelSpec":
@@ -97,6 +106,8 @@ class ManualChannelSpec:
             latitude=_optional_float("latitude"),
             longitude=_optional_float("longitude"),
             notes=str(data.get("notes") or ""),
+            call_frequency=bool(data.get("call_frequency", False)),
+            zones=[str(ref).strip() for ref in (data.get("zones") or []) if str(ref).strip()],
         )
 
     def to_repeater(self):
@@ -154,5 +165,20 @@ class ManualChannels:
         return [
             spec.to_repeater()
             for spec in self.config.channels
-            if repeaters_module.normalize_country(spec.country) == wanted
+            if repeaters_module.normalize_country(spec.country) == wanted and not spec.call_frequency
         ]
+
+
+# The zone kinds a manual channel can be pinned to (ManualChannelSpec.zones).
+ZONE_REF_KINDS = ("geo", "dok", "distrikt")
+
+
+def zone_ref(kind: str, key: str) -> str:
+    return f"{kind}:{key}"
+
+
+def parse_zone_ref(ref: str) -> tuple[str, str] | None:
+    kind, separator, key = str(ref).partition(":")
+    if not separator or kind not in ZONE_REF_KINDS or not key.strip():
+        return None
+    return kind, key.strip()

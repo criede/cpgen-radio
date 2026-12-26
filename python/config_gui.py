@@ -177,6 +177,7 @@ from config import (
 # plain-dict mechanism, not Qt's Linguist .ts/.qm system). The module itself is also
 # imported (not just tr) for MainWindow's own "Sprache" menu and main()'s own startup call.
 import i18n
+import manual_channels
 from i18n import tr
 from map_style import (
     REPEATER_MODE_COLORS, REPEATER_MODE_FALLBACK_COLOR, REPEATER_NETWORK_COLORS,
@@ -6137,9 +6138,12 @@ class ManualChannelDialog(QDialog):
     changes (both are still plain independent fields once unchecked) - manual_channels.py
     itself has no separate simplex flag, tx==rx is all "simplex" ever means to it."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, zone_choices: Sequence[tuple[str, str]] = ()):
+        """`zone_choices`: (ref, label) of the zones of the current config the channel can be
+        pinned to (MainWindow.manual_channel_zone_choices())."""
         super().__init__(parent)
         self.setWindowTitle(tr("Manueller Kanal"))
+        self._zone_choices = list(zone_choices)
 
         self.callsign_edit = QLineEdit()
         self.callsign_edit.setPlaceholderText(tr("z.B. DB0XX oder DB0XX-S"))
@@ -6197,6 +6201,40 @@ class ManualChannelDialog(QDialog):
         self.notes_edit = QLineEdit()
         self.notes_edit.setPlaceholderText(tr("optional"))
 
+        self.call_frequency_check = QCheckBox(tr("Anruffrequenz"))
+        self.call_frequency_check.setToolTip(tr(
+            "Behandelt den Kanal wie die Anruffrequenzen des Bandplans: er kommt in jede GEO-, "
+            "DOK- und Distrikt-Zone mit Anruffrequenzen und in die CALL/APRS-Zone, steht am "
+            "Zonenende und wird beim Kürzen einer vollen Zone nie gestrichen. Er wird nicht "
+            "nach seinem Ort einer Zone zugeteilt und kommt in keine Länderzone.\n\n"
+            "Nutzen, wenn die Frequenz nicht nach dem Ort zugeteilt werden soll - z.B. eine "
+            "Vereins- oder Treffpunkt-Frequenz, die überall gebraucht wird."
+        ))
+        self.call_frequency_check.toggled.connect(self._on_call_frequency_toggled)
+        self.zones_box = QGroupBox(tr("Fest zugeordnete Zonen"))
+        self.zones_box.setToolTip(tr(
+            "Der Kanal gehört immer zu den angehakten Zonen, egal wo er liegt; beim Kürzen "
+            "einer vollen Zone wird er dort nie gestrichen. Er muss in einem Land des Codeplugs "
+            "liegen. Die Liste zeigt die GEO-, DOK- und Distrikt-Zonen der aktuellen "
+            "Konfiguration."
+        ))
+        self._zone_checks: dict[str, QCheckBox] = {}
+        zones_layout = QVBoxLayout()
+        for ref, label in self._zone_choices:
+            check = QCheckBox(label)
+            self._zone_checks[ref] = check
+            zones_layout.addWidget(check)
+        if not self._zone_choices:
+            zones_layout.addWidget(_wrapped_label(tr("Keine GEO-, DOK- oder Distrikt-Zonen konfiguriert.")))
+        zones_layout.addStretch(1)
+        zones_inner = QWidget()
+        zones_inner.setLayout(zones_layout)
+        zones_scroll = QScrollArea()
+        zones_scroll.setWidgetResizable(True)
+        zones_scroll.setWidget(zones_inner)
+        zones_scroll.setMinimumHeight(110)
+        QVBoxLayout(self.zones_box).addWidget(zones_scroll)
+
         form = QFormLayout()
         form.addRow(tr("Rufzeichen/Kurzbezeichnung:"), self.callsign_edit)
         form.addRow(tr("Land:"), self.country_combo)
@@ -6214,6 +6252,7 @@ class ManualChannelDialog(QDialog):
         form.addRow(tr("Breitengrad:"), self.latitude_edit)
         form.addRow(tr("Längengrad:"), self.longitude_edit)
         form.addRow(tr("Notizen:"), self.notes_edit)
+        form.addRow(self.call_frequency_check)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -6221,10 +6260,15 @@ class ManualChannelDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
+        layout.addWidget(self.zones_box, 1)
         layout.addWidget(buttons)
-        self.resize(420, 600)
+        self.resize(420, 760)
 
         self._on_mode_changed(self.mode_combo.currentText())
+
+    def _on_call_frequency_toggled(self, checked: bool) -> None:
+        # A calling frequency already goes into every zone with calls (DECISIONS #643).
+        self.zones_box.setEnabled(not checked)
 
     def _on_simplex_toggled(self, checked: bool) -> None:
         self.tx_spin.setEnabled(not checked)
@@ -6304,6 +6348,12 @@ class ManualChannelDialog(QDialog):
         notes = self.notes_edit.text().strip()
         if notes:
             data["notes"] = notes
+        if self.call_frequency_check.isChecked():
+            data["call_frequency"] = True
+        else:
+            zones = [ref for ref, check in self._zone_checks.items() if check.isChecked()]
+            if zones:
+                data["zones"] = zones
         return data
 
     def load(self, entry: dict[str, Any]) -> None:
@@ -6333,6 +6383,30 @@ class ManualChannelDialog(QDialog):
         longitude = entry.get("longitude")
         self.longitude_edit.setText("" if longitude is None else str(longitude))
         self.notes_edit.setText(str(entry.get("notes", "")))
+        self.call_frequency_check.setChecked(bool(entry.get("call_frequency")))
+        for ref in entry.get("zones") or []:
+            check = self._zone_checks.get(str(ref))
+            if check is not None:
+                check.setChecked(True)
+
+
+def _manual_channel_zone_choices(zones_entries: Sequence[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(ref, label) of every GEO, DOK and Distrikt zone in `zones_entries` (the global and
+    every codeplug's "zones:" values), once each, for the manual channel's zone checkboxes."""
+    ov_names = _cached_ortsverband_by_dok()
+    seen: dict[str, str] = {}
+    for zones in zones_entries:
+        for entry in zones.get("geo_zones") or []:
+            name = str(entry.get("name", "")) if isinstance(entry, dict) else ""
+            if name:
+                seen.setdefault(manual_channels.zone_ref("geo", name), tr("GEO: {name}").format(name=name))
+        for dok in zones.get("dok_zones") or []:
+            label = f"{dok} {ov_names.get(str(dok), '')}".strip()
+            seen.setdefault(manual_channels.zone_ref("dok", str(dok)), tr("DOK: {name}").format(name=label))
+        for distrikt in zones.get("dok_distrikt_zones") or []:
+            seen.setdefault(manual_channels.zone_ref("distrikt", str(distrikt)),
+                            tr("Distrikt: {name}").format(name=distrikt))
+    return sorted(seen.items(), key=lambda item: item[1].casefold())
 
 
 class ManualChannelsEditor(QWidget):
@@ -6349,9 +6423,10 @@ class ManualChannelsEditor(QWidget):
         super().__init__(parent)
         self._entries: list[dict[str, Any]] = []
 
-        self.table = QTableWidget(0, 6, self)
+        self.table = QTableWidget(0, 7, self)
         self.table.setHorizontalHeaderLabels(
-            [tr("Rufzeichen"), tr("Land"), tr("RX (MHz)"), tr("TX (MHz)"), tr("Modus"), tr("Netzwerk")]
+            [tr("Rufzeichen"), tr("Land"), tr("RX (MHz)"), tr("TX (MHz)"), tr("Modus"), tr("Netzwerk"),
+             tr("Zonen")]
         )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -6389,9 +6464,26 @@ class ManualChannelsEditor(QWidget):
         self.table.setItem(row, 3, QTableWidgetItem(str(entry.get("tx_frequency", ""))))
         self.table.setItem(row, 4, QTableWidgetItem(str(entry.get("mode", ""))))
         self.table.setItem(row, 5, QTableWidgetItem(str(entry.get("network", ""))))
+        zones_text = (tr("Anruffrequenz") if entry.get("call_frequency")
+                      else ", ".join(str(ref).partition(":")[2] for ref in entry.get("zones") or []))
+        self.table.setItem(row, 6, QTableWidgetItem(zones_text))
+
+    def _dialog(self, entry: dict[str, Any] | None = None) -> "ManualChannelDialog":
+        """The dialog with the config's current zones; a pinned zone no longer configured
+        stays listed, so saving the entry does not drop it unseen."""
+        provider = getattr(self.window(), "manual_channel_zone_choices", None)
+        choices: list[tuple[str, str]] = list(cast(Any, provider)()) if callable(provider) else []
+        known = {ref for ref, _label in choices}
+        for ref in (entry or {}).get("zones") or []:
+            if str(ref) not in known:
+                choices.append((str(ref), str(ref)))
+        dialog = ManualChannelDialog(self, choices)
+        if entry is not None:
+            dialog.load(entry)
+        return dialog
 
     def _add(self) -> None:
-        dialog = ManualChannelDialog(self)
+        dialog = self._dialog()
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._entries.append(dialog.to_dict())
             row = self.table.rowCount()
@@ -6403,8 +6495,7 @@ class ManualChannelsEditor(QWidget):
         row = self.table.currentRow()
         if row < 0:
             return
-        dialog = ManualChannelDialog(self)
-        dialog.load(self._entries[row])
+        dialog = self._dialog(self._entries[row])
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._entries[row] = dialog.to_dict()
             self._refresh_row(row)
@@ -28765,6 +28856,13 @@ class MainWindow(QMainWindow):
         for index, (old_entry, new_entry) in enumerate(zip(old, new)):
             if old_entry != new_entry:
                 self.codeplugs_tab.replace_entry(index, new_entry)
+
+    def manual_channel_zone_choices(self) -> list[tuple[str, str]]:
+        """The GEO/DOK/Distrikt zones of the global zones and of every codeplug's own, for
+        ManualChannelDialog's zone checkboxes."""
+        entries = [self.zones_tab.values()]
+        entries.extend(dict(entry.get("zones") or {}) for entry in self.codeplugs_tab.values())
+        return _manual_channel_zone_choices(entries)
 
     def collect(self) -> dict[str, Any]:
         """Assemble the full config dict from every tab. "countries" lives entirely under

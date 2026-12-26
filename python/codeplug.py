@@ -121,6 +121,7 @@ from typing import Any
 import germany_border
 import i18n
 import license_free
+import manual_channels as manual_channels_module
 
 # Imported for its own module-level side effect (installing the shared warnings.warn()
 # formatting/level-filtering overrides - see its own docstring), not for any name used here -
@@ -1371,6 +1372,7 @@ class Codeplug:
         global_dok_distrikt_zone_contents: dict[str, str] | None = None,
         cut_full_zones_by: str = CUT_BY_COVERAGE,
         zone_ranking: ZoneRanking | None = None,
+        pinned_repeaters: Sequence[Repeater] = (),
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -1607,6 +1609,9 @@ class Codeplug:
         without one, by distance), "distance" the farthest, as before (a single-point geo zone
         then still refuses without sort_by_distance, a DOK/Distrikt zone is cut from its OV
         site). Every cut is reported as a GeoZoneAdjustment (DECISIONS #596).
+
+        `pinned_repeaters`: manual channels pinned to zones (ManualChannelSpec.zones, already
+        in the extra members above) - no zone cut ever drops them (DECISIONS #643).
         """
         if cut_full_zones_by not in CUT_FULL_ZONES_BY_OPTIONS:
             raise CodeplugError(
@@ -1656,6 +1661,7 @@ class Codeplug:
         channels.extend(ov_channel_list)
 
         call_channels = _build_call_aprs_channels(plan.call_plan(), model, frequency_suffix=True)
+        call_channels.extend(_build_manual_call_channels(self.manual_channels, bands, modes, name_builder, model, plan))
         aprs_channels = _build_call_aprs_channels(plan.aprs_plan(), model)
         if plan.missing():
             warnings.warn(
@@ -1670,6 +1676,8 @@ class Codeplug:
 
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
+        pinned_ids = {id(repeater) for repeater in pinned_repeaters}
+        pinned_channel_ids = frozenset(id(channel) for channel in channels if id(channel.repeater) in pinned_ids)
 
         # See generate_zones()'s own "scan_zone_names" docstring: Hytera and AnyTone both
         # use this opt-in, per-zone scan-list selection (their only mechanism now - see
@@ -1696,6 +1704,7 @@ class Codeplug:
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
                 scan_zone_names=effective_scan_zone_names, cept_frequencies_data=cept_frequencies_data,
                 cut_full_zones_by=cut_full_zones_by, zone_ranking=zone_ranking,
+                protected_channel_ids=pinned_channel_ids,
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
@@ -1783,7 +1792,8 @@ class Codeplug:
             gps_roaming_distrikte=frozenset(gps_roaming_distrikt_zones or ()),
             scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
-        protected_ids = frozenset(ov_channel_ids) | {id(channel) for channel in call_channels}
+        protected_ids = (frozenset(ov_channel_ids) | {id(channel) for channel in call_channels}
+                         | pinned_channel_ids)
         for area_zones, cells_by_id, anchors_by_id, kind in (
             (dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id, "dok"),
             (dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id,
@@ -4044,7 +4054,9 @@ def _build_geo_zones(
     cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
     cut_full_zones_by: str = CUT_BY_DISTANCE,
     zone_ranking: ZoneRanking | None = None,
+    protected_channel_ids: Collection[int] = (),
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
+    """`protected_channel_ids`: channels of pinned manual channels (generate_zones()), never cut."""
     if not geo_zone_entries:
         return [], [], {}, {}, set()
     roaming_zone_name_set = frozenset(roaming_zone_names or ())
@@ -4188,7 +4200,7 @@ def _build_geo_zones(
             if cut_full_zones_by == CUT_BY_COVERAGE and limit and total > limit:
                 before = zone_channels
                 zone_channels, dropped, method = _cut_to_fit(
-                    zone_channels, max(0, limit - len(call_channels)), (),
+                    zone_channels, max(0, limit - len(call_channels)), protected_channel_ids,
                     lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
                     cut_full_zones_by, zone_ranking, sub_spec.points,
                 )
@@ -4205,12 +4217,14 @@ def _build_geo_zones(
                     if total > model.max_channels_per_zone:
                         if sub_spec.sort_by_distance:
                             keep = max(0, model.max_channels_per_zone - len(call_channels))
-                            geo_zone_dropped_repeater_ids.update(
-                                id(c.repeater) for c in zone_channels[keep:]
-                            )
-                            dropped_by_piece.setdefault(sub_spec.name, []).extend(
-                                c.name for c in zone_channels[keep:])
-                            zone_channels = zone_channels[:keep]
+                            # Pinned channels stay; the farthest of the others go.
+                            pinned_count = sum(id(c) in protected_channel_ids for c in zone_channels)
+                            others = [c for c in zone_channels if id(c) not in protected_channel_ids]
+                            cut = others[max(0, keep - pinned_count):]
+                            cut_ids = {id(c) for c in cut}
+                            geo_zone_dropped_repeater_ids.update(id(c.repeater) for c in cut)
+                            dropped_by_piece.setdefault(sub_spec.name, []).extend(c.name for c in cut)
+                            zone_channels = [c for c in zone_channels if id(c) not in cut_ids]
                         else:
                             raise GeoZoneCapacityError(
                                 f"Geo-zone {sub_spec.name!r} has {total} channels, the device allows "
@@ -5026,6 +5040,21 @@ def _build_call_aprs_channels(
         name = _simplex_channel_name(label, band, frequency, model, frequency_suffix)
         channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=wide_band))
     return channels
+
+
+def _build_manual_call_channels(
+    entries: Sequence[Any], bands: list[str] | None, modes: list[str] | None, name_builder, model,
+    plan: "bandplan_module.Bandplan",
+) -> list[GeneratedChannel]:
+    """The manual channels marked call_frequency (ManualChannelSpec, DECISIONS #643) - added
+    to the band plan's calling channels, so every zone that gets calling channels gets them
+    too, independent of their location. The codeplug's band and mode filter applies, its
+    network and country filter does not (a calling frequency belongs to no network)."""
+    specs = manual_channels_module.ManualChannelsConfig.from_list(list(entries or [])).channels
+    candidates = [spec.to_repeater() for spec in specs if spec.call_frequency]
+    if not candidates:
+        return []
+    return _build_channels(_filter_repeaters(candidates, None, bands, modes, None), modes, name_builder, model, plan)
 
 
 def _build_call_aprs_zone(

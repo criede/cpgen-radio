@@ -910,6 +910,17 @@ manuellen Kanäle generieren“ (Tab „Zonen (global)“) sammelt sie zusätzli
 Zone `!MANUELLE KANALE`.
 Nicht für ein Relais mit falschen Daten - das in der Quelle korrigieren.
 
+Zwei Optionen im Dialog des Kanals bestimmen seine Zonen statt seines Orts:
+
+- **Anruffrequenz**: Der Kanal wird wie die Anruffrequenzen des Bandplans behandelt - er
+  kommt in jede GEO-, DOK- und Distrikt-Zone mit Anruffrequenzen und in die CALL/APRS-Zone,
+  ans Zonenende, und wird beim Kürzen einer vollen Zone nie gestrichen. In keine
+  Länderzone. Für eine Frequenz, die überall gebraucht wird, etwa eine Vereinsfrequenz.
+- **Fest zugeordnete Zonen**: Die GEO-, DOK- und Distrikt-Zonen der aktuellen
+  Konfiguration anhaken, zu denen der Kanal immer gehört, egal wo er liegt; beim Kürzen
+  einer vollen Zone wird er dort nie gestrichen. Der Kanal muss in einem Land des Codeplugs
+  liegen.
+
 **Talkgroups** (Tab „Talkgroups“) - automatisch bekommt man:
 
 - 8 (Regional) und 9 (Local), immer angepinnt;
