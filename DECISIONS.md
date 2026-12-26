@@ -10504,3 +10504,6 @@ entry that says so instead (see #11).
      instead (sources it is not built from, new or changed ones); the progress and final
      lines count verdicts from the list and computed ones, and the end gives
      `unshipped_summary()` per source - the same text the codeplug pass logs.
+     Each cell also gets one line (owner: "Angabe wie viele Relais in der OV-Zone und wie
+     viele neu berechnet"): repeaters inside, candidates outside, from the list, from the
+     cache, computed anew (`ZoneRepeaterResult.computed_count`), reaching the zone.

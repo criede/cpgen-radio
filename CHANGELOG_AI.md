@@ -11,7 +11,8 @@ before the tag is pushed, not after.
 ## Unreleased
 
 - Background log of all DOKs: says that each cell takes the shipped list's verdicts and
-  computes only the repeaters it does not know, and counts both.
+  computes only the repeaters it does not know, and counts both; per OV zone one line with
+  its repeaters and how many were computed anew.
 - Radio Horizon settings (global and per codeplug) warn when the values differ from the
   defaults: no precomputed DOK data exists for them, so the calculation is much slower.
 - Manual channels can be C4FM (a channel only on radios with C4FM, e.g. RadioFoundry).

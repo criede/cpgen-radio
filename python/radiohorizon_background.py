@@ -765,6 +765,7 @@ def _run_all_doks_pass(
         "changed since the list was built. A cell is checked as long as at least one of its "
         "candidates is not in the list.")
     shipped_total = 0
+    computed_total = 0
     unshipped: list[Any] = []
     elevations = copernicus_dem.CopernicusDem(cpgen_config.copernicus_dem_config())
     quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
@@ -787,13 +788,20 @@ def _run_all_doks_pass(
             continue
         mark_units({unit})
         shipped_total += result.shipped_verdict_count
+        computed_total += result.computed_count
         unshipped.extend(result.unshipped_repeaters)
+        # Owner: per OV zone how many repeaters it has and how many were computed anew.
+        cached = max(0, result.outside_candidate_count - result.shipped_verdict_count - result.computed_count)
+        log(f"All DOKs: {unit[0]}: {result.inside_count} repeaters inside, "
+            f"{result.outside_candidate_count} candidates outside - {result.shipped_verdict_count} "
+            f"from the shipped list, {cached} from the cache, {result.computed_count} computed anew; "
+            f"{result.accepted_outside_count} outside reach the zone.")
         if due():
             log(f"All DOKs: {position}/{len(pending)} OV cell(s) checked; repeater verdicts so far "
-                f"{shipped_total} from the shipped list, {len(unshipped)} computed.")
+                f"{shipped_total} from the shipped list, {computed_total} computed anew.")
     report(state="running", message=label, zone="", zones_done=len(pending), zones_total=len(pending))
     log(f"All DOKs: {len(pending)} OV cell(s) checked; repeater verdicts {shipped_total} from the "
-        f"shipped list, {len(unshipped)} computed.")
+        f"shipped list, {computed_total} computed anew.")
     summary = radiohorizon_zones.unshipped_summary(unshipped)
     if summary is not None:
         log(f"All DOKs: {i18n.render(summary, translate=i18n.english)}")

@@ -374,6 +374,9 @@ class ZoneRepeaterResult:
     # Outside candidates the shipped list (for this zone's cells) does not know - computed
     # here once, then cached (unshipped_summary()).
     unshipped_repeaters: tuple[Any, ...] = ()
+    # Outside candidates whose reachability this call computed (not cached, not shipped) -
+    # owner: the All-DOK log names per OV zone how many were computed anew.
+    computed_count: int = 0
 
 
 def _not_in_shipped_list(
@@ -3458,6 +3461,7 @@ def select_repeaters_for_zone(
         shipped_verdict_count=shipped_count,
         shipped_as_of=shipped_as_of,
         unshipped_repeaters=unshipped,
+        computed_count=len(unknown_outside),
     )
     plan_cache.flush()  # also covers runs without the Rust prewarm (which flushes earlier)
     if not shipped_count:
@@ -3565,4 +3569,5 @@ def select_repeaters_for_zone_parts(
         unshipped_repeaters=tuple({
             _repeater_key(r): r for result in results for r in result.unshipped_repeaters
         }.values()),
+        computed_count=sum(result.computed_count for result in results),
     )
