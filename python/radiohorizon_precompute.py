@@ -166,7 +166,9 @@ def run_rust_jobs_managed(
         cancel_event=cancel_event,
     )
     if not can_import_every_result:
-        radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
+        paths = {radiohorizon_zones.job_cache_path(cache_dir, job) for job in protocol_jobs}
+        radiohorizon_zones.refresh_shared_repeater_caches(
+            cache_dir, progress or print, None if None in paths else {p for p in paths if p is not None})
     return succeeded
 
 

@@ -1667,13 +1667,17 @@ def _repeater_path_loss_cache(
 
 def refresh_shared_repeater_caches(
     cache_dir: Path, report: Callable[[str], None] = print,
+    paths: set[Path] | None = None,
 ) -> None:
-    """Rust writes bypass Python objects; refresh those already loaded in this cache root."""
+    """Rust writes bypass Python objects; refresh those already loaded in this cache root -
+    only `paths` (job_cache_path() of the jobs Rust just ran) when given. Refreshing every
+    loaded cache after each zone's run re-read all of them (659 files, 45 s per zone in the
+    owner's background run) although Rust had touched only that zone's candidates."""
     directory = (Path(cache_dir) / "radiohorizon-path-loss").resolve()
     with _shared_repeater_caches_lock:
         caches = [
             cache for path, cache in _shared_repeater_caches.items()
-            if path.parent.resolve() == directory
+            if (path in paths if paths is not None else path.parent.resolve() == directory)
         ]
     progress_due = _time_gated()
     for index, cache in enumerate(caches):
@@ -1694,16 +1698,9 @@ def import_streamed_path_loss_event(
     kind = event.get("event")
     if kind not in {"result", "failed_cell"}:
         return False
-    ground_height_mm = job.get("repeater_ground_height_mm")
-    if ground_height_mm is None:
+    path = job_cache_path(cache_dir, job)
+    if path is None:
         return False
-    digest = _repeater_cache_key(
-        str(job["repeater_h3_cell"]), int(ground_height_mm),
-        float(job["frequency_mhz"]),
-        radiohorizon.meters_to_mm(float(job["repeater_height_m"])),
-        radiohorizon.meters_to_mm(float(job["radio_height_m"])),
-    )
-    path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
     with _shared_repeater_caches_lock:
         cache = _shared_repeater_caches.get(path)
     if cache is None:
@@ -1714,6 +1711,21 @@ def import_streamed_path_loss_event(
     else:
         cache.import_persisted_failure(cell_id, float(event["failed_at"]))
     return True
+
+
+def job_cache_path(cache_dir: Path, job: dict[str, Any]) -> Path | None:
+    """The cache file a Rust prewarm job writes (the key _repeater_path_loss_cache() uses);
+    None for a job without the repeater's ground height, whose key Rust works out itself."""
+    ground_height_mm = job.get("repeater_ground_height_mm")
+    if ground_height_mm is None:
+        return None
+    digest = _repeater_cache_key(
+        str(job["repeater_h3_cell"]), int(ground_height_mm),
+        float(job["frequency_mhz"]),
+        radiohorizon.meters_to_mm(float(job["repeater_height_m"])),
+        radiohorizon.meters_to_mm(float(job["radio_height_m"])),
+    )
+    return Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
 
 
 def flush_shared_repeater_caches() -> None:

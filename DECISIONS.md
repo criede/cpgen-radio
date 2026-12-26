@@ -10668,3 +10668,11 @@ entry that says so instead (see #11).
      `resume_poll()`) brings back a watch from `dual_b`, a codeplug channel number found
      in the current zone first; in a live test on the RT3S it came back with another
      channel than before, so cpgen does not count on it.
+
+664. After a Rust prewarm request whose per-link results Python does not import, only the
+     cache files of that request's jobs are read again (`job_cache_path()`,
+     `refresh_shared_repeater_caches(paths=...)`), not every path-loss cache the process
+     has loaded. A background run re-read all 659 loaded caches after each zone, about
+     45 s per zone, although every link was cached and Rust had touched only that zone's
+     candidates. A job without the ground height still refreshes every cache: its key is
+     then Rust's own.
