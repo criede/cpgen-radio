@@ -920,6 +920,15 @@ def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> li
     return radioid_client.get_dmr_ids(callsign)
 
 
+def _resolve_own_nxdn_id(radioid_client: "radioid.Radioid", callsign: str) -> int | None:
+    """The operator's NXDN ID from radioid.net (the smallest if several), None for an SWL
+    profile or a callsign without one."""
+    if is_swl_callsign(callsign):
+        return None
+    ids = radioid_client.get_nxdn_ids(callsign)
+    return ids[0] if ids else None
+
+
 def default_brandmeister_aprs_talkgroup(callsign: str, repeaters) -> int | None:
     """BrandMeister's APRS gateway of the callsign's country: the private call MCC + "999"
     (262999 Germany, 234999 UK - <https://wiki.brandmeister.network/index.php/APRS>). The
@@ -2473,6 +2482,8 @@ def assemble_codeplug(
     print(f"[{label}] Resolving DMR IDs and manual contacts …")
     radioid_client = radioid.Radioid(ctx.radioid_config)
     codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
+    if "NXDN" in getattr(model, "modes", ()):
+        codeplug.nxdn_id = _resolve_own_nxdn_id(radioid_client, codeplug.callsign)
     codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
     _add_service_contacts(codeplug, model)
 

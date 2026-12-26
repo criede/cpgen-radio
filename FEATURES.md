@@ -66,8 +66,12 @@ codeplug first, then "Open File" with the YAML, check and write.
   NXDN every RAN received, RAN 1 sent. The NXDN rate is 4800 bit/s, not the editor's 9600:
   MMDVM hotspots and repeaters (WPSD, Pi-Star) and the NXDN reflector network run NXDN at
   4800 bit/s only. The talk target is talk group 1. Change them in the radio's channel
-  editor where a repeater uses others. The NXDN unit ID is the radio's DMR ID where it
-  fits (up to 65519), else 1; set the NXDN ID from radioid.net on the radio.
+  editor where a repeater uses others. The NXDN unit ID is the callsign's NXDN ID from
+  radioid.net (its NXDN database, separate from the DMR one; the smallest if there are
+  several). Without one the radio sends unit ID 1 and the generation warns: hotspots,
+  repeaters and the reflector network then show no callsign, and one that admits only
+  registered IDs ignores the radio. Request an NXDN ID at radioid.net and generate again.
+  The DMR ID is no fallback: a 7-digit one does not fit the 16-bit NXDN unit ID.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
 - No CSV files: [RadioFoundry](https://radiofoundry.org)'s own CSV columns are not documented and its import removes

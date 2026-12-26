@@ -91,6 +91,16 @@ KIND_NAMES = {"C4FM": "YSF", "P25": "P25", "NXDN": "NXDN"}
 # The kind's parameter block in the YAML where cpgen differs from a new channel's defaults
 # (radiofoundry_image.KIND_TAGS writes the same into the tag).
 KIND_SETTINGS = {"NXDN": {"rate9600": False}}
+# NXDN unit IDs are 1-65519 (nxdn-codeplug.md 1); 1 when the operator has none.
+NXDN_UNIT_ID_MAX = 65519
+NXDN_UNIT_ID_FALLBACK = 1
+NXDN_ID_MISSING = (
+    "No NXDN ID is registered for {callsign} at radioid.net, so the NXDN channels send unit "
+    "ID 1. Without an NXDN ID of your own, hotspots, repeaters and the NXDN reflector network "
+    "show no callsign for you, and one that admits only registered or its own IDs ignores you. "
+    "The NXDN ID is separate from the DMR ID (4 to 5 digits): request one in your account at "
+    "https://radioid.net, then generate the codeplug again."
+)
 
 # qdmr-yaml.html 3.6: APRS configuration name and comment lengths.
 APRS_NAME_MAX_LENGTH = 8
@@ -288,7 +298,21 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str,
              for channel in codeplug.channels if channel.mode in KIND_NAMES]
     aprs = {"via": aprs_via, "dmr_destination": codeplug.aprs_network_talkgroups.get(APRS_DMR_NETWORK)}
     return {"zones": zones, "sites": sites, "kinds": kinds, "ysf_callsign": ysf_callsign(callsign),
-            "aprs": aprs}
+            "nxdn_unit_id": nxdn_unit_id(codeplug, kinds, callsign), "aprs": aprs}
+
+
+def nxdn_unit_id(codeplug: Codeplug, kinds: list[dict], callsign: str) -> int | None:
+    """The NXDN radio-wide unit ID to write: the operator's NXDN ID, or 1 with a warning when
+    radioid.net has none. None (the radio keeps its own) without NXDN channels or for an SWL
+    profile, which never transmits. The DMR ID is no fallback: a 7-digit one doesn't fit the
+    16-bit NXDN unit ID, and the radio would send 1 anyway (nxdn-codeplug.md 1)."""
+    if is_swl_callsign(callsign) or not any(entry["mode"] == "NXDN" for entry in kinds):
+        return None
+    nxdn_id = getattr(codeplug, "nxdn_id", None)
+    if nxdn_id is not None and 1 <= nxdn_id <= NXDN_UNIT_ID_MAX:
+        return nxdn_id
+    warnings.warn(NXDN_ID_MISSING.format(callsign=callsign))
+    return NXDN_UNIT_ID_FALLBACK
 
 
 def plan_kinds(plan: dict | None) -> dict[str, tuple[str, bool]] | None:
@@ -317,8 +341,13 @@ def _add_mode_blocks(document: dict, plan: dict) -> None:
                 channel["radioFoundry"] = {"mode": mode, "transmit": transmit}
                 if mode in KIND_SETTINGS:
                     channel["radioFoundry"]["settings"] = dict(KIND_SETTINGS[mode])
+    settings = {}
     if plan["ysf_callsign"]:
-        document["radioFoundry"] = {"modeSettings": {"YSF": {"callsign": plan["ysf_callsign"]}}}
+        settings["YSF"] = {"callsign": plan["ysf_callsign"]}
+    if plan.get("nxdn_unit_id"):
+        settings["NXDN"] = {"unitId": plan["nxdn_unit_id"]}
+    if settings:
+        document["radioFoundry"] = {"modeSettings": settings}
 
 
 def _drop_aprs_configuration(document: dict) -> None:

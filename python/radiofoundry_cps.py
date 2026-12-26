@@ -1204,7 +1204,7 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
 
     def encode(base: bytearray) -> bytearray:
         image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), kinds,
-                               str((plan or {}).get("ysf_callsign") or ""))
+                               str((plan or {}).get("ysf_callsign") or ""), (plan or {}).get("nxdn_unit_id"))
         if boot_melody:
             start, end = OPENGD77_CUSTOM_DATA
             image[start:end] = opengd77_set_custom_block(base[start:end], OPENGD77_MELODY_BLOCK, boot_melody)

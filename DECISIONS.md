@@ -10832,3 +10832,19 @@ entry that says so instead (see #11).
      (`radiofoundry_image.NXDN_RATE_4800`, nxdn-codeplug.md 2) and the YAML block carries
      `settings: {rate9600: false}` (`radiofoundry.KIND_SETTINGS`); RAN and squelch stay
      the editor's defaults.
+
+677. **The NXDN unit ID comes from radioid.net's NXDN database; without one it is 1, with a
+     warning (owner, 2026-12-26: "ermittle die nxdn ID eines rufzeichens wie die DMR id.
+     wenn keine vorhanden, nimm 1 und gib eine warnung aus").** NXDN IDs are their own
+     16-bit numbers (MMDVMHost `NXDNControl.cpp` reads the source as `unsigned short
+     srcId` and looks the callsign up by it), so a 7-digit DMR ID is no fallback;
+     RadioFoundry itself would send 1 for it (nxdn-codeplug.md 1). radioid.net answers
+     `/api/nxdn/user/?callsign=` like its DMR user API, the ID in `radio_id`
+     (`radioid.Radioid.get_nxdn_ids()`, cached per callsign). cpgen asks only for a radio
+     with NXDN in `modes` (`cpgen._resolve_own_nxdn_id()`, `Codeplug.nxdn_id`, the
+     smallest of several) and writes it only with NXDN channels: the YAML's
+     `modeSettings: {NXDN: {unitId}}` and kind 4's radio-wide record (key 0x0A04, the
+     unit ID over its front, later bytes kept) in cpgen's transfer. An SWL profile
+     writes none. Missing: unit ID 1 and a warning that names the effects (no callsign on
+     hotspots, repeaters and reflectors; ignored where only registered IDs are admitted)
+     and how to get one (request it at radioid.net, then generate again).

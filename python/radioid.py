@@ -27,6 +27,9 @@ from source_cache import is_cache_fresh, read_response, write_atomic
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
+# The NXDN ID database: its own numbers (16 bits, MMDVMHost NXDNControl.cpp `unsigned short
+# srcId`), not the DMR ID; same query and record shape, the ID in "radio_id".
+NXDN_USER_API_URL = "https://radioid.net/api/nxdn/user/"
 RATE_LIMIT_COOLDOWN_SECONDS = 2 * 60 * 60
 
 # Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
@@ -123,6 +126,15 @@ class Radioid:
             self._cache_path(f"user_{callsign}"), {"callsign": callsign}, force_refresh, USER_API_URL
         )
         return sorted({int(record["id"]) for record in records if record.get("id") is not None})
+
+    def get_nxdn_ids(self, callsign: str, force_refresh: bool = False) -> list[int]:
+        """Every NXDN ID radioid.net has registered to `callsign`, sorted ascending; empty if
+        none."""
+        records = self._get(
+            self._cache_path(f"nxdn_user_{callsign}"), {"callsign": callsign}, force_refresh, NXDN_USER_API_URL
+        )
+        return sorted({int(record.get("radio_id") or record["id"]) for record in records
+                       if record.get("radio_id") is not None or record.get("id") is not None})
 
     def get_user_by_id(self, dmr_id: int, force_refresh: bool = False) -> dict[str, Any] | None:
         """Return the exact radioid.net user record for one DMR ID, if registered."""

@@ -64,6 +64,8 @@ KIND_YSF = 103
 NXDN_RATE_4800 = 0x04
 KIND_TAGS = {"YSF": (KIND_YSF, bytes(3)), "P25": (2, bytes(5)), "NXDN": (4, bytes([NXDN_RATE_4800, 0, 0]))}
 KV_YSF_RECORD = 0x0A00 + KIND_YSF
+# nxdn-codeplug.md 1: kind 4's radio-wide record, the 16-bit unit ID at its front.
+KV_NXDN_RECORD = 0x0A00 + 4
 TAG_NO_SYSTEM = 0xFF
 TAG_TX = 0x01
 
@@ -238,16 +240,25 @@ def _ysf_record(old: bytes | None, callsign: str) -> bytes | None:
     return callsign.encode("ascii")[:10].ljust(10, b"\0") + rest
 
 
-def _set_settings_area(image: bytearray, tags: dict[int, bytes], ysf_callsign: str) -> None:
+def _nxdn_record(old: bytes | None, unit_id: int) -> bytes:
+    """Kind 4's radio-wide record with `unit_id` over its front, the bytes past it kept."""
+    return unit_id.to_bytes(2, "little") + (old[2:] if old else b"")
+
+
+def _set_settings_area(image: bytearray, tags: dict[int, bytes], ysf_callsign: str,
+                       nxdn_unit_id: int | None = None) -> None:
     entries = read_settings_area(image)
     if entries is None:
         raise RadioFoundryImageError("the radio's codeplug settings area is of a newer version - cpgen does not "
                                      "write it (update cpgen)")
     low, high = KV_CHANNEL_TAGS
-    old_ysf = next((value for key, value in entries if key == KV_YSF_RECORD), None)
-    kept = [(key, value) for key, value in entries if not low <= key <= high and key != KV_YSF_RECORD]
-    record = _ysf_record(old_ysf, ysf_callsign)
+    old = dict(entries)
+    replaced = {KV_YSF_RECORD} | ({KV_NXDN_RECORD} if nxdn_unit_id is not None else set())
+    kept = [(key, value) for key, value in entries if not low <= key <= high and key not in replaced]
+    record = _ysf_record(old.get(KV_YSF_RECORD), ysf_callsign)
     new = kept + sorted(tags.items()) + ([(KV_YSF_RECORD, record)] if record is not None else [])
+    if nxdn_unit_id is not None:
+        new.append((KV_NXDN_RECORD, _nxdn_record(old.get(KV_NXDN_RECORD), nxdn_unit_id)))
     if new != entries:
         write_settings_area(image, new)
 
@@ -287,13 +298,14 @@ def _aprs_symbol(icon: str) -> tuple[int, int] | None:
 
 def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0,
            roaming_sites: Collection[str] = (), kinds: Mapping[str, tuple[str, bool]] | None = None,
-           ysf_callsign: str = "") -> bytearray:
+           ysf_callsign: str = "", nxdn_unit_id: int | None = None) -> bytearray:
     """`base` (the radio's image as read) with cpgen's records from the qdmr `document`.
     `aprs_frequency_hz`: the band plan's APRS frequency for the APRS record (0 = none, the
     radio keeps its own region). RadioFoundry only (radiofoundry.transfer_plan()):
     `roaming_sites` are the channel names that get the Roaming flag (0x26 bit 0); `kinds`, the
     channels of a kind by name (value: KIND_TAGS key, may transmit), also means the settings
-    area is written: their tags, no other channel tag, and the YSF callsign."""
+    area is written: their tags, no other channel tag, the YSF callsign and, unless None,
+    the NXDN unit ID."""
     image = bytearray(base)
     if len(image) < IMAGE_SIZE:
         image.extend(b"\xff" * (IMAGE_SIZE - len(image)))
@@ -439,7 +451,7 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
     # LUCZ (7.3.10): each zone and All Channels stay on the channel they were on, by name.
     put_last_used(image, last_used(base))
     if kinds is not None:
-        _set_settings_area(image, tags, ysf_callsign)
+        _set_settings_area(image, tags, ysf_callsign, nxdn_unit_id)
     return image
 
 

@@ -1092,6 +1092,9 @@ class Codeplug:
     # Every DMR ID radioid.net's user database has for `callsign` - populated by cpgen.py
     # via radioid.Radioid.get_dmr_ids(), same lifecycle as channels/zones below.
     available_dmr_ids: list[int] = field(default_factory=list)
+    # The operator's NXDN ID (radioid.net's NXDN database, the smallest if several), None if
+    # none is registered - filled by cpgen.py only for a radio with NXDN.
+    nxdn_id: int | None = None
     # Raw "contacts:" config entries to add as Private Call contacts (e.g. AnyTone's
     # DMRTalkGroups.CSV): each is either a plain callsign string (resolved against
     # radioid.net) or a {"dmr_id": ..., "name": ...} / {"callsign": ..., "name": ...} dict

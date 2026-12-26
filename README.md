@@ -139,7 +139,7 @@ your zones - also from outside the area's border.
 | License-free channels | PMR446, Freenet, LPD433 channel plans (shipped) |
 | Business radio and marine channels | Germany: VVnömL (Bundesnetzagentur, April 2025) and the marine VHF channel plan (shipped) |
 | Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
-| DMR IDs and names of contacts, your own DMR ID | radioid.net |
+| DMR IDs and names of contacts, your own DMR and NXDN ID | radioid.net |
 | Coordinates of place names in geo-zones | geoapi.world |
 | Terrain for the reachability calculation | Copernicus DEM GLO-30 elevation model (ESA/Copernicus, ~30 m grid), via AWS Open Data |
 
@@ -1125,7 +1125,7 @@ Shipped with cpgen, no download:
 
 | Source | Covers | Role |
 | --- | --- | --- |
-| radioid.net | DMR repeaters worldwide; DMR IDs and names of contacts, your own DMR ID | Creates channels. |
+| radioid.net | DMR repeaters worldwide; DMR IDs and names of contacts, your own DMR and NXDN ID | Creates channels. |
 | BrandMeister | DMR repeaters worldwide; static talkgroups, Last Heard | Creates channels. |
 | ÖVSV (repeater.oevsv.at, CC BY 4.0) | Austria | Creates channels; ranks first for frequencies, tones and status there. |
 | USKA (uska.ch) | Switzerland | As ÖVSV. |

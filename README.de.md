@@ -147,7 +147,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Jedermannfunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433 (mitgeliefert) |
 | Betriebsfunk- und Seefunk-Kanäle | Deutschland: VVnömL (Bundesnetzagentur, April 2025) und der Seefunk-Kanalplan UKW (mitgeliefert) |
 | Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
-| DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
+| DMR-IDs und Namen der Kontakte, eigene DMR- und NXDN-ID | radioid.net |
 | Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
 | Gelände für die Erreichbarkeitsberechnung | Höhenmodell Copernicus DEM GLO-30 (ESA/Copernicus, ~30-m-Raster), über AWS Open Data |
 
@@ -1190,7 +1190,7 @@ Mit cpgen mitgeliefert, ohne Download:
 
 | Quelle | Deckt ab | Rolle |
 | --- | --- | --- |
-| radioid.net | DMR-Relais weltweit; DMR-IDs und Namen der Kontakte, eigene DMR-ID | Erzeugt Kanäle. |
+| radioid.net | DMR-Relais weltweit; DMR-IDs und Namen der Kontakte, eigene DMR- und NXDN-ID | Erzeugt Kanäle. |
 | BrandMeister | DMR-Relais weltweit; statische Talkgroups, Last Heard | Erzeugt Kanäle. |
 | ÖVSV (repeater.oevsv.at, CC BY 4.0) | Österreich | Erzeugt Kanäle; hat dort Vorrang bei Frequenzen, Tönen und Status. |
 | USKA (uska.ch) | Schweiz | Wie ÖVSV. |
