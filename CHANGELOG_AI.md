@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry transfer: the radio is put back on the zone, channel or VFO and the dual watch it had before, found by name in the new codeplug. A dual watch across two zones can't be set over the cable: the selected channel is set, the report names the pair.
 - RadioFoundry transfer: the roaming/APRS step and the radio settings backup no longer fail
   with "radio did not select zone … within 3 s" while the radio sends on its own (APRS
   beacon, ARS); the zone request is repeated until the radio takes it.

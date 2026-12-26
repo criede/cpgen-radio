@@ -428,6 +428,45 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
     return image
 
 
+ZONE_LAYOUT = 0x806F  # 0x00-0x04: 80 channels per zone, else the old 16-channel layout
+
+
+def _stored_name(raw: bytes | bytearray) -> str:
+    return bytes(raw).split(b"\xff")[0].split(b"\0")[0].decode("latin-1").rstrip()
+
+
+def _channel_in_use(image: bytes | bytearray, number: int) -> bool:
+    if not 1 <= number <= MAX_CHANNELS:
+        return False
+    bitmap, record = channel_address(number)
+    bit = (number - 1) % CHANNELS_PER_BANK
+    return bool(image[bitmap + bit // 8] >> (bit % 8) & 1) and image[record] not in (0x00, 0xFF)
+
+
+def zone_names(image: bytes | bytearray) -> list[tuple[str, list[str]]] | None:
+    """(zone name, its members' channel names) in the radio's zone order, as RadioFoundry
+    counts them (core/codeplug/codeplug.c): a zone index counts the slots whose bitmap bit is
+    set and whose name is not blank (index_zones()), a position the members that are in use
+    (codeplug_zone()). The radio's zone_index and zone_pos name these. None for the old
+    16-channel layout."""
+    if image[ZONE_LAYOUT] > 0x04:
+        return None
+    zones = []
+    for slot in range(MAX_ZONES):
+        record = ZONE_DATA + slot * ZONE_RECORD
+        if not image[ZONE_BITMAP + slot // 8] >> (slot % 8) & 1 or image[record] in (0x00, 0xFF):
+            continue
+        members = []
+        for index in range(MAX_ZONE_CHANNELS):
+            number = int.from_bytes(image[record + 16 + 2 * index:record + 18 + 2 * index], "little")
+            if number == 0:
+                break
+            if _channel_in_use(image, number):
+                members.append(_stored_name(image[channel_address(number)[1]:channel_address(number)[1] + 16]))
+        zones.append((_stored_name(image[record:record + 16]), members))
+    return zones
+
+
 def changed_sectors(image: bytes | bytearray, base: bytes | bytearray,
                     areas: tuple[tuple[int, int], ...] = REGIONS) -> list[tuple[int, int, int]]:
     """(sector, start, end) for every sector part of `areas` whose bytes differ from `base`."""

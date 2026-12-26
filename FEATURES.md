@@ -123,6 +123,12 @@ away and came back.
   channel you are on). `radiofoundry-transfer.json` next to the YAML holds the plan. After an
   editor import, switch roaming on per zone on the radio (Tools > Roaming). The same step
   sets "Send APRS via" (and its DMR destination) where the radio differs.
+- Channel and dual watch (RadioFoundry): before the transfer cpgen notes the zone and channel
+  or VFO the radio is on and the dual watch pair, by name. After the transfer it finds them
+  in the new codeplug and sets them again: a pair of two channels in one zone, or VFO A and
+  B, with the same pane selected. A dual watch of two zones, or of a VFO and a channel, can't
+  be set over the cable (the debug link has no command for it); cpgen then sets the selected
+  channel and names the pair to start again on the radio. The transfer report says which.
 - Radio settings in the backup (RadioFoundry): a transfer and a restore change settings the
   radio keeps outside the codeplug image (roaming per zone, APRS region, frequency, send-via,
   DMR destination). So every backup, the one before a transfer too, first reads them over

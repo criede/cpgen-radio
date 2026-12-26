@@ -10655,3 +10655,16 @@ entry that says so instead (see #11).
      GUI transfer failed its roaming and APRS step and the settings backup with "radio
      did not select zone 13 within 3 s" (one request, 3 s). The error now names the
      radio's state.
+
+663. A RadioFoundry transfer puts the radio back on the channel and dual watch it had, by
+     name (`radio_position()`, `named_position()`, `restore_position()`): the new codeplug
+     moves zones and positions, and after the channel bank write the radio is on All
+     Channels. The debug link sets a dual watch only as two positions of the current zone
+     (op 20 3) or VFO A and B (op 20 8), and selects a pane (op 20 7), all in
+     `debuglink_view_radio.c`; the UI's own pair (`UI_SET_DUAL_B`, settings `dual_b` and
+     `dual_state`) has no setter on the cable. So for a pair across zones, or a VFO and a
+     channel, cpgen sets only the selected channel and the report names the pair
+     (`DualWatchNotSet`). The firmware's own power-on resume (`ui_dual.c`,
+     `resume_poll()`) brings back a watch from `dual_b`, a codeplug channel number found
+     in the current zone first; in a live test on the RT3S it came back with another
+     channel than before, so cpgen does not count on it.

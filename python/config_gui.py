@@ -21610,6 +21610,8 @@ class OpenFirmwareCableWidget(QWidget):
                 count = sum(1 for zone in (plan or {}).get("zones") or [] if zone.get("roaming"))
                 lines.append(tr("Roaming: {count} Roaming-Zonen, {switched} Zonen umgeschaltet.").format(
                     count=count, switched=result.roaming_switched))
+            if rf:
+                lines.append(_radio_position_line(result.position, result.position_error))
             if satellite_outcome is not None and selection is not None:
                 lines.extend(self._satellite_lines(satellite_outcome, *selection))
             elif satellite_error is not None:
@@ -22423,6 +22425,32 @@ def _wrong_radio_text(radio: str, model: str) -> str:
               "Darum wurde nichts gelesen oder geschrieben. Abhilfe: in den Codeplug-Einstellungen das Modell "
               "des angeschlossenen Funkgeräts wählen (z. B. „GD77“) und neu erzeugen - oder das Funkgerät "
               "anschließen, für das der Codeplug gedacht ist.").format(radio=radio, model=model)
+
+
+def _radio_position_line(position: dict | None, error: str | None) -> str:
+    """The transfer report's line on the channel and dual watch set again
+    (radiofoundry_cps.named_position(); owner: the state before the transfer comes back)."""
+
+    def ref_text(ref: dict) -> str:
+        if "vfo" in ref:
+            return tr("VFO {letter}").format(letter="B" if ref["vfo"] else "A")
+        return f"{ref['zone']} / {ref['channel']}"
+
+    import radiofoundry_cps
+
+    dual = position.get("dual") if position is not None else None
+    if position is not None and dual is not None and error == radiofoundry_cps.DUAL_NOT_SET:
+        return tr("Kanal wie vor der Übertragung eingestellt: {where}. Dual Watch über zwei Zonen (oder VFO und "
+                  "Kanal) kann cpgen über das Kabel nicht einschalten - am Funkgerät wieder starten: {a} und {b}, "
+                  "gewählt {sel}.").format(where=ref_text(position["selected"]), a=ref_text(dual[0]),
+                                           b=ref_text(dual[1]), sel=dual[2].upper())
+    if position is None or error:
+        return tr("Zone und Kanal von vorher nicht wieder eingestellt: {message} - bitte am Funkgerät wählen.").format(
+            message=error or "-")
+    if dual is None:
+        return tr("Wie vor der Übertragung eingestellt: {where}.").format(where=ref_text(position["selected"]))
+    return tr("Wie vor der Übertragung eingestellt: Dual Watch {a} und {b}, gewählt {sel}.").format(
+        a=ref_text(dual[0]), b=ref_text(dual[1]), sel=dual[2].upper())
 
 
 def _storage_not_ours_text(region: str) -> str:

@@ -3645,4 +3645,9 @@ _CATALOG_EN: dict[str, str] = {
     "Die Radiohorizont-Vorberechnung ist fertig; jetzt erzeugt der Hintergrund einen Codeplug nach dem anderen ({name}), damit Anzeige und Generierung sie fertig vorfinden. Eine Generierung von Hand hält das an.": "The Radio Horizon precomputation is done; the background now generates one codeplug after another ({name}), so the viewer and generation find them ready. A manual generation stops it.",
     "Hintergrund fertig": "Background done",
     "Hintergrund fertig: Alle Zonen der geladenen Konfiguration sind berechnet und alle Codeplugs auf dem Stand der gespeicherten Konfiguration. Nach dem Speichern einer Änderung startet die Hintergrundberechnung von selbst wieder.": "Background done: every zone of the loaded configuration is computed and every codeplug matches the saved configuration. After saving a change the background computation starts again by itself.",
+    "VFO {letter}": "VFO {letter}",
+    "Zone und Kanal von vorher nicht wieder eingestellt: {message} - bitte am Funkgerät wählen.": "Zone and channel from before not set again: {message} - please choose them on the radio.",
+    "Wie vor der Übertragung eingestellt: {where}.": "Set as before the transfer: {where}.",
+    "Wie vor der Übertragung eingestellt: Dual Watch {a} und {b}, gewählt {sel}.": "Set as before the transfer: dual watch {a} and {b}, {sel} selected.",
+    "Kanal wie vor der Übertragung eingestellt: {where}. Dual Watch über zwei Zonen (oder VFO und Kanal) kann cpgen über das Kabel nicht einschalten - am Funkgerät wieder starten: {a} und {b}, gewählt {sel}.": "Channel set as before the transfer: {where}. Dual watch across two zones (or of a VFO and a channel) can't be switched on by cpgen over the cable - start it again on the radio: {a} and {b}, {sel} selected.",
 }

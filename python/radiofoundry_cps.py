@@ -119,6 +119,11 @@ APRS_VIAS = ("rf", "dmr", "both")
 APRS_REGIONS = {144_390_000: 0, 144_800_000: 1, 145_175_000: 2, 144_575_000: 3, 144_660_000: 4, 144_640_000: 5}
 APRS_REGION_CUSTOM = 6
 OP_ZONE_POS, OP_ZONE, OP_VFO, OP_ROAM = 2, 3, 4, 26
+# debuglink.md 3.12 op 20 (radio_req_scan): 3 dual watch of the current channel and zone
+# position pos, 7 select pane (0 A, 1 B), 8 dual watch of VFO A and VFO B; view 7 (features)
+# shows the pair as dual.a / dual.b ("vfo", "vfo2" or "zone:pos", "-" off) and dual.sel.
+OP_SCAN, SCAN_DUAL, SCAN_SELECT, SCAN_DUAL_VFO = 20, 3, 7, 8
+VIEW_FEATURES = 7
 ROAM_ZONE_OFF, ROAM_ZONE_ON = 0, 1
 # A radio request is refused busy within 20 ms of the last (debuglink.md 3.8): retried.
 DEBUG_BUSY_WAIT_S = 2.0
@@ -718,20 +723,125 @@ def _walk_zones(link: DebugLink, count: int, visit: Callable[[int, dict[str, str
             link.radio(OP_VFO, b"\1")
 
 
-def _select_zone(link: DebugLink, index: int) -> dict[str, str]:
-    """Selects zone `index`, asking again while the radio drops the request (ZONE_RETRY_S);
-    returns the core view showing it."""
+def _request_until(link: DebugLink, op: int, args: bytes, section: int,
+                   ready: Callable[[dict[str, str]], bool], what: str) -> dict[str, str]:
+    """Sends a radio request again each ZONE_RETRY_S until view `section` shows it took
+    effect (the radio drops retune requests while it transmits); returns that view."""
     deadline = time.monotonic() + ZONE_WAIT_S
     while True:
-        link.radio(OP_ZONE, index.to_bytes(2, "little"))
+        link.radio(op, args)
         try:
-            return link.wait_view(VIEW_CORE, lambda values: _number(values, "zone_index") == index,
-                                  f"select zone {index}", min(ZONE_RETRY_S, max(0.0, deadline - time.monotonic())))
+            return link.wait_view(section, ready, what, min(ZONE_RETRY_S, max(0.0, deadline - time.monotonic())))
         except RadioFoundryCpsError:
             if time.monotonic() >= deadline:
                 state = link.view(VIEW_CORE).get("state", "?")
-                raise RadioFoundryCpsError(f"radio did not select zone {index} within {ZONE_WAIT_S:.0f} s "
+                raise RadioFoundryCpsError(f"radio did not {what} within {ZONE_WAIT_S:.0f} s "
                                            f"(radio state {state})") from None
+
+
+def _select_zone(link: DebugLink, index: int) -> dict[str, str]:
+    """Selects zone `index`; returns the core view showing it."""
+    return _request_until(link, OP_ZONE, index.to_bytes(2, "little"), VIEW_CORE,
+                          lambda values: _number(values, "zone_index") == index, f"select zone {index}")
+
+
+# Owner: "vor dem installieren schauen welche zone und welche kanäle aktiv sind, ob dual watch
+# aktiv ist und diesen zustand nach installation des codeplugs wieder herstellen". A write of
+# channel bank 0 makes the radio select All Channels (open-firmware-cps.md 2.2) and the zone
+# walks end dual watch, so the state is read first (radio_position()), named from the old
+# image (rfimage.zone_names(), indexes change with the codeplug) and set again by name.
+def radio_position(link: DebugLink) -> dict[str, str]:
+    """The raw view values that name what the radio is on: VFO or zone and position, and the
+    dual watch pair."""
+    core, features = link.view(VIEW_CORE), link.view(VIEW_FEATURES)
+    return {key: core.get(key, "") for key in ("vfo", "vfo_index", "zone_index", "zone_pos")} | {
+        key: features.get(key, "-") for key in ("dual.a", "dual.b", "dual.sel")}
+
+
+def _named_ref(ref: str, zones: list[tuple[str, list[str]]]) -> dict | None:
+    """A view ref ("vfo", "vfo2", "zone:pos") as {"vfo": 0/1} or {"zone": name, "channel": name}."""
+    if ref in ("vfo", "vfo2"):
+        return {"vfo": 1 if ref == "vfo2" else 0}
+    zone_text, sep, pos_text = ref.partition(":")
+    if not sep or not zone_text.isdigit() or not pos_text.isdigit():
+        return None
+    zone, pos = int(zone_text), int(pos_text)
+    if zone >= len(zones) or pos >= len(zones[zone][1]):
+        return None
+    return {"zone": zones[zone][0], "channel": zones[zone][1][pos]}
+
+
+def named_position(raw: dict[str, str], image: bytes | bytearray) -> dict | None:
+    """radio_position() with names from the image the radio had then: {"selected": ref,
+    "dual": [ref A, ref B, "a"/"b"] or None}; None when it can't be named."""
+    zones = rfimage.zone_names(image)
+    if zones is None:
+        return None
+    if raw.get("dual.a", "-") != "-" and raw.get("dual.b", "-") != "-":
+        a, b = _named_ref(raw["dual.a"], zones), _named_ref(raw["dual.b"], zones)
+        if a is None or b is None:
+            return None
+        sel = "b" if raw.get("dual.sel") == "b" else "a"
+        return {"selected": b if sel == "b" else a, "dual": [a, b, sel]}
+    if raw.get("vfo") == "1":
+        return {"selected": {"vfo": 1 if raw.get("vfo_index") == "1" else 0}, "dual": None}
+    selected = _named_ref(f"{raw.get('zone_index')}:{raw.get('zone_pos')}", zones)
+    return {"selected": selected, "dual": None} if selected is not None else None
+
+
+class DualWatchNotSet(RadioFoundryCpsError):
+    """The selected channel is set again, the dual watch pair is not."""
+
+
+def _dual_settable(dual: list) -> bool:
+    a, b = dual[0], dual[1]
+    if "vfo" in a or "vfo" in b:
+        return "vfo" in a and "vfo" in b
+    return a["zone"] == b["zone"]
+
+
+def _locate(ref: dict, zones: list[tuple[str, list[str]]]) -> tuple[int, int]:
+    for index, (name, members) in enumerate(zones):
+        if name == ref["zone"]:
+            if ref["channel"] in members:
+                return index, members.index(ref["channel"])
+            raise RadioFoundryCpsError(f"channel {ref['channel']!r} is no longer in zone {ref['zone']!r}")
+    raise RadioFoundryCpsError(f"zone {ref['zone']!r} is no longer in the codeplug")
+
+
+def restore_position(link: DebugLink, position: dict, image: bytes | bytearray) -> None:
+    """Puts the radio back on named_position()'s channel or VFO and dual watch pair, located
+    by name in `image` (the codeplug now in the radio). Over the debug link a dual watch can
+    be two channels of one zone or VFO A and B (op 20 3 and 8; debuglink_view_radio.c, the
+    UI's own pair setting UI_SET_DUAL_B is not reachable): for another pair only the selected
+    channel is set, then DualWatchNotSet names the pair."""
+    zones = rfimage.zone_names(image) or []
+    selected, dual = position["selected"], position.get("dual")
+    if dual is not None and not _dual_settable(dual):
+        restore_position(link, {"selected": selected, "dual": None}, image)
+        raise DualWatchNotSet("dual watch of two zones or of a VFO and a channel can't be set over the cable")
+    if dual is not None and all("vfo" in ref for ref in dual[:2]):
+        _request_until(link, OP_SCAN, bytes([SCAN_DUAL_VFO]), VIEW_FEATURES,
+                       lambda values: values.get("dual.a") in ("vfo", "vfo2") and values.get("dual.b") in ("vfo", "vfo2"),
+                       "start dual watch of the VFOs")
+    elif "vfo" in selected:
+        _request_until(link, OP_VFO, b"\1", VIEW_CORE, lambda values: values.get("vfo") == "1", "enter the VFO")
+    else:
+        refs = dual[:2] if dual is not None else [selected]
+        places = [_locate(ref, zones) for ref in refs]
+        if link.view(VIEW_CORE).get("vfo") == "1":
+            _request_until(link, OP_VFO, b"\0", VIEW_CORE, lambda values: values.get("vfo") == "0", "leave the VFO")
+        zone, pos = places[0]
+        _select_zone(link, zone)
+        _request_until(link, OP_ZONE_POS, pos.to_bytes(2, "little"), VIEW_CORE,
+                       lambda values: _number(values, "zone_pos") == pos, f"select position {pos}")
+        if dual is not None:
+            want = (f"{zone}:{pos}", f"{zone}:{places[1][1]}")
+            _request_until(link, OP_SCAN, bytes([SCAN_DUAL]) + places[1][1].to_bytes(2, "little"), VIEW_FEATURES,
+                           lambda values: (values.get("dual.a"), values.get("dual.b")) == want, "start dual watch")
+    if dual is not None and dual[2] == "b":
+        _request_until(link, OP_SCAN, bytes([SCAN_SELECT, 1]), VIEW_FEATURES,
+                       lambda values: values.get("dual.sel") == "b", "select dual watch pane B")
 
 
 def set_zone_roaming(link: DebugLink, zones: list[dict], progress: Progress) -> int:
@@ -1022,6 +1132,10 @@ class TransferResult:
     settings_error: str | None = None
     # Whether the APRS send-via (or its DMR destination) was changed.
     aprs_via_changed: bool = False
+    # The channel or VFO and dual watch pair before the transfer (named_position()), set
+    # again after it; None when it couldn't be read. position_error: why it wasn't set again.
+    position: dict | None = None
+    position_error: str | None = None
 
 
 def _after_write(device: str, zone_count: int, plan: dict | None,
@@ -1048,8 +1162,14 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
     is written, so a broken file never reaches the radio."""
     areas = rfimage.regions(radiofoundry) + ((OPENGD77_CUSTOM_DATA,) if boot_melody else ())
     backup = backup_dir / backup_filename(radiofoundry)
+    raw_position: dict[str, str] | None = None
     if radiofoundry:
         require_own_storage(device, progress)
+        try:
+            with _open_debug_link(device, progress) as debug:
+                raw_position = radio_position(debug)
+        except (RadioFoundryCpsError, OSError):
+            raw_position = None
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
     with CpsLink(device, offset, mk22) as link:
         link.check_family()
@@ -1065,13 +1185,35 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         sectors = _write(link, image, base, progress, areas)
     if not radiofoundry:
         return TransferResult(backup, sectors)
+    position = named_position(raw_position, base) if raw_position is not None else None
     try:
         switched, radio_aprs_hz, via_changed = _after_write(device, len(document.get("zones") or []), plan,
                                                             progress)
     except (RadioFoundryCpsError, OSError) as exc:
-        return TransferResult(backup, sectors, link_error=str(exc), settings_error=settings_error)
+        return TransferResult(backup, sectors, link_error=str(exc), settings_error=settings_error,
+                              position=position, position_error=_set_position(device, position, image, progress))
     return TransferResult(backup, sectors, switched, radio_aprs_hz, settings_error=settings_error,
-                          aprs_via_changed=via_changed)
+                          aprs_via_changed=via_changed, position=position,
+                          position_error=_set_position(device, position, image, progress))
+
+
+def _set_position(device: str, position: dict | None, image: bytes | bytearray, progress: Progress) -> str | None:
+    """restore_position() over a new debug link; why not, or None."""
+    if position is None:
+        return "the radio's channel before the transfer could not be read"
+    try:
+        with _open_debug_link(device, progress) as link:
+            restore_position(link, position, image)
+    except DualWatchNotSet:
+        return DUAL_NOT_SET
+    except (RadioFoundryCpsError, OSError) as exc:
+        return str(exc)
+    return None
+
+
+# TransferResult.position_error when only the dual watch pair is missing (the GUI words it).
+DUAL_NOT_SET = "dual watch not set"
+
 
 
 @dataclass(frozen=True)
