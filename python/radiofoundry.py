@@ -119,6 +119,13 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # refuses TX outside them, so cpgen makes such a channel RX only instead of a channel
     # that silently cannot send. Empty: no board in the source yet, nothing checked.
     tx_ranges_mhz: tuple[tuple[float, float], ...] = ()
+    # What the radio reports as `board.name` (debug link view 28, debuglink.md): the
+    # `board_t .name` of boards/<board>/board.c, BOARD_T_NAME in board.mk for the AT-D578UV
+    # and its Artery build boards/d578uva (read 2026-12-26). The cable jobs refuse any other
+    # board (radiofoundry_cps.check_board()): the radio type the CPS reports is 6 for every
+    # HR_C7000 board and the MD-UV380 alike, so it can't tell a GD-88 from an RT3S. The
+    # GD-88's "GD-88 B" is its second SoC, never on the USB port. Empty: no board yet.
+    board_names: tuple[str, ...] = ()
 
     @property
     def firmware_update(self) -> str:
@@ -145,26 +152,30 @@ _TX_VU = ((136.0, 174.0), (400.0, 480.0))
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
-        RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU),
-        RadioFoundryModel("DM-1701/RT84", tx_ranges_mhz=_TX_VU),
-        RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0))),
-        RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True, tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
+                          board_names=("DM-32UV",)),
+        RadioFoundryModel("DM-1701/RT84", tx_ranges_mhz=_TX_VU, board_names=("DM-1701",)),
+        RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0)),
+                          board_names=("DM-1801 Pro",)),
+        RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True, tx_ranges_mhz=_TX_VU, board_names=("DB25-D",)),
         # "No APRS RX" on this radio, and APRS sending is not confirmed either.
         RadioFoundryModel("MD-380 UHF/MD-390/RT3", bands=("70cm",), analog_aprs=False,
-                          tx_ranges_mhz=((400.0, 480.0),)),
+                          tx_ranges_mhz=((400.0, 480.0),), board_names=("MD-380",)),
         RadioFoundryModel("MD-380 VHF/MD-390/RT3", bands=("2m",), analog_aprs=False,
-                          tx_ranges_mhz=((136.0, 174.0),)),
-        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", tx_ranges_mhz=_TX_VU),
-        RadioFoundryModel("MD-9600/RT90", tx_ranges_mhz=_TX_VU),
+                          tx_ranges_mhz=((136.0, 174.0),), board_names=("MD-380 VHF",)),
+        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", tx_ranges_mhz=_TX_VU, board_names=("MD-UV380", "MD-UV380 10W")),
+        RadioFoundryModel("MD-9600/RT90", tx_ranges_mhz=_TX_VU, board_names=("MD-9600",)),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
         # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
         RadioFoundryModel("AT-D578UV", supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0,
-                          tx_ranges_mhz=_TX_VU),
+                          tx_ranges_mhz=_TX_VU, board_names=("AT-D578UV", "AT-D578UV-AT32")),
         RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,
-                          satellite_capacity=0, tx_ranges_mhz=((902.0, 928.0),)),
+                          satellite_capacity=0, tx_ranges_mhz=((902.0, 928.0),), board_names=("RT10",)),
         # GD88_TX=1 in boards/gd88/config.mk (a GD88_TX=0 build is receive only).
-        RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT, tx_ranges_mhz=_TX_VU),
-        RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000, tx_ranges_mhz=_TX_VU),
+        RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT, tx_ranges_mhz=_TX_VU,
+                          board_names=("GD-88",)),
+        RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
+                          board_names=("Baofeng DM-36",)),
         RadioFoundryModel("AT-D878UV/878UV Plus/878UVII Plus", supports_gps=True, status=STATUS_IN_PROGRESS,
                           cps_offset=None, satellite_capacity=0),
         RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS,

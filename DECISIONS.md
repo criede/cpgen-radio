@@ -10736,3 +10736,13 @@ entry that says so instead (see #11).
      channel exists. The choice per channel is `receive_group_chooser()`, shared by AnyTone,
      OpenGD77 and CPSProgrammer, which before each computed the "BM Pinned" or none choice
      on their own.
+
+670. **RadioFoundry cable jobs check the board name (owner: "prüft der radiofoundry
+     installer ob das richtige gerät dran hängt?" - "ja").** The radio type of the CPS info
+     (6) is the same for every HR_C7000 board and the MD-UV380, so only the family check
+     (MK22 or STM32) ran, and a GD-88 took an RT3S codeplug. The radio's debug link names
+     its board (view 28 `board.name`); `RadioFoundryModel.board_names` holds the names of
+     `boards/<board>/board.c` (`BOARD_T_NAME` in `board.mk` for the AT-D578UV and its Artery
+     build), and `check_board()` refuses any other name, and a firmware that names none,
+     before anything is read or written. Checked live: the GD-88 reports "GD-88", the RT3S
+     "MD-UV380"; each was refused for the other's model.

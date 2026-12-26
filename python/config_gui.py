@@ -21511,17 +21511,23 @@ class OpenFirmwareCableWidget(QWidget):
     def _type_checked(self, port: str, job):
         """`job`, after the radio on `port` reported one of the model's radio types
         (radiofoundry_cps.check_radio_type(); owner: "vor dem installieren des codeplugs
-        prüfen, ob der richtige gerätetyp per USB verbunden ist"). A model without types
-        (RadioFoundry) keeps only the family check every cable link makes."""
+        prüfen, ob der richtige gerätetyp per USB verbunden ist"). A RadioFoundry model has
+        no radio types (6 is every HR_C7000 board and the MD-UV380 alike): its board name
+        (radiofoundry_cps.check_board()) is checked instead. A model with neither keeps only
+        the family check every cable link makes."""
         import radiofoundry_cps
 
         offset, mk22 = self._model.cps_offset, self._mk22
         types = tuple(getattr(self._model, "cps_radio_types", ()))
-        if not types:
+        boards = tuple(getattr(self._model, "board_names", ()))
+        if not types and not boards:
             return job
 
         def checked(progress, cancelled):
-            radiofoundry_cps.check_radio_type(radiofoundry_cps.radio_info(port, offset, mk22), types)
+            if boards:
+                radiofoundry_cps.check_board(port, boards, progress)
+            if types:
+                radiofoundry_cps.check_radio_type(radiofoundry_cps.radio_info(port, offset, mk22), types)
             return job(progress, cancelled)
 
         return checked
@@ -21913,6 +21919,8 @@ class OpenFirmwareCableWidget(QWidget):
                 raise RuntimeError(_storage_not_ours_text(exc.region)) from exc
             except radiofoundry_cps.WrongRadio as exc:
                 raise RuntimeError(_wrong_radio_text(exc.info.label, model_name)) from exc
+            except radiofoundry_cps.WrongBoard as exc:
+                raise RuntimeError(_wrong_radio_text(exc.board or tr("unbekannt"), model_name)) from exc
 
         worker = _BluetoothWorker(coroutine, self)
         worker.progress.connect(self._on_progress)

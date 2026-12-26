@@ -124,6 +124,7 @@ OP_ZONE_POS, OP_ZONE, OP_VFO, OP_ROAM = 2, 3, 4, 26
 # shows the pair as dual.a / dual.b ("vfo", "vfo2" or "zone:pos", "-" off) and dual.sel.
 OP_SCAN, SCAN_DUAL, SCAN_SELECT, SCAN_DUAL_VFO = 20, 3, 7, 8
 VIEW_FEATURES = 7
+VIEW_BOARD = 28  # board.name, board.bands (debuglink.md 3, view version 7)
 ROAM_ZONE_OFF, ROAM_ZONE_ON = 0, 1
 # A radio request is refused busy within 20 ms of the last (debuglink.md 3.8): retried.
 DEBUG_BUSY_WAIT_S = 2.0
@@ -167,6 +168,16 @@ class WrongRadio(RadioFoundryCpsError):
         super().__init__(f"the radio is a {info.label} (radio type {info.radio_type}), "
                          "of the other open-firmware family than the codeplug's model")
         self.info = info
+
+
+class WrongBoard(RadioFoundryCpsError):
+    """The RadioFoundry radio on the port reports another board than the codeplug's model
+    (owner: "prüft der radiofoundry installer ob das richtige gerät dran hängt?"). `board`
+    is "" when the firmware names none."""
+
+    def __init__(self, board: str):
+        super().__init__(f"the radio reports board {board or 'none'!r}, not the codeplug's model")
+        self.board = board
 
 
 class TransferCancelled(RuntimeError):
@@ -1067,6 +1078,18 @@ def check_radio_type(info: RadioInfo, radio_types: Collection[int]) -> None:
     """WrongRadio unless the radio reports one of the model's `radio_types` (empty: any)."""
     if radio_types and info.radio_type not in radio_types:
         raise WrongRadio(info)
+
+
+def check_board(device: str, board_names: Collection[str], progress: Progress) -> str:
+    """The board the RadioFoundry radio on `device` reports (view 28 `board.name`); WrongBoard
+    unless it is one of the model's `board_names`. A firmware that names no board is refused
+    too: the cable jobs write flash at the model's own addresses, so an unknown radio is never
+    written to."""
+    with _open_debug_link(device, progress) as link:
+        board = link.view(VIEW_BOARD).get("board.name", "").strip()
+    if board not in board_names:
+        raise WrongBoard(board)
+    return board
 
 
 def radio_info(device: str, offset: int, mk22: bool = False) -> RadioInfo:
