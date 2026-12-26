@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RadioFoundry YAML: C4FM channels carry the editor's YSF block (C4FM, transmit allowed) and the YSF callsign, so an import in the RadioFoundry Codeplug Editor no longer makes them receive-only DMR channels.
 - Background run with everything cached is much faster: coverage shares are cached per repeater (a cut pass with fewer repeaters computes nothing again) and the cache check reads a compact binary index. The old 2.1 GB JSON index is deleted.
 - Progress bars that count radio links are green while links are computed and blue while they only come from the cache.
 - Background codeplug generation shows its bar again, with the codeplug, the zone count and the ETA.

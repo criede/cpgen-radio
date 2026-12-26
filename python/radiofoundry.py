@@ -265,6 +265,21 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str,
     return {"zones": zones, "sites": sites, "ysf": ysf, "ysf_callsign": ysf_callsign(callsign), "aprs": aprs}
 
 
+def _add_mode_blocks(document: dict, plan: dict) -> None:
+    """The RadioFoundry editor's own YAML block (qdmr-yaml.md 3.7): a C4FM channel's kind and
+    whether it may transmit, and the YSF callsign. Without it the editor imported a C4FM
+    channel as what qdmr sees, the receive-only DMR stand-in (owner: "rxonly ist quatsch, ich
+    will senden"); the cable transfer sets the same through the channel tags. DG-IDs and
+    DN/VW are left out: the kind's defaults, as the tags carry them."""
+    tx = {entry["name"]: entry["tx"] for entry in plan["ysf"]}
+    for entry in document.get("channels", []):
+        for channel in entry.values():
+            if channel.get("name") in tx:
+                channel["radioFoundry"] = {"mode": "YSF", "transmit": tx[channel["name"]]}
+    if plan["ysf_callsign"]:
+        document["radioFoundry"] = {"modeSettings": {"YSF": {"callsign": plan["ysf_callsign"]}}}
+
+
 def _drop_aprs_configuration(document: dict) -> None:
     document.pop("positioning", None)
     for entry in document.get("channels", []):
@@ -291,12 +306,12 @@ class RadioFoundry:
         if not analog_aprs:
             _drop_aprs_configuration(document)
         _cut_aprs_texts(document)
+        plan = transfer_plan(codeplug, model.max_channels_per_zone, self.config.resolved_callsign(),
+                             self.config.resolved_aprs_via())
+        _add_mode_blocks(document, plan)
         codeplug.files = {
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),
             README_FILENAME: _notes(codeplug).encode("utf-8"),
-            TRANSFER_FILENAME: json.dumps(transfer_plan(codeplug, model.max_channels_per_zone,
-                                                        self.config.resolved_callsign(),
-                                                        self.config.resolved_aprs_via()),
-                                          ensure_ascii=False, indent=1).encode("utf-8"),
+            TRANSFER_FILENAME: json.dumps(plan, ensure_ascii=False, indent=1).encode("utf-8"),
         }
         return codeplug

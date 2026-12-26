@@ -51,9 +51,11 @@ codeplug first, then "Open File" with the YAML, check and write.
   callsign's country (262999 in Germany; the firmware's own default is the US 310999).
 - C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM (a mode
   filter without C4FM leaves them out). The open-firmware record knows FM and DMR
-  only: the YAML carries the firmware's stand-in, a receive-only DMR channel, and cpgen's own
-  transfer adds the channel tag that makes it C4FM (in the codeplug's settings area), plus
-  the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
+  only: the record is the firmware's stand-in, a receive-only DMR channel (that is the
+  `rxOnly` qdmr sees), and the channel tag makes it C4FM with transmit allowed. cpgen's own
+  transfer writes the tag into the codeplug's settings area; the YAML carries the same in
+  the RadioFoundry editor's `radioFoundry` block (`mode: YSF`, `transmit`), so an editor
+  import keeps C4FM too. Both carry the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
   repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
   geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise

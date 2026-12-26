@@ -10702,3 +10702,12 @@ entry that says so instead (see #11).
      thread too: worker threads of one process write the same zone's share file. Bars that
      count links are green while links are computed and blue while they only come from
      the cache (`generation_progress.is_computing()`, background status `computing`).
+
+667. The RadioFoundry YAML carries each C4FM channel's `radioFoundry` block (`mode: YSF`,
+     `transmit`) and the YSF callsign under the top-level block's `modeSettings`
+     (RadioFoundry `docs/spec/qdmr-yaml.md` 3.7, `_add_mode_blocks()`). Before, only the
+     cable transfer's channel tags made a channel C4FM; the editor imported the YAML's
+     receive-only DMR stand-in as it stands, a channel that never transmits. The channel
+     element stays the stand-in (`rxOnly: true`), as the spec has it, so qdmr still reads a
+     channel that never transmits. DG-IDs and DN/VW are left out: the kind's defaults, the
+     same as the tag.
