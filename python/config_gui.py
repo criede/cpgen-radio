@@ -21289,11 +21289,18 @@ class OpenFirmwareCableWidget(QWidget):
             "offizielle Werkzeug des Projekts."))
         self.firmware_btn.clicked.connect(self._open_firmware_update)
         self.firmware_btn.setVisible(bool(getattr(model, "firmware_update", "")) and not satellites_only)
+        self.claim_btn = QPushButton(tr("Speicher übergeben…"))
+        self.claim_btn.setToolTip(tr(
+            "Nur nötig, wenn das Funkgerät jedes Schreiben verweigert, weil noch Daten einer anderen Firmware "
+            "(z. B. OpenGD77) in seinem Einstellungsbereich liegen. Sichert den Bereich und die Kalibrierung, "
+            "dann löscht RadioFoundry ihn und nutzt ihn selbst."))
+        self.claim_btn.clicked.connect(self._claim_storage)
+        self.claim_btn.setVisible(manufacturer == "RadioFoundry" and not satellites_only and not firmware_only)
         self.cancel_btn = QPushButton(tr("Abbrechen"))
         self.cancel_btn.clicked.connect(self._request_cancel)
         action_row = QHBoxLayout()
         for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
-                       self.firmware_btn, self.cancel_btn):
+                       self.firmware_btn, self.claim_btn, self.cancel_btn):
             action_row.addWidget(button)
         action_row.addStretch(1)
         if satellites_only:
@@ -21407,6 +21414,8 @@ class OpenFirmwareCableWidget(QWidget):
             self._append_log(tr("Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.").format(
                 firmware=self._firmware,
                 git=info.git or "?", build=info.build or "?", kind=info.label))
+            if info.radio_type in radiofoundry_cps.MK22_RADIO_TYPES:
+                self._append_log(_wrong_radio_text(info.label, self._model.name))
             self.info_read.emit(info)
 
         self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset), done, tr("Verbinde…"))
@@ -21723,6 +21732,38 @@ class OpenFirmwareCableWidget(QWidget):
                                                                        rf),
                   self._restore_done, tr("Spiele zurück…"))
 
+    def _claim_storage(self) -> None:
+        """radiofoundry_cps.claim_storage() after a confirmation: it erases radio data (owner
+        decided the button, DECISIONS #653)."""
+        port = self._selected_port()
+        if port is None:
+            return
+        import radiofoundry_cps
+
+        answer = QMessageBox.question(self, tr("Speicher übergeben"), tr(
+            "Liegen im Einstellungsbereich des Funkgeräts noch Daten einer anderen Firmware, verweigert "
+            "RadioFoundry jedes Schreiben. cpgen liest diesen Bereich und die Kalibrierung, sichert sie nach\n"
+            "{backup_dir}\nund lässt RadioFoundry den Bereich dann löschen und selbst nutzen. Die Daten der "
+            "anderen Firmware im Bereich gehen dabei im Funkgerät verloren (die Sicherung bleibt), die "
+            "Kalibrierung bleibt. Gehört der Bereich schon RadioFoundry, geschieht nichts. Fortfahren?"
+        ).format(backup_dir=self._backup_dir))
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._remember_port()
+        backup_dir = self._backup_dir
+
+        def done(result) -> None:
+            if not result.claimed:
+                self._append_log(tr("Nichts zu tun: der Einstellungsbereich gehört schon RadioFoundry.")
+                                 if result.region_before == "ours" else _storage_not_ours_text(result.region_before))
+                return
+            self._report_done(tr("FERTIG - der Einstellungsbereich gehört jetzt RadioFoundry. Jetzt den Codeplug "
+                                 "übertragen."),
+                              [tr("Sicherung: {path}").format(path=path) for path in result.backup_files])
+
+        self._run(lambda progress, _cancelled: radiofoundry_cps.claim_storage(port, backup_dir, progress), done,
+                  tr("Sichere und übergebe den Einstellungsbereich…"))
+
     def _restore_done(self, result) -> None:
         lines = [tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors)]
         if result.settings_restored:
@@ -21749,12 +21790,15 @@ class OpenFirmwareCableWidget(QWidget):
         self._append_log(busy_text)
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(True)
+        model_name = self._model.name
 
         async def coroutine(progress, cancelled):
             try:
                 return job(progress, cancelled)
             except radiofoundry_cps.StorageNotOurs as exc:
                 raise RuntimeError(_storage_not_ours_text(exc.region)) from exc
+            except radiofoundry_cps.WrongRadio as exc:
+                raise RuntimeError(_wrong_radio_text(exc.info.label, model_name)) from exc
 
         worker = _BluetoothWorker(coroutine, self)
         worker.progress.connect(self._on_progress)
@@ -21786,7 +21830,7 @@ class OpenFirmwareCableWidget(QWidget):
     def _update_buttons(self) -> None:
         busy = self._worker is not None
         has_port = self._selected_port() is not None
-        for button in (self.check_btn, self.backup_btn, self.restore_btn, self.satellite_btn):
+        for button in (self.check_btn, self.backup_btn, self.restore_btn, self.satellite_btn, self.claim_btn):
             button.setEnabled(not busy and has_port)
         self.firmware_btn.setEnabled(not busy)
         self.transfer_btn.setEnabled(not busy and has_port and self._yaml_path.is_file())
@@ -22294,6 +22338,17 @@ def _format_position(latitude: float, longitude: float) -> str:
             f"{abs(longitude):.4f}° {tr('O') if longitude >= 0 else tr('W')}")
 
 
+def _wrong_radio_text(radio: str, model: str) -> str:
+    """An MK22 radio (GD-77, DM-1801, RD-5R) on the port of a codeplug for an STM32 model
+    (radiofoundry_cps.WrongRadio): owner's GD-77 got its MD-UV380RT/RT3S codeplug."""
+    return tr("Am Anschluss hängt ein {radio}, der Codeplug ist für {model}. Das ist ein anderes Funkgerät: "
+              "GD-77, DM-1801 und RD-5R halten den Codeplug in einem eigenen EEPROM, das cpgen noch nicht "
+              "beschreiben kann, darum wurde nichts geschrieben. Abhilfe: in den Codeplug-Einstellungen das "
+              "richtige Modell wählen (z. B. „GD77“), neu erzeugen und die CSV-Dateien mit dem OpenGD77 CPS "
+              "laden - oder das Funkgerät anschließen, für das der Codeplug gedacht ist.").format(
+                  radio=radio, model=model)
+
+
 def _storage_not_ours_text(region: str) -> str:
     """Why a RadioFoundry radio refuses every write (radiofoundry_cps.StorageNotOurs), and
     the fix. Owner's RT3S, formerly on OpenGD77: codeplug, C4FM tags and satellites all
@@ -22303,9 +22358,8 @@ def _storage_not_ours_text(region: str) -> str:
                   "(z. B. von OpenGD77 vor RadioFoundry). RadioFoundry löscht sie nicht von selbst und "
                   "verweigert darum jedes Schreiben: Codeplug, C4FM-Kanäle, Einstellungen und Satelliten "
                   "kommen nicht ins Gerät, Einstellungen gehen beim Neustart verloren. Abhilfe: den Bereich "
-                  "einmal an RadioFoundry übergeben, mit RadioFoundrys Werkzeug „tools/rfoundry_debug.py "
-                  "storage claim --out ORDNER“ (sichert erst den alten Inhalt und die Kalibrierung, dann "
-                  "löscht es den Bereich). Danach erneut übertragen.")
+                  "einmal an RadioFoundry übergeben mit „Speicher übergeben…“ (sichert erst den alten Inhalt "
+                  "und die Kalibrierung, dann löscht RadioFoundry den Bereich). Danach erneut übertragen.")
     return tr("Das Funkgerät meldet keinen nutzbaren Datenspeicher (Speicherchip nicht erkannt oder zu klein) "
               "und verweigert darum jedes Schreiben: Codeplug, C4FM-Kanäle und Satelliten kommen nicht ins "
               "Gerät. Abhilfe: Firmware aktualisieren; bleibt es so, unter Tools > Diagnostics am Funkgerät "

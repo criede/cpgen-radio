@@ -87,8 +87,15 @@ away and came back.
   firmware's data where RadioFoundry keeps its settings. RadioFoundry then refuses every
   write - codeplug, C4FM channels, satellites - and forgets its settings at each restart.
   cpgen asks the radio first and stops with that explanation instead of a protocol error.
-  The fix is RadioFoundry's own `tools/rfoundry_debug.py storage claim --out FOLDER`, which
-  saves the old data and the calibration before it erases the area; cpgen does not erase it.
+  The fix is "Speicher übergeben…" (RadioFoundry only): it reads the area and the
+  calibration twice, saves them as `radiofoundry-storage-*.bin` in the backup folder, and
+  then RadioFoundry erases the area and uses it. It acts only when the area really holds
+  another firmware's data. RadioFoundry's own `tools/rfoundry_debug.py storage claim` does
+  the same.
+- The GD-77, DM-1801 and RD-5R have no cable transfer yet. cpgen reads the radio type first
+  and refuses one of them before it reads or writes anything - for example when the
+  codeplug was set to MD-UV380RT/RT3S but a GD-77 is connected. Load their CSV files with
+  the OpenGD77 CPS.
 - APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
   The first time it sees a codeplug APRS record, it keeps its own region (default North

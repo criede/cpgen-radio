@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import binascii
 import json
+import struct
 import time
 from collections.abc import Callable
 from typing import TypeVar
@@ -72,8 +73,12 @@ RETRIES = 2
 BACKUP_SUFFIX = ".bin"
 
 # Type 6 is also what every HR_C7000 board reports (GD-88, DB25-D, ...), open-firmware-cps.md 4.
-RADIO_TYPES = {5: "MD-9600", 6: "UV380 layout", 7: "MD-380", 8: "DM-1701", 9: "MD-2017", 10: "DM-1701",
-               11: "HR_C7000"}
+# Types 0-4 as the spec names them: only 3 by its radio, the others as MK22 radios.
+_MK22 = "MK22 (GD-77, DM-1801, RD-5R)"
+RADIO_TYPES = {0: _MK22, 1: _MK22, 2: _MK22, 3: "RD-5R", 4: _MK22, 5: "MD-9600", 6: "UV380 layout",
+               7: "MD-380", 8: "DM-1701", 9: "MD-2017", 10: "DM-1701", 11: "HR_C7000"}
+# open-firmware-cps.md 4 and 7.1: types 0-4 are the MK22 family (real EEPROM, `R` 2 / `W` 4).
+MK22_RADIO_TYPES = frozenset(range(5))
 
 
 # The debug link (RadioFoundry docs/spec/debuglink.md 2-3, tools/rfoundry_debug.py).
@@ -82,8 +87,16 @@ DEBUG_HEADER = 6
 DEBUG_PING, DEBUG_GET_VIEW, DEBUG_RADIO, DEBUG_APRS, DEBUG_ERROR = 0x01, 0x09, 0x0A, 0x11, 0xFF
 DEBUG_OK, DEBUG_BUSY = 0, 3
 # STORAGE INFO (debuglink.md 3.13, debuglink_proto.h DL_STORAGE_OP_INFO): region u8 first.
-DEBUG_STORAGE, STORAGE_INFO = 0x0F, 0
+DEBUG_STORAGE, STORAGE_INFO, STORAGE_READ, STORAGE_CLAIM = 0x0F, 0, 1, 2
 STORAGE_REGIONS = {0: "none", 1: "ours", 2: "foreign"}
+# STORAGE READ answers at most DL_MEM_READ_MAX (1000, dl_chip.h); 512 keeps each reply well
+# inside the 1024-byte frame limit _frame() resyncs on.
+STORAGE_READ_MAX = 512
+# INFO CHIP (debuglink.md, tools/rfoundry_debug.py decode_chip()): idcode u32, flash KB u16,
+# then the chip UID; its low word is the confirmation token STORAGE CLAIM asks for.
+DEBUG_INFO_CHIP = 0x0B
+# rfoundry_debug.py cmd_storage() waits this long for the erase to finish.
+CLAIM_WAIT_S = 20.0
 VIEW_CORE, VIEW_ROAM, VIEW_APRS, VIEW_APRS_SET = 0, 12, 13, 14
 # APRS SET (debuglink.md 3.16, debuglink_proto.h DL_APRS_F_*): field 1 region, 2 the custom
 # frequency, 9 send via (aprs_via_t), 10 the DMR destination ID. The regions' frequencies as
@@ -125,6 +138,17 @@ class StorageNotOurs(RadioFoundryCpsError):
     def __init__(self, region: str):
         super().__init__(f"radio storage region is {region}: the radio refuses every write")
         self.region = region
+
+
+class WrongRadio(RadioFoundryCpsError):
+    """The radio on the port is an MK22 one (GD-77, DM-1801, RD-5R): its codeplug sits in a
+    real EEPROM, read and written with other commands (open-firmware-cps.md 7.1), so every
+    STM32 sector write is refused. Owner: a codeplug set to MD-UV380RT/RT3S sent to a GD-77
+    stopped at "prepare sector 0x0 refused" and left "cpgen Writing" on its screen."""
+
+    def __init__(self, info: RadioInfo):
+        super().__init__(f"the radio is a {info.label} (radio type {info.radio_type}), not an STM32 open-firmware radio")
+        self.info = info
 
 
 class TransferCancelled(RuntimeError):
@@ -309,6 +333,13 @@ class CpsLink:
             if step is not None:
                 step(count)
         return bytes(data)
+
+    def require_stm32(self) -> RadioInfo:
+        """info(), refused for an MK22 radio (WrongRadio) before anything is read or written."""
+        info = self.info()
+        if info.radio_type in MK22_RADIO_TYPES:
+            raise WrongRadio(info)
+        return info
 
     def info(self) -> RadioInfo:
         data = self.read(9, 0, 0x20)
@@ -524,6 +555,75 @@ def storage_region(link: DebugLink) -> str | None:
     except RadioFoundryCpsError:
         return None
     return STORAGE_REGIONS.get(data[0], str(data[0])) if data else None
+
+
+@dataclass(frozen=True)
+class StorageClaimResult:
+    # The region before: only "foreign" is claimed; "ours" needs nothing, "none" can't be.
+    region_before: str
+    # The saved settings ring, journal and calibration copy (empty when nothing was claimed).
+    backup_files: list[Path]
+    claimed: bool
+
+
+def _storage_ranges(data: bytes) -> dict[str, tuple[int, int]]:
+    """STORAGE INFO's (address, size) pairs after the region and claim-pending bytes."""
+    if len(data) < 26:
+        raise RadioFoundryCpsError("malformed storage info reply")
+    sa, ss, ja, js, ca, cs = struct.unpack_from("<6I", data, 2)
+    return {"settings": (sa, ss), "journal": (ja, js), "calibration": (ca, cs)}
+
+
+def _storage_read(link: DebugLink, address: int, size: int) -> bytes:
+    out = bytearray()
+    while len(out) < size:
+        count = min(STORAGE_READ_MAX, size - len(out))
+        reply = link.request(DEBUG_STORAGE, struct.pack("<BIH", STORAGE_READ, address + len(out), count))
+        if len(reply) != 4 + count or int.from_bytes(reply[:4], "little") != address + len(out):
+            raise RadioFoundryCpsError(f"storage read at {address + len(out):#x}: malformed reply")
+        out += reply[4:]
+    return bytes(out)
+
+
+def claim_storage(device: str, backup_dir: Path, progress: Progress) -> StorageClaimResult:
+    """Hands a "foreign" settings region over to RadioFoundry, as `rfoundry_debug.py storage
+    claim` does (20-troubleshooting.md, "Settings are not kept"): the settings ring, the
+    journal and the calibration copy are read twice, compared and saved to `backup_dir`
+    first; then the radio erases the ring and the journal itself (the calibration stays).
+    Owner: "knopf für radiofoundry bauen" - his RT3S, once on OpenGD77, refused every write."""
+    with _open_debug_link(device, progress) as link:
+        info = link.request(DEBUG_STORAGE, bytes([STORAGE_INFO]))
+        region = STORAGE_REGIONS.get(info[0], str(info[0])) if info else "none"
+        if region != "foreign":
+            return StorageClaimResult(region, [], False)
+        chip = link.request(DEBUG_INFO_CHIP)
+        if len(chip) < 18:
+            raise RadioFoundryCpsError("malformed chip info reply")
+        uid = struct.unpack_from("<3I", chip, 6)
+        stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        files = []
+        for name, (address, size) in _storage_ranges(info).items():
+            if size == 0:
+                continue
+            progress(0, 0, f"reading the {name} area ({size} bytes)")
+            data = _storage_read(link, address, size)
+            if _storage_read(link, address, size) != data:
+                raise RadioFoundryCpsError(f"{name} area: two reads differ, nothing erased")
+            path = backup_dir / f"radiofoundry-storage-{uid[0]:08X}-{stamp}-{name}-{address:06X}.bin"
+            tmp_path = path.with_suffix(".tmp")
+            tmp_path.write_bytes(data)
+            tmp_path.replace(path)
+            files.append(path)
+        link.request(DEBUG_STORAGE, struct.pack("<BI", STORAGE_CLAIM, uid[0]))
+        progress(0, 0, "the radio erases the settings area")
+        deadline = time.monotonic() + CLAIM_WAIT_S
+        while time.monotonic() < deadline:
+            time.sleep(0.5)
+            now = link.request(DEBUG_STORAGE, bytes([STORAGE_INFO]))
+            if now and STORAGE_REGIONS.get(now[0]) == "ours":
+                return StorageClaimResult(region, files, True)
+        raise RadioFoundryCpsError(f"storage region not ours after {CLAIM_WAIT_S:.0f} s")
 
 
 def check_storage(link: DebugLink) -> None:
@@ -811,7 +911,7 @@ def backup_radio(device: str, offset: int, path: Path, progress: Progress, cance
     and the radio settings next to it (settings_path()), read first over the debug link."""
     settings_error = _save_radio_settings(device, path, progress) if radiofoundry else None
     with CpsLink(device, offset) as link:
-        link.info()
+        link.require_stm32()
         image = _read_regions(link, progress, cancelled, rfimage.regions(radiofoundry))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bytes(image))
@@ -824,9 +924,18 @@ def _write(link: CpsLink, image: bytes | bytearray, base: bytes | bytearray, pro
     if not jobs:
         return 0
     link.opening(True)
-    for index, (sector, start, end) in enumerate(jobs, 1):
-        link.write_sector(image, sector, start, end)
-        progress(index, len(jobs), "writing")
+    try:
+        for index, (sector, start, end) in enumerate(jobs, 1):
+            link.write_sector(image, sector, start, end)
+            progress(index, len(jobs), "writing")
+    except BaseException:
+        # C 5 leaves the CPS screen: a refused write otherwise left "cpgen Writing" on the
+        # radio until it was switched off (owner, GD-77).
+        try:
+            link.control(5)
+        except (RadioFoundryCpsError, OSError):
+            pass
+        raise
     link.control(5)
     link.control(6, bytes([0]))  # save and reboot: the radio re-reads zones and channels
     return len(jobs)
@@ -875,7 +984,7 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         require_own_storage(device, progress)
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
     with CpsLink(device, offset) as link:
-        link.info()
+        link.require_stm32()
         base = _read_regions(link, progress, cancelled, areas)
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup.write_bytes(bytes(base))
@@ -929,7 +1038,7 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
     if radiofoundry:
         require_own_storage(device, progress)
     with CpsLink(device, offset) as link:
-        link.info()
+        link.require_stm32()
         base = _read_regions(link, progress, cancelled, areas)
         sectors = _write(link, saved, base, progress, areas)
     if settings is None or (settings.get("zones") is None and not settings.get("aprs")):
@@ -1263,7 +1372,7 @@ def install_opengd77_satellites(device: str, offset: int, choices: list, tles: d
         raise RadioFoundryCpsError("no satellite selected")
     start, end = OPENGD77_CUSTOM_DATA
     with CpsLink(device, offset) as link:
-        link.info()
+        link.require_stm32()
         base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
         backup = backup_dir / f"opengd77-{datetime.now():%Y%m%d-%H%M%S}.satellites.bin"
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -1290,7 +1399,7 @@ def restore_opengd77_satellites(device: str, offset: int, path: Path, progress: 
     if len(saved) != end - start:
         raise RadioFoundryCpsError(f"{path.name} is no OpenGD77 custom data area")
     with CpsLink(device, offset) as link:
-        link.info()
+        link.require_stm32()
         base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
         image = bytearray(base)
         image[start:end] = saved

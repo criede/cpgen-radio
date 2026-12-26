@@ -10547,3 +10547,20 @@ entry that says so instead (see #11).
      `radiofoundry_cps.StorageNotOurs` and says how to hand the area over
      (`rfoundry_debug.py storage claim`). cpgen does not claim the area itself: that
      erases radio data. A firmware without the command goes on as before.
+
+653. RadioFoundry's cable block has a "Speicher übergeben…" button (owner: "knopf für
+     radiofoundry bauen"), revising #652's "cpgen does not claim the area itself". It does
+     what `rfoundry_debug.py storage claim` does: reads the settings ring, the journal and
+     the calibration copy twice over the debug link (STORAGE READ), refuses on a
+     difference, saves them as `radiofoundry-storage-*.bin` in the backup folder, then
+     sends STORAGE CLAIM with the chip UID's low word and waits up to 20 s for "ours". It
+     acts only on a "foreign" region, after a confirmation that says radio data is
+     erased; the radio erases the ring and the journal itself and keeps the calibration.
+
+654. Every open-firmware cable read or write first checks the radio type in the CPS
+     info: an MK22 radio (types 0-4: GD-77, DM-1801, RD-5R) is refused with
+     `radiofoundry_cps.WrongRadio` before anything is read or written. Their codeplug is
+     in a real EEPROM written with other commands (open-firmware-cps.md 7.1); the owner's
+     GD-77, whose codeplug was set to MD-UV380RT/RT3S, got "prepare sector 0x0 refused".
+     "Gerät prüfen" warns too. A failed sector write now sends C 5, so the radio leaves
+     the "cpgen Writing" screen instead of staying there until switched off.
