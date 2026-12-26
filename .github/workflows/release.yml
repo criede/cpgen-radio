@@ -187,10 +187,10 @@ jobs:
 
   # GitHub's hosted macOS arm64 pool has had too little capacity since November 2026: jobs
   # wait ~15 min and are cancelled with "The job was not acquired by Runner of type hosted"
-  # (no step ran; v0.0.32-0.0.35 got no macOS packages). Owner: build on macOS 26 arm64,
-  # macOS 27 arm64 (`xcode-27`, a separate pool) and macOS 26 Intel at once; any of them may
-  # fail. The two arm64 runners upload the same file names - the first one wins (see
-  # .github/actions/build-macos). There is no macOS 27 Intel image (arm64 only).
+  # (no step ran; v0.0.32-0.0.35 got no macOS packages). Owner: one arm64 build, on macOS 27
+  # (`xcode-27`, a separate pool), and one on macOS 26 Intel; `macos-latest` was dropped, it
+  # got no runner for v0.0.41 and v0.0.42 (DECISIONS #685). Either may fail. There is no
+  # macOS 27 Intel image (arm64 only).
   build-macos:
     needs: [main-only, create-release]
     if: always() && needs.main-only.result == 'success' && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
@@ -198,9 +198,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
-            dmg: cpgen.dmg
-            zip: cpgen-macos-portable.zip
           - runner: xcode-27
             dmg: cpgen.dmg
             zip: cpgen-macos-portable.zip

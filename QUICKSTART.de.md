@@ -122,8 +122,8 @@ Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
 - **Eigene Zonen**: Tab „Zonen (global)“ → Geo-Zonen. Ein Kreis um Zuhause, ein Gebiet um
   mehrere Orte oder eine Route für eine Reise. Wie sie gebildet und geteilt werden und welche
   wofür („Was wann wählen“): [README](README.de.md#wie-aus-den-daten-zonen-werden).
-- **Neu erzeugen** nach Änderungen: **Tools → Alle Codeplugs generieren**, oder nur einen
-  Codeplug mit **▶ Codeplug generieren** in der Werkzeugleiste.
+- **Neu erzeugen** nach Änderungen: **▶ Alle Codeplugs generieren** in der Werkzeugleiste (farbig), oder nur einen
+  Codeplug mit **▶ Codeplug generieren** daneben.
 - **Konflikte prüfen** zwischen den Quellen und eine Korrektur melden, wo man sicher weiß,
   was stimmt („Daten korrigieren“):
   [README](README.de.md#wie-die-daten-geprüft-und-zusammengeführt-werden).

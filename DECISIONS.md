@@ -10911,3 +10911,11 @@ entry that says so instead (see #11).
      then meant kilometres, and after the map refitted, the repeaters stayed there (seen in a
      README screenshot: `DB0ZB-2FM` outside its zone). Each entry keeps its real position in
      `site`, and the ring is recomputed on `zoomend`, before the labels are placed.
+
+685. **One macOS arm64 build again: `xcode-27`; `macos-latest` dropped.** Owner: "nimm das was
+     funktioniert und lass das andere weg." Overturns the double arm64 build of #565 (Intel,
+     the macOS 15 floor and the pins stay). `macos-latest` got no runner for v0.0.41 and
+     v0.0.42, which showed complete releases as failed; `xcode-27` built v0.0.40 to v0.0.42.
+     The cost: `xcode-27` also got no runner once (v0.0.39), and then the release has no
+     Apple Silicon package until the job is run again. With one job per file name the
+     "first upload wins" step went too, so a re-run replaces its own files.

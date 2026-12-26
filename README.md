@@ -972,13 +972,13 @@ Hytera one per roaming zone.
 
 The coverage check (above) is expensive: a zone can need hundreds of thousands of terrain
 profiles - which is why the first run (downloading lists and terrain tiles, computing
-coverage) can take a long time. cpgen therefore calculates in the background while the GUI is open (the bar at the
-right of the toolbar, "Start/Pause"):
+coverage) can take a long time. cpgen therefore calculates in the background while the GUI is open (the bottom
+row of the toolbar, "Start/Pause"):
 
 - It goes through all codeplugs of the current configuration, including unsaved edits, and
   computes the coverage of every geo-, DOK- and Distrikt zone into the cache. A later
   generation or map preview then finds the result ready.
-- The switch at the right of the toolbar sets how much: "Precompute all DOKs" (default)
+- The switch in the bottom toolbar row sets how much: "Precompute all DOKs" (default)
   then computes every DARC OV cell as well. It takes the shipped DOK list and adds the
   repeaters that only your sources with an API key know (RepeaterBook, repeatermap.de), so
   any DOK zone with any neighbour degree comes from the cache later. The first run keeps the
@@ -1014,7 +1014,7 @@ While the GUI is open, high CPU load and a running fan are normal: cpgen is comp
 - **Nothing is lost when stopped:** every result is cached as soon as it is finished.
   Pausing, switching off or closing cpgen only means that what is missing is computed
   later - in the background again, or when you generate.
-- **Reducing it:** fewer workers, or "Start/Pause" at the right of the toolbar to pause it for
+- **Reducing it:** fewer workers, or "Start/Pause" in the bottom toolbar row to pause it for
   a while (e.g. on battery), or "Hintergrundberechnung aktiv" off in the settings to switch
   it off. Worker count, Start/Pause and the log need expert mode; without it the toolbar
   only shows the progress.
@@ -1234,6 +1234,10 @@ before.
   radioid.net and geoapi.world keys and the log level.
 - The AnyTone box in "Device defaults" is hidden and "Import Optional Settings" is switched
   off (it can overwrite the radio's own boot text and key assignments).
+
+**When on**, each codeplug tab also has its own sub-tabs for zones, contacts, talkgroups, APRS
+talkgroups and more. "(same as global)" in a sub-tab's name means: this codeplug uses the
+global settings there, not its own.
 
 **When you need it on:**
 

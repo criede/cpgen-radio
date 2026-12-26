@@ -1025,13 +1025,13 @@ Hytera einer je Roamingzone.
 
 Die Abdeckungsprüfung (oben) ist aufwendig: Eine Zone kann Hunderttausende Geländeprofile
 brauchen - deshalb kann der erste Lauf (Listen und Geländekacheln laden, Abdeckung
-berechnen) lange dauern. cpgen rechnet deshalb im Hintergrund, solange die GUI offen ist (der Balken rechts in
+berechnen) lange dauern. cpgen rechnet deshalb im Hintergrund, solange die GUI offen ist (die unterste Zeile
 der Werkzeugleiste, „Start/Pause“):
 
 - Es geht alle Codeplugs der aktuellen Konfiguration durch, auch ungespeicherte Änderungen,
   und berechnet die Abdeckung jeder Geo-, DOK- und Distrikt-Zone in den Cache. Eine spätere
   Erzeugung oder Kartenvorschau findet das Ergebnis dann fertig vor.
-- Der Schalter rechts in der Werkzeugleiste legt fest, wie viel: „Alle DOKs vorberechnen“
+- Der Schalter in der untersten Zeile der Werkzeugleiste legt fest, wie viel: „Alle DOKs vorberechnen“
   (Standard) berechnet danach auch jede DARC-OV-Zelle. Es nimmt die mitgelieferte DOK-Liste
   und ergänzt die Relais, die nur Ihre Quellen mit API-Schlüssel kennen (RepeaterBook,
   repeatermap.de); jede DOK-Zone mit jeder Nachbarschaftstiefe kommt später aus dem Cache.
@@ -1072,7 +1072,7 @@ braucht.
 - **Anhalten verliert nichts:** Jedes Ergebnis wird gespeichert, sobald es fertig ist.
   Pausieren, Abschalten oder cpgen Schließen heißt nur, dass das Fehlende später berechnet
   wird - wieder im Hintergrund oder beim Erzeugen.
-- **Weniger Last:** weniger Worker, oder „Start/Pause“ rechts in der Werkzeugleiste, um eine
+- **Weniger Last:** weniger Worker, oder „Start/Pause“ in der untersten Zeile der Werkzeugleiste, um eine
   Weile zu pausieren (z. B. im Akkubetrieb), oder „Hintergrundberechnung aktiv“ in den
   Einstellungen ausschalten. Worker-Zahl, Start/Pause und Log gibt es mit Expert-Modus;
   ohne zeigt die Werkzeugleiste nur den Fortschritt.
@@ -1305,6 +1305,10 @@ gilt als eingeschaltet und verhält sich damit wie bisher.
   „User-Agent-Override“, die Schlüssel für radioid.net und geoapi.world und das Log-Level aus.
 - Der AnyTone-Kasten in „Geräte-Standardwerte“ ist ausgeblendet und „Optional Settings mit
   importieren“ ausgeschaltet (es kann Starttext und Tastenbelegung des Geräts überschreiben).
+
+**Eingeschaltet** hat jeder Codeplug-Tab zusätzlich eigene Unter-Tabs für Zonen, Kontakte,
+Talkgroups, APRS-Talkgroups und mehr. „(wie global)“ im Namen eines Unter-Tabs heißt: Dieser
+Codeplug nutzt dort die globalen Einstellungen, keine eigenen.
 
 **Wann man ihn eingeschaltet braucht:**
 

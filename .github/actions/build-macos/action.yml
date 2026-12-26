@@ -52,9 +52,6 @@ runs:
         mv dist/cpgen.zip "dist/$ZIP"
         if [ "$DMG" != "cpgen.dmg" ]; then mv dist/cpgen.dmg "dist/$DMG"; fi
         python packaging/write_checksums.py "dist/$ZIP" "dist/$DMG"
-    # Two runners build arm64 (macOS 26 and 27) so a full arm64 pool does not cost the
-    # release its macOS packages. The first to upload the .dmg owns the set; the other
-    # finds it there and stops, so .dmg, .zip and checksums always come from one build.
     - name: Upload to release
       if: startsWith(github.ref, 'refs/tags/v')
       shell: bash
@@ -64,12 +61,5 @@ runs:
         DMG: ${{ inputs.dmg-name }}
         ZIP: ${{ inputs.zip-name }}
       run: |
-        if gh release upload "$TAG" "dist/$DMG" --repo "$GITHUB_REPOSITORY"; then
-          gh release upload "$TAG" "dist/$ZIP" "dist/$DMG.sha256" "dist/$ZIP.sha256" \
-            --clobber --repo "$GITHUB_REPOSITORY"
-        elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '.assets[].name' | grep -qx "$DMG"; then
-          echo "$DMG was uploaded by another runner - keeping that set."
-        else
-          exit 1
-        fi
+        gh release upload "$TAG" "dist/$DMG" "dist/$ZIP" "dist/$DMG.sha256" "dist/$ZIP.sha256" \
+          --clobber --repo "$GITHUB_REPOSITORY"

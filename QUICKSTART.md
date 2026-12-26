@@ -118,8 +118,8 @@ Details: [FEATURES.md](FEATURES.md).
 - **Your own zones**: tab "Zones (global)" → geo-zones. A circle around home, an area
   around several places, or a route for a trip. How they are built and split, and which
   one for what ("What to choose when"): [README](README.md#how-zones-are-built-from-the-data).
-- **Generate again** after changes: **Tools → Generate All Codeplugs**, or only one
-  codeplug with **▶ Generate Codeplug** in the toolbar.
+- **Generate again** after changes: **▶ Generate All Codeplugs** in the toolbar (highlighted), or only one
+  codeplug with **▶ Generate Codeplug** next to it.
 - **Check the conflicts** between the sources and report a correction where you know for
   sure what is right ("Correct data"):
   [README](README.md#how-the-data-is-checked-and-merged).
