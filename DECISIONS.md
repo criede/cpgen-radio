@@ -10919,3 +10919,20 @@ entry that says so instead (see #11).
      The cost: `xcode-27` also got no runner once (v0.0.39), and then the release has no
      Apple Silicon package until the job is run again. With one job per file name the
      "first upload wins" step went too, so a re-run replaces its own files.
+
+686. **The countries that fit are counted from one build, not tried out.** Owner, PD985 stuck
+     at "Belgium cut, building again": "versuch mal hier inteligenter zu raten was weg kann",
+     "das dauert ewig so, das geht so nicht". The loops of #588 and #590 built the whole
+     codeplug once per country cut and once per country taken back (24 builds with 11
+     countries). Cutting a country frees only the channels that no other zone holds, plus its
+     own country zones; every other zone stays the same. So `generate_zones()` records both
+     numbers per country (`Codeplug.country_zone_usage`), `_countries_that_fit()` keeps whole
+     countries in list order while they fit, and one more build makes the result. Compared
+     with the old loops on sample configs: the AT-D890UV is identical (2 builds instead of
+     14), the GD-88 keeps the same countries (2 instead of 24). No bisection: the count is
+     exact, so there is nothing to search. Should a build still be over, the selection gives
+     up its last country with zones and is built again. A model without country zones (Hytera,
+     VGC) is never retried: there, all 24 builds had the same 1340 channels. Also changed:
+     the members of every non-country zone are kept with the coverage check off too, and
+     `known_repeaters` keeps a cut country's repeater frequencies from returning as OV simplex
+     channels (the GD-88's one channel less). `CAPACITY_PHASE` (#680) is gone with its step.

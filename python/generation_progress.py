@@ -42,10 +42,6 @@ PHASE_LABELS: dict[str, str] = {
 # the per-zone radio-horizon stages (radiohorizon_zones.py emits each of those per zone).
 PDF_PHASE = "pdf"
 PDF_PHASE_LABEL = "PDF-Dokumentation"
-# Owner: the background button stood on "Zone 57/57" for half an hour while every country cut
-# for capacity was tried again whole - each try a full zone build, minutes each, unreported.
-CAPACITY_PHASE = "capacity"
-CAPACITY_PHASE_LABEL = "Gekürzte Länder erneut probieren"
 # Owner, window at "57/57 100 %" with the run going on for minutes: "gehts hier noch weiter
 # oder ist der fertig?" - the channel/zone build and the live lookups were not reported.
 BUILD_PHASE = "build"
@@ -54,7 +50,6 @@ CONTACTS_PHASE = "contacts"
 # One without a total (build, contacts) shows a busy bar.
 STEP_PHASES: dict[str, str] = {
     BUILD_PHASE: "Kanäle und Zonen bauen",
-    CAPACITY_PHASE: CAPACITY_PHASE_LABEL,
     CONTACTS_PHASE: "Kontakte und Talkgroups abfragen",
     PDF_PHASE: PDF_PHASE_LABEL,
 }

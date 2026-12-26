@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **A codeplug over the radio's limits is built in two passes instead of up to 24.** cpgen
+  counts from the first build how many channels and zones each country needs, picks the
+  countries that fit and builds once more. Before, it built everything again for every
+  country it cut and for every country it tried to take back. The countries kept are the
+  same.
+- **Hytera and VGC radios no longer cut countries for nothing.** They get no country zones,
+  so cutting a country never freed a channel. A codeplug that is too full there is refused at
+  once, with the advice on what to make smaller.
+- A cut country's repeater frequencies no longer come back as OV simplex channels.
+
 ## v0.0.43 (2026-12-26)
 
 **Fixed: repeaters sharing a mast could be shown kilometres away on the map.** Their markers

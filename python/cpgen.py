@@ -38,7 +38,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from generation_progress import BUILD_PHASE, CAPACITY_PHASE, CONTACTS_PHASE, PDF_PHASE, ProgressSink, ZoneProgress
+from generation_progress import BUILD_PHASE, CONTACTS_PHASE, PDF_PHASE, ProgressSink, ZoneProgress
 
 import anytone
 import bandplan
@@ -66,6 +66,7 @@ import repeatermapde
 import repeater_sources as repeater_source_registry
 import repeaters
 import vgc
+from repeaters import normalize_country
 from brandmeister import ascii_safe_name
 from codeplug import (
     enabled_geo_zone_entries,
@@ -214,9 +215,8 @@ def _check_device_limits(codeplug, model, label: str) -> None:
     per-zone check below applies to every manufacturer. What IS checked here is every situation where the device would end up holding more than
     it actually can, unrecovered:
 
-    - total channels > model.max_channels (build_codeplug_channels()'s own country-dropping
-      retry loop already tries to fix this by dropping countries; this only still triggers
-      if even zero countries doesn't fit, e.g. hotspot/geo_zones/OV channels alone already
+    - total channels > model.max_channels (build_codeplug_channels() already cuts
+      countries to fix this; this only still triggers if even zero countries doesn't fit, e.g. hotspot/geo_zones/OV channels alone already
       exceed the device).
     - total zones > model.max_zones.
     - any single zone's own channel count > model.max_channels_per_zone
@@ -1854,10 +1854,9 @@ def build_codeplug_channels(
     failure_messages: list[str] | None = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
-    geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
-    least-recently-added country dropped from the end of "countries:" if the device's
-    channel capacity is exceeded (down to zero countries left, if even that doesn't fit) -
-    populating codeplug.channels/.zones/.roaming_channels/.roaming_zones. A dropped
+    geo_zones place-name points, and call codeplug.generate_zones() - once more with
+    fewer whole countries if the device's channel or zone limit is exceeded (down to zero
+    countries, _countries_that_fit()) - populating codeplug.channels/.zones/.roaming_channels/.roaming_zones. A dropped
     country's own repeaters that match one of this codeplug's own geo_zones are kept
     anyway (see the per-piece geo_zone_specs/_repeaters_in_geo_zone() loop below) - only its
     remaining, geo-zone-unrelated repeaters are actually removed - so a geo-zone explicitly
@@ -1866,7 +1865,7 @@ def build_codeplug_channels(
     from main()'s own per-codeplug loop so config_gui.py's live channel-map previews (the
     codeplug editor's own "Karte" section and the generated-codeplug viewer's "Karte" tab)
     can compute exactly the same channel set main() would actually generate, without
-    reimplementing the country-dropping retry logic or the geo_zones/hotspot resolution a
+    reimplementing the country selection or the geo_zones/hotspot resolution a
     second time. Stops short of talkgroups/contacts resolution and file writing, which only
     main() itself still does. Returns the total number of repeaters (across whichever
     countries ended up kept or geo-zone-reduced after the capacity-based drop) that were fed
@@ -1877,7 +1876,7 @@ def build_codeplug_channels(
     `collect_all_repeaters` (default None): if given a list, every repeater actually fetched
     for this codeplug's configured countries/hotspots - the full original candidate set,
     before either the countries:/bands:/modes:/networks: filters or the capacity-based
-    country-dropping retry loop remove anything - is appended to it. Only config_gui.py's
+    country selection remove anything - is appended to it. Only config_gui.py's
     own CodeplugChannelsMapPanel passes this (to draw the repeaters that DIDN'T end up in
     the codeplug as gray, unlabeled dots for context - see its own docstring); main() never
     does, so this is a no-op there.
@@ -2098,7 +2097,16 @@ def build_codeplug_channels(
             return {id(repeater): shares[key] for repeater in request.repeaters
                     if (key := radiohorizon_zones.coverage_share_key(repeater)) in shares}
 
-        zone_ranking = rank_zone
+        # A second build (countries cut) asks for the same zones and repeaters again.
+        ranked: dict[tuple, dict[int, tuple[float, float]] | None] = {}
+
+        def rank_zone_once(request) -> dict[int, tuple[float, float]] | None:
+            key = (request.name, frozenset(id(repeater) for repeater in request.repeaters))
+            if key not in ranked:
+                ranked[key] = rank_zone(request)
+            return ranked[key]
+
+        zone_ranking = rank_zone_once
         # Owner: a geo zone reuses the OV cells lying inside it (their own and the shipped
         # verdicts) - radiohorizon_zones.select_repeaters_for_zone(), DECISIONS #576.
         ov_cell_parts: list = []
@@ -2198,15 +2206,12 @@ def build_codeplug_channels(
         label,
     )
 
-    # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
-    # repeaters are kept anyway - separate from country_repeaters since it must never be
-    # popped/dropped again itself (its own non-geo-zone repeaters are already gone; popping
-    # it a second time wouldn't shrink anything further and would just loop forever).
+    # A country dropped for capacity (see below) whose own geo-zone-matched
+    # repeaters are kept anyway.
     geo_only_repeaters: list[tuple[str, list]] = []
+    known_repeaters = [repeater for _, reps in country_repeaters for repeater in reps]
 
-    def _try_generate(trial: bool = False) -> bool:
-        """`trial`: a take-back attempt (below) - its failure is no failure of the codeplug,
-        so it is neither printed nor reported."""
+    def _try_generate() -> bool:
         combined = (
             [repeater for _, country_reps in country_repeaters for repeater in country_reps]
             + [repeater for _, geo_reps in geo_only_repeaters for repeater in geo_reps]
@@ -2219,18 +2224,17 @@ def build_codeplug_channels(
                 dok_zone_extra_repeaters=dok_zone_extra_repeaters,
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
                 zone_ranking=zone_ranking, pinned_repeaters=pinned_repeaters,
+                known_repeaters=known_repeaters,
                 no_country_zone_countries=[country for country, _ in geo_only_repeaters],
                 cancel_check=lambda: _raise_if_cancelled(cancel_event),
                 **{key: value for key, value in codeplug.zone_filters.items() if key != "exclude_repeaters"}
             )
             return True
         except (CodeplugError, GeoZoneCapacityError, TypeError) as exc:
-            if trial:
-                return False
             message = f"[{label}] zone generation failed: {exc}"
             print(message, file=sys.stderr)
-            # Only the LAST attempt's own message matters to a caller - the retry loop below
-            # can call this several times, dropping one more country each time, and an
+            # Only the LAST attempt's own message matters to a caller - the capacity step below
+            # can call this again with fewer countries, and an
             # earlier attempt's own failure is moot the moment a later one succeeds (or, if
             # every attempt failed, only the final one - with the least generous country
             # selection - is what actually made this codeplug fail overall).
@@ -2244,88 +2248,73 @@ def build_codeplug_channels(
     configured_countries = list(country_repeaters)
     dropped_countries: list[str] = []
     reduced_countries: list[str] = []
-    # A country too many for the device's own channel capacity is dropped from the end
-    # of the configured "countries:" list (not just truncated arbitrarily) and zone
-    # generation retried, until it fits - even down to zero countries left, for a
-    # device tight enough that no single country fits (e.g. OpenGD77's 1023-channel
-    # cap). Any of that country's own repeaters that match a configured geo-zone are kept
-    # (moved to geo_only_repeaters) rather than dropped outright - see this function's own
-    # docstring. What's left at that point is whatever hotspot_zones/geo_zones still
-    # match - geo_zones only ever draw from the same repeater set passed in here, so with
-    # zero countries left they only see hotspot/geo-zone-retained repeaters, if any.
-    # The zone count too (owner, RT3S: 276 ... 72 zones at a 68-zone limit): country zones
-    # are what a dropped country takes along, and the run was refused at 72 although one
-    # more country out would have fit.
-    while generation_ok and country_repeaters and (
-        len(codeplug.channels) > model.max_channels or len(codeplug.zones) > model.max_zones
-    ):
-        dropped_country, dropped_reps = country_repeaters.pop()
-        matched_ids = {
-            id(repeater) for spec in geo_zone_specs for repeater in _repeaters_in_geo_zone(dropped_reps, spec)
+
+    def _over() -> bool:
+        return len(codeplug.channels) > model.max_channels or len(codeplug.zones) > model.max_zones
+
+    # Over the radio's channel or zone limit: countries are cut to the repeaters their
+    # geo/DOK/Distrikt/hotspot zones hold. Cutting a country frees exactly the channels only
+    # its country zones hold and those zones (Codeplug.country_zone_usage); every other zone
+    # stays as it is. So one build tells what every selection of countries needs, and the
+    # codeplug is built once more with the selection that fits - not once per country cut and
+    # once per country taken back, which took over 20 builds of minutes each (DECISIONS #686).
+    # Selection: whole countries in the order of the configured list, each one that still
+    # fits (what cutting from the end and trying each again came to, #590).
+    if generation_ok and _over():
+        usage = dict(codeplug.country_zone_usage)
+        base_channels = len(codeplug.channels) - sum(channels for channels, _zones in usage.values())
+        base_zones = len(codeplug.zones) - sum(zones for _channels, zones in usage.values())
+        # Who is in a zone other than a country zone stays, whatever put it there - with the
+        # coverage check off, a DOK zone's own members are in no extra list.
+        kept_ids = {
+            id(repeater) for extras in (geo_zone_extra_repeaters, dok_zone_extra_repeaters,
+                                        dok_distrikt_zone_extra_repeaters)
+            for members in extras.values() for repeater in members
+        } | {
+            id(repeater) for spec in geo_zone_specs
+            for repeater in _repeaters_in_geo_zone(known_repeaters, spec)
+        } | {
+            id(channel.repeater) for zone in codeplug.zones
+            if not zone.name.startswith(COUNTRY_ZONE_NAME_MARKER) for channel in zone.channels
         }
-        matched_ids.update(
-            id(repeater)
-            for repeaters_to_add in (
-                list(geo_zone_extra_repeaters.values())
-                + list(dok_zone_extra_repeaters.values())
-                + list(dok_distrikt_zone_extra_repeaters.values())
+        if not usage:
+            print(f"[{label}] over the radio limits without any country zone: cutting countries "
+                  "cannot help, not tried.")
+        tried = [[country for country, _ in configured_countries]]
+        while usage and generation_ok and _over():
+            whole = _countries_that_fit(
+                [country for country, _ in configured_countries], usage,
+                model.max_channels - base_channels, model.max_zones - base_zones,
             )
-            for repeater in repeaters_to_add
-        )
-        kept_reps = [repeater for repeater in dropped_reps if id(repeater) in matched_ids]
-        if kept_reps:
-            geo_only_repeaters.append((dropped_country, kept_reps))
-            reduced_countries.append(dropped_country)
-        else:
-            dropped_countries.append(dropped_country)
-        _raise_if_cancelled(cancel_event)
-        print(f"[{label}] over the radio limits: {dropped_country} cut, building again …")
-        generation_ok = _try_generate()
+            # A selection built before did not fit, so its count was off by something
+            # unforeseen: give up its last country with zones instead of standing still.
+            while whole in tried and (paying := [c for c in whole if normalize_country(c) in usage]):
+                whole.remove(paying[-1])
+            if whole in tried:
+                break  # the other zones alone are too much: _check_device_limits() refuses
+            tried.append(whole)
+            country_repeaters[:] = [entry for entry in configured_countries if entry[0] in whole]
+            geo_only_repeaters.clear()
+            dropped_countries, reduced_countries = [], []
+            for country, reps in configured_countries:
+                if country in whole:
+                    continue
+                kept_reps = [repeater for repeater in reps if id(repeater) in kept_ids]
+                if kept_reps:
+                    geo_only_repeaters.append((country, kept_reps))
+                (reduced_countries if kept_reps else dropped_countries).append(country)
+            _raise_if_cancelled(cancel_event)
+            print(f"[{label}] over the radio limits ({len(codeplug.channels)}/{model.max_channels} channels, "
+                  f"{len(codeplug.zones)}/{model.max_zones} zones): keeping {', '.join(whole) or 'no country'} "
+                  "whole, building once more …")
+            generation_ok = _try_generate()
+            # What the build really needed, should it differ from the count.
+            real = codeplug.country_zone_usage
+            base_channels = max(base_channels, len(codeplug.channels) - sum(c for c, _z in real.values()))
+            base_zones = max(base_zones, len(codeplug.zones) - sum(z for _c, z in real.values()))
+            usage.update(real)
     if zone_progress is not None:
         zone_progress(ZoneProgress(BUILD_PHASE, codeplug=label, status="done"))
-
-    # Owner ("ja einbauen"): the loop cuts from the end of the list, so Austria and
-    # Switzerland were gone before Germany was reduced - and afterwards the RT3S had 274 of
-    # 1024 channels and 13 of 68 zones. Each cut country is tried again whole, in list
-    # order; one that fits stays (DECISIONS #590).
-    def _fits() -> bool:
-        return len(codeplug.channels) <= model.max_channels and len(codeplug.zones) <= model.max_zones
-
-    restored_countries: list[str] = []
-    if generation_ok and (dropped_countries or reduced_countries):
-        current_ok = True
-        retry = [country for country, _ in configured_countries
-                 if country in dropped_countries or country in reduced_countries]
-        for country, reps in configured_countries:
-            if country not in retry:
-                continue
-            # Each try is a whole zone build (minutes with many countries): reported and
-            # cancellable, not a silent stretch behind the last zone event.
-            _raise_if_cancelled(cancel_event)
-            if zone_progress is not None:
-                zone_progress(ZoneProgress(CAPACITY_PHASE, done=retry.index(country), total=len(retry),
-                                           codeplug=label, zone=country))
-            print(f"[{label}] trying {country} again whole ({retry.index(country) + 1}/{len(retry)}) …")
-            saved = (list(country_repeaters), list(geo_only_repeaters))
-            whole = {name for name, _ in country_repeaters} | {country}
-            country_repeaters[:] = [entry for entry in configured_countries if entry[0] in whole]
-            geo_only_repeaters[:] = [entry for entry in geo_only_repeaters if entry[0] != country]
-            if _try_generate(trial=True) and _fits():
-                restored_countries.append(country)
-                current_ok = True
-            else:
-                country_repeaters[:], geo_only_repeaters[:] = saved
-                current_ok = False
-        dropped_countries = [c for c in dropped_countries if c not in restored_countries]
-        reduced_countries = [c for c in reduced_countries if c not in restored_countries]
-        _raise_if_cancelled(cancel_event)
-        if not current_ok:
-            generation_ok = _try_generate()
-        if zone_progress is not None:
-            zone_progress(ZoneProgress(CAPACITY_PHASE, done=len(retry), total=len(retry), codeplug=label,
-                                       status="done"))
-        if restored_countries:
-            print(f"[{label}] countries taken back in whole (fit once others were cut): {', '.join(restored_countries)}")
 
     if not generation_ok:
         return None
@@ -2348,6 +2337,21 @@ def build_codeplug_channels(
     return sum(len(country_reps) for _, country_reps in country_repeaters) + sum(
         len(geo_reps) for _, geo_reps in geo_only_repeaters
     )
+
+
+def _countries_that_fit(countries: list[str], usage: dict[str, tuple[int, int]],
+                        free_channels: int, free_zones: int) -> list[str]:
+    """The countries to keep whole: in list order, each one whose own country zones
+    (`usage`: Codeplug.country_zone_usage) still fit into the free channels and zones. A
+    country without country zones costs nothing and stays."""
+    kept = []
+    for country in countries:
+        channels, zones = usage.get(normalize_country(country), (0, 0))
+        if (channels, zones) == (0, 0) or (channels <= free_channels and zones <= free_zones):
+            kept.append(country)
+            free_channels -= channels
+            free_zones -= zones
+    return kept
 
 
 def _pin_manual_channels(

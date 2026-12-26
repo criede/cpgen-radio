@@ -1252,6 +1252,11 @@ class Codeplug:
     # Kanäle beschränken" box then shows greyed, with the reason (the stats carry it).
     capacity_reduced_countries: list[str] = field(default_factory=list)
     capacity_dropped_countries: list[str] = field(default_factory=list)
+    # {country -> (channels only its country zones hold, number of its country zones)}: what
+    # cutting that country frees. All other zones keep their members when it is cut, so
+    # cpgen picks the countries that fit from this instead of building once per country
+    # (DECISIONS #686). Populated by generate_zones().
+    country_zone_usage: dict[str, tuple[int, int]] = field(default_factory=dict)
     # {geo-zone piece name -> whether its own "scan_zone" selection made it a scan list} -
     # keyed by each piece's own pre-sanitization name (a plain geo_zones
     # entry's own "name", or, for a split piece, its own "<name> <N>" - see
@@ -1364,7 +1369,7 @@ class Codeplug:
         restrict_country_zones_to_other_zones: bool = False,
         no_country_zone_countries: Collection[str] = (),
         # Raises to stop the build (cpgen: on the run's cancel event). A build with many
-        # countries takes minutes, and the capacity take-back repeats it per cut country.
+        # countries takes minutes.
         cancel_check: Callable[[], None] | None = None,
         roaming_zone_names: list[str] | None = None,
         roaming_clusters: list[Any] | None = None,
@@ -1386,6 +1391,9 @@ class Codeplug:
         cut_full_zones_by: str = CUT_BY_COVERAGE,
         zone_ranking: ZoneRanking | None = None,
         pinned_repeaters: Sequence[Repeater] = (),
+        # Every repeater the codeplug had before a country was cut for capacity: an OV
+        # frequency that is one of theirs is no simplex channel, in the codeplug or not.
+        known_repeaters: Sequence[Repeater] = (),
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -1671,7 +1679,7 @@ class Codeplug:
         for zone in license_free_zone_list:
             channels.extend(zone.channels)
 
-        ov_channel_list = _build_ov_channels(ov_channels or [], model, repeaters)
+        ov_channel_list = _build_ov_channels(ov_channels or [], model, known_repeaters or repeaters)
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
 
@@ -1875,6 +1883,15 @@ class Codeplug:
         # confirmed to apply the same way to every license-free zone, not just marine:
         # "und für freenet/pmr/..".
         zones = other_zone_list + country_zone_list
+        elsewhere_ids = {id(channel) for zone in other_zone_list for channel in zone.channels}
+        country_usage: dict[str, tuple[int, int]] = {}
+        for zone in country_zone_list:  # one zone never mixes countries (_build_zones())
+            country = normalize_country(zone.channels[0].repeater.country or "")
+            own_channels, own_zones = country_usage.get(country, (0, 0))
+            country_usage[country] = (
+                own_channels + sum(1 for channel in zone.channels if id(channel) not in elsewhere_ids),
+                own_zones + 1,
+            )
         # A country_channels entry not covered by any zone that actually made it into
         # `zones` - either because generate_country_zones is off, or because
         # restrict_country_zones_to_other_zones excluded it and nothing else covers it
@@ -2004,6 +2021,7 @@ class Codeplug:
         self.channels = channels
         self.zones = zones
         self.extra_scan_lists = extra_scan_lists
+        self.country_zone_usage = country_usage
         self.roaming_channels = roaming_channels
         self.roaming_zones = roaming_zones
         self.roaming_zone_points = roaming_zone_points

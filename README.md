@@ -738,9 +738,9 @@ order: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
   using them from outside that country is your own decision.
 - A country gets country zones only when it fits on the radio whole. A country the radio
   is too small for (Germany on any 1024-channel radio) keeps only the repeaters of your
-  geo, OV and Distrikt zones, and no country zones. Countries are cut from the end of your
-  list; afterwards each cut country is tried again whole, so a small country listed after
-  a big one still makes it when it fits.
+  geo, OV and Distrikt zones, and no country zones. cpgen counts what each country needs and
+  keeps those that fit, in the order of your list, so a small country listed after a big
+  one still makes it when it fits.
 - The log lists every repeater left out, with the country it would be illegal in.
 
 Roaming zones and AnyTone scan lists are always split per country - the radio switches

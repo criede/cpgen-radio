@@ -75,10 +75,11 @@ cpgen-config.yaml
       v
   cpgen.build_codeplug_channels()
       |                 filters by bands/modes/networks, resolves any geo_zones place-name
-      |                 strings to coordinates, then retries with the least-recently-added
-      |                 country dropped (keeping only its geo-zone-matched repeaters, not
-      |                 dropping it outright) until the device's channel and zone capacity fit;
-      |                 then every cut country is tried again whole, in list order
+      |                 strings to coordinates and builds once; over the device's channel or zone
+      |                 limit it counts from that build what each country's own zones take
+      |                 (Codeplug.country_zone_usage), keeps the countries that fit whole, in
+      |                 list order (_countries_that_fit()), reduces the others to the repeaters
+      |                 of their other zones and builds once more. No country zones: no retry
       v
   codeplug.Codeplug.generate_zones()
       |                 the manufacturer-agnostic core: turns the filtered Repeater list
@@ -213,8 +214,7 @@ map/table pair via its own `progress_callback`, used by `cpgen.py`'s `main()` to
 generation-time PDF progress the same way it already relays every other generation phase.
 It arrives as `ZoneProgress` phase `PDF_PHASE` (`generation_progress.py`), shown as its own
 row in `ZoneProgressWidget`, hidden until the first PDF event (the preview has none).
-The capacity take-back (each country cut for capacity tried again whole, one full zone
-build per try) reports the same way as `CAPACITY_PHASE`, the first build with its country cuts as
+The channel/zone build, with its second pass when countries are cut, reports as
 `BUILD_PHASE` and the live BrandMeister/radioid.net lookups as `CONTACTS_PHASE` (busy bars,
 no total). All are `STEP_PHASES`, the steps after the zones, and check the run's cancel event.
 The Codeplug viewer's first "Karte" tab displays that exact output without a second

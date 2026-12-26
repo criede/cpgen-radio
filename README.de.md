@@ -778,8 +778,8 @@ Zone, in Routenreihenfolge: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
   ungeprüft: Sie von außerhalb dieses Landes zu nutzen, entscheidet man selbst.
 - Länderzonen gibt es nur für ein Land, das ganz aufs Gerät passt. Ein Land, für das das
   Gerät zu klein ist (Deutschland auf jedem Gerät mit 1024 Kanälen), behält nur die Relais
-  deiner Geo-, OV- und Distrikt-Zonen, ohne Länderzonen. Gekürzt wird vom Ende deiner
-  Länderliste; danach wird jedes gekürzte Land noch einmal ganz versucht, so kommt ein
+  deiner Geo-, OV- und Distrikt-Zonen, ohne Länderzonen. cpgen zählt, was jedes Land
+  braucht, und behält die passenden in der Reihenfolge deiner Länderliste, so kommt ein
   kleines Land hinter einem großen trotzdem rein, wenn es passt.
 - Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
 
