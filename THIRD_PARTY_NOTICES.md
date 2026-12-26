@@ -64,10 +64,10 @@ descriptions and source code:
 
 - **qdmr** (GPL-3.0, <https://github.com/hmatuschek/qdmr>): the codeplug YAML schema and
   the APRS icon names.
-- **RadioFoundry** (MIT, © 2026 The RadioFoundry Authors,
+- **[RadioFoundry](https://radiofoundry.org)** (MIT, © 2026 The [RadioFoundry](https://radiofoundry.org) Authors,
   <https://github.com/radiofoundry/radiofoundry>): the codeplug image records, the open
   firmware CPS protocol and the debug link (`radiofoundry_image.py`,
   `radiofoundry_cps.py`).
-- **OpenGD77** (<https://www.opengd77.com>): the CPS protocol and the custom data area.
+- **[OpenGD77](https://www.opengd77.com)** (<https://www.opengd77.com>): the CPS protocol and the custom data area.
 - **benlink** (Apache-2.0): the VR-N76 Bluetooth protocol.
 - **CPSProgrammer** (DL5MCC): the CSV column layout.

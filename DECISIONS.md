@@ -45,10 +45,10 @@ entry that says so instead (see #11).
    partial fill would depend on BrandMeister's own largely-arbitrary ID ordering and change
    unpredictably as that catalog grows, which is worse than a clean, deliberate cutoff.
 
-7. **OpenGD77 has no scan-list concept at all, by firmware design - not a gap to fill in
-   later.** Confirmed via the OpenGD77 forums: its firmware deliberately scans zone-wise
+7. **[OpenGD77](https://www.opengd77.com) has no scan-list concept at all, by firmware design - not a gap to fill in
+   later.** Confirmed via the [OpenGD77](https://www.opengd77.com) forums: its firmware deliberately scans zone-wise
    instead (the current zone's own channels), with no scan-list feature. Every scan-list
-   related UI element and config option is hidden/no-op for an OpenGD77 codeplug rather than
+   related UI element and config option is hidden/no-op for an [OpenGD77](https://www.opengd77.com) codeplug rather than
    silently accepted and ignored - don't add a "scan list" checkbox back for it.
 
 8. **Every geo-zone channel count used for capacity decisions includes the two always-added
@@ -286,7 +286,7 @@ entry that says so instead (see #11).
     just `_analog_channel()`.** Before the SWL/no-DMR-ID work, no DMR channel had ever
     needed `listen_only=True` (only `_build_license_free_zones()`'s fixed analog channels
     set it), so `_digital_channel()` never checked the flag at all - a real gap, silently
-    a no-op if anything had ever set it on a DMR channel before now. OpenGD77's own
+    a no-op if anything had ever set it on a DMR channel before now. [OpenGD77](https://www.opengd77.com)'s own
     `_common_fields()` already handled both modes uniformly (`"Rx Only"`), so needed no
     equivalent fix.
 
@@ -393,7 +393,7 @@ entry that says so instead (see #11).
 42. **An enabled local override serializes values that must suppress inherited values.**
     Zone mappings deep-merge, so omitting any false checkbox value would leave a global
     true effective; all zone checkboxes are therefore explicit in a local `zones:` mapping.
-    The same applies to OpenGD77's flattened `include_gps_columns` backend override. For
+    The same applies to [OpenGD77](https://www.opengd77.com)'s flattened `include_gps_columns` backend override. For
     generic text fields, an intentionally cleared field is preserved as an explicit empty
     string rather than being omitted and inheriting global text. The global editors retain
     their compact default-omitting form because they have no parent value to suppress.
@@ -635,7 +635,7 @@ entry that says so instead (see #11).
     Talkgroups (global)" tab's own content (a full main-window tab's worth of vertical room to
     spend on prose) and, unmodified, as the per-codeplug override's inner widget (nested inside
     `CodeplugWidget.section_tabs`, competing for space with Zonen/Kontakte/Talkgroups/Geräte-
-    Standardwerte/OpenGD77). `TalkgroupsEditor`/`TalkgroupsTab` already establish this same
+    Standardwerte/[OpenGD77](https://www.opengd77.com)). `TalkgroupsEditor`/`TalkgroupsTab` already establish this same
     split - the reusable, both-contexts editor stays lean (just its table + buttons), and only
     the global-only wrapper adds explanatory paragraphs above it. `AprsTalkgroupsEditor` was the
     one exception, baking its own two paragraphs directly into the shared class, so the per-
@@ -1102,7 +1102,7 @@ entry that says so instead (see #11).
     tie-break this replaces). A channel in no scan list at all keeps the "None" default.
 
     Verified: `_determine_geo_zone_scan_lists()`/`_fits_scan_list()` in isolation (overlapping
-    pieces all now True; a size-ineligible one still excluded; OpenGD77 - no
+    pieces all now True; a size-ineligible one still excluded; [OpenGD77](https://www.opengd77.com) - no
     `max_scan_list_channels` at all - always False, unchanged); `_resolve_channel_scan_lists()`
     in isolation (a channel in a 3-member and a 1-member candidate correctly gets the
     1-member one; a channel in only one candidate keeps it; a channel in none stays "None");
@@ -2119,11 +2119,11 @@ entry that says so instead (see #11).
      strict membership still empty), proving the Distrikt-builder's own shared input is never
      mutated.
 
-102. **OpenGD77's Channels.csv "APRS"/"Latitude"/"Longitude" columns are always written now
+102. **[OpenGD77](https://www.opengd77.com)'s Channels.csv "APRS"/"Latitude"/"Longitude" columns are always written now
      (no config option controls this any more), and every channel's own "APRS" column defaults
      to the codeplug's own 144.800 MHz APRS channel instead of "None".** Explicitly requested:
-     "nimm die lat/lng Informationen immer im OpenGD77 Codeplug auf. Entferne die
-     Konfigurationsmöglichkeit dafür. Setze jeden Channel im OpenGD77 per default auf APRS im
+     "nimm die lat/lng Informationen immer im [OpenGD77](https://www.opengd77.com) Codeplug auf. Entferne die
+     Konfigurationsmöglichkeit dafür. Setze jeden Channel im [OpenGD77](https://www.opengd77.com) per default auf APRS im
      ersten Kanal, den wir in der APRS-Tabelle auf 144.800 konfiguriert haben."
 
      `OpenGD77Config.include_gps_columns` (the toggle) is deleted entirely - `_channels_to_csv()`
@@ -2141,12 +2141,12 @@ entry that says so instead (see #11).
      defining module, e.g. `OV_ZONE_NAME_MARKER`) - its sibling `_CALL_FREQUENCIES` stays private,
      since nothing outside codeplug.py needs it.
 
-     Since `include_gps_columns` was the ONLY OpenGD77-specific backend-settings field that ever
+     Since `include_gps_columns` was the ONLY [OpenGD77](https://www.opengd77.com)-specific backend-settings field that ever
      existed (everything else - `default_contact_id`/`aprs_digipeater_path`/`aprs_comment` -
      already lives under the manufacturer-independent "generic:" block), removing it leaves
      `OpenGD77BackendSettingsEditor` (config_gui.py) with zero remaining fields - deleted
      entirely, along with its per-codeplug `opengd77_override` `OverridableSection` and the
-     global "Geräte-Standardwerte" tab's own `opengd77_editor`/"OpenGD77" box, and every place
+     global "Geräte-Standardwerte" tab's own `opengd77_editor`/"[OpenGD77](https://www.opengd77.com)" box, and every place
      that wired either one (visibility toggling, tab-label-suffix logic, `_global_section_values`
      registration, the `set_values()`/`values()` migration for a flat `include_gps_columns` key).
      `DeviceDefaultsTab.opengd77_values()` now just returns `{}` unconditionally (so
@@ -2169,7 +2169,7 @@ entry that says so instead (see #11).
      `OpenGD77Config(**backend_merged)` (config.py has never filtered unknown backend kwargs for
      any manufacturer), same as removing any other dataclass field already would; no
      backwards-compatibility shim was added for that hypothetical case, consistent with this
-     project's own stated preference against unneeded compat hacks. A real OpenGD77 generation
+     project's own stated preference against unneeded compat hacks. A real [OpenGD77](https://www.opengd77.com) generation
      run (`MD9600/RT90` model, one German repeater) confirms every emitted Channels.csv row -
      the two CALL channels, both APRS channels (including "APRS 2M" itself), and the real
      repeater channel - has "APRS" set to "APRS 2M" and the header always carries "APRS"/
@@ -2179,7 +2179,7 @@ entry that says so instead (see #11).
 103. **A Distrikt zone too large for a device now tries splitting by mode, then by
      mode+network, before finally giving up and raising `CodeplugError` (#101's own final
      fallback) - refining, not reverting, that entry.** Explicitly requested after a real
-     OpenGD77/RT3S generation failed outright the moment any Distrikt was selected, since
+     [OpenGD77](https://www.opengd77.com)/RT3S generation failed outright the moment any Distrikt was selected, since
      `max_channels_per_zone=80` (vs. AnyTone's 250) made #101's own blunt "never split, just
      error" trigger almost immediately for real data (#98's own real-Distrikt sizes routinely
      exceed 80). New `_split_oversized_distrikt_group()` tries, in order: (1) group by `mode`
@@ -2197,12 +2197,12 @@ entry that says so instead (see #11).
      still `allow_split=True`, unchanged chunking.
 
      Verified directly: a synthetic 100-channel Distrikt (50 FM + 50 DMR) on a
-     `max_channels_per_zone=80` OpenGD77 model splits by mode into two 50-channel zones, warning
+     `max_channels_per_zone=80` [OpenGD77](https://www.opengd77.com) model splits by mode into two 50-channel zones, warning
      once; a 90-channel, single-mode-but-two-network Distrikt splits by mode+network into two
      45-channel zones, warning once; a 200-channel, single-mode-single-network Distrikt (neither
      split can possibly help) still raises `CodeplugError` exactly as before. Confirmed via the
      full `generate_zones()` pipeline that a truncation collision between two split pieces
-     (mode-suffix squeezed out entirely by AnyTone/OpenGD77's own short name limits) is still
+     (mode-suffix squeezed out entirely by AnyTone/[OpenGD77](https://www.opengd77.com)'s own short name limits) is still
      correctly resolved by the pre-existing `_dedupe_zone_names()` - the build succeeds with
      distinct final names even when the suffix itself doesn't survive truncation.
 
@@ -2388,7 +2388,7 @@ entry that says so instead (see #11).
      `listen_only` in `_apply_dmr_id_policy()`'s existing SWL branch (see its own docstring on why
      that's safe post-`generate_zones()`) never touched them, so RoamingChannel.CSV/
      RoamingZone.CSV would otherwise still list roaming data for an operator with no transmitter
-     at all. Both changes only affect AnyTone - OpenGD77 has no roaming concept, and
+     at all. Both changes only affect AnyTone - [OpenGD77](https://www.opengd77.com) has no roaming concept, and
      `anytone._analog_channel()`/`_digital_channel()`'s `Exclude channel from roaming` line sits
      right alongside their existing `listen_only` `"PTT Prohibit"`/`"APRS Report Type"` overrides
      (see entry #111).
@@ -2401,7 +2401,7 @@ entry that says so instead (see #11).
 113. **Receive-group/TG-list output across every manufacturer now comes from
      `codeplug.build_receive_group_lists()` - five fixed named lists ("Brandmeister Regional",
      "DMR+", "Brandmeister Pinned", "Brandmeister Pinned TS2", "Brandmeister manual" - see that
-     function's own docstring for exactly what each holds) - replacing OpenGD77's former single
+     function's own docstring for exactly what each holds) - replacing [OpenGD77](https://www.opengd77.com)'s former single
      "Angepinnt" TG_Lists.csv entry outright and giving AnyTone a ReceiveGroupCallList.CSV it
      never built before.** Explicitly requested, spelling out each list's own membership rule in
      detail. Two new `Codeplug` fields back this: `pinned_talkgroup_ids` (this codeplug's own
@@ -2411,18 +2411,18 @@ entry that says so instead (see #11).
      than reusing `_resolve_talkgroups()`'s own internal one - that function's return value mixes
      the pinned prefix with its BrandMeister-catalog auto-fill tail with no boundary marker
      exposed to the caller, which is exactly the imprecision the old `resolved_talkgroups[:32]`
-     slice OpenGD77's "Angepinnt" list used to risk whenever there were fewer than 32 real pins
+     slice [OpenGD77](https://www.opengd77.com)'s "Angepinnt" list used to risk whenever there were fewer than 32 real pins
      (it would silently pull in unrelated catalog entries to pad out to 32). `_assign_timeslot()`
      (opengd77.py's own TS-convention heuristic - see its docstring) moved to `codeplug.py` since
-     the "Brandmeister Pinned TS2" list needs it too, not just OpenGD77's own Contacts.csv "TS
+     the "Brandmeister Pinned TS2" list needs it too, not just [OpenGD77](https://www.opengd77.com)'s own Contacts.csv "TS
      Override" column any more. Every list is capped at 32 members
      (`codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS` - explicitly a uniform limit across manufacturers,
-     not tracked per-model, since AnyTone and OpenGD77 already agreed on it); `AnytoneModel`
+     not tracked per-model, since AnyTone and [OpenGD77](https://www.opengd77.com) already agreed on it); `AnytoneModel`
      gained matching `max_tg_lists`/`max_contacts_per_tg_list` fields (250/32) alongside
      `OpenGD77Model`'s pre-existing ones (76/32) - not wired into `cpgen._check_device_limits()`,
      since five lists of ≤32 members each can never exceed either budget by construction, making a
      runtime check dead code. Every digital channel's own "Receive Group List"
-     (AnyTone)/"TG List" (OpenGD77) column references "Brandmeister Pinned TS2" specifically - but
+     (AnyTone)/"TG List" ([OpenGD77](https://www.opengd77.com)) column references "Brandmeister Pinned TS2" specifically - but
      only if `build_receive_group_lists()` actually built one (it can come out empty and so be
      omitted if nothing is pinned and nothing was configured manually), computed once per
      `build_channels()` call rather than per channel, falling back to the manufacturer's own
@@ -2489,7 +2489,7 @@ entry that says so instead (see #11).
      against. `ScanList.csv` prefers `codeplug.built_scan_lists` (AnyTone's own final,
      country-split, FM-only-membership shape) when the source manufacturer populated it, falling
      back to the same `scan_list=True`-zones-plus-`extra_scan_lists`, FM-only-membership policy
-     directly for a manufacturer (OpenGD77) whose own CSV format has no scan-list concept and so
+     directly for a manufacturer ([OpenGD77](https://www.opengd77.com)) whose own CSV format has no scan-list concept and so
      never populates it. `RoamList.csv`'s own member names reuse
      `anytone.build_roaming_channel_rows()`'s "Name" computation verbatim rather than re-deriving
      that frequency/color-code-based naming a second time - roaming channels aren't
@@ -2551,7 +2551,7 @@ entry that says so instead (see #11).
      zone-sizing directly, same as any other model; `max_tg_lists`/`max_contacts_per_tg_list`
      (32/64) are passed straight into `codeplug.build_receive_group_lists()`'s now-parameterized
      `max_members` argument (previously a fixed module constant, `codeplug.
-     MAX_RECEIVE_GROUP_LIST_MEMBERS = 32` - AnyTone/OpenGD77 keep that as their own default,
+     MAX_RECEIVE_GROUP_LIST_MEMBERS = 32` - AnyTone/[OpenGD77](https://www.opengd77.com) keep that as their own default,
      Hytera's own real per-list capacity is double it); `max_scan_lists`/`max_scan_list_channels`
      (32/32) reuse `cpgen._check_device_limits()`'s existing, already-manufacturer-generic
      (`getattr`/`codeplug.built_scan_lists`, no manufacturer gate) checks for free -
@@ -2573,14 +2573,14 @@ entry that says so instead (see #11).
      `roaming_zones` (still populated by `Codeplug.generate_zones()`'s own manufacturer-agnostic
      core, which runs before any manufacturer is even chosen) are simply never read for Hytera.
      `cpsprogrammer.build_files()` gained a `roaming_from_zones: bool = False` parameter selecting
-     between the two conventions - `hytera.py` passes `True`, the AnyTone/OpenGD77 bonus-
+     between the two conventions - `hytera.py` passes `True`, the AnyTone/[OpenGD77](https://www.opengd77.com) bonus-
      subdirectory case keeps `False` (its own `build_roam_rows()`, unchanged). Correspondingly,
      `cpgen._check_device_limits()` gained a new, genuinely generic (`getattr(model,
      "max_channels_per_roaming_zone", None)`, no manufacturer gate needed - only `HyteraModel`
      defines that attribute at all) check against `zone.channels` directly for any
      `zone.roaming_zone` entry, alongside the pre-existing AnyTone-only `codeplug.roaming_zones`/
      `channel_indexes`-based one. The existing hard per-zone `max_channels_per_zone` check
-     (previously gated `if codeplug.manufacturer == "Anytone"`, since OpenGD77 has its own CSV-
+     (previously gated `if codeplug.manufacturer == "Anytone"`, since [OpenGD77](https://www.opengd77.com) has its own CSV-
      write-time truncation safety net instead - see that check's own docstring) was extended to
      `("Anytone", "Hytera")`, since Hytera's own cpsprogrammer.py-based output has no such
      truncation safety net either.
@@ -2589,12 +2589,12 @@ entry that says so instead (see #11).
      file** (`Channels.csv` and, transitively, every `Zone/ScanList/RoamList/RXGroups.csv`
      reference to it), not merely left transmit-configured - CPSProgrammer's own real `Channels.csv`
      header (verified in entry #114) has no TX-inhibit column of any kind, unlike AnyTone's
-     explicit `"PTT Prohibit"`/OpenGD77's `"Rx Only"`, so omission is the only way this format can
+     explicit `"PTT Prohibit"`/[OpenGD77](https://www.opengd77.com)'s `"Rx Only"`, so omission is the only way this format can
      guarantee such a channel stays non-transmitting once imported - a real, safety-motivated
      behavioral divergence from both native formats worth knowing about (a license-free/SWL
      channel that's fully absent from a Hytera codeplug, rather than present-but-marked-receive-
-     only the way it is for AnyTone/OpenGD77). This surfaced a real bug in `cpsprogrammer.
-     scan_zones()`'s own fallback path (used by OpenGD77's bonus subdirectory too, not just
+     only the way it is for AnyTone/[OpenGD77](https://www.opengd77.com)). This surfaced a real bug in `cpsprogrammer.
+     scan_zones()`'s own fallback path (used by [OpenGD77](https://www.opengd77.com)'s bonus subdirectory too, not just
      Hytera): its FM-only member filter didn't ALSO exclude `listen_only` channels, so
      `codeplug.built_scan_lists`'s own member count (what `cpgen._check_device_limits()` checks
      `max_scan_list_channels` against) could overcount relative to what `build_scan_rows()` would
@@ -2649,7 +2649,7 @@ entry that says so instead (see #11).
      `cpgen.py`'s bonus-subdirectory call site passes the source manufacturer's own
      `max_channels_per_zone` (present on every model) plus `getattr(model,
      "max_scan_list_channels"/"max_roaming_channels_per_zone", <AnyTone's own real number>)` -
-     OpenGD77 has neither attribute at all (no native scan-list/roaming concept), so its own
+     [OpenGD77](https://www.opengd77.com) has neither attribute at all (no native scan-list/roaming concept), so its own
      bonus-subdirectory files fall back to AnyTone's real numbers, a reasonable stand-in given
      CPSProgrammer's own supported targets were never tied to cpgen's "manufacturer" concept to
      begin with (see entry #114's own note that CPSProgrammer drives Anytone/Hytera/TYT/Retevis
@@ -2673,10 +2673,10 @@ entry that says so instead (see #11).
      `_hytera_models()` mirrors `_anytone_models()`/`_opengd77_models()`; `CodeplugWidget.
      _refresh_models()`/`_refresh_scan_list_capacity()` both gained a real `elif manufacturer ==
      "Hytera":` branch (`hytera.HYTERA_MODELS`, `model.max_scan_list_channels`) rather than falling
-     into the existing `else` (which was OpenGD77's own "no such concept" branch - Hytera DOES have
-     a real scan-list capacity, via `cpsprogrammer.py`'s own `ScanList.csv`, unlike OpenGD77). The
+     into the existing `else` (which was [OpenGD77](https://www.opengd77.com)'s own "no such concept" branch - Hytera DOES have
+     a real scan-list capacity, via `cpsprogrammer.py`'s own `ScanList.csv`, unlike [OpenGD77](https://www.opengd77.com)). The
      APRS-talkgroups override panel is now hidden for Hytera too (`manufacturer not in
-     ("OpenGD77", "Hytera")`, was just `!= "OpenGD77"`) - Hytera has no APRS output at all (see
+     ("[OpenGD77](https://www.opengd77.com)", "Hytera")`, was just `!= "[OpenGD77](https://www.opengd77.com)"`) - Hytera has no APRS output at all (see
      entry #115). `_oversized_device_models()` (the geo-zones table's own per-model capacity
      warning column) now also checks every `HyteraModel`. The scan-lists-supported toggle
      (`!= "OpenGD77"`) needed no change - Hytera already falls on the "supported" side of that one
@@ -4766,7 +4766,7 @@ entry that says so instead (see #11).
      algorithms. This preserves backend-specific timeslots, scan assignments and synthetic
      APRS channels. Shared codeplug contacts/receive groups are linked by numeric/type
      identity; YAML uses generated IDs rather than CPS row offsets. The allowlist covers
-     cpgen's supported AnyTone 868/878/578 families and OpenGD77 firmware models, and excludes
+     cpgen's supported AnyTone 868/878/578 families and [OpenGD77](https://www.opengd77.com) firmware models, and excludes
      890/Hytera. The ordinary directory/ZIP writer writes the additional `qdmr/` paths.
      The generated usage notes explicitly identify omitted automatic APRS reporting,
      GPS roaming circles and optional/key settings. A valid channel/list configuration is
@@ -5997,7 +5997,7 @@ entry that says so instead (see #11).
      for a Hytera `model`, this getattr always returned `None` and the function bailed out
      immediately with no shrink attempted at all, regardless of how oversized the zone actually
      was. The function's own docstring even asserted this was "None for a manufacturer/model
-     with no roaming concept at all (OpenGD77, **Hytera**)" - simply wrong; Hytera has this
+     with no roaming concept at all ([OpenGD77](https://www.opengd77.com), **Hytera**)" - simply wrong; Hytera has this
      concept, just under its own name (see `cpgen._check_device_limits()`'s own comment on why:
      Hytera's RoamList.csv reads a roaming-flagged zone's plain `zone.channels` directly,
      filtered to DMR/BrandMeister, never `codeplug.roaming_zones`/`_build_roaming()`'s
@@ -6191,7 +6191,7 @@ entry that says so instead (see #11).
      talkgroups = 1185) still failed: CPS has a hard, previously-undeclared 1024-contact
      ceiling on the DMR Services Contact sheet. `HyteraModel.max_contacts = 1024` added,
      activating `cpgen.py`'s existing generic `_check_device_limits()` warning for Hytera the
-     same way it already fires for AnyTone/OpenGD77 - this turns a deep, confusing live-CPS
+     same way it already fires for AnyTone/[OpenGD77](https://www.opengd77.com) - this turns a deep, confusing live-CPS
      failure into an early, actionable pre-generation warning, but does NOT itself shrink the
      user's contact list; the user's current config still exceeds the limit by 161 contacts
      and needs `collect_heard_contacts`/`read_static_talkgroups` scope reduced, or manual
@@ -6534,7 +6534,7 @@ entry that says so instead (see #11).
      disables (Qt's own automatic title-and-contents greying, not just hiding - DMR-Roaming stays
      fully usable for Hytera via RoamList.csv) the three GPS-Roaming QGroupBoxes, called from the
      same manufacturer-change handler that already toggles `roaming_zones_box`'s own visibility for
-     OpenGD77. Known gap left open: the DOK/Distrikt map pickers' own right-click GPS-Roaming
+     [OpenGD77](https://www.opengd77.com). Known gap left open: the DOK/Distrikt map pickers' own right-click GPS-Roaming
      toggle (`_on_roaming_toggle`, JS-driven) reaches the exact same config keys and isn't blocked
      yet.
 
@@ -6968,7 +6968,7 @@ entry that says so instead (see #11).
      matching "... Scanlist aktivieren" checklists, gated to Hytera by
      `set_hytera_scan_zones_supported()` (renamed in #328). Verified with synthetic scratch
      scripts (no pytest suite exists) covering geo-zone and OV/Distrikt truncation, the
-     manufacturer gate, and that a stale selection can't leak into AnyTone/OpenGD77 output after a
+     manufacturer gate, and that a stale selection can't leak into AnyTone/[OpenGD77](https://www.opengd77.com) output after a
      codeplug's manufacturer is switched away from Hytera.
 
 328. **Generalized #327's opt-in scan-list mechanism to AnyTone; removed the now-dead
@@ -6977,7 +6977,7 @@ entry that says so instead (see #11).
      dok, distrikt. overflow handling. kanäle duplizieren bei überlappung." AnyTone's own
      `_determine_geo_zone_scan_lists()`/`_fits_scan_list()` (the automatic mechanism #327 already
      replaced for Hytera) became unreachable for every real manufacturer the moment AnyTone
-     adopted the same opt-in selection - OpenGD77 never had a scan-list concept at all - so both
+     adopted the same opt-in selection - [OpenGD77](https://www.opengd77.com) never had a scan-list concept at all - so both
      functions were deleted outright rather than left wired-but-dead, and the `automatic_scan_lists`
      parameter threaded through `_build_geo_zones()`/`_zones_from_groups()`/
      `_build_dok_voronoi_zones()`/`_build_dok_distrikt_zones()` for it went with them.
@@ -7005,7 +7005,7 @@ entry that says so instead (see #11).
      synthetic scratch scripts covering AnyTone truncation, the "no selection -> no scan list"
      behavior (replacing the old automatic one), channel duplication across two overlapping
      selected scan zones (confirmed zero shared channel objects and distinct `ScanList.CSV` member
-     names after `duplicate_multi_scan_list_channels()` runs), and that OpenGD77 output is
+     names after `duplicate_multi_scan_list_channels()` runs), and that [OpenGD77](https://www.opengd77.com) output is
      unaffected.
 
 329. **Hytera Scan List Phase 1 (aliases) reuses Roam List's own alias-reconciliation
@@ -7851,7 +7851,7 @@ entry that says so instead (see #11).
      `codeplug.default_channel_name()` (hard rule: no duplicated operations).
 
 390. **Analog APRS is a per-model capability (`analog_aprs: bool`), not a manufacturer check.**
-     True for every AnyTone/OpenGD77/VGC model, False for every Hytera model. It drives Hytera's
+     True for every AnyTone/[OpenGD77](https://www.opengd77.com)/VGC model, False for every Hytera model. It drives Hytera's
      `exclude_aprs_channels` and the GUI's analog-APRS fields, which now follow the selected model
      via `config_gui._device_model()` (one manufacturer->model registry lookup instead of
      if-chains). VGC still excludes the synthetic APRS channels for a different reason - its
@@ -7859,7 +7859,7 @@ entry that says so instead (see #11).
      `analog_aprs` is True.
 
 391. **APRS over DMR is a per-model capability (`dmr_aprs: bool`): AnyTone and Hytera True,
-     OpenGD77 and VGC False.** The GUI's per-codeplug "APRS-Talkgroups" section (visibility and
+     [OpenGD77](https://www.opengd77.com) and VGC False.** The GUI's per-codeplug "APRS-Talkgroups" section (visibility and
      whether `values()` writes `aprs_talkgroups`) now reads it from the selected model in
      `CodeplugWidget._refresh_model_capabilities()` (renamed from `_refresh_scan_list_capacity`,
      which by now refreshed more than scan lists) instead of a manufacturer-name list. Consequence,
@@ -7888,12 +7888,12 @@ entry that says so instead (see #11).
 
 394. **Country zones are a per-model capability (`country_zones: bool`), not a Hytera check.**
      False for every Hytera model (#-zones were already suppressed for Hytera by manufacturer
-     name), the VGC VR-N76 and the OpenGD77 "GD77" (owner: their memory is too small for country
+     name), the VGC VR-N76 and the [OpenGD77](https://www.opengd77.com) "GD77" (owner: their memory is too small for country
      zones). Only the zones are suppressed: `cpgen.build_codeplug_channels()` still fetches every
      configured country, because geo/DOK/hotspot zones draw their repeaters from that data - so
      "countries:" stays required for these models. Enforced there via
      `getattr(model, "country_zones", True)`; the GUI only hides the checkbox per selected model.
-     Only the model literally named "GD77" is affected; other OpenGD77 models keep country zones.
+     Only the model literally named "GD77" is affected; other [OpenGD77](https://www.opengd77.com) models keep country zones.
 
 395. **Hotspot zones require DMR in the model's `modes`.** Hotspots are BrandMeister DMR devices,
      so a model without DMR (today: VGC VR-N76) could never put a hotspot channel into a zone;
@@ -8600,7 +8600,7 @@ entry that says so instead (see #11).
      exists.** Owner: "Beim Hytera hängt Roaming immer an der Zone. Es gibt keine separaten
      Roamingzonen als Objekt ... GD77 hat auch keine Roamingzonen. Bei Geräten ohne separate
      Roamingzonen diesen Block ausblenden, und keine solchen Zonen erzeugen". Every model
-     declares it (AnyTone True; Hytera, OpenGD77, VGC False). `cpgen._build_cluster_roaming_zones()` - the one place shared by generation and the live preview - returns no zones for such a
+     declares it (AnyTone True; Hytera, [OpenGD77](https://www.opengd77.com), VGC False). `cpgen._build_cluster_roaming_zones()` - the one place shared by generation and the live preview - returns no zones for such a
      device and says so in the log; the GUI hides the "BrandMeister-Cluster nach Land" block
      (`RoamingZonesEditor.set_separate_roaming_zones_supported()`). A saved cluster selection
      stays in the config, so switching back to AnyTone restores it. Hytera's zone-attached
@@ -9233,7 +9233,7 @@ entry that says so instead (see #11).
      bit - so `check_aprs_layout()` requires the exact lengths and printable text fields
      instead, and refuses before the first write. The radio stores any path text (64 x
      "A", empty, no NUL): `codeplug.aprs_path_hops()` validates (AX.25 hops, SSID 0-15, at
-     most 8) and is now the one path parser of OpenGD77, qdmr and VGC. A value the radio
+     most 8) and is now the one path parser of [OpenGD77](https://www.opengd77.com), qdmr and VGC. A value the radio
      cannot take is left out with a warning rather than sent mangled; an empty comment keeps
      the radio's. Radio image and backup are version 2; version 1 is still read and changes
      no APRS setting.
@@ -9304,7 +9304,7 @@ entry that says so instead (see #11).
 
 531. **DOK/Distrikt map pickers honour the device's roaming support.** Owner: on a VR-N76
      the DOK map offered DMR- and GPS-roaming. The codeplug already hid its roaming section
-     for OpenGD77/VGC (`CodeplugWidget._roaming_supported`), but the map pickers only knew
+     for [OpenGD77](https://www.opengd77.com)/VGC (`CodeplugWidget._roaming_supported`), but the map pickers only knew
      "GPS unsupported" (Hytera) and "scan list unsupported". `RoamingZonesEditor` now also
      caches `dmr_roaming_supported()`; GPS is supported only with roaming at all and not on
      Hytera. Unsupported toggles are greyed out (popup, bulk buttons), their counts drop from
@@ -9799,29 +9799,29 @@ entry that says so instead (see #11).
      anything else (another callsign/band, new since the build). Per cell DEBUG, per zone
      and per codeplug INFO.
 
-581. **RadioFoundry gets qdmr YAML only, built from OpenGD77's tables.** Owner: add
-     RadioFoundry with its radios, limits and features. Its Codeplug Editor opens qdmr 0.15
+581. **[RadioFoundry](https://radiofoundry.org) gets qdmr YAML only, built from [OpenGD77](https://www.opengd77.com)'s tables.** Owner: add
+     [RadioFoundry](https://radiofoundry.org) with its radios, limits and features. Its Codeplug Editor opens qdmr 0.15
      YAML (documented, carries DMR data); its own CSV columns are undocumented and its import
-     removes every record missing from the file, so cpgen does not guess them, and OpenGD77
-     CSV is no documented import. The firmware's limits equal OpenGD77's (`codeplug.h`: 1024
+     removes every record missing from the file, so cpgen does not guess them, and [OpenGD77](https://www.opengd77.com)
+     CSV is no documented import. The firmware's limits equal [OpenGD77](https://www.opengd77.com)'s (`codeplug.h`: 1024
      channels, 68 zones of 80, 1024 contacts, 76 lists of 32, names 16), so
      `RadioFoundryModel` subclasses `OpenGD77Model` and the builder reuses
      `opengd77.OpenGD77`; `qdmr.build_document()` was split out of `build_files()` so the
      YAML has one writer. A zone over its limit is refused (per-zone check), since the
      import keeps the first 80 channels without a word. No scan lists or roaming zones (the
      import drops both; the radio scans a zone and roams per zone); FM APRS only, the APRS
-     name and comment cut to 8 and 23 characters. Models: only radios RadioFoundry lists as
+     name and comment cut to 8 and 23 characters. Models: only radios [RadioFoundry](https://radiofoundry.org) lists as
      running on the radio (plus the partly tested AT-D578UV); MD-380 one model per band
      image, without APRS; RT10 33 cm with 16 channels per zone (16-position knob, the rule
      of the GD-77S).
 
-582. **RadioFoundry radios are programmed by cable through the open-firmware CPS protocol,
+582. **[RadioFoundry](https://radiofoundry.org) radios are programmed by cable through the open-firmware CPS protocol,
      from cpgen's own YAML.** Owner: "mach den generierten codeplug per knopfdruck
      installierbar ähnlich wie beim N76", and "nimm alle geräte auf, auch die unfertigen".
      The radio's shim (`core/cps/cps_openfw.c`) speaks the open-firmware CPS protocol, which
-     RadioFoundry documents (`docs/spec/open-firmware-cps.md` 1-2, 7) and its
+     [RadioFoundry](https://radiofoundry.org) documents (`docs/spec/open-firmware-cps.md` 1-2, 7) and its
      `cps_client.py` and web editor use; qdmr's own writer reads the radio first and fails
-     against RadioFoundry (`codeplug_port.py`), and dmrconf would be an extra install. So
+     against [RadioFoundry](https://radiofoundry.org) (`codeplug_port.py`), and dmrconf would be an extra install. So
      `radiofoundry_image.encode()` writes the generated YAML into the image read from the
      radio, and `radiofoundry_cps` writes the changed sectors back with read-back. cpgen
      owns channels, zones, contacts, RX lists, APRS records, radio name and DMR ID and
@@ -9846,14 +9846,14 @@ entry that says so instead (see #11).
      (`radiohorizon_background_scope`) like the other planner settings, so the planner
      process reads it with the plan source.
 
-584. **OpenGD77 radios on STM32 get the cable/USB transfer of RadioFoundry.** Owner: "Am USB
-     hängt jetzt noch ein RT3S mit OpenGD77. Bau dafür auch einen Codeplug-Installer analog
-     zum GD88". RadioFoundry implements OpenGD77's open-firmware CPS protocol and image
-     layout, so `radiofoundry_cps`/`radiofoundry_image` write OpenGD77's
+584. **[OpenGD77](https://www.opengd77.com) radios on STM32 get the cable/USB transfer of [RadioFoundry](https://radiofoundry.org).** Owner: "Am USB
+     hängt jetzt noch ein RT3S mit [OpenGD77](https://www.opengd77.com). Bau dafür auch einen Codeplug-Installer analog
+     zum GD88". [RadioFoundry](https://radiofoundry.org) implements [OpenGD77](https://www.opengd77.com)'s open-firmware CPS protocol and image
+     layout, so `radiofoundry_cps`/`radiofoundry_image` write [OpenGD77](https://www.opengd77.com)'s
      `qdmr/codeplug.yaml` unchanged; `OpenGD77Model.cps_offset` (0) enables it for the
      STM32 radios only. The MK22 radios keep a real EEPROM written with `W` 4 and an
      unshifted flash image (open-firmware-cps.md 7.1) and get no transfer until that is
-     built. OpenGD77 answers at most 2045 bytes per read: the sector read-back after a
+     built. [OpenGD77](https://www.opengd77.com) answers at most 2045 bytes per read: the sector read-back after a
      write asked 3968 bytes at once and failed on the RT3S, so every read now goes in
      `READ_BLOCK` pieces (`CpsLink.read_range()`).
 
@@ -9905,7 +9905,7 @@ entry that says so instead (see #11).
      Owner: "sind länderzonen beim rt3s sinnvoll? oder lieber auch da ganz abschalten? prüf
      zusätzlich das auch bei allen anderen Geräten und herstellern". Germany has about 1850
      FM/DMR channels on 2 m/70 cm, Italy about 2000: neither fits a 1024-channel radio
-     (OpenGD77, RadioFoundry, Hytera), so the country loop (#588) cuts them to their
+     ([OpenGD77](https://www.opengd77.com), [RadioFoundry](https://radiofoundry.org), Hytera), so the country loop (#588) cuts them to their
      geo/DOK/Distrikt zone repeaters - and their country zones then held exactly those
      repeaters again, 25 of the RT3S's 68 zones without a new channel. Switching country
      zones off for every 1024-channel model (as #118/GD77 did) would also take them from an
@@ -9926,10 +9926,10 @@ entry that says so instead (see #11).
      channels, 51 zones); GD-88: Austria and Switzerland (895, 43). Costs one zone build per
      cut country, about 35 s for the RT3S's whole run.
 
-591. **RadioFoundry roaming zones are set over the debug link after the transfer.** Owner:
+591. **[RadioFoundry](https://radiofoundry.org) roaming zones are set over the debug link after the transfer.** Owner:
      "kannst du per usb das roaming in einer zone anschalten, wenn sie in cpgen eine
      roamingzone ist". The flag is `roam_zones` in the radio's settings (bit per zone index,
-     RadioFoundry `dmr-roaming.md` 5.1), which the CPS shim refuses to write; the radio's
+     [RadioFoundry](https://radiofoundry.org) `dmr-roaming.md` 5.1), which the CPS shim refuses to write; the radio's
      own menu path is RADIO op 3 (select zone) plus op 26 (zone on/off, stored), so cpgen
      does exactly that over the debug link (`set_zone_roaming()`), then restores the user's
      zone, channel and VFO. Every zone is visited, on or off, because a new codeplug moves
@@ -9940,7 +9940,7 @@ entry that says so instead (see #11).
      rule every renderer follows, and a roaming zone without one is written as no roaming
      zone. A failed roaming step after a verified write is reported, not a failed transfer.
 
-592. **RadioFoundry's APRS frequency is checked after the transfer, and set only when the
+592. **[RadioFoundry](https://radiofoundry.org)'s APRS frequency is checked after the transfer, and set only when the
      user says yes.** Owner: "beim installieren prüfen ob aprs frequenz korrekt im gerät,
      wenn nicht requester mit instruktionen zur Abhilfe". The debug-link session of #591
      reads `aprs.freq_hz` (view 13) once the radio shows the written zones. A difference is
@@ -9949,13 +9949,13 @@ entry that says so instead (see #11).
      else Custom plus the frequency). Not set without asking: the radio's APRS region is its
      owner's setting, and a revert channel may sit on the codeplug's frequency by design.
 
-593. **RadioFoundry C4FM channels: stand-in record plus channel tag, opt-in.** Owner:
+593. **[RadioFoundry](https://radiofoundry.org) C4FM channels: stand-in record plus channel tag, opt-in.** Owner:
      "radiofoundry unterstützt c4fm. bau entsprechende Kanäle, wenn ein Relais das
      unterstützt." The open-firmware record has no C4FM, so a YSF channel is the firmware's
      own safe stand-in (receive-only DMR) plus a kind-103 tag in the codeplug settings area
      (0xE000 "RFKV", `channel-modes.md` 2): the YAML and every other tool see a harmless
      channel, cpgen's transfer writes the tag. The area is read, backed up and rewritten for
-     RadioFoundry only; cpgen drops every old channel tag there (they belong to channels it
+     [RadioFoundry](https://radiofoundry.org) only; cpgen drops every old channel tag there (they belong to channels it
      replaces, and an old live tag on a same-named channel would turn it into another mode)
      and keeps all other keys byte for byte. A restore writes the area only from a backup
      that holds one, so an older backup can't wipe the radio's keys. C4FM is opt-in
@@ -9973,7 +9973,7 @@ entry that says so instead (see #11).
      type, since a wrong one would only fail inside generation. Every change is still a
      proposal with a diff, applied only after the user agreed.
 
-595. **RadioFoundry's APRS send-via is a codeplug setting, and backups keep the radio
+595. **[RadioFoundry](https://radiofoundry.org)'s APRS send-via is a codeplug setting, and backups keep the radio
      settings a transfer changes.** Owner: APRS "senden über" from the codeplug ("Ja,
      bauen", default analog), and for the device tests "Einstellungen ausserhalb des
      Codeplugs wie roaming auch sichern und zurücksichern". Send-via and the DMR destination
@@ -10034,13 +10034,13 @@ entry that says so instead (see #11).
      clustering, so another source's position still wins; with none the repeater keeps
      its country zone only. Dropped, not moved: there is no right position to move it to.
 
-599. **APRS send-via is one setting for AnyTone and RadioFoundry; the BrandMeister APRS
+599. **APRS send-via is one setting for AnyTone and [RadioFoundry](https://radiofoundry.org); the BrandMeister APRS
      talkgroup defaults from the callsign's country.** Owner: "Funk: alle Kanäle FM und DMR
      senden normales APRS; DMR: alle senden DMR; Beides: FM-Kanäle Funk, DMR-Kanäle DMR;
      Voreinstellung immer nur FM". So the old AnyTone default, a DMR channel reporting
      digital whenever a talkgroup resolved, is now "both", and the default "rf" makes every
      channel analog. `codeplug.APRS_VIAS`/`resolve_aprs_via()` are shared;
-     RadioFoundry sets its radio setting, AnyTone writes "APRS Report Type" per channel
+     [RadioFoundry](https://radiofoundry.org) sets its radio setting, AnyTone writes "APRS Report Type" per channel
      (the band plan's APRS channels always analog, "Digital" only when a digital APRS
      channel exists). The automatic talkgroup (`cpgen._apply_default_aprs_talkgroup()`)
      is MCC + 999 per BrandMeister's wiki; the MCC comes from the country's own 6-digit
@@ -10056,7 +10056,7 @@ entry that says so instead (see #11).
      dropped in `generate_zones()` for a model without `max_gps_roaming_zones` (owner:
      "Hytera kann kein GPS-Roaming").
 
-601. A radio without analog APRS (`analog_aprs` False: Hytera, RadioFoundry MD-380/RT3)
+601. A radio without analog APRS (`analog_aprs` False: Hytera, [RadioFoundry](https://radiofoundry.org) MD-380/RT3)
      keeps the band plan's "APRS 2M"/"APRS 70CM" channels as listening channels; only the
      APRS configuration is left out. Owner choice, overturning the earlier "auf Hytera keine
      APRS-Frequenzen als Kanal anlegen": the PDF listed the channel while the files had none.
@@ -10078,7 +10078,7 @@ entry that says so instead (see #11).
      with the coarse rule and stay until the next rebuild, since recomputing them all costs
      hours.
 
-603. RadioFoundry generates C4FM channels by default; the `opt_in_modes` mechanism (its only
+603. [RadioFoundry](https://radiofoundry.org) generates C4FM channels by default; the `opt_in_modes` mechanism (its only
      user) is gone. It existed because C4FM pushed the owner's GD-88 DOK zones past 80
      channels, which refused the generation; full DOK zones are cut by coverage share since
      #596, so that reason is gone (owner chose "Standard an").
@@ -10104,7 +10104,7 @@ entry that says so instead (see #11).
      update der TLEs im Gerät aus der SAT-Sektion ohne Installation des Codeplugs"): orbital
      elements age by the day, a codeplug does not. The selection is the codeplug entry's
      `satellites:` (catalog numbers, popped by config.py like the other GUI-only keys); the
-     TLEs are fetched at the click (AMSAT `dailytle.txt`, cached 12 h; the bulletin RadioFoundry
+     TLEs are fetched at the click (AMSAT `dailytle.txt`, cached 12 h; the bulletin [RadioFoundry](https://radiofoundry.org)
      itself uses) and the frequencies come from SatNOGS DB (CC BY-SA 4.0, cached a week,
      reduced to FM pairs with an uplink and a downlink, no crew-voice channels). A satellite
      is offered only where the model's bands hold both its frequencies and FM is among its
@@ -10113,7 +10113,7 @@ entry that says so instead (see #11).
      (`status.amsat.org/api/v1`, CC BY 4.0), cached an hour against its 5-minute polling
      rule; only per-day counts are kept, never a reporter's callsign or locator.
 
-607. The OpenGD77 satellite record follows the official CPS, not qdmr. Read from records the
+607. The [OpenGD77](https://www.opengd77.com) satellite record follows the official CPS, not qdmr. Read from records the
      official CPS left on the owner's RT3S: every TLE character is one nibble with 0xB for
      a blank (qdmr writes a leading zero and no sign), 0x38 holds the CTCSS as u16 and 0x3A
      the arming tone (SO-50: 670 and 744; qdmr has one u32), 0x44 the beacon (the downlink)
@@ -10127,18 +10127,18 @@ entry that says so instead (see #11).
      other blocks (boot image, melody) stay. The radio's clock is set too (C 6 7 with the
      Unix time, qdmr's SET_DATETIME): without UTC the passes are wrong.
 
-608. `satellite_capacity` is a model field read with getattr (0 = none): RadioFoundry 10
+608. `satellite_capacity` is a model field read with getattr (0 = none): [RadioFoundry](https://radiofoundry.org) 10
      where the board builds `CONFIG_SATELLITE_TLE` by default (it needs a display and a
-     satellite flash area: not the AT-D578UV, not the RT10), OpenGD77 25 (qdmr's satellite
+     satellite flash area: not the AT-D578UV, not the RT10), [OpenGD77](https://www.opengd77.com) 25 (qdmr's satellite
      bank; GD-77S 0, no display), AnyTone AT-D890UV and AT-D168UV 25 (owner research from
      codeplug-studio and qdmr, one record per transmitter), the other AnyTone models 0. cpgen
      installs only where `satellites.installable()`: a capacity and a cable transfer
      (`cps_offset`). The AT-D168UV joined the AnyTone models on the owner's request with qdmr's
      limits (the D878UVII family's); its CSV columns are assumed to be the family's.
 
-609. A RadioFoundry satellite install cannot be undone to an empty store: the firmware has no
+609. A [RadioFoundry](https://radiofoundry.org) satellite install cannot be undone to an empty store: the firmware has no
      clear operation and refuses a replacement with 0 records (`core/satellite/store.c`). So
-     the backup next to a RadioFoundry install is only the inventory (IDs, epochs) and the
+     the backup next to a [RadioFoundry](https://radiofoundry.org) install is only the inventory (IDs, epochs) and the
      frequency profiles: the radio gives no TLE line back. A test on the owner's GD-88 needs
      the owner's consent to leave satellites on it.
 
@@ -10162,19 +10162,19 @@ entry that says so instead (see #11).
      AO-91 stay on it.
 
 612. cpgen checks firmware versions but does not flash (owner's choice, 2026-12-25). Each
-     project's own tool knows what cpgen would have to copy and keep in step. RadioFoundry
+     project's own tool knows what cpgen would have to copy and keep in step. [RadioFoundry](https://radiofoundry.org)
      has no release images: its build service builds each image on request, and its web
      flasher's Update picks the radio's variant, languages and size. Its `rfoundry` tool
-     refuses the HR_C7000 radios such as the GD-88. OpenGD77's CPS firmware loader merges
+     refuses the HR_C7000 radios such as the GD-88. [OpenGD77](https://www.opengd77.com)'s CPS firmware loader merges
      the vendor's donor file into the image, which cpgen may not ship. A wrong flash can
      brick a radio. So the dialog reads the radio's version over the CPS port (area 9) and
-     compares it. RadioFoundry: the radio's commit against GitHub `main` (compare API, "n
-     changes"). OpenGD77: its build date against the newest `R<date>` folder; 3 days of
+     compares it. [RadioFoundry](https://radiofoundry.org): the radio's commit against GitHub `main` (compare API, "n
+     changes"). [OpenGD77](https://www.opengd77.com): its build date against the newest `R<date>` folder; 3 days of
      slack, because R20260131 holds builds of 2026-01-30. Then the dialog opens the web
      flasher, or downloads the firmware zip and the donor file from the original sources
-     named in the OpenGD77 user guide. The donor is matched by its file name only (no path
-     from the archive). The capability is `model.firmware_update` (OpenGD77 models with a
-     `firmware_family`, RadioFoundry boards with a CPS offset that are not "in progress" or
+     named in the [OpenGD77](https://www.opengd77.com) user guide. The donor is matched by its file name only (no path
+     from the archive). The capability is `model.firmware_update` ([OpenGD77](https://www.opengd77.com) models with a
+     `firmware_family`, [RadioFoundry](https://radiofoundry.org) boards with a CPS offset that are not "in progress" or
      "planned").
 
 613. **Auto-save also saves on demand.** Owner: with "Automatisch speichern" on, an action
@@ -10198,12 +10198,12 @@ entry that says so instead (see #11).
      (`codeplug.LICENSE_FREE_TX_BANDS`: it needs a ship station licence, not an approved
      radio). Every license-free channel is `GeneratedChannel.non_amateur`: no APRS beacon,
      out of roaming, and the lowest power where cpgen sets one (AnyTone "Low", CPSProgrammer
-     "L", qdmr/RadioFoundry "Min"), as the plans allow 10 mW to 1 W ERP. OpenGD77's CSV keeps
+     "L", qdmr/[RadioFoundry](https://radiofoundry.org) "Min"), as the plans allow 10 mW to 1 W ERP. [OpenGD77](https://www.opengd77.com)'s CSV keeps
      "Master": its power values are not verified. The link goes to the Bundesnetzagentur's
      overview page, not the PDFs, whose URLs carry a changing version. The popup uses a link
      in its text, because every QMessageBox button closes the box.
 
-616. **RadioFoundry transmit ranges from the board sources.** Owner: band limits on the
+616. **[RadioFoundry](https://radiofoundry.org) transmit ranges from the board sources.** Owner: band limits on the
      radio, so every programmed channel is usable. `RadioFoundryModel.tx_ranges_mhz` holds
      the `band_t` rows with tx=true from `boards/<board>/board.c` or `bands.h` (commit
      1ba084bd): 136-174/400-480 MHz on most boards, 400-470 on the DM-1801 Pro, one band per
@@ -10222,7 +10222,7 @@ entry that says so instead (see #11).
      (Stand April 2025) 1.1.9 assumes the land-mobile standards EN 300 113/086/219/296/341/
      390/471 and EN 301 166. AnyTone is `not_declared` even where its DoC lists EN 300 113:
      every EU manual restricts TX to licensed amateurs (EU 144-146/430-440 MHz), and the
-     AT-D890UV DoC lists no land-mobile standard. OpenGD77 and RadioFoundry are
+     AT-D890UV DoC lists no land-mobile standard. [OpenGD77](https://www.opengd77.com) and [RadioFoundry](https://radiofoundry.org) are
      `not_declared`: the Commission's RED guide (2026, 1.5 and 2.1) has the manufacturer
      assess the radio with its own embedded software, so its DoC does not cover a
      third-party firmware. Hytera PD755/785/985 and the VR-N76 stay `unknown` - no
@@ -10275,8 +10275,8 @@ entry that says so instead (see #11).
      label until each model has datasheet RX ranges; other rows are dropped with a warning.
      The zone `/BETRIEBSFUNK` sits with the license-free zones (no country). Scan lists:
      `GeneratedZone.scan_members()` leaves business channels out for every writer, a zone of
-     only business channels gets no scan list, OpenGD77 rows get Zone/All Skip (also in its
-     qdmr YAML) - DECISIONS #617. The RadioFoundry image has no skip field yet.
+     only business channels gets no scan list, [OpenGD77](https://www.opengd77.com) rows get Zone/All Skip (also in its
+     qdmr YAML) - DECISIONS #617. The [RadioFoundry](https://radiofoundry.org) image has no skip field yet.
 
 625. **Marine VHF moves into business radio; the switch is GUI expert mode only.** Owner
      2026-12-25. `business_radio.migrate_marine_config()` turns every `zones: marine:` flag
@@ -10293,7 +10293,7 @@ entry that says so instead (see #11).
      `INSTALL_TLE_MAX_AGE_HOURS` and does not fall back to an older cache on a failed
      download: the install stops with the error. The list still opens from the cache. Each
      line shows its TLE age; past 14 days it is marked, past 30 days "too old" - the
-     RadioFoundry thresholds (satellite.md 5 and 6). AMSAT's daily list itself carries such
+     [RadioFoundry](https://radiofoundry.org) thresholds (satellite.md 5 and 6). AMSAT's daily list itself carries such
      old TLEs for satellites no longer updated, so the mark names the satellite, not the
      download. The last serial port and Bluetooth radio are remembered per codeplug
      (`_last_connection()`), falling back to the last one of any codeplug.
@@ -10314,8 +10314,8 @@ entry that says so instead (see #11).
      former per-writer default-contact copies are gone. cpgen keeps room for these IDs in
      the device's contact list before filling it from the catalog, then
      `attach_channel_contacts()` uses the list's entry for an ID or adds one named
-     "Betriebsfunk"; OpenGD77 writes it without a TS Override, so the channel's timeslot
-     counts. DCS only where the notation is verified: OpenGD77 CSV "DnnnN"/"DnnnI" (OpenGD77
+     "Betriebsfunk"; [OpenGD77](https://www.opengd77.com) writes it without a TS Override, so the channel's timeslot
+     counts. DCS only where the notation is verified: [OpenGD77](https://www.opengd77.com) CSV "DnnnN"/"DnnnI" ([OpenGD77](https://www.opengd77.com)
      CPS CSV guide) and qdmr `{dcs: n}`, negative inverted (`model.dcs_tones`); AnyTone
      ("D023N" is only a forum report), Hytera and CPSProgrammer drop it with a warning.
      CPSProgrammer writes TS2 only and warns for TS1. Found on the way: AnyTone digital
@@ -10323,12 +10323,12 @@ entry that says so instead (see #11).
      lowest power to analog and digital alike. Hytera automation takes the most frequent
      Tx contact as the codeplug default, no longer the first.
 
-629. **OpenGD77 satellite install sets the clock again after the save-and-reboot.** The
+629. **[OpenGD77](https://www.opengd77.com) satellite install sets the clock again after the save-and-reboot.** The
      clock was set only inside the write session, which ends with a save-and-reboot; the
-     OpenGD77 user guide says the clock keeps time only while the radio runs, so on the
+     [OpenGD77](https://www.opengd77.com) user guide says the clock keeps time only while the radio runs, so on the
      GD-77 family a clock set before the reboot may be gone. `install_opengd77_satellites()`
      now also waits for the radio to answer again (`_after_reboot()`, shared with the
-     RadioFoundry debug-link wait) and sets it once more; the result reports that second
+     [RadioFoundry](https://radiofoundry.org) debug-link wait) and sets it once more; the result reports that second
      attempt. Do not drop the second set as redundant: the RT3S keeps its clock through the
      reboot, other radios may not.
 
@@ -10337,9 +10337,9 @@ entry that says so instead (see #11).
      a map picker and latitude/longitude fields. `satellite_position:` (latitude, longitude,
      altitude_m) per codeplug; `satellites.position_required()` is `not supports_gps`, and the
      install refuses without it there. cpgen does not write it into the radio: no documented
-     OpenGD77 command sets Radio info > Location, and RadioFoundry's debug link sets latitude
+     [OpenGD77](https://www.opengd77.com) command sets Radio info > Location, and [RadioFoundry](https://radiofoundry.org)'s debug link sets latitude
      and longitude but no altitude (debuglink.md 3.16), which the passes need. The GUI shows
-     what to enter on the radio instead. 0/0 counts as unset, as on RadioFoundry.
+     what to enter on the radio instead. 0/0 counts as unset, as on [RadioFoundry](https://radiofoundry.org).
 
 631. **WebSerial pages open in Chrome or Edge, never in a default browser without it.** Owner:
      take Chrome or Edge explicitly, not the default browser, and say per operating system how
@@ -10366,9 +10366,9 @@ entry that says so instead (see #11).
      tab bar only, never on the tab widget, so it cannot cascade into the pages. All colours
      are palette roles, for light and dark themes.
 
-634. **The firmware dialog explains which OpenGD77 file is right.** Owner: explain which file
+634. **The firmware dialog explains which [OpenGD77](https://www.opengd77.com) file is right.** Owner: explain which file
      to pick, for the RT3S without GPS and in general. `firmware_update.firmware_variant()`
-     reads the name: the base is the radio (OpenGD77 user guide's radio names), "_Japanese"
+     reads the name: the base is the radio ([OpenGD77](https://www.opengd77.com) user guide's radio names), "_Japanese"
      has Japanese and English menus only (user guide), "_10W_PLUS" is the MD-UV380 "10W
      Plus" version, and there is no GPS-specific file. The dialog preselects the file
      without suffix. Which 10 W radios exactly need the 10W_PLUS file the guide does not
@@ -10394,23 +10394,23 @@ entry that says so instead (see #11).
 
 637. The satellite fixed position (`satellite_position:`) has no altitude any more (owner: "die
      Höhe auch nicht im gui abfragen, die brauchen wir nicht"); an old `altitude_m` is
-     ignored. RadioFoundry gets latitude and longitude with every satellite install over the
+     ignored. [RadioFoundry](https://radiofoundry.org) gets latitude and longitude with every satellite install over the
      debug link (APRS SET fields 4/5, 1e-7 degree, saved like a menu change; verified in
      `debuglink_proto.h`, `debuglink_position.c`, `position.c`), read back from the aprs_set
      view. Its position source changes only from GPS or Computer to Auto: Auto already falls
      back to the fixed position, and Fixed stays. A failed position write is reported but does
-     not undo the installed satellites. OpenGD77 stays manual: no USB command sets its
+     not undo the installed satellites. [OpenGD77](https://www.opengd77.com) stays manual: no USB command sets its
      Location (Radio info menu), and the only way is a raw write of `locationLat/Lon` in the settings block
      (0x604B, guarded only by a firmware-version magic number, overwritten from RAM by every
      save), too fragile across firmware builds (research 2026-12-25).
 
-638. The satellite position has its altitude again, overturning #637's removal: RadioFoundry
+638. The satellite position has its altitude again, overturning #637's removal: [RadioFoundry](https://radiofoundry.org)
      computes no passes from a fixed position without an altitude (`core/satellite/service.c`,
      `position_fix_for_satellite()`), and its debug link sets only latitude and longitude, so
      the GUI says to enter the altitude once on the radio. Owner: the altitude is set
      automatically on a map click from the existing geo data - the Copernicus DEM of the
      Radio Horizon, looked up in a background worker (a tile may need a download), a later
-     pick superseding a running lookup. No clock is set on RadioFoundry: there is no command,
+     pick superseding a running lookup. No clock is set on [RadioFoundry](https://radiofoundry.org): there is no command,
      no RTC, and host NMEA time lasts 60 s and is lost at a restart (research 2026-12-25).
 
 639. Background progress: the remaining time is computed from the units done in the last
@@ -10434,7 +10434,7 @@ entry that says so instead (see #11).
 
 641. Owner: a zone over the radio's channels per zone refuses generation on every radio,
      with a hint naming the zone (hotspot, license-free, business radio, an `area` cut by
-     distance, ...). OpenGD77 used to cut it to 80 (GD77s 16) when writing Zones.csv with
+     distance, ...). [OpenGD77](https://www.opengd77.com) used to cut it to 80 (GD77s 16) when writing Zones.csv with
      only a log warning - channels silently gone, against the hard rule that a capacity
      violation refuses and never truncates. The per-zone check now runs for every
      manufacturer in codeplug_analysis.limit_usages(), the one place the limits are
@@ -10494,7 +10494,7 @@ entry that says so instead (see #11).
      reference for every comparison: `radiohorizon_zones.shipped_list_assumptions()`, also
      used by `shipped_list_mismatches()` and the background plan's info. Manual channels
      also take mode C4FM (owner: "c4FM-Kanäle auch manuell eintragbar machen"); like a C4FM
-     repeater it gives a channel only on a radio with C4FM (RadioFoundry), without CTCSS or
+     repeater it gives a channel only on a radio with C4FM ([RadioFoundry](https://radiofoundry.org)), without CTCSS or
      bandwidth choice in the dialog.
 
 647. The All-DOK log says that a pending cell is only checked, not computed in full (owner:
@@ -10519,17 +10519,17 @@ entry that says so instead (see #11).
      Übertragen des Codeplugs immer die Satelliten TLEs auch installieren"), in the same
      worker job after the codeplug. Skipped without a log line when the radio cannot take
      satellites or none are chosen; a radio without GPS and no fixed position logs why.
-     OpenGD77 restarts after the write, so `radiofoundry_cps.wait_for_opengd77()` waits for
-     it first (RadioFoundry's debug link waits by itself). A satellite failure never
+     [OpenGD77](https://www.opengd77.com) restarts after the write, so `radiofoundry_cps.wait_for_opengd77()` waits for
+     it first ([RadioFoundry](https://radiofoundry.org)'s debug link waits by itself). A satellite failure never
      undoes or hides the codeplug: it is one line of the transfer report. The button and
      the transfer share `_satellite_job()`/`_satellite_lines()`.
 
-650. A satellite install on a radio whose RadioFoundry firmware has no satellite store
+650. A satellite install on a radio whose [RadioFoundry](https://radiofoundry.org) firmware has no satellite store
      (debug-link command 0x26 answered with status 4, "unavailable") shows a German message
      naming the likely causes - older firmware, a build without the store, or an
      unrecognized memory chip - and the fix: update the firmware, then install again. The
      raw status line alone left the user guessing whether the radio could do satellites at
-     all; RadioFoundry builds the store for every radio with a debug link and a display.
+     all; [RadioFoundry](https://radiofoundry.org) builds the store for every radio with a debug link and a display.
 
 651. DF6AX's EchoLink part (`el`) is no longer read, neither as network nor as online
      state. DF6AX pairs an EchoLink node with a relay by callsign alone and has no node
@@ -10538,9 +10538,9 @@ entry that says so instead (see #11).
      node list (echolink.py) carries the frequency, and RepeaterBook names the link per
      channel, so EchoLink comes only from those.
 
-652. Before a RadioFoundry transfer or restore, and when the satellite store answers
+652. Before a [RadioFoundry](https://radiofoundry.org) transfer or restore, and when the satellite store answers
      "unavailable", cpgen asks the radio's storage state (debug link STORAGE INFO, 0x0F).
-     A region of another firmware ("foreign", left by OpenGD77 or the stock firmware) or
+     A region of another firmware ("foreign", left by [OpenGD77](https://www.opengd77.com) or the stock firmware) or
      no usable flash ("none") makes the firmware refuse every write, so the codeplug, the
      C4FM tags and the satellites all failed with bare protocol errors on the owner's RT3S
      ("prepare sector 0x1 refused", "status 4"). cpgen now stops before writing with
@@ -10548,7 +10548,7 @@ entry that says so instead (see #11).
      (`rfoundry_debug.py storage claim`). cpgen does not claim the area itself: that
      erases radio data. A firmware without the command goes on as before.
 
-653. RadioFoundry's cable block has a "Speicher übergeben…" button (owner: "knopf für
+653. [RadioFoundry](https://radiofoundry.org)'s cable block has a "Speicher übergeben…" button (owner: "knopf für
      radiofoundry bauen"), revising #652's "cpgen does not claim the area itself". It does
      what `rfoundry_debug.py storage claim` does: reads the settings ring, the journal and
      the calibration copy twice over the debug link (STORAGE READ), refuses on a
@@ -10565,9 +10565,9 @@ entry that says so instead (see #11).
      "Gerät prüfen" warns too. A failed sector write now sends C 5, so the radio leaves
      the "cpgen Writing" screen instead of staying there until switched off.
 
-655. The OpenGD77 MK22 radios (GD-77, GD-77S, DM-1801, RD-5R) get the cable transfer
+655. The [OpenGD77](https://www.opengd77.com) MK22 radios (GD-77, GD-77S, DM-1801, RD-5R) get the cable transfer
      (owner: "hier fehlt jetzt der knopf zum direkt installieren"). The image is the same
-     as on the STM32 radios; only the wire paths differ (RadioFoundry
+     as on the STM32 radios; only the wire paths differ ([RadioFoundry](https://radiofoundry.org)
      open-firmware-cps.md 7.1): EEPROM image addresses go to the real EEPROM (`R` 2, `W`
      4), flash image addresses go to flash without the 128 KB offset (flash codeplug at
      0x7B000), and writes use `W` instead of `X`. `CpsLink(mk22=True)` maps them, from
@@ -10575,16 +10575,16 @@ entry that says so instead (see #11).
      original firmware's request buffer size is not documented. Checked against a
      simulated radio only so far.
 
-656. Every OpenGD77 cable action first checks the exact radio type
+656. Every [OpenGD77](https://www.opengd77.com) cable action first checks the exact radio type
      (`OpenGD77Model.cps_radio_types`, `radiofoundry_cps.check_radio_type()`; owner: "vor
      dem installieren des codeplugs prüfen, ob der richtige gerätetyp per USB verbunden
      ist"). Only the types open-firmware-cps.md 4 names are pinned: RD-5R 3, MD-9600 5,
      MD-UV380 6, DM-1701 8 and 10, MD-2017 9. The GD-77, GD-77S and DM-1801 accept the
      unnamed MK22 types 0, 1, 2 and 4, rather than a guessed mapping that could refuse a
-     right radio. RadioFoundry models have no types (most boards report 6); the family
+     right radio. [RadioFoundry](https://radiofoundry.org) models have no types (most boards report 6); the family
      check of #654 covers them.
 
-657. The OpenGD77 CPS gets a link button, not a download or a portable install (owner:
+657. The [OpenGD77](https://www.opengd77.com) CPS gets a link button, not a download or a portable install (owner:
      "Downloadlink zum CPS. Können wir hier eine portable installation starten?"). The
      CPS is published only as a Windows installer on Proton Drive, announced in the
      forum's CPS section (now a static archive), and VK3KYY asks other sites to link
@@ -10605,15 +10605,15 @@ entry that says so instead (see #11).
      bytes cpgen keeps "as read" came from flash and went into the EEPROM: on the owner's
      GD-77, 40,768 bytes of the three regions. The read now goes through `read_range()`,
      the one mapped reader. Region 1 stopped at qdmr's 0x6060, which covers the start of
-     the radio's own settings block (OpenGD77 `settingsStorage.c`, `STORAGE_BASE_ADDRESS`
+     the radio's own settings block ([OpenGD77](https://www.opengd77.com) `settingsStorage.c`, `STORAGE_BASE_ADDRESS`
      0x604B). The official CPS ends that segment at 0x6000 (opengd77_web_cps
-     `webserial.js`, `writeCodeplugMK22Serial`, `writeCodeplugSTM32`) and the RadioFoundry
+     `webserial.js`, `writeCodeplugMK22Serial`, `writeCodeplugSTM32`) and the [RadioFoundry](https://radiofoundry.org)
      editor keeps 0x604B-0x6060 out (`transport.js`, `KEEP_OUT`). A transfer that failed
      before "save and reboot" (`C` 6 0, which saves the settings again) left bad bytes
      there, the radio booted with a wrong magic and reset every setting ("Settings
      update"). Region 1 now ends at 0x604B; the LUCZ (0x6000-0x6049) is still written, as
      both firmwares handle a rewritten one (`usb_com.c`, `luczRewritten`). The quick-key
-     slots 0x7524-0x7537 are left out of the read-back: OpenGD77's EEPROM write never
+     slots 0x7524-0x7537 are left out of the read-back: [OpenGD77](https://www.opengd77.com)'s EEPROM write never
      writes them (`usb_com.c`, "Temporary hack to prevent the QuickKeys getting
      overwritten"). The owner's GD-77 was repaired once by hand: every byte still equal to
      the first flash read went to 0xFF, as the official CPS's `G77.serialize()` fills
@@ -10621,8 +10621,8 @@ entry that says so instead (see #11).
      and read back equal after the reboot. Owner rule from this: never guess a protocol,
      read the original sources first.
 
-660. An OpenGD77 cable transfer writes the callsign in Morse as the boot melody (owner:
-     "als Startup-Melodie bei OpenGD77 das Rufzeichen in 25wpm morsen"). The format is
+660. An [OpenGD77](https://www.opengd77.com) cable transfer writes the callsign in Morse as the boot melody (owner:
+     "als Startup-Melodie bei [OpenGD77](https://www.opengd77.com) das Rufzeichen in 25wpm morsen"). The format is
      the firmware's (MK22 20260131): custom data block 2, read into a 512 byte buffer
      (`uiSplashScreen.c`), pairs of a `freqs[]` index and a duration in 27 ms units, ended
      by duration 0 (`sound.c`, `soundCreateSong()`). 25 WPM is a 48 ms dot; the grid
@@ -10646,7 +10646,7 @@ entry that says so instead (see #11).
      cancel path; the PDF fingerprint is written only after a finished PDF, so the next
      run draws it again. The wait message now names the codeplug it waits for.
 
-662. A zone selection over the RadioFoundry debug link is sent again each second until the
+662. A zone selection over the [RadioFoundry](https://radiofoundry.org) debug link is sent again each second until the
      core view shows the zone, for 20 s (`_select_zone()`). The firmware drops a zone
      request without a reply while the radio transmits or is a hotspot (`radio_sm.c`,
      `zone_request()`, busy = `RS_TX` or hotspot), and the radio transmits on its own
@@ -10656,7 +10656,7 @@ entry that says so instead (see #11).
      did not select zone 13 within 3 s" (one request, 3 s). The error now names the
      radio's state.
 
-663. A RadioFoundry transfer puts the radio back on the channel and dual watch it had, by
+663. A [RadioFoundry](https://radiofoundry.org) transfer puts the radio back on the channel and dual watch it had, by
      name (`radio_position()`, `named_position()`, `restore_position()`): the new codeplug
      moves zones and positions, and after the channel bank write the radio is on All
      Channels. The debug link sets a dual watch only as two positions of the current zone
@@ -10677,7 +10677,7 @@ entry that says so instead (see #11).
      candidates. A job without the ground height still refreshes every cache: its key is
      then Rust's own.
 
-665. An OpenGD77 transfer carries each zone's and All Channels' last channel (LUCZ, EEPROM
+665. An [OpenGD77](https://www.opengd77.com) transfer carries each zone's and All Channels' last channel (LUCZ, EEPROM
      0x6000) into the new codeplug by name (`last_used()`, `put_last_used()` in `encode()`),
      instead of resetting every zone to its first channel. LUCZ indexes zone slots and raw
      member positions (codeplug.c `codeplugZoneGetDataForNumber()`,
@@ -10689,7 +10689,7 @@ entry that says so instead (see #11).
      not restored: no CPS command sets it, after a write into channel bank 0 the firmware
      always switches to All Channels (channelsRewritten), and its settings field moves by
      4 bytes in the NMEA builds (`gpsLogMemOffset`, LOG_GPS_DATA), which the radio info does
-     not tell apart. STM32 OpenGD77 radios get the LUCZ carried as read, without the
+     not tell apart. STM32 [OpenGD77](https://www.opengd77.com) radios get the LUCZ carried as read, without the
      `C 6 0` first: their firmware source is not at hand.
 
 666. Three changes for a background run where everything is cached. Coverage shares are
@@ -10703,9 +10703,9 @@ entry that says so instead (see #11).
      count links are green while links are computed and blue while they only come from
      the cache (`generation_progress.is_computing()`, background status `computing`).
 
-667. The RadioFoundry YAML carries each C4FM channel's `radioFoundry` block (`mode: YSF`,
+667. The [RadioFoundry](https://radiofoundry.org) YAML carries each C4FM channel's `radioFoundry` block (`mode: YSF`,
      `transmit`) and the YSF callsign under the top-level block's `modeSettings`
-     (RadioFoundry `docs/spec/qdmr-yaml.md` 3.7, `_add_mode_blocks()`). Before, only the
+     ([RadioFoundry](https://radiofoundry.org) `docs/spec/qdmr-yaml.md` 3.7, `_add_mode_blocks()`). Before, only the
      cable transfer's channel tags made a channel C4FM; the editor imported the YAML's
      receive-only DMR stand-in as it stands, a channel that never transmits. The channel
      element stays the stand-in (`rxOnly: true`), as the spec has it, so qdmr still reads a
@@ -10734,10 +10734,10 @@ entry that says so instead (see #11).
      never business radio) covers the DMR calling channel and a manual simplex channel with
      `default_talkgroup: 99`; `build_receive_group_lists()` adds the group only when such a
      channel exists. The choice per channel is `receive_group_chooser()`, shared by AnyTone,
-     OpenGD77 and CPSProgrammer, which before each computed the "BM Pinned" or none choice
+     [OpenGD77](https://www.opengd77.com) and CPSProgrammer, which before each computed the "BM Pinned" or none choice
      on their own.
 
-670. **RadioFoundry cable jobs check the board name (owner: "prüft der radiofoundry
+670. **[RadioFoundry](https://radiofoundry.org) cable jobs check the board name (owner: "prüft der radiofoundry
      installer ob das richtige gerät dran hängt?" - "ja").** The radio type of the CPS info
      (6) is the same for every HR_C7000 board and the MD-UV380, so only the family check
      (MK22 or STM32) ran, and a GD-88 took an RT3S codeplug. The radio's debug link names
@@ -10754,10 +10754,10 @@ entry that says so instead (see #11).
      the bandwidth. A radio with `compact_names` (VR-N76: FM only, 10 characters) drops the
      prefix: it said nothing there and cut the name to "FMW CAL500".
 
-672. **qdmr YAML takes an OpenGD77 row's contact from its "Contact" name; the VR-N76's FM
+672. **qdmr YAML takes an [OpenGD77](https://www.opengd77.com) row's contact from its "Contact" name; the VR-N76's FM
      calling channels are "FMWCALL2M"/"FMWCALL70" (owner: "die dmr call frequenzen stehen
      hier auf TG8 senden. das ist falsch", "FMWCALL70 ist am besten").** `qdmr.py` gave
-     every OpenGD77/RadioFoundry channel the default talkgroup, because the OpenGD77 table
+     every [OpenGD77](https://www.opengd77.com)/[RadioFoundry](https://radiofoundry.org) channel the default talkgroup, because the [OpenGD77](https://www.opengd77.com) table
      has no contact number column; it now looks the row's contact name up in
      `resolved_talkgroups` (empty or "None", the C4FM stand-in, is the default) and refuses
      an unknown name instead of guessing a number. This also fixes business radio contacts.

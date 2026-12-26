@@ -509,7 +509,7 @@ A geo-zone or an OV/Distrikt zone (both a selected per-Ortsverband Voronoi zone 
 selected per-Distrikt Voronoi zone) becomes a device scan list (AnyTone's `ScanList.CSV`, or
 Hytera's own CPSProgrammer-format `ScanList.csv`) only when individually selected via
 `"scan_zone_names"`/`"scan_dok_zones"`/`"scan_distrikt_zones"` (`Codeplug.generate_zones()`,
-`config_gui.py`'s `RoamingZonesEditor` "... Scanlist aktivieren" checklists) - OpenGD77 has
+`config_gui.py`'s `RoamingZonesEditor` "... Scanlist aktivieren" checklists) - [OpenGD77](https://www.opengd77.com) has
 no scan-list concept at all, so these three parameters are simply ignored for it.
 
 This started Hytera-only ("Im Hytera-CPS die Scanlisten behandeln wir wie Roam-Lists") and
@@ -710,12 +710,12 @@ distinct cases:
   objects, not copies. AnyTone's own dedicated APRS channels (`anytone._aprs_channels()` -
   per-network digital ones plus the `"APRS-2M"` analog fallback) are skipped entirely for an
   SWL callsign in `build_channels()`, since they exist purely to *transmit* a position
-  beacon; OpenGD77's own `APRS.csv` beacon-profile row is skipped the same way
-  (`build_aprs_rows()`) - even though every OpenGD77 channel's own per-channel `"APRS"`
+  beacon; [OpenGD77](https://www.opengd77.com)'s own `APRS.csv` beacon-profile row is skipped the same way
+  (`build_aprs_rows()`) - even though every [OpenGD77](https://www.opengd77.com) channel's own per-channel `"APRS"`
   column now defaults to the "APRS 2M" channel's own name (see
   `opengd77._default_aprs_channel_name()`), not a hardcoded `"None"` any more, skipping the
   APRS.csv row itself still means an SWL codeplug's `APRS.csv` doesn't carry a
-  plausible-looking but meaningless callsign/SSID row. OpenGD77's Channels.csv
+  plausible-looking but meaningless callsign/SSID row. [OpenGD77](https://www.opengd77.com)'s Channels.csv
   `"APRS"`/`"Latitude"`/`"Longitude"` columns (`CHANNELS_CSV_GPS_COLUMNS`) are always
   written now - there is no config option gating them any more - and `_default_aprs_channel_name()`
   looks up "APRS 2M" (`bandplan.APRS_LABELS["2m"]`, the band plan's 2 m APRS entry in the
@@ -730,7 +730,7 @@ distinct cases:
   (not raised) pointing at <https://radioid.net/register> - this is a recoverable, expected
   situation, not a device-capacity problem.
 
-`GeneratedChannel.listen_only` (AnyTone `"PTT Prohibit"`/OpenGD77 `"Rx Only"`) previously
+`GeneratedChannel.listen_only` (AnyTone `"PTT Prohibit"`/[OpenGD77](https://www.opengd77.com) `"Rx Only"`) previously
 only ever applied to a license-free zone's fixed analog channels
 (`_build_license_free_zones()`) - `anytone._digital_channel()` never checked it at all,
 since no DMR channel had ever needed it before this. It now does.
@@ -807,7 +807,7 @@ Channels' own effective (local-or-inherited) values additionally drive `ZonesEdi
 "Zone für alle manuellen Kanäle generieren" checkbox (both the global tab's and each
 per-codeplug override's own instance): greyed out unless that section currently has at
 least one manual channel to build a zone from (see `ManualChannelsEditor.changed`/
-`ZonesEditor.set_manual_channels_available()`). OpenGD77 has no manufacturer-specific
+`ZonesEditor.set_manual_channels_available()`). [OpenGD77](https://www.opengd77.com) has no manufacturer-specific
 settings block of its own any more (its one field, `include_gps_columns`, was removed - see
 below) - only "Generic" is shared across both manufacturers now.
 
@@ -1217,7 +1217,7 @@ Every record from a source (or its cache) is hostile input until proven otherwis
 - Opening links: `config_gui._open_external_url()` allows only http/https/mailto - a
   `file:`/UNC/custom scheme would reach ShellExecute. przemienniki pages are fetched only
   from its trusted hosts (`przemienniki.is_trusted_url()`).
-- Output files: the CSV writers (AnyTone, OpenGD77, CPSProgrammer) strip control
+- Output files: the CSV writers (AnyTone, [OpenGD77](https://www.opengd77.com), CPSProgrammer) strip control
   characters; CPSProgrammer's unquoted semicolon format also replaces `;` and `"`. A
   codeplug's output name (`callsign-device_id`) must pass `cpgen.is_safe_output_name()`.
 - HTTP: `config.api_request()` attaches token/key headers with

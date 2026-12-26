@@ -286,11 +286,11 @@ solche Fehler in den Quellen zu beheben.
 Die Zahlen gelten je Gerät; „–“ heißt, das Gerät hat diese Funktion nicht. Wo es keine
 Herstellerangabe gibt, wurde die Grenze vom Projektinhaber oder live im CPS bestätigt (siehe
 die Modelldefinitionen in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`,
-`radiofoundry.py`). Die RadioFoundry-Grenzen sind die der Firmware selbst, auf jedem Gerät
+`radiofoundry.py`). Die [RadioFoundry](https://radiofoundry.org)-Grenzen sind die der Firmware selbst, auf jedem Gerät
 gleich (`core/codeplug/codeplug.h` in ihrem Quellcode); die Geräteliste folgt ihrem README, unfertige
 Portierungen eingeschlossen (gekennzeichnet).
 
-| | AnyTone | OpenGD77-Firmware | Hytera | VGC | RadioFoundry-Firmware |
+| | AnyTone | [OpenGD77](https://www.opengd77.com)-Firmware | Hytera | VGC | [RadioFoundry](https://radiofoundry.org)-Firmware |
 | --- | --- | --- | --- | --- | --- |
 | Modelle | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D168UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (auch GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF oder UHF) | VR-N76 | DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (UHF- oder VHF-Image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, AT-D578UV (teilweise getestet), RT10; unfertig: GD-88, DM-36 (in Entwicklung); AT-D878UV, GD-77/GD-77S/RD-5R, AT-D890UV, AT-D168UV, MD-2017 (Portierung läuft); DB40-D, AT-D868UV, DMR-6X2 (geplant) |
 | Bänder / Betriebsarten | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **oder** 70 cm (je Variante) / FM, DMR | 2 m, 70 cm / nur FM | 2 m, 70 cm (MD-380: eines davon; RT10: nur 33 cm) / FM, DMR, C4FM (C4FM nur mit cpgens Übertragung) |
@@ -306,7 +306,7 @@ Portierungen eingeschlossen (gekennzeichnet).
 | Senderbereiche des Geräts | – | – | – | – | ja, aus dem Board-Quelltext (z. B. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX außerhalb wird nur Empfang |
 | Betriebsfunk-Konformität (EU-Erklärung) | nein (EU: nur Amateurfunk, TX 144-146/430-440 MHz) | nein (offene Firmware) | ja (Profigerät; angenommen, Entscheidung des Eigentümers) | unbekannt (keine Erklärung gefunden) | nein (offene Firmware) |
 | Firmware-Prüfung | – | ja: Stand lesen (STM32-Geräte), Firmware und Spenderdatei für den CPS-Loader laden | – | – | ja (Geräte mit Release-Build): Stand lesen, Web-Flasher „Update“ |
-| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | OpenGD77-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den RadioFoundry Codeplug Editor, Übertragung per USB oder Programmierkabel |
+| Ausgabe | AnyTone-CPS-CSV + LST, CPSProgrammer-CSV, qdmr (nicht 890) | [OpenGD77](https://www.opengd77.com)-CPS-CSV, CPSProgrammer-CSV, qdmr; Übertragung per USB (RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R) | CPSProgrammer-CSV, CPS-Automatisierung (Windows) | CPSProgrammer-CSV, Bluetooth-Übertragung | qdmr-YAML für den [RadioFoundry](https://radiofoundry.org) Codeplug Editor, Übertragung per USB oder Programmierkabel |
 
 ### Satelliten: Das Funkgerät braucht Uhrzeit und Position
 
@@ -314,19 +314,19 @@ Das Funkgerät berechnet die Überflüge selbst, aus den Bahndaten, die cpgen in
 Uhrzeit (UTC) und der eigenen Position. Fehlt Uhrzeit oder Position, bleibt der
 Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
 
-- **Uhrzeit.** Auf OpenGD77-Geräten stellt cpgen die Uhr bei jeder Satelliten-Installation,
+- **Uhrzeit.** Auf [OpenGD77](https://www.opengd77.com)-Geräten stellt cpgen die Uhr bei jeder Satelliten-Installation,
   und nach dem Neustart des Geräts noch einmal. Die GD-77-Familie hält die Uhrzeit nur,
   solange das Gerät an ist: nach dem Ausschalten neu installieren oder unter Radio info >
-  Time clock stellen. Ein RadioFoundry-Gerät nimmt die Uhrzeit vom GPS.
+  Time clock stellen. Ein [RadioFoundry](https://radiofoundry.org)-Gerät nimmt die Uhrzeit vom GPS.
 - **Position.** Ein Gerät mit GPS nimmt sie von dort. Ohne GPS (oder ohne Empfang, etwa im
   Haus) im Tab „Satelliten“ des Codeplugs eine feste Position festlegen (Breite, Länge und
   Höhe, als Felder oder auf der Karte; ein Klick in die Karte setzt die Höhe aus dem
-  Copernicus-Geländemodell). Ein RadioFoundry-Gerät bekommt Breite und Länge bei der
+  Copernicus-Geländemodell). Ein [RadioFoundry](https://radiofoundry.org)-Gerät bekommt Breite und Länge bei der
   Satelliten-Installation; die Höhe einmal am Gerät unter Settings > Location > Fixed
-  position eintragen, ohne sie berechnet es keine Überflüge. OpenGD77 hat für die Position
+  position eintragen, ohne sie berechnet es keine Überflüge. [OpenGD77](https://www.opengd77.com) hat für die Position
   keinen Befehl: unter Radio info > Location eintragen; cpgen zeigt die Werte. Für ein Gerät
   ohne GPS ist sie vor der Installation Pflicht.
-- **RadioFoundry und die Uhrzeit.** RadioFoundry hat keinen Befehl zum Stellen der Uhr, und
+- **[RadioFoundry](https://radiofoundry.org) und die Uhrzeit.** [RadioFoundry](https://radiofoundry.org) hat keinen Befehl zum Stellen der Uhr, und
   das GD-88 keine eigene Uhr: Es nimmt UTC nur vom GPS, seine Überflüge brauchen also ab und
   zu einen GPS-Empfang.
 
@@ -596,7 +596,7 @@ BrandMeister meldet.
 - **Andere Netze werden nicht abgefragt**: Ein DMR-Hotspot auf DMR+ oder TGIF, ein
   FM-Hotspot oder ein C4FM-/WIRES-X-Hotspot steht in keiner Liste, die cpgen lesen kann.
   Ihn als [manuellen Kanal](#was-man-von-hand-anlegt) eintragen (Modus FM, DMR oder C4FM;
-  ein C4FM-Kanal erscheint nur auf einem Gerät mit C4FM, etwa RadioFoundry). WIRES-X-Knoten, die RepeaterBook
+  ein C4FM-Kanal erscheint nur auf einem Gerät mit C4FM, etwa [RadioFoundry](https://radiofoundry.org)). WIRES-X-Knoten, die RepeaterBook
   listet, sind Relais, keine Hotspots: Sie bekommen auf einem Gerät mit C4FM einen
   C4FM-Kanal mit der Kennung WX, auf jedem anderen Gerät nur ihren FM-Kanal (ohne WX), wenn
   sie FM haben.
@@ -604,7 +604,7 @@ BrandMeister meldet.
 #### Wenn eine Zone zu groß fürs Gerät ist
 
 Ein Gerät fasst nur eine bestimmte Zahl von Kanälen je Zone (AnyTone 250, Hytera 256,
-OpenGD77 80, GD77s 16, VR-N76 31), bei jedem Gerät, das cpgen unterstützt. cpgen passt jede
+[OpenGD77](https://www.opengd77.com) 80, GD77s 16, VR-N76 31), bei jedem Gerät, das cpgen unterstützt. cpgen passt jede
 Zonenart auf eigene Weise an, weil jede etwas anderes bedeutet. Eine Zone, die danach noch
 zu groß ist, wird nie stillschweigend abgeschnitten: Die Erzeugung bricht ab und nennt die
 Zone und was zu ändern ist.
@@ -981,7 +981,7 @@ Kanäle“) ersetzt für diesen Codeplug die globale Liste; sie kommt nicht hinz
   die auf den Relais der Zone statisch geschalteten Talkgroups plus alle, die dort in den
   letzten 90 Tagen benutzt wurden;
 - dahinter die ganze Talkgroup-Liste von BrandMeister - aber nur, wenn sie ins Gerät passt
-  (AnyTone ja; OpenGD77 und Hytera mit 1024 Kontakten meist nicht, dann bleiben nur die
+  (AnyTone ja; [OpenGD77](https://www.opengd77.com) und Hytera mit 1024 Kontakten meist nicht, dann bleiben nur die
   angepinnten).
 
 Von Hand anpinnen, wenn man eine Talkgroup sicher haben will und sie auf keinem der eigenen

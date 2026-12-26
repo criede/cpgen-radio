@@ -11,9 +11,9 @@ subdirectory beside their CSV files, including in ZIP output. Open the YAML in
 listed in the accompanying notes. Export is automatic; no extra configuration is needed.
 
 - AnyTone AT-D868UV, all cpgen AT-D878UV/Plus/II variants and AT-D578UV/Plus/III variants.
-- All cpgen [OpenGD77](https://www.opengd77.com) models, running OpenGD77 firmware (not vendor firmware).
+- All cpgen [OpenGD77](https://www.opengd77.com) models, running [OpenGD77](https://www.opengd77.com) firmware (not vendor firmware).
 - No qdmr output for AT-D890UV, Hytera or VGC.
-- RadioFoundry radios get the same YAML as their only output - see below.
+- [RadioFoundry](https://radiofoundry.org) radios get the same YAML as their only output - see below.
 
 This exports channels, contacts, radio IDs, receive groups, zones and available
 scan/DMR roaming lists. APRS channels are retained, but automatic APRS reporting,
@@ -33,7 +33,7 @@ codeplug first, then "Open File" with the YAML, check and write.
   80 channels, 1024 contacts, 76 RX group lists of 32 contacts, 16-character names
   (`core/codeplug/codeplug.h`). The RT10 has no display and a 16-position channel knob, so
   cpgen keeps its zones at 16 channels.
-- Radios: every radio RadioFoundry lists. Running on the radio: DM-32UV, DM-1701/RT84,
+- Radios: every radio [RadioFoundry](https://radiofoundry.org) lists. Running on the radio: DM-32UV, DM-1701/RT84,
   DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (one model each for the UHF and the
   VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, RT10 (33 cm); partly tested: AT-D578UV.
   Unfinished, offered anyway: GD-88 and DM-36 (in development), the AT-D878UV, GD-77
@@ -49,18 +49,18 @@ codeplug first, then "Open File" with the YAML, check and write.
   both, default analog), set by cpgen's transfer. Over DMR the destination is BrandMeister's
   APRS talkgroup from the APRS talkgroups tab, or without an entry the gateway of the
   callsign's country (262999 in Germany; the firmware's own default is the US 310999).
-- C4FM: a RadioFoundry codeplug gets a C4FM channel for every repeater with C4FM (a mode
+- C4FM: a [RadioFoundry](https://radiofoundry.org) codeplug gets a C4FM channel for every repeater with C4FM (a mode
   filter without C4FM leaves them out). The open-firmware record knows FM and DMR
   only: the record is the firmware's stand-in, a receive-only DMR channel (that is the
   `rxOnly` qdmr sees), and the channel tag makes it C4FM with transmit allowed. cpgen's own
   transfer writes the tag into the codeplug's settings area; the YAML carries the same in
-  the RadioFoundry editor's `radioFoundry` block (`mode: YSF`, `transmit`), so an editor
+  the [RadioFoundry](https://radiofoundry.org) editor's `radioFoundry` block (`mode: YSF`, `transmit`), so an editor
   import keeps C4FM too. Both carry the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
   repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
   geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
 - A zone over the limit refuses the generation, as on AnyTone: the import would otherwise
   keep only its first channels without a word.
-- No CSV files: RadioFoundry's own CSV columns are not documented and its import removes
+- No CSV files: [RadioFoundry](https://radiofoundry.org)'s own CSV columns are not documented and its import removes
   every record missing from the file, so cpgen does not guess them.
 
 ### Transfer by USB or programming cable
@@ -73,51 +73,51 @@ radio's codeplug, "Restore backup…" writes one back. Not sure which port is th
 "Find port…" asks you to unplug the cable and plug it in again, and picks the port that went
 away and came back.
 
-- It speaks the open-firmware CPS protocol of OpenGD77, which RadioFoundry implements too
-  (the one RadioFoundry's `cps_client.py` uses, 115200 baud on a cable). The same transfer
-  therefore works for OpenGD77 on the STM32 radios: MD-UV380/RT3S (also GPS), MD-9600/RT90,
+- It speaks the open-firmware CPS protocol of [OpenGD77](https://www.opengd77.com), which [RadioFoundry](https://radiofoundry.org) implements too
+  (the one [RadioFoundry](https://radiofoundry.org)'s `cps_client.py` uses, 115200 baud on a cable). The same transfer
+  therefore works for [OpenGD77](https://www.opengd77.com) on the STM32 radios: MD-UV380/RT3S (also GPS), MD-9600/RT90,
   DM-1701/RT-84 and MD-2017/RT-82, from their `qdmr/codeplug.yaml`. The GD-77, GD-77S,
   DM-1801 and RD-5R (MK22) hold the same codeplug in a real EEPROM plus their flash:
   cpgen writes the EEPROM part with the protocol's EEPROM write and the flash part without
-  the STM32 radios' 128 KB offset (RadioFoundry `open-firmware-cps.md` 7.1). Tested on a
-  real GD-77 (OpenGD77 20260202). The radio is read first and that image is saved as a `.bin`
-  backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
+  the STM32 radios' 128 KB offset ([RadioFoundry](https://radiofoundry.org) `open-firmware-cps.md` 7.1). Tested on a
+  real GD-77 ([OpenGD77](https://www.opengd77.com) 20260202). The radio is read first and that image is saved as a `.bin`
+  backup in `funkgeraet-sicherungen` next to the codeplug folders; the [RadioFoundry](https://radiofoundry.org) editor
   opens such a file too.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
-  name (callsign) and the DMR ID; on RadioFoundry also the channel tags and the YSF callsign
+  name (callsign) and the DMR ID; on [RadioFoundry](https://radiofoundry.org) also the channel tags and the YSF callsign
   in the codeplug settings area (other keys there stay; the area is in the backup too, and a
   backup restores it only if it holds one). Calibration, the radio's settings, VFOs, key assignment and
-  RadioFoundry's own settings area stay as read. The radio's settings block (EEPROM 0x604B
-  on) is never written, as in the official CPS and the RadioFoundry editor; the firmware
+  [RadioFoundry](https://radiofoundry.org)'s own settings area stay as read. The radio's settings block (EEPROM 0x604B
+  on) is never written, as in the official CPS and the [RadioFoundry](https://radiofoundry.org) editor; the firmware
   never writes the quick keys (0x7524-0x7537), so the read-back leaves them out.
-- On OpenGD77 the transfer also sets the boot melody to the codeplug's callsign in Morse
+- On [OpenGD77](https://www.opengd77.com) the transfer also sets the boot melody to the codeplug's callsign in Morse
   (784 Hz), in the same write. The radio plays a melody on a 27 ms grid, so the asked
   25 WPM (48 ms dot) becomes a 54 ms dot, about 22 WPM. The boot image, satellites and
   theme in the same custom data area stay. An SWL codeplug keeps the radio's melody.
-- A radio that ran another firmware before (OpenGD77, the stock one) can still hold that
-  firmware's data where RadioFoundry keeps its settings. RadioFoundry then refuses every
+- A radio that ran another firmware before ([OpenGD77](https://www.opengd77.com), the stock one) can still hold that
+  firmware's data where [RadioFoundry](https://radiofoundry.org) keeps its settings. [RadioFoundry](https://radiofoundry.org) then refuses every
   write - codeplug, C4FM channels, satellites - and forgets its settings at each restart.
   cpgen asks the radio first and stops with that explanation instead of a protocol error.
-  The fix is "Speicher übergeben…" (RadioFoundry only): it reads the area and the
+  The fix is "Speicher übergeben…" ([RadioFoundry](https://radiofoundry.org) only): it reads the area and the
   calibration twice, saves them as `radiofoundry-storage-*.bin` in the backup folder, and
-  then RadioFoundry erases the area and uses it. It acts only when the area really holds
-  another firmware's data. RadioFoundry's own `tools/rfoundry_debug.py storage claim` does
+  then [RadioFoundry](https://radiofoundry.org) erases the area and uses it. It acts only when the area really holds
+  another firmware's data. [RadioFoundry](https://radiofoundry.org)'s own `tools/rfoundry_debug.py storage claim` does
   the same.
 - Before it reads or writes, cpgen asks the radio its type and refuses a radio the
   codeplug's model doesn't fit - for example a codeplug set to MD-UV380RT/RT3S with a
-  GD-77 connected, or an MD-9600 one with an RT3S. OpenGD77 models check the exact type
+  GD-77 connected, or an MD-9600 one with an RT3S. [OpenGD77](https://www.opengd77.com) models check the exact type
   (RD-5R 3, MD-9600 5, MD-UV380 6, DM-1701 8 or 10, MD-2017 9); the GD-77, GD-77S and
-  DM-1801 accept every other MK22 type, as the spec doesn't name them apart. RadioFoundry
+  DM-1801 accept every other MK22 type, as the spec doesn't name them apart. [RadioFoundry](https://radiofoundry.org)
   models check the family only.
-- APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
+- APRS frequency on [RadioFoundry](https://radiofoundry.org): the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
   The first time it sees a codeplug APRS record, it keeps its own region (default North
-  America, 144.390 MHz) on purpose (RadioFoundry `docs/spec/aprs.md`). So after the transfer
+  America, 144.390 MHz) on purpose ([RadioFoundry](https://radiofoundry.org) `docs/spec/aprs.md`). So after the transfer
   cpgen reads the frequency the radio uses; if it differs, it says so and offers to set it
   (as the radio's APRS page does: the region, else Custom). Or pick the region once under
   Tools > APRS > Frequency; the radio then writes it to the codeplug and keeps it.
-- Roaming zones (RadioFoundry): after the write and the restart, cpgen selects each zone over
-  RadioFoundry's debug link on the same port, checks its name against the codeplug, and
+- Roaming zones ([RadioFoundry](https://radiofoundry.org)): after the write and the restart, cpgen selects each zone over
+  [RadioFoundry](https://radiofoundry.org)'s debug link on the same port, checks its name against the codeplug, and
   switches "Roaming in this zone" on or off as the codeplug says - every zone, since the
   flags follow the zone index and a new codeplug moves zones. Then the radio is put back on
   the zone, channel and VFO it was on. The sites are the zone's BrandMeister DMR channels
@@ -125,19 +125,19 @@ away and came back.
   channel you are on). `radiofoundry-transfer.json` next to the YAML holds the plan. After an
   editor import, switch roaming on per zone on the radio (Tools > Roaming). The same step
   sets "Send APRS via" (and its DMR destination) where the radio differs.
-- Channel and dual watch (RadioFoundry): before the transfer cpgen notes the zone and channel
+- Channel and dual watch ([RadioFoundry](https://radiofoundry.org)): before the transfer cpgen notes the zone and channel
   or VFO the radio is on and the dual watch pair, by name. After the transfer it finds them
   in the new codeplug and sets them again: a pair of two channels in one zone, or VFO A and
   B, with the same pane selected. A dual watch of two zones, or of a VFO and a channel, can't
   be set over the cable (the debug link has no command for it); cpgen then sets the selected
   channel and names the pair to start again on the radio. The transfer report says which.
-- Channel per zone (OpenGD77, GD-77, DM-1801, RD-5R): each zone and All Channels keep the
+- Channel per zone ([OpenGD77](https://www.opengd77.com), GD-77, DM-1801, RD-5R): each zone and All Channels keep the
   channel they were on, found by name in the new codeplug. Before a write cpgen has the
   radio save its last channels first (it keeps them in memory until power off), which costs
   one extra restart. The zone itself can't be set over the cable, and after a new channel
   list the firmware always switches to All Channels: pick your zone on the radio, its
   channel is already set.
-- Radio settings in the backup (RadioFoundry): a transfer and a restore change settings the
+- Radio settings in the backup ([RadioFoundry](https://radiofoundry.org)): a transfer and a restore change settings the
   radio keeps outside the codeplug image (roaming per zone, APRS region, frequency, send-via,
   DMR destination). So every backup, the one before a transfer too, first reads them over
   the debug link into a `.settings.json` next to the `.bin`, and "Restore backup…" sets them
@@ -146,43 +146,43 @@ away and came back.
   empty settings area; the firmware ignores a blank one on purpose).
 - Only sectors that changed are written, each read back and compared; the radio then
   restarts. On a cable the whole transfer takes about half a minute.
-- Offered for radios with a board in the RadioFoundry source (it tells cpgen where the
+- Offered for radios with a board in the [RadioFoundry](https://radiofoundry.org) source (it tells cpgen where the
   codeplug sits in the radio's flash); planned radios have none and use the editor only.
-- Tested on a GD-88 over a Prolific programming cable and on an RT3S with OpenGD77 over
+- Tested on a GD-88 over a Prolific programming cable and on an RT3S with [OpenGD77](https://www.opengd77.com) over
   its USB port (read, write, read-back, restart; on the RT3S about 4 s).
 
 ### Satellites
 
-RadioFoundry and OpenGD77 radios have a satellite screen: passes over your position for the
+[RadioFoundry](https://radiofoundry.org) and [OpenGD77](https://www.opengd77.com) radios have a satellite screen: passes over your position for the
 next day and Doppler-corrected frequencies. It needs current orbital data (TLE) and the
 satellites' frequencies, which cpgen installs over the same port, without the codeplug.
 
 - Choose in the codeplug's own "Satelliten" tab (shown only for a radio that takes them): the list holds the FM satellites
   whose uplink and downlink lie in the radio's bands (FM must be one of its modes; the APRS
   digipeater only on a radio with analog APRS), at most as many as the radio holds
-  (RadioFoundry 10, OpenGD77 25; README device table). Each line shows the AMSAT status
+  ([RadioFoundry](https://radiofoundry.org) 10, [OpenGD77](https://www.opengd77.com) 25; README device table). Each line shows the AMSAT status
   reports of the latest day (active, beacon only, not heard), the tooltip every day of the
   last week. A dot colours it by that day's best report: green heard, yellow telemetry only,
   red not heard, blue crew active, grey no report. Each line also shows the age of its
   orbital data: "⚠" past 14 days (pass times become inaccurate), "⛔ too old" past 30 days
-  (RadioFoundry's PC tool refuses those). AMSAT's own daily list carries such old TLEs for
+  ([RadioFoundry](https://radiofoundry.org)'s PC tool refuses those). AMSAT's own daily list carries such old TLEs for
   satellites nobody updates any more (2026-12-25: IO-86 160 days, LILIUM-4 270 days), so a
   new download does not help. The list fills the tab's width in columns. "All on" ticks the list from the top
   until the radio is full, "All off" clears it. "Load list" downloads the list again.
 - Install with "🛰 Into the radio now…" there, "🛰 Install satellites" in the codeplug
   viewer's Actions tab, or "🛰 Install satellites…" in the codeplug tab's context menu.
   "📡 Transfer codeplug" installs the chosen satellites right after the codeplug as well
-  (OpenGD77: once the radio is back from its restart); a failure there leaves the codeplug
+  ([OpenGD77](https://www.opengd77.com): once the radio is back from its restart); a failure there leaves the codeplug
   in and is reported. The
   orbital data is downloaded at that moment: the cache counts only while at most 10 minutes
   old, and a failed download stops the install instead of writing older data (owner). Renew
   it every one or two weeks - the radios warn at 14 days. The install dialog and the Actions
   tab remember the serial port (and the VR-N76 its Bluetooth radio) per codeplug.
-- RadioFoundry: the radio's satellite store (debug link) takes the TLEs and a frequency
+- [RadioFoundry](https://radiofoundry.org): the radio's satellite store (debug link) takes the TLEs and a frequency
   profile each (downlink, uplink, CTCSS) in one step and is read back. It cannot be emptied
   again, only replaced; the backup next to the install lists what was there (catalog numbers,
   epochs, profiles).
-- OpenGD77 (MD-UV380/RT3S, MD-9600, DM-1701, MD-2017): the satellite block of the radio's
+- [OpenGD77](https://www.opengd77.com) (MD-UV380/RT3S, MD-9600, DM-1701, MD-2017): the satellite block of the radio's
   custom data area, in the official CPS's format (CTCSS, SO-50's arming tone, APRS digipeater
   and path); the area as read is saved as `opengd77-...satellites.bin` first. cpgen also sets
   the radio's clock to UTC - the passes need it - before writing and again once the radio
@@ -191,9 +191,9 @@ satellites' frequencies, which cpgen installs over the same port, without the co
   set it. The "Satellites" tab's "Own position" (fields, or a click on a map) keeps a fixed
   position in the codeplug (`satellite_position:` with latitude, longitude, altitude_m; a map
   click fills the altitude from the Copernicus DEM in the background) and shows what to
-  enter on an OpenGD77 radio. RadioFoundry's passes need the altitude too (no altitude, no
+  enter on an [OpenGD77](https://www.opengd77.com) radio. [RadioFoundry](https://radiofoundry.org)'s passes need the altitude too (no altitude, no
   pass scan), which its debug link cannot set: enter it once under Settings > Location >
-  Fixed position. RadioFoundry has no clock command either; UTC comes from its GPS only. A RadioFoundry radio gets it with the
+  Fixed position. [RadioFoundry](https://radiofoundry.org) has no clock command either; UTC comes from its GPS only. A [RadioFoundry](https://radiofoundry.org) radio gets it with the
   satellite install as its fixed position (debug link APRS SET latitude/longitude; a source
   of GPS or Computer becomes Auto, which uses the fixed position whenever no GPS fix is
   younger than 60 s), checked by read-back. Optional; on a radio without GPS (`supports_gps`) the install
@@ -210,27 +210,27 @@ satellites' frequencies, which cpgen installs over the same port, without the co
 ### Firmware update
 
 "⬆ Update firmware…" sits in the cable block of the codeplug viewer's Actions tab and in the
-codeplug tab's context menu. It is there for every OpenGD77 radio and for the RadioFoundry
+codeplug tab's context menu. It is there for every [OpenGD77](https://www.opengd77.com) radio and for the [RadioFoundry](https://radiofoundry.org)
 radios that have a release build. cpgen flashes no firmware itself. It only checks and hands
 over to the project's own tool:
 
 - "Read firmware version" reads what the radio runs over its CPS port; nothing on the radio
   changes. The newest version and the download work without the radio too.
-- RadioFoundry: the radio's commit is compared with the project's `main` branch on GitHub
+- [RadioFoundry](https://radiofoundry.org): the radio's commit is compared with the project's `main` branch on GitHub
   ("n changes since the radio's version"). "🌐 Open the web flasher (Update)" opens
   <https://radiofoundry.org/flash/index.html#update> (Chrome or Edge). The flasher builds the
   image for the radio's variant and languages; pick the same port there.
-- OpenGD77: the radio's build date is compared with the newest release folder on
+- [OpenGD77](https://www.opengd77.com): the radio's build date is compared with the newest release folder on
   <https://www.opengd77.com/downloads/releases/> (a radio built up to 3 days before the
   folder date counts as current). "⬇ Download firmware and donor file" fetches the chosen
   firmware zip and the donor file from their original sources (Radioddity for the MK22
-  radios, the MD-9600 file for the STM32 radios, as the OpenGD77 user guide says) into
+  radios, the MD-9600 file for the STM32 radios, as the [OpenGD77](https://www.opengd77.com) user guide says) into
   `firmware/opengd77/<family>` of the output folder. The dialog then lists the steps in the
-  OpenGD77 CPS's Extras > Firmware Loader, with the keys for the update mode where the user
+  [OpenGD77](https://www.opengd77.com) CPS's Extras > Firmware Loader, with the keys for the update mode where the user
   guide names them. The guide names no donor file for the MD-2017; cpgen offers it the
   STM32 donor.
-- "🌐 Download the OpenGD77 CPS…" (firmware dialog, "Actions" tab) opens the CPS section of
-  the OpenGD77 forum archive, which links the newest installer. The installer is on Proton
+- "🌐 Download the [OpenGD77](https://www.opengd77.com) CPS…" (firmware dialog, "Actions" tab) opens the CPS section of
+  the [OpenGD77](https://www.opengd77.com) forum archive, which links the newest installer. The installer is on Proton
   Drive, Windows only, and there is no portable version, so cpgen neither downloads nor
   installs it; the forum asks other sites to link that section rather than the file.
 
@@ -425,7 +425,7 @@ In the codeplug editor ("Lizenzfreie Zonen", expert mode) each plan has "ⓘ" wi
 and a link to the Bundesnetzagentur's list of general assignments, and "Senden erlauben (in DL
 verboten)". Off (default) the channels are receive only. On - after a warning - they may
 transmit, at the radio's lowest power where cpgen sets one (AnyTone "Low", Hytera "Low",
-qdmr and RadioFoundry "Min"; OpenGD77's CSV keeps its master power), never with APRS and never
+qdmr and [RadioFoundry](https://radiofoundry.org) "Min"; [OpenGD77](https://www.opengd77.com)'s CSV keeps its master power), never with APRS and never
 in roaming. Marine VHF is in the business radio list, receive only.
 
 ## Business radio: the legal frame
@@ -436,8 +436,8 @@ Not legal advice; the current texts of the Bundesnetzagentur count. Researched 2
   with an individual frequency assignment of the Bundesnetzagentur and a radio that conforms
   for that use: its EU declaration of conformity must cover the land mobile standards (VVnömL
   1.1.9: EN 300 113/086/219/296/341/390/471, EN 301 166). An amateur radio unlocked for
-  transmitting does not, and no declaration covers third-party firmware (OpenGD77,
-  RadioFoundry).
+  transmitting does not, and no declaration covers third-party firmware ([OpenGD77](https://www.opengd77.com),
+  [RadioFoundry](https://radiofoundry.org)).
 - **The known frequencies** come from the VVnömL (edition April 2025, retrieved 2026-12-25,
   `data/betriebsfunk-de.yaml`): frequencies the Bundesnetzagentur assigns to many users for
   shared use - 1.4 analog small handheld nets (20 kHz grid until 2028-12-31), 1.24 digital
@@ -458,7 +458,7 @@ How cpgen applies it:
   the tabs "Betriebsfunk (global)" and "Betriebsfunk" per codeplug appear. Off keeps the
   rows saved and generation ignores them.
 - Every row starts off and receive only. "Senden" warns by the radio's business radio
-  conformity: strongly for AnyTone and OpenGD77/RadioFoundry radios (not declared), milder
+  conformity: strongly for AnyTone and [OpenGD77](https://www.opengd77.com)/[RadioFoundry](https://radiofoundry.org) radios (not declared), milder
   for the VR-N76 (no declaration found); Hytera radios count as declared (owner decision).
   Generation warns again for a transmitting channel on a radio that is not declared.
 - Power: no radio has verified power levels in watts, so a transmitting channel gets the
@@ -466,7 +466,7 @@ How cpgen applies it:
   frequency's max ERP, the antenna gain and the cable loss of the codeplug's station
   (`P = ERP x 10^((2.15 - gain + loss) / 10)`).
 - The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
-  not a combined or automatic one; OpenGD77 marks them "Zone Skip"/"All Skip".
+  not a combined or automatic one; [OpenGD77](https://www.opengd77.com) marks them "Zone Skip"/"All Skip".
 - A frequency or mode the radio cannot receive is dropped with a warning.
 - PDF handbook: the zone gets a page of its own, "Betriebsfunk (kein Amateurfunk)": the legal
   frame in short and a table whose "Senden" column says per channel "nur Empfang" (receive
@@ -480,7 +480,7 @@ How cpgen applies it:
 - Per row: CTCSS ("67.0") or DCS ("D023N", inverted "D023I") per direction; for DMR the colour
   code, the timeslot (1/2) and the group call ID the channel transmits to. That ID becomes a
   contact named "Betriebsfunk" where the contact list has none (room for it is kept within
-  the radio's contact limit). DCS is written for OpenGD77 and RadioFoundry (OpenGD77 CSV
+  the radio's contact limit). DCS is written for [OpenGD77](https://www.opengd77.com) and [RadioFoundry](https://radiofoundry.org) ([OpenGD77](https://www.opengd77.com) CSV
   "DnnnN"/"DnnnI", qdmr); AnyTone, Hytera and the CPSProgrammer files get no DCS yet (no
   verified notation) - the log names the channels. CPSProgrammer/Hytera write timeslot 2
   only.

@@ -99,11 +99,11 @@ tab "Actions".
 | Radio | How |
 | --- | --- |
 | AnyTone | Import into the AnyTone CPS: Tools → Import → Import from File List, pick the `.LST` file. The "Actions" tab lists the steps and the file. |
-| [OpenGD77](https://www.opengd77.com) firmware | RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R: connect by USB and press "📡 Transfer codeplug" in the "Actions" tab. Otherwise import the CSV files into the OpenGD77 CPS (steps and folder in the "Actions" tab). |
+| [OpenGD77](https://www.opengd77.com) firmware | RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R: connect by USB and press "📡 Transfer codeplug" in the "Actions" tab. Otherwise import the CSV files into the [OpenGD77](https://www.opengd77.com) CPS (steps and folder in the "Actions" tab). |
 | Hytera | Use the CPSProgrammer CSVs; on Windows the "Actions" tab can fill the Hytera CPS. |
 | VGC VR-N76 | Send it over Bluetooth from the "Actions" tab. |
-| [RadioFoundry](https://radiofoundry.org) firmware | Connect the radio by USB or programming cable ("Find port…" finds the right port by unplugging and replugging it) and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the RadioFoundry Codeplug Editor (radiofoundry.org, Chrome or Edge). |
-| qdmr users | `qdmr/codeplug.yaml` for the supported AnyTone and OpenGD77 models. |
+| [RadioFoundry](https://radiofoundry.org) firmware | Connect the radio by USB or programming cable ("Find port…" finds the right port by unplugging and replugging it) and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the [RadioFoundry](https://radiofoundry.org) Codeplug Editor (radiofoundry.org, Chrome or Edge). |
+| qdmr users | `qdmr/codeplug.yaml` for the supported AnyTone and [OpenGD77](https://www.opengd77.com) models. |
 
 Details: [FEATURES.md](FEATURES.md).
 

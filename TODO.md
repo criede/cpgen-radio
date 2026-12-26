@@ -14,14 +14,14 @@ new ones under the appropriate category, or create a new category when necessary
   extensions.
 - [ ] Verify generated configurations with qdmr and physical devices; current offline
   checks cover YAML structure, all model adapters and reference integrity.
-- [ ] RadioFoundry: open a generated `radiofoundry-codeplug.yaml` in the real Codeplug
+- [ ] [RadioFoundry](https://radiofoundry.org): open a generated `radiofoundry-codeplug.yaml` in the real Codeplug
   Editor and on a radio. Open questions: does the per-channel `roaming` flag survive the
   import (its `codeplug.h` calls the field read only)? Is APRS sending possible on the
   MD-380 (only "No APRS RX" is documented)? Give the in-progress and planned ports their
-  `cps_offset` once their boards appear in the RadioFoundry source (until then they have no
+  `cps_offset` once their boards appear in the [RadioFoundry](https://radiofoundry.org) source (until then they have no
   cable transfer). Check the cable transfer on a radio with a non-zero offset (DM-32UV,
   DM-1801 Pro, DM-36: 0x700000; RT10: 0x110000) - only the GD-88 (offset 0) was tested.
-- [ ] OpenGD77 cable transfer for the MK22 radios (GD-77, GD-77S, DM-1801, RD-5R): real
+- [ ] [OpenGD77](https://www.opengd77.com) cable transfer for the MK22 radios (GD-77, GD-77S, DM-1801, RD-5R): real
   EEPROM written with `W` 4, flash image without the 0x20000 offset (open-firmware-cps.md
   7.1). Only the STM32 radios (RT3S tested) have it now. RT3S retest 2026-12-25: changed
   codeplug written (2 sectors), read back as encoded except the LUCZ block (0x6000, the
@@ -631,8 +631,8 @@ Size: S small, M medium, L large, XL very large.
 | --- | --- | --- | --- | --- | --- |
 | AnyTone 868/878/578 | USB serial, no driver | qdmr, dmrconfig, dmr-tools memory maps | full image, layout per model and firmware | link S, layouts L | port qdmr layouts; check firmware, refuse unknown |
 | AnyTone D890UV | as above | dmr-tools maps only, not in qdmr | image | L | own work |
-| OpenGD77 (GD-77, 1801, RD-5R) | USB serial, OpenGD77 driver | qdmr `opengd77_*` | EEPROM + flash image | M | port from qdmr |
-| OpenGD77 on STM32 (UV380, 1701, 2017, 9600?) | USB serial | qdmr `openuv380_*` | image | M | as above |
+| [OpenGD77](https://www.opengd77.com) (GD-77, 1801, RD-5R) | USB serial, [OpenGD77](https://www.opengd77.com) driver | qdmr `opengd77_*` | EEPROM + flash image | M | port from qdmr |
+| [OpenGD77](https://www.opengd77.com) on STM32 (UV380, 1701, 2017, 9600?) | USB serial | qdmr `openuv380_*` | image | M | as above |
 | Hytera PD7xx/9xx | USB | nothing open; Hytera forbids RE | - | XL | no; keep CPS automation |
 | Baofeng GT-5R | K-plug cable | CHIRP `uv5r.py` | 6 KB image | S | port CHIRP |
 | Quansheng TK11 | USB-C (CH340?) | CHIRP `tk11.py` | 140 KB image | S-M | port CHIRP |
@@ -655,15 +655,15 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   radios (write changed blocks only) and channel radios (per channel, like the VR-N76).
   Memory layouts as own bit tables like `benshi_protocol` (CHIRP is not on PyPI). GUI: the
   VR-N76 widget becomes a generic "program radio" block.
-- [ ] Order: 1. AnyTone 878/868/578; 2. OpenGD77 (GD-77 family, then STM32); 3. TM-D700,
+- [ ] Order: 1. AnyTone 878/868/578; 2. [OpenGD77](https://www.opengd77.com) (GD-77 family, then STM32); 3. TM-D700,
   IC-705, GT-5R, FT-818; 4. FT3D, TK11, IC-E92D, DJ-G7, GD-73; 5. waiting: GD-88, Retevis A3,
   D890UV; 6. Hytera stays on CPS automation.
 - [x] Owner decisions (2026-12-25): (1) AnyTone programming postponed (neither direct USB
   nor CPS remote control for now); (2) no `dmrconf` route; (3) write tests allowed on the
   GD-77 family (MK22) only - analog radios postponed; (4) new radios postponed (no
   verified formats/limits yet).
-- [ ] RadioFoundry codeplug over Bluetooth / BLE (owner, 2026-12-26). Waiting on
-  RadioFoundry: its host link (CPS) over the module's serial link, classic or Low Energy,
+- [ ] [RadioFoundry](https://radiofoundry.org) codeplug over Bluetooth / BLE (owner, 2026-12-26). Waiting on
+  [RadioFoundry](https://radiofoundry.org): its host link (CPS) over the module's serial link, classic or Low Energy,
   is `CONFIG_BT_HOSTLINK`, off by default (anyone paired gets the debug link), the menu's
   "Computer link" starts off at every power-on, and only the AT-D578UV builds Bluetooth
   (`docs/spec/bluetooth.md` 6, `feature-matrix.md`). Measured on BLE: about 0.76 KB/s
@@ -673,21 +673,21 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 
 ## Owner requests 2026-12-25 (radio features)
 
-- [x] RadioFoundry DMR roaming per zone: a cpgen roaming zone switches roaming on for that
+- [x] [RadioFoundry](https://radiofoundry.org) DMR roaming per zone: a cpgen roaming zone switches roaming on for that
   zone on the radio after a USB transfer (the zone flag lives in the radio's settings, not in
   the codeplug: debug link RADIO op 3 select zone, op 26 zone on/off, then back to the
-  user's zone; RadioFoundry `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
+  user's zone; [RadioFoundry](https://radiofoundry.org) `docs/spec/dmr-roaming.md` 5.1, `debuglink.md` 3.8). Zone bits
   follow the zone index, so every zone must be set, on or off. Done (DECISIONS #591);
   tested on the owner's GD-88 (2026-12-25: two zones switched on, restored after).
 - [x] SAT mode as a device capability: the codeplug's "Satelliten" section picks FM
   satellites (SatNOGS DB frequencies, AMSAT daily TLEs, AMSAT status reports per day),
   capped by the model's `satellite_capacity` and filtered by its bands and modes; a button
   there, in the codeplug viewer's Actions and in the codeplug tab's context menu installs
-  them without the codeplug (DECISIONS #606-#608). RadioFoundry: debug link 0x26, 10
-  records with frequency profiles. OpenGD77 (STM32 radios): the custom data area's
+  them without the codeplug (DECISIONS #606-#608). [RadioFoundry](https://radiofoundry.org): debug link 0x26, 10
+  records with frequency profiles. [OpenGD77](https://www.opengd77.com) (STM32 radios): the custom data area's
   satellite block, 25 records, plus the radio clock. Tested on the owner's RT3S
   (2026-12-25: written, read back identical, original restored) and on the owner's GD-88
-  (2026-12-25, with the owner's consent, kept: ISS, SO-50, AO-91 - RadioFoundry cannot
+  (2026-12-25, with the owner's consent, kept: ISS, SO-50, AO-91 - [RadioFoundry](https://radiofoundry.org) cannot
   empty its satellite store again). The selection has its own codeplug tab "Satelliten".
 - [x] License notices in every package (DECISIONS #610): LICENSE, LICENSES/LGPL-3.0.txt for
   Qt, generated THIRD_PARTY_LICENSES.txt (Python packages, Python, Rust crates),
@@ -706,25 +706,25 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
 - [x] Satellites tab: let the user pick a fixed position (lat, lon, altitude) for radios
   without GPS, which need one for the passes (owner request): fields and a map picker,
   required before an install without GPS, shown as what to enter on the radio.
-- [ ] Write the fixed position with the install where the radio has a documented way. RadioFoundry: debug link APRS op 5 sets the fixed
+- [ ] Write the fixed position with the install where the radio has a documented way. [RadioFoundry](https://radiofoundry.org): debug link APRS op 5 sets the fixed
   latitude/longitude and the position source, but no documented field sets the altitude.
-  OpenGD77: Radio info > Location on the radio; no CPS command for it is known yet.
-- [x] APRS settings set from the codeplug: beacon "send via" (RadioFoundry AFSK/DMR/Both;
-  AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). RadioFoundry
+  [OpenGD77](https://www.opengd77.com): Radio info > Location on the radio; no CPS command for it is known yet.
+- [x] APRS settings set from the codeplug: beacon "send via" ([RadioFoundry](https://radiofoundry.org) AFSK/DMR/Both;
+  AnyTone per channel Analog/Digital/Off, "Both" = decided per channel as now). [RadioFoundry](https://radiofoundry.org)
   keeps send via, interval etc. in its settings (`aprs_misc`), not in the codeplug record.
-  Done for RadioFoundry over the debug link's APRS SET (field 9 via, 10 DMR destination):
+  Done for [RadioFoundry](https://radiofoundry.org) over the debug link's APRS SET (field 9 via, 10 DMR destination):
   codeplug setting "APRS senden über", set by the transfer (DECISIONS #595). Tested on the
   owner's GD-88 (2026-12-25): via both, destination 262999. Interval, SmartBeaconing etc. could follow the same way if wanted.
-- [x] RadioFoundry backups keep the radio settings outside the image (roaming per zone,
+- [x] [RadioFoundry](https://radiofoundry.org) backups keep the radio settings outside the image (roaming per zone,
   APRS region/frequency/send-via/DMR destination) in a `.settings.json`; a restore sets them
   again (DECISIONS #595). Owner: "Einstellungen ausserhalb des Codeplugs wie roaming auch
   sichern und zurücksichern".
 - [x] Check the APRS frequency on the radio during a transfer; if it differs from the
-  codeplug, show what to do (RadioFoundry: Tools > APRS > Frequency; its first-look rule).
-  Done for RadioFoundry (DECISIONS #592), offers to set it; GD-88 read 144.800 MHz right
+  codeplug, show what to do ([RadioFoundry](https://radiofoundry.org): Tools > APRS > Frequency; its first-look rule).
+  Done for [RadioFoundry](https://radiofoundry.org) (DECISIONS #592), offers to set it; GD-88 read 144.800 MHz right
   (2026-12-25), the "set now" path is tested only offline.
-  OpenGD77 has no debug link to read it.
-- [x] RadioFoundry C4FM: build C4FM channels for repeaters that have C4FM. Done, opt-in via
+  [OpenGD77](https://www.opengd77.com) has no debug link to read it.
+- [x] [RadioFoundry](https://radiofoundry.org) C4FM: build C4FM channels for repeaters that have C4FM. Done, opt-in via
   the mode filter (DECISIONS #593); on the GD-88 (2026-12-25) the channel tag and the YSF
   callsign landed in the settings area; not yet listened on air. DOK zones are not cut to the
   radio's 80 channels yet (with C4FM three of the owner's went to 84-86): see the zone
@@ -734,29 +734,29 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   welche Kanäle weggefallen sind, z.B. bei Mouse-Over").
 - [x] Firmware update from the codeplug viewer and the menu (DECISIONS #612): "⬆ Firmware
   aktualisieren…" in the cable block of the Actions tab and in the codeplug tab's context
-  menu. cpgen reads the radio's version and compares it: RadioFoundry against GitHub
-  `main`, OpenGD77 against opengd77.com's newest release folder. Then it hands over:
-  RadioFoundry's web flasher in update mode, or for OpenGD77 the firmware zip and the donor
+  menu. cpgen reads the radio's version and compares it: [RadioFoundry](https://radiofoundry.org) against GitHub
+  `main`, [OpenGD77](https://www.opengd77.com) against opengd77.com's newest release folder. Then it hands over:
+  [RadioFoundry](https://radiofoundry.org)'s web flasher in update mode, or for [OpenGD77](https://www.opengd77.com) the firmware zip and the donor
   file downloaded from their original sources, plus the CPS firmware loader steps. cpgen
   flashes nothing itself (owner's choice).
-- [ ] Possible later: flash directly. RadioFoundry has a debug-link FOTA (0x2B, where built);
-  OpenGD77 ships an official `opengd77_stm32_firmware_loader.py` in its release sources.
+- [ ] Possible later: flash directly. [RadioFoundry](https://radiofoundry.org) has a debug-link FOTA (0x2B, where built);
+  [OpenGD77](https://www.opengd77.com) ships an official `opengd77_stm32_firmware_loader.py` in its release sources.
 - [ ] Band limits on the radio during a transfer from the band plan and national limits, so
-  every programmed channel (from several countries) is usable - RadioFoundry first, others
+  every programmed channel (from several countries) is usable - [RadioFoundry](https://radiofoundry.org) first, others
   where possible.
   Concept (research 2026-12-25, nothing built):
   - Today: `model.bands` labels plus optional `frequency_ranges_mhz` (Hytera UHF only);
     `repeater_supported_by_model()` drops what the radio cannot do, a TX outside the band
     plan's amateur band becomes `listen_only` (RX only). No separate RX/TX ranges.
-  - The radios cannot hold national limits: RadioFoundry stores any channel and refuses TX
+  - The radios cannot hold national limits: [RadioFoundry](https://radiofoundry.org) stores any channel and refuses TX
     only outside the board's TX bands (no user TX-limit setting, only a RAM test limit);
-    OpenGD77 has Off / USA / CPS limits, not settable by the CSV cpgen writes. So the safe
+    [OpenGD77](https://www.opengd77.com) has Off / USA / CPS limits, not settable by the CSV cpgen writes. So the safe
     place is the codeplug itself.
   - Proposal: `tx_ranges_mhz` / `rx_ranges_mhz` per model, filled only from real sources
-    (RadioFoundry `boards/*/board.c`, e.g. GD-88 TX 136-174/400-480, DM-1801 Pro TX
+    ([RadioFoundry](https://radiofoundry.org) `boards/*/board.c`, e.g. GD-88 TX 136-174/400-480, DM-1801 Pro TX
     400-470; AnyTone D878UVII Plus leaflet 136-174/400-480; Hytera PD755/785/985 EU
     pages per variant), empty where none exists. RX outside: drop the channel; TX outside
-    the device or the band plan of the channel's own country: RX only. On a RadioFoundry
+    the device or the band plan of the channel's own country: RX only. On a [RadioFoundry](https://radiofoundry.org)
     transfer read `board.bands_tx` (debug link view 28) and warn on channels outside it.
   - Unverified (retailers disagree, not to be used as limits): D890UV, D578UV III Pro,
     D168UV, VR-N76.
@@ -801,10 +801,10 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     Name) and `AMZone.CSV` in the real export (`anytone_templates/d890uv`, LST slots 27/30);
     real maximum unknown (template ends at No. 257 = VFO, do not use as a limit). D578UV:
     separate air band bank of 100 entries with enable/scan bitmaps (dmr-tools 1.21 map), no
-    AM zones seen. D878UV/UVII: no airband (manual). D168UV: no (retailer). RadioFoundry:
+    AM zones seen. D878UV/UVII: no airband (manual). D168UV: no (retailer). [RadioFoundry](https://radiofoundry.org):
     no AM mode in the codeplug, an FM channel in 108-137 MHz is received in AM where the
     board can (`AM_RX` on DM-32UV, DM-1801 Pro, D578UV, DM-36; GD-88 unfinished; not on
-    RT3S/MD-380/DM-1701/MD-9600; untested on a radio). OpenGD77: no AM (AT1846S). VR-N76:
+    RT3S/MD-380/DM-1701/MD-9600; untested on a radio). [OpenGD77](https://www.opengd77.com): no AM (AT1846S). VR-N76:
     AM 108-136 receive; per-channel AM over Bluetooth to check in `vgc_bluetooth.py`.
   - D578 versions (second pass): only the D578UV Plus / III Plus with the D578UVII firmware
     V2.xx have the airband bank (100 channels, no zones; V2.02 raised the AM upper limit to
@@ -823,15 +823,15 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
     are not the frequency (122.540 = 122.5417 MHz); which one the CPS wants is unknown.
   - Proposal: model capability `airband_channels` (getattr); a codeplug section "Flugfunk"
     with airfield zones like geo zones (airfields within a radius, their openAIP frequencies)
-    plus the special frequencies to tick; D890UV writes AMAir/AMZone, RadioFoundry writes
+    plus the special frequencies to tick; D890UV writes AMAir/AMZone, [RadioFoundry](https://radiofoundry.org) writes
     RX-only FM channels in 108-137, VR-N76 AM memory channels if Bluetooth allows.
 - [ ] FM broadcast stations: own section for radios with an FM broadcast receiver,
   configured like a geo max zone around a chosen place. Needs a data source for stations,
   frequencies and transmitter sites (to research).
   Research (2026-12-25, nothing built):
   - Radios: AnyTone D578/D878 FM bank of 100 frequencies (dmr-tools maps; `FM.CSV`
-    No., Frequency[MHz], Scan; D890UV adds Name, 87.6-108). RadioFoundry has no presets
-    (tune by hand), so nothing to write. OpenGD77, Hytera: none. VR-N76: has FM radio,
+    No., Frequency[MHz], Scan; D890UV adds Name, 87.6-108). [RadioFoundry](https://radiofoundry.org) has no presets
+    (tune by hand), so nothing to write. [OpenGD77](https://www.opengd77.com), Hytera: none. VR-N76: has FM radio,
     presets over Bluetooth unknown.
   - Data: no open, complete German source. FMLIST/FMSCAN best but no licence or API (only
     with written permission); Bundesnetzagentur XML only for a closed user group; ukwtv.de
@@ -847,7 +847,7 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   the GPL page in the Windows setup, both files beside the app in the dmg. Also check that
   the Linux and macOS jobs list Rust crates (the build fails without them).
 - [ ] Firmware update dialog on the real radios (DECISIONS #612): "Firmware-Stand lesen" on
-  the GD-88 (RadioFoundry, expected: changes behind `main`) and the RT3S (OpenGD77, build of
+  the GD-88 ([RadioFoundry](https://radiofoundry.org), expected: changes behind `main`) and the RT3S ([OpenGD77](https://www.opengd77.com), build of
   2024-07-14, expected: newer firmware available). Read only; ask the owner first.
 - [x] Dependabot: 3 open alerts (2 high, 1 moderate) for `cryptography` 48.0.1, fixed in 49/50.
   Only the Intel Mac pin `cryptography<49` uses it (DECISIONS #565: no newer x86_64 macOS
@@ -899,8 +899,8 @@ they fall under, and transmitting becomes possible on the user's explicit choice
   for that service, which an amateur radio is not; link to the legal frame; "Keine
   Rechtsberatung". Off: RX only as now (`listen_only`). On: the channels may transmit (proposal: with
   the power set to the radio's lowest level). Done (DECISIONS #615): `<band>_tx`,
-  `GeneratedChannel.non_amateur` (lowest power on AnyTone/Hytera/qdmr/RadioFoundry, no APRS,
-  no roaming); OpenGD77's CSV keeps "Master" power (its CSV power values are not verified).
+  `GeneratedChannel.non_amateur` (lowest power on AnyTone/Hytera/qdmr/[RadioFoundry](https://radiofoundry.org), no APRS,
+  no roaming); [OpenGD77](https://www.opengd77.com)'s CSV keeps "Master" power (its CSV power values are not verified).
 - [x] Where the legal frame is shown: one FEATURES section "Rechtslage" (German and English
   in the GUI via `i18n`), linked from the license-free plans, the business radio tabs and
   the PDF. Every notice ends with "Keine Rechtsberatung".
@@ -1003,7 +1003,7 @@ an RX group list per row; a real DoC for the VR-N76 before marking it declared.
   without business radio conformity (owner, 2026-12-25). Device property, done:
   `codeplug.business_radio_conformity(model)` - `not_declared` for every AnyTone (EU
   manuals: amateur use only, EU TX 144-146/430-440 MHz; D890UV DoC lists no land-mobile
-  standard) and every OpenGD77/RadioFoundry radio (a manufacturer DoC never covers
+  standard) and every [OpenGD77](https://www.opengd77.com)/[RadioFoundry](https://radiofoundry.org) radio (a manufacturer DoC never covers
   third-party firmware), `declared` for Hytera PD755/785/985 (owner decision, DECISIONS
   #619), `unknown` for the VR-N76 (no DoC found). Open: the popup itself in the Betriebsfunk tab ("not declared" - strong
   warning; "unknown" - weaker, with "Konformitätserklärung prüfen"), "Keine
@@ -1037,7 +1037,7 @@ an RX group list per row; a real DoC for the VR-N76 before marking it declared.
 - [ ] Generation, built: zone `/BETRIEBSFUNK` from the active rows, catalog data by id, marine
   never TX, lowest power plus a warning with the allowed maximum, rows outside the assumed
   RX coverage dropped with a warning. Open: per-model power levels in watts (vendor spec),
-  DMR slot/contact/RX group per channel, the RadioFoundry image's scan skip, VVnömL 1.14.
+  DMR slot/contact/RX group per channel, the [RadioFoundry](https://radiofoundry.org) image's scan skip, VVnömL 1.14.
 - [x] PDF: the zone with the legal notice, marked RX only or TX per channel (own page).
 - [x] README/README.de use cases, once built:
   - rally spectators listening to frequencies the organizer published for them (RX only);

@@ -31,27 +31,27 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   format of its own - it just calls `cpsprogrammer.build_files()` directly, unprefixed, as
   its only output (no verified real Hytera CPS export ever covered Zone/RadioID/ScanList
   data - see `hytera.py`'s own module docstring). `vgc.py` (VGC VR-N76, FM-only) works the
-  same way. `radiofoundry.py` (open [RadioFoundry](https://radiofoundry.org) firmware) builds OpenGD77's tables and
-  writes only their qdmr YAML (`qdmr.build_document()`) for the RadioFoundry Codeplug Editor.
+  same way. `radiofoundry.py` (open [RadioFoundry](https://radiofoundry.org) firmware) builds [OpenGD77](https://www.opengd77.com)'s tables and
+  writes only their qdmr YAML (`qdmr.build_document()`) for the [RadioFoundry](https://radiofoundry.org) Codeplug Editor.
   `radiofoundry_image.py` encodes that YAML into the open-firmware codeplug image,
   `radiofoundry_cps.py` reads/writes it over the radio's serial CPS port (GUI "Actions" tab) -
-  OpenGD77's open-firmware protocol, so it also writes OpenGD77's `qdmr/codeplug.yaml` on the
+  [OpenGD77](https://www.opengd77.com)'s open-firmware protocol, so it also writes [OpenGD77](https://www.opengd77.com)'s `qdmr/codeplug.yaml` on the
   STM32 and MK22 radios (`OpenGD77Model.cps_offset`, `cps_mk22`).
 - `satellites.py` - AMSAT TLEs, SatNOGS FM frequencies and AMSAT status per day for the
-  radios' satellite screens; `radiofoundry_cps.py` installs them (RadioFoundry debug link
-  0x26, OpenGD77 custom data area), separately from the codeplug.
-- `firmware_update.py` - firmware version check against upstream (RadioFoundry GitHub
-  `main`, opengd77.com releases) and OpenGD77 firmware/donor downloads; the GUI hands over to
+  radios' satellite screens; `radiofoundry_cps.py` installs them ([RadioFoundry](https://radiofoundry.org) debug link
+  0x26, [OpenGD77](https://www.opengd77.com) custom data area), separately from the codeplug.
+- `firmware_update.py` - firmware version check against upstream ([RadioFoundry](https://radiofoundry.org) GitHub
+  `main`, opengd77.com releases) and [OpenGD77](https://www.opengd77.com) firmware/donor downloads; the GUI hands over to
   each project's own flashing tool, cpgen flashes nothing.
 - `third_party_licenses.py` - builds THIRD_PARTY_LICENSES.txt (every bundled package's
   and crate's license text, after THIRD_PARTY_NOTICES.md); `build_portable.py` ships it in
   every package with LICENSE and LICENSES/.
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
-  subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.
+  subdirectory alongside Anytone/[OpenGD77](https://www.opengd77.com)'s own native files, or Hytera's entire output.
 - `qdmr.py` - adapts the final native tables to additional `qdmr/codeplug.yaml` and
-  usage notes for explicitly supported AnyTone and OpenGD77 models; no second zone build.
-  `build_document()` is also RadioFoundry's only output writer.
+  usage notes for explicitly supported AnyTone and [OpenGD77](https://www.opengd77.com) models; no second zone build.
+  `build_document()` is also [RadioFoundry](https://radiofoundry.org)'s only output writer.
 - `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
   into `CpgenConfig`/`Codeplug` objects.
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI

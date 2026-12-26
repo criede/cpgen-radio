@@ -15,23 +15,23 @@ before the tag is pushed, not after.
 
 ## v0.0.42 (2026-12-26)
 
-- RadioFoundry and OpenGD77 qdmr YAML: a DMR channel's own contact is kept. Before, every channel sent to the default talkgroup (TG 8), the DMR calling channels' TG 99 and business radio contacts included.
+- [RadioFoundry](https://radiofoundry.org) and [OpenGD77](https://www.opengd77.com) qdmr YAML: a DMR channel's own contact is kept. Before, every channel sent to the default talkgroup (TG 8), the DMR calling channels' TG 99 and business radio contacts included.
 - The FM calling channels are named after their mode and width like the digital ones: "FMW CALL 2M" and "FMW CALL 70CM" (25 kHz wide). On the VR-N76 (10 characters) they are "FMWCALL2M" and "FMWCALL70".
 
 ## v0.0.41 (2026-12-26)
 
-- RadioFoundry: backup, install, restore and satellites first check that the connected radio is the codeplug's model (the board name the radio reports); another radio is refused before anything is read or written.
+- [RadioFoundry](https://radiofoundry.org): backup, install, restore and satellites first check that the connected radio is the codeplug's model (the board name the radio reports); another radio is refused before anything is read or written.
 - DMR simplex channels on TG 99 (the DMR calling channels, manual simplex channels on TG 99) get their own receive group "Simplex" with TG 99 instead of "BM Pinned", so a radio that filters by receive group plays simplex calls.
 - New calling channels for digital voice: "DMR CALL 2M/70CM" (CC1, TS1, TG 99 "Simplex") and "C4FM CALL 2M/70CM" on the IARU Region 1 digital-voice calling frequencies 145.375 and 433.450 MHz, placed like the FM calling channels; only for radios with that mode.
-- RadioFoundry YAML: C4FM channels carry the editor's YSF block (C4FM, transmit allowed) and the YSF callsign, so an import in the RadioFoundry Codeplug Editor no longer makes them receive-only DMR channels.
+- [RadioFoundry](https://radiofoundry.org) YAML: C4FM channels carry the editor's YSF block (C4FM, transmit allowed) and the YSF callsign, so an import in the [RadioFoundry](https://radiofoundry.org) Codeplug Editor no longer makes them receive-only DMR channels.
 - Background run with everything cached is much faster: coverage shares are cached per repeater (a cut pass with fewer repeaters computes nothing again) and the cache check reads a compact binary index. The old 2.1 GB JSON index is deleted.
 - Progress bars that count radio links are green while links are computed and blue while they only come from the cache.
 - Background codeplug generation shows its bar again, with the codeplug, the zone count and the ETA.
-- OpenGD77 transfer: every zone stays on the channel it was on (by name), instead of starting at its first channel again; on the GD-77 family the radio saves its current channels first.
+- [OpenGD77](https://www.opengd77.com) transfer: every zone stays on the channel it was on (by name), instead of starting at its first channel again; on the GD-77 family the radio saves its current channels first.
 - A click on the background progress bar opens the background log, as the Log button does.
 - Coverage share: after each zone's Rust run only that zone's path-loss caches are read again, not every loaded one (saved about 45 s per zone in a background run with everything cached).
-- RadioFoundry transfer: the radio is put back on the zone, channel or VFO and the dual watch it had before, found by name in the new codeplug. A dual watch across two zones can't be set over the cable: the selected channel is set, the report names the pair.
-- RadioFoundry transfer: the roaming/APRS step and the radio settings backup no longer fail
+- [RadioFoundry](https://radiofoundry.org) transfer: the radio is put back on the zone, channel or VFO and the dual watch it had before, found by name in the new codeplug. A dual watch across two zones can't be set over the cable: the selected channel is set, the report names the pair.
+- [RadioFoundry](https://radiofoundry.org) transfer: the roaming/APRS step and the radio settings backup no longer fail
   with "radio did not select zone … within 3 s" while the radio sends on its own (APRS
   beacon, ARS); the zone request is repeated until the radio takes it.
 - Background status: "Hintergrund fertig" when everything is computed and every codeplug
@@ -39,25 +39,25 @@ before the tag is pushed, not after.
   foreground work runs, "ruht" before anything was started.
 - A manual generation no longer waits minutes for a background codeplug that is drawing
   its PDF; the wait message names that codeplug.
-- OpenGD77 CPS download button: the tooltip says what the CPS is still needed for
+- [OpenGD77](https://www.opengd77.com) CPS download button: the tooltip says what the CPS is still needed for
   (firmware update; loading the codeplug, faster with "Transfer codeplug").
 
 ## v0.0.40 (2026-12-26)
 
-- Cable transfer for the OpenGD77 GD-77, GD-77S, DM-1801 and RD-5R (MK22): EEPROM and
+- Cable transfer for the [OpenGD77](https://www.opengd77.com) GD-77, GD-77S, DM-1801 and RD-5R (MK22): EEPROM and
   flash written over their own wire paths. Before writing, cpgen checks that the connected
   radio is the configured type (e.g. an RT3S on a GD-77 codeplug is refused).
-- RadioFoundry: new button "Hand over storage…" for a radio whose settings area still
+- [RadioFoundry](https://radiofoundry.org): new button "Hand over storage…" for a radio whose settings area still
   holds another firmware's data (it refused every write: codeplug, C4FM channels,
   satellites). It backs up the old content and the calibration first. A transfer to such
   a radio now says why it fails, and the satellite install says when the firmware has no
   satellite store.
-- Firmware dialog and cable tab: a link to download the OpenGD77 CPS.
+- Firmware dialog and cable tab: a link to download the [OpenGD77](https://www.opengd77.com) CPS.
 - Cable actions read the port list again before opening the port, so a swapped radio on
   another COM port is found.
 - A read-back error names the addresses that differ.
 - DF6AX list: no longer marks repeaters as EchoLink (e.g. DB0BT 70 cm).
-- OpenGD77 cable transfer: the boot melody becomes the callsign in Morse (about 22 WPM,
+- [OpenGD77](https://www.opengd77.com) cable transfer: the boot melody becomes the callsign in Morse (about 22 WPM,
   the nearest the radio's 27 ms grid allows to 25 WPM).
 - GD-77, GD-77S, DM-1801 and RD-5R cable transfer fixed: backups and the kept bytes were
   read from the radio's flash instead of its EEPROM, and a transfer wrote the start of the
@@ -74,7 +74,7 @@ before the tag is pushed, not after.
   its repeaters and how many were computed anew.
 - Radio Horizon settings (global and per codeplug) warn when the values differ from the
   defaults: no precomputed DOK data exists for them, so the calculation is much slower.
-- Manual channels can be C4FM (a channel only on radios with C4FM, e.g. RadioFoundry).
+- Manual channels can be C4FM (a channel only on radios with C4FM, e.g. [RadioFoundry](https://radiofoundry.org)).
 - Switching between codeplugs keeps the open sub-tab (Zones, Contacts, ...).
 - A manual channel named like a channel from the databases gets a `!` in front, and the
   log says so. The manual channel dialog explains how the channel gets into zones.
@@ -87,7 +87,7 @@ before the tag is pushed, not after.
   explains what came precomputed and what is computed again, and why. Radio properties:
   which radios of the same manufacturer have the same ones. APRS SSID: the choices follow
   WB4APR's "APRS SSID Recommendations", with hints and the source in the tooltip.
-- Zones too big for the radio: OpenGD77 (incl. GD77s) no longer cuts them off silently when
+- Zones too big for the radio: [OpenGD77](https://www.opengd77.com) (incl. GD77s) no longer cuts them off silently when
   writing the CSV; generation stops with a hint, as on every other radio (e.g. a hotspot,
   license-free or business radio zone). Business radio channels never go into a roaming
   list. The proposal to turn a full OV zone into a geo circle is gone: a full OV zone stays
@@ -99,11 +99,11 @@ before the tag is pushed, not after.
 - Background progress bar: says the percentage is the overall progress, which pass runs
   (codeplugs or all DOKs) and the time left. Codeplug-Einstellungen: the radio's properties
   (channels, zones, contacts, scan lists, roaming, GPS, APRS, satellites, ...) beside the form.
-- Satellites tab: the altitude field is back; a click on the map fills it from the Copernicus terrain model. RadioFoundry needs it entered once on the radio.
+- Satellites tab: the altitude field is back; a click on the map fills it from the Copernicus terrain model. [RadioFoundry](https://radiofoundry.org) needs it entered once on the radio.
 
 ## v0.0.39 (2026-12-25)
 
-- Satellites: a RadioFoundry radio gets the fixed position from the Satellites tab with the install; the altitude field is gone.
+- Satellites: a [RadioFoundry](https://radiofoundry.org) radio gets the fixed position from the Satellites tab with the install; the altitude field is gone.
 - Business radio table: parameters a row's mode does not use (tones on DMR, colour code/slot/contact on FM) are grey and locked.
 - Satellite position picker: the clicked point shows as a red circle instead of a broken marker image.
 - MCP: switch a geo zone on/off, set DMR ID and APRS settings, add, copy and remove
@@ -111,11 +111,11 @@ before the tag is pushed, not after.
 - PDF: business radio zone on a page of its own with the legal frame and "receive only"/
   "allowed" per channel; DCS tones shown.
 - "+ Neuer Codeplug" is now a "+" right behind the last codeplug tab, no row of its own.
-- Firmware dialog (OpenGD77): explains the chosen file - radio, "_Japanese", "_10W_PLUS";
+- Firmware dialog ([OpenGD77](https://www.opengd77.com)): explains the chosen file - radio, "_Japanese", "_10W_PLUS";
   no separate GPS firmware. Section tabs of a codeplug stand out more.
 - GUI: the three tab levels (global, codeplugs, settings per codeplug) look different: filled
   main tabs, folder tabs with an accent line, flat underlined section tabs.
-- Firmware dialog: the RadioFoundry web flasher opens in Chrome or Edge, not in a default
+- Firmware dialog: the [RadioFoundry](https://radiofoundry.org) web flasher opens in Chrome or Edge, not in a default
   browser without WebSerial; with neither installed, cpgen says how to install Chrome on
   this system.
 - Business radio: marine channels come with short names saying their use (`16 NOTRUF`,
@@ -126,9 +126,9 @@ before the tag is pushed, not after.
 
 ## v0.0.38 (2026-12-25)
 
-- Satellites on OpenGD77: the radio's clock is set again once the radio is back from the
+- Satellites on [OpenGD77](https://www.opengd77.com): the radio's clock is set again once the radio is back from the
   save-and-reboot after the install, so it survives on radios that lose time in a reboot.
-- Business radio: DCS (OpenGD77, RadioFoundry) and DMR timeslot and contact per channel; the
+- Business radio: DCS ([OpenGD77](https://www.opengd77.com), [RadioFoundry](https://radiofoundry.org)) and DMR timeslot and contact per channel; the
   contact is added to the contact list within the radio's limit. Fix: AnyTone digital
   non-amateur channels transmitted at "Turbo" instead of the lowest power.
 - MCP/assistant: business radio is never configured from there - every proposal touching it
@@ -157,10 +157,10 @@ before the tag is pushed, not after.
 - WIRES-X is a C4FM network, never FM: a repeater with a WIRES-X node gets a C4FM channel
   named after it (`DB0ABC-70WIRES-X`) instead of a WIRES-X label on its FM channel.
 - Every radio now records whether its EU declaration of conformity covers business radio
-  (README device table): AnyTone, OpenGD77 and RadioFoundry radios do not, Hytera is taken
+  (README device table): AnyTone, [OpenGD77](https://www.opengd77.com) and [RadioFoundry](https://radiofoundry.org) radios do not, Hytera is taken
   as approved, the VR-N76 is unknown. Groundwork for the business radio transmit warning.
-- RadioFoundry: a channel whose TX lies outside the board's transmit ranges (from the
-  RadioFoundry board sources) becomes RX only, with a warning.
+- [RadioFoundry](https://radiofoundry.org): a channel whose TX lies outside the board's transmit ranges (from the
+  [RadioFoundry](https://radiofoundry.org) board sources) becomes RX only, with a warning.
 - Satellites tab: a status dot per satellite (AMSAT, latest day) and "Alle an"/"Alle aus".
 - License-free zones: "ⓘ" with the key points of the general assignment (Freenet
   Vfg. 45/2025, PMR446/LPD433 Vfg. 91/2025) and an opt-in "Senden erlauben (in DL verboten)"
@@ -171,16 +171,16 @@ before the tag is pushed, not after.
   the legend no longer covers the map credits.
 - With auto-save on (also in expert mode), generating saves the configuration at once
   instead of asking first; only expert mode with auto-save off still asks.
-- Satellites for RadioFoundry and OpenGD77 (STM32 radios): pick FM satellites in the
+- Satellites for [RadioFoundry](https://radiofoundry.org) and [OpenGD77](https://www.opengd77.com) (STM32 radios): pick FM satellites in the
   codeplug's "Satelliten" section (bands, modes and capacity of the radio; AMSAT status per
   day), install them with fresh orbital data without the codeplug - from that section, the
-  codeplug viewer's Actions or the codeplug tab's context menu. OpenGD77 also gets its clock
+  codeplug viewer's Actions or the codeplug tab's context menu. [OpenGD77](https://www.opengd77.com) also gets its clock
   set. New device property: number of satellites (README device table). The selection has
   its own codeplug tab "Satelliten".
-- Firmware update check for RadioFoundry and OpenGD77 radios ("⬆ Firmware aktualisieren…"
+- Firmware update check for [RadioFoundry](https://radiofoundry.org) and [OpenGD77](https://www.opengd77.com) radios ("⬆ Firmware aktualisieren…"
   in the Actions tab and the codeplug tab's context menu): reads the radio's version and
-  compares it with upstream. Then it opens RadioFoundry's web flasher in update mode, or
-  downloads OpenGD77's firmware and donor file from their original sources with the CPS
+  compares it with upstream. Then it opens [RadioFoundry](https://radiofoundry.org)'s web flasher in update mode, or
+  downloads [OpenGD77](https://www.opengd77.com)'s firmware and donor file from their original sources with the CPS
   loader steps. cpgen flashes nothing itself.
 - Licenses: every package (zip, setup, dmg) now carries cpgen's LICENSE, the LGPL-3.0 text
   for Qt and THIRD_PARTY_LICENSES.txt with the license texts of all bundled Python packages,
@@ -195,10 +195,10 @@ before the tag is pushed, not after.
 
 - C4FM channels are named with "C4" (`DB0BT-70C4`), not "C4FM".
 
-- RadioFoundry codeplugs get C4FM channels by default; a full zone is cut by coverage share
+- [RadioFoundry](https://radiofoundry.org) codeplugs get C4FM channels by default; a full zone is cut by coverage share
   instead of needing C4FM named in the mode filter.
 
-- Radios without analog APRS (Hytera, RadioFoundry MD-380/RT3) keep the band plan's APRS
+- Radios without analog APRS (Hytera, [RadioFoundry](https://radiofoundry.org) MD-380/RT3) keep the band plan's APRS
   channel as a listening channel; the PDF notes below the table that the radio itself sends
   no position reports and decodes no APRS.
 
@@ -216,15 +216,15 @@ before the tag is pushed, not after.
 - A source position far (over 30 km) outside the repeater's own country is ignored when
   merging: HearHam had put the Sardinian IR0EO near Mannheim, into the DOK zone -A07KARLSRUHE.
 - FM-Funknetz is abbreviated "FN" in channel names (was "FFN").
-- OpenGD77 cable backups are named `opengd77-...bin` instead of `radiofoundry-...bin`.
+- [OpenGD77](https://www.opengd77.com) cable backups are named `opengd77-...bin` instead of `radiofoundry-...bin`.
 - DOK and Distrikt maps show the channels per zone against the radio's limit, recalculated
   in the background after each click.
 - Full geo, OV and Distrikt zones are cut instead of refused: by default the repeaters the
   fewest of the zone's hexagons reach go first (Radio Horizon), or the farthest (zone
   setting "Cut full zones by").
-- RadioFoundry: new codeplug setting "Send APRS via" (analog, DMR to BrandMeister, or both),
+- [RadioFoundry](https://radiofoundry.org): new codeplug setting "Send APRS via" (analog, DMR to BrandMeister, or both),
   set on the radio by cpgen's transfer.
-- RadioFoundry backups also save the radio's own settings (roaming per zone, APRS region,
+- [RadioFoundry](https://radiofoundry.org) backups also save the radio's own settings (roaming per zone, APRS region,
   frequency, send-via) next to the image, and "Restore backup…" puts them back.
 - DOK and Distrikt map pickers name the device and whether it has DMR roaming, GPS roaming
   and scan lists.
@@ -232,12 +232,12 @@ before the tag is pushed, not after.
 - MCP server: `list_zones` and `get_zone` show every generated zone and its channels;
   `zone_options` and the new `propose_change` operations set any zone setting, switch
   roaming/GPS roaming/scan list per zone, and add or remove geo, OV and Distrikt zones.
-- RadioFoundry C4FM: with C4FM in the codeplug's mode filter, every C4FM repeater gets a
+- [RadioFoundry](https://radiofoundry.org) C4FM: with C4FM in the codeplug's mode filter, every C4FM repeater gets a
   C4FM channel; cpgen's transfer writes it as one (and the YSF callsign).
-- RadioFoundry transfer checks the APRS frequency the radio uses afterwards; if it is not
+- [RadioFoundry](https://radiofoundry.org) transfer checks the APRS frequency the radio uses afterwards; if it is not
   the codeplug's (the firmware keeps North America the first time), cpgen explains why and
   offers to set it.
-- RadioFoundry radios get DMR roaming zones: the codeplug viewer's transfer switches
+- [RadioFoundry](https://radiofoundry.org) radios get DMR roaming zones: the codeplug viewer's transfer switches
   roaming on for every cpgen roaming zone on the radio (and off for the others), with the
   zone's BrandMeister channels as sites.
 - After cutting countries for the radio's capacity, each cut country is tried again whole:
@@ -247,7 +247,7 @@ before the tag is pushed, not after.
   the repeaters of the geo/OV zones again (RT3S: 38 zones down to 13, same channels).
 - Too many zones for the radio now drops countries the same way as too many channels,
   instead of refusing the codeplug (RT3S: 72 zones at a 68-zone limit was refused).
-- RadioFoundry (GD-88): a successful generation no longer shows as failed (red) in the
+- [RadioFoundry](https://radiofoundry.org) (GD-88): a successful generation no longer shows as failed (red) in the
   codeplug viewer, so its "Aktionen" tab with the USB transfer is there again.
 - A DMR repeater listed on several networks (same color code) gets one channel instead of
   identical ones: `DB0FHC-70BMDMR+`. Analog entries on the 2 m APRS frequency (digipeaters)
@@ -255,8 +255,8 @@ before the tag is pushed, not after.
 - A slash (or another character no folder name may hold) in the device name no longer
   skips the codeplug: it is generated into a folder with "-" instead (GD77/RT3S ->
   DB9CR-GD77-RT3S). Before, the old files stayed on screen as if just generated.
-- OpenGD77 on the RT3S, MD-9600, DM-1701 and MD-2017: the "Actions" tab writes the
-  codeplug into the radio over USB, like RadioFoundry (same protocol). Tested on an RT3S.
+- [OpenGD77](https://www.opengd77.com) on the RT3S, MD-9600, DM-1701 and MD-2017: the "Actions" tab writes the
+  codeplug into the radio over USB, like [RadioFoundry](https://radiofoundry.org) (same protocol). Tested on an RT3S.
 - Recommendations: an OV zone too big for the device's zone can become a geo-zone around its
   cells, sorted by distance, so the farthest repeaters are cut.
 - "Länderzonen auf Kanäle beschränken …" is greyed with a note when the channel memory
@@ -271,16 +271,16 @@ before the tag is pushed, not after.
   background then computes every DARC OV cell too and adds the repeaters from your
   API-key sources (RepeaterBook, repeatermap.de) to the shipped DOK list, so DOK zones of
   any neighbour degree come from the cache.
-- RadioFoundry: every radio RadioFoundry lists is offered, unfinished ports included (GD-88,
+- [RadioFoundry](https://radiofoundry.org): every radio [RadioFoundry](https://radiofoundry.org) lists is offered, unfinished ports included (GD-88,
   DM-36, AT-D878UV, GD-77/GD-77S, AT-D890UV, AT-D168UV, MD-2017, DB40-D, AT-D868UV,
   DMR-6X2), with a warning. The "Actions" tab writes the codeplug into the radio by USB or
   programming cable at the push of a button, with a backup first and a read-back check;
   backups can be restored. Tested on a GD-88. "Find port…" identifies the radio's port by
   asking to unplug and replug the cable.
-- New manufacturer RadioFoundry (open firmware, radiofoundry.org): DM-32UV, DM-1701/RT84,
+- New manufacturer [RadioFoundry](https://radiofoundry.org) (open firmware, radiofoundry.org): DM-32UV, DM-1701/RT84,
   DM-1801 Pro, DB25-D PRO, MD-380 (UHF or VHF image), MD-UV380/RT3S, MD-9600/RT90,
   AT-D578UV and RT10, with the firmware's own limits (1024 channels, 68 zones of 80,
-  1024 contacts, 16-character names). Output is one qdmr YAML file for the RadioFoundry
+  1024 contacts, 16-character names). Output is one qdmr YAML file for the [RadioFoundry](https://radiofoundry.org)
   Codeplug Editor; the "Actions" tab shows the steps.
 - "Calculate Channels" and the generation log say per zone and per codeplug how many
   repeaters the shipped DOK list does not cover and why: only in sources the list was not
@@ -489,7 +489,7 @@ before the tag is pushed, not after.
 - DOK map: only two greens - dark for selected DOKs, light for neighbours taken in.
   Unselected cells are no longer tinted, and DOKs sharing one locator no longer stack into a
   darker shade.
-- DOK/Distrikt map: a device without roaming (OpenGD77, VR-N76) no longer offers DMR- or
+- DOK/Distrikt map: a device without roaming ([OpenGD77](https://www.opengd77.com), VR-N76) no longer offers DMR- or
   GPS-roaming there, and a notice names the features the device lacks.
 - DOK zones can include their neighbouring DOKs: "Include neighbouring DOKs, degree" (DOK
   zone editor and DOK map) makes every DOK zone the Ortsverband plus all Ortsverbände up to
@@ -515,7 +515,7 @@ before the tag is pushed, not after.
 - **VR-N76: APRS over Bluetooth.** "Transfer codeplug" now also sets callsign, SSID,
   symbol, comment, digipeater path and slot 32 as the APRS channel; only those fields
   change, each is read back, and the backup holds the APRS settings (restore puts them
-  back). Digipeater paths are checked the same way for OpenGD77, qdmr and VGC.
+  back). Digipeater paths are checked the same way for [OpenGD77](https://www.opengd77.com), qdmr and VGC.
 - **More security hardening.** Downloads are capped in size and time; cache files are
   written atomically; broken map and elevation tiles are deleted and fetched again; one
   malformed record no longer drops a whole repeater source. Maps use a bundled Leaflet
@@ -589,7 +589,7 @@ before the tag is pushed, not after.
 - README and Quick Start show screenshots of the program (English and German): the wizard, the channel map of a codeplug, the geo-zone dialog, the DOK map and a generated codeplug with its source conflicts. `assets/readme/make_screenshots.py` regenerates them for a new version.
 - English GUI completed: progress rows, map legends, geo-zone table columns and tooltips, VR-N76 Bluetooth dialogs, cache management, source names, connectivity check, APRS SSID list, FM quality labels and many messages were still German. Source-comparison conflicts and warnings now show in the GUI language (and stay in the source's language in correction mails). German labels no longer mix in English ("Hintergrund ruht" instead of "Background idle", "Farbcode").
 - Generation and background logs are now English throughout (they were mixed German and English). Texts the GUI shows from them - geo-zone adjustment notes on the map, the background status, the band plan warning, the progress title - follow the display language.
-- Codeplug viewer, "Actions" tab: AnyTone and OpenGD77 codeplugs now show "Load into the radio" - the steps in the CPS, the file to import (with "Copy path" and "Open folder") and where the qdmr and CPSProgrammer files are. Before, the tab showed only the PDF.
+- Codeplug viewer, "Actions" tab: AnyTone and [OpenGD77](https://www.opengd77.com) codeplugs now show "Load into the radio" - the steps in the CPS, the file to import (with "Copy path" and "Open folder") and where the qdmr and CPSProgrammer files are. Before, the tab showed only the PDF.
 - README: "Expert mode" explains what it is, how to switch it on, its default (off in a new configuration, on in an older file without the entry) and the wizard's local/global question.
 - First-start wizard: a new configuration starts without expert mode, and the wizard no longer offers "Local - this device only" there (per-device settings are ignored without expert mode). Its "What happens?" box now names the zone it really creates (50 km around the capital, plus the Ortsverband).
 - "File → New Configuration…" now asks for the file name first and then runs the first-start wizard, which saves the new configuration there (before, it only asked for a callsign and filled in a default configuration).
@@ -655,7 +655,7 @@ before the tag is pushed, not after.
 - Global zones picked under "Globale Zonen zusätzlich übernehmen" now appear in the codeplug's
   roaming and scan-list checklists. Their DMR-/GPS-roaming follows the global setting and is
   shown greyed (read-only); their scan list is chosen per codeplug.
-- Hytera (and OpenGD77/VGC): no BrandMeister-cluster roaming zones are generated and their
+- Hytera (and [OpenGD77](https://www.opengd77.com)/VGC): no BrandMeister-cluster roaming zones are generated and their
   block is hidden - these radios have no roaming zones of their own (Hytera roams per zone).
 - Codeplug tab context menu "Einstellungen kopieren nach": overwrites another codeplug's
   settings with this one's after a confirmation; the target keeps its callsign, device ID,
@@ -920,7 +920,7 @@ before the tag is pushed, not after.
   (VGC VR-N76) gets no hotspot zone - not even the automatic "My Hotspots" - and no hotspot lookup
   is made for it; the per-codeplug "Hotspot-Zonen" block is hidden.
 - New device property: country zones (yes/no). No alphabetical country/prefix zones are generated
-  for the VGC VR-N76, the OpenGD77 "GD77" and all Hytera models - their memory is too small. The
+  for the VGC VR-N76, the [OpenGD77](https://www.opengd77.com) "GD77" and all Hytera models - their memory is too small. The
   configured countries are still loaded, because geo/DOK/hotspot zones need their repeater data.
   The GUI hides the whole "Aufteilung der Zonen" block for these models (per-codeplug zones;
   the global zones tab keeps it).
@@ -931,7 +931,7 @@ before the tag is pushed, not after.
 - Security: data-source error messages ("gesendete Header: ...") no longer show API tokens in
   plain text - credentials are masked to their last 4 characters in the log and the
   connectivity-check tooltips.
-- New device property: APRS over DMR (yes/no) per device model - AnyTone and Hytera yes, OpenGD77
+- New device property: APRS over DMR (yes/no) per device model - AnyTone and Hytera yes, [OpenGD77](https://www.opengd77.com)
   and VGC no. The per-codeplug "APRS-Talkgroups" section follows it, so it now also shows for
   Hytera codeplugs (Hytera output does not use these talkgroups yet).
 - New device property: analog APRS (yes/no) per device model. All models have it except the
@@ -1602,7 +1602,7 @@ now reads AnyTone's own per-model `contact_column_name` instead of a hardcoded c
 since the AT-D890UV alone names that column differently from every other model.
 
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
-  (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
+  (also inside ZIP output) for all 18 supported cpgen AnyTone/[OpenGD77](https://www.opengd77.com) model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive
   groups, zones and available scan/DMR roaming lists. AT-D890UV and Hytera are excluded.
   Document unsupported APRS reporting, GPS roaming circles and CPS/key settings.
@@ -1675,9 +1675,9 @@ prefix in front of it - e.g. a repeater on both EchoLink and IRLP now gets one
 (`default_contact_id`/`default_contact_name`/`default_contact_call_type`) - both the GUI
 field and the underlying config field, entirely.** They duplicated the "Talkgroups" tab's
 own `default_talkgroup` (already global-and-per-codeplug-overridable). Every builder
-(AnyTone, OpenGD77, Hytera) now falls back to one shared hardcoded constant, TG 8
+(AnyTone, [OpenGD77](https://www.opengd77.com), Hytera) now falls back to one shared hardcoded constant, TG 8
 ("Regional"), whenever no `default_talkgroup` is set - unifying four previously
-independent fallback mechanisms (AnyTone's and OpenGD77's own GUI-editable fields, Hytera's
+independent fallback mechanisms (AnyTone's and [OpenGD77](https://www.opengd77.com)'s own GUI-editable fields, Hytera's
 inert placeholders, and `cpsprogrammer.py`'s own separate hardcoded `(7, "XLX")`) into one.
 An old saved config that still has one of the removed fields keeps loading fine - they're
 now silently discarded on load, same as other removed legacy fields.
@@ -2521,7 +2521,7 @@ Save/Open dialog is clicked via `SendMessage` instead of genuine simulated input
 knowing for any future dialog automation in this app.
 
 **Every generated codeplug now also gets a "cpsprogrammer/" subdirectory** alongside its
-native AnyTone/OpenGD77 files, holding the exact same channels/zones/contacts/roaming
+native AnyTone/[OpenGD77](https://www.opengd77.com) files, holding the exact same channels/zones/contacts/roaming
 rendered into CPSProgrammer's (DL5MCC, <https://dl5mcc.de/cpsprogrammer>) own generic
 Channels/ZoneList/ScanList/RXGroups[/RoamList].csv format - CPSProgrammer isn't a new
 manufacturer here, it's a "programming robot" that drives an already-open vendor CPS window
@@ -2534,10 +2534,10 @@ talkgroup" list into five fixed named lists**: "Brandmeister Regional" (TG8), "D
 that normally run on TS2, plus every manually-pinned one regardless of its own TS), and
 "Brandmeister manual" (only this codeplug's own "talkgroups:" config entries). AnyTone gains
 a ReceiveGroupCallList.CSV it never built before (every digital channel's own "Receive Group
-List" now references "Brandmeister Pinned TS2"); OpenGD77's TG_Lists.csv gets the same five
+List" now references "Brandmeister Pinned TS2"); [OpenGD77](https://www.opengd77.com)'s TG_Lists.csv gets the same five
 lists in place of its former single "Angepinnt" entry.
 
-**Added a new manufacturer, "Hytera" (model "PD755")** - unlike AnyTone/OpenGD77, this
+**Added a new manufacturer, "Hytera" (model "PD755")** - unlike AnyTone/[OpenGD77](https://www.opengd77.com), this
 manufacturer has no native cpgen-built CSV format at all: its output is exclusively
 CPSProgrammer's own generic CSVs, written at the top level of the codeplug's own output
 rather than a bonus "cpsprogrammer/" subdirectory. Roaming works differently for it than
@@ -2546,7 +2546,7 @@ references that same zone's own regular member channels directly, not a deduplic
 frequency roaming-channel list. A `listen_only` (license-free/SWL) channel is now omitted
 entirely from every CPSProgrammer-rendered file (Channels/ZoneList/ScanList/RXGroups/
 RoamList.csv), not merely left transmit-configured - this format has no TX-inhibit column at
-all, unlike AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only".
+all, unlike AnyTone's "PTT Prohibit"/[OpenGD77](https://www.opengd77.com)'s "Rx Only".
 
 **Fixed a real CPSProgrammer import failure** ("Key or column [tg33] is missing", "Scanlists
 written: 0") - ZoneList.csv/ScanList.csv/RoamList.csv/RXGroups.csv column counts are now
@@ -2555,14 +2555,14 @@ Hytera's own zones), not dynamically sized to whichever list in that particular 
 happened to have the most members - CPSProgrammer's own parser expects every row's column
 count to already match its current target device, not "as wide as this file's own content
 needs." This also fixed a related capacity-check bug: the scan-list-membership fallback used
-for OpenGD77/Hytera wasn't excluding `listen_only` channels from its own count, which could
+for [OpenGD77](https://www.opengd77.com)/Hytera wasn't excluding `listen_only` channels from its own count, which could
 make `cpgen._check_device_limits()` compare against a number more than what actually ends up
 rendered.
 
 **Hytera is now selectable in the GUI** (`config_gui.py`'s "Hersteller" dropdown) - the model
 list, scan-list capacity display, and the license-free "Scan-Liste" checkboxes all now handle
-it the same way they already did for AnyTone/OpenGD77; the APRS-talkgroups override panel is
-hidden for it too, same as OpenGD77 (Hytera has no APRS output at all). The geo-zone editor's
+it the same way they already did for AnyTone/[OpenGD77](https://www.opengd77.com); the APRS-talkgroups override panel is
+hidden for it too, same as [OpenGD77](https://www.opengd77.com) (Hytera has no APRS output at all). The geo-zone editor's
 own "Roaming-Zone erzeugen" checkbox label now mentions Hytera's RoamList.csv alongside
 AnyTone's RoamingZone.CSV, since the underlying flag now feeds both.
 
@@ -2576,7 +2576,7 @@ override.
 (`hytera.HYTERA_MODELS`: "PD755 VHF"/"PD755 UHF", plus new "PD785 VHF"/"PD785 UHF" and "PD985
 VHF"/"PD985 UHF" model lines) - a real PD-series radio is single-band hardware, so there's no
 combined SKU to model as one entry; each variant's own `bands` field (already how
-AnyTone/OpenGD77 declare supported bands) restricts channel generation to just that one band.
+AnyTone/[OpenGD77](https://www.opengd77.com) declare supported bands) restricts channel generation to just that one band.
 PD785/PD985's own capacity numbers reuse PD755's, since none specific to them were given.
 
 **A codeplug tab's own context menu now has "Nur diesen Codeplug erzeugen"** - generates just
@@ -2638,10 +2638,10 @@ got.
 
 **A Distrikt zone too large for a device now tries splitting by mode, then by mode and
 network, before giving up** - previously it always refused outright the moment one exceeded
-the device's own per-zone capacity, which happened almost immediately on OpenGD77's smaller
+the device's own per-zone capacity, which happened almost immediately on [OpenGD77](https://www.opengd77.com)'s smaller
 device family.
 
-**OpenGD77's Channels.csv always includes the "APRS"/"Latitude"/"Longitude" columns now -
+**[OpenGD77](https://www.opengd77.com)'s Channels.csv always includes the "APRS"/"Latitude"/"Longitude" columns now -
 no config option controls this any more - and every channel defaults its own "APRS" column
 to the 144.800 MHz APRS channel instead of "None".**
 
@@ -2954,8 +2954,8 @@ absent-from-file default is `true` (unlike every other zones checkbox, which def
 `false`), so the compact global serialization needed to write it explicitly whenever
 unchecked instead of omitting it like the others.
 
-**The OpenGD77-specific backend settings tab is now folded into "Geräte-Standardwerte"**
-for an OpenGD77 codeplug, instead of its own separate tab - mirroring the global Device
+**The [OpenGD77](https://www.opengd77.com)-specific backend settings tab is now folded into "Geräte-Standardwerte"**
+for an [OpenGD77](https://www.opengd77.com) codeplug, instead of its own separate tab - mirroring the global Device
 Defaults tab's own layout. Its inherited-values graying now matches its new sibling.
 
 **Every codeplug-tab override checkbox now bolds its own main label**, with the
@@ -2980,7 +2980,7 @@ now keeps a fixed height regardless of which Zones/Contacts/Talkgroups/... subta
 
 **Talkgroup editing is now split into Talkgroups and APRS-Talkgroups tabs.** The global
 settings use these two tabs, and the Codeplug override area mirrors them alongside Zones,
-Contacts, generic, and OpenGD77 settings.
+Contacts, generic, and [OpenGD77](https://www.opengd77.com) settings.
 
 **Dropdown fields now keep content width instead of stretching across their form.** Each
 selection control remains wide enough for its longest option but can be narrower than the
@@ -3046,7 +3046,7 @@ confirmation and generated-output cleanup.
 **Local overrides now reliably turn inherited settings off as well as on.** An enabled
 per-codeplug `zones:` mapping writes every checkbox explicitly, so local Marine, PMR,
 Freenet, LPD, scan-list, country-zone, restriction, and OV choices no longer accidentally
-inherit a global `true`. The same fix applies to OpenGD77 GPS columns; a deliberately
+inherit a global `true`. The same fix applies to [OpenGD77](https://www.opengd77.com) GPS columns; a deliberately
 cleared generic text field is also saved as an empty local value instead of inheriting the
 global text. Codeplug maps now begin with channel labels hidden, and both map-filter menus
 are ordered from no channels through zone membership to codeplug/all channels.
@@ -3115,8 +3115,8 @@ split ran first. See DECISIONS.md #34-36.
 config error) builds a fully listen-only codeplug for someone with no amateur radio license:
 `dmr_id` forced to `"0"` without ever querying radioid.net (nothing to look up for a
 non-existent callsign), every channel - analog and digital alike - marked listen-only
-(AnyTone `"PTT Prohibit"`/OpenGD77 `"Rx Only"`), and AnyTone's own dedicated APRS channels
-(plus OpenGD77's APRS.csv beacon row) left out entirely, since they only exist to transmit.
+(AnyTone `"PTT Prohibit"`/[OpenGD77](https://www.opengd77.com) `"Rx Only"`), and AnyTone's own dedicated APRS channels
+(plus [OpenGD77](https://www.opengd77.com)'s APRS.csv beacon row) left out entirely, since they only exist to transmit.
 Separately, a real callsign that simply has no DMR ID registered yet (and no `dmr_id:`
 override) used to crash the ENTIRE generation run outright (`AnytoneError`, uncaught -
 skipping just that one codeplug like every other builder error does was the intended
@@ -3243,7 +3243,7 @@ sets - see `git log` for the real per-commit granularity).
   country, with per-source on-disk caching and RepeaterBook rate-limit handling.
 - AnyTone codeplug generation: Channel.CSV, DMRZone.CSV, ScanList.CSV, RoamingChannel.CSV/
   RoamingZone.CSV, RadioIDList.CSV, DMRTalkGroups.CSV, APRS.CSV, packaged as an
-  Import-From-File-List-ready zip; OpenGD77 Channels.csv generation alongside it.
+  Import-From-File-List-ready zip; [OpenGD77](https://www.opengd77.com) Channels.csv generation alongside it.
   Manufacturer-agnostic zone/channel generation (country/prefix, geo-zones, hotspot zones,
   license-free listen-only zones, OV round-table channels, the CALL/APRS zone) shared by
   both backends.

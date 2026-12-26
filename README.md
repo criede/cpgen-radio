@@ -271,11 +271,11 @@ sources.
 Numbers are per radio; "–" means the radio has no such function. Where no vendor
 specification exists, the limit was confirmed by the project owner or live in the CPS (see
 the model definitions in `python/anytone.py`, `opengd77.py`, `hytera.py`, `vgc.py`,
-`radiofoundry.py`). The RadioFoundry limits are the firmware's own, the same on every radio
+`radiofoundry.py`). The [RadioFoundry](https://radiofoundry.org) limits are the firmware's own, the same on every radio
 (`core/codeplug/codeplug.h` in its source code); the radio list follows its README, unfinished
 ports included (marked).
 
-| | AnyTone | OpenGD77 firmware | Hytera | VGC | RadioFoundry firmware |
+| | AnyTone | [OpenGD77](https://www.opengd77.com) firmware | Hytera | VGC | [RadioFoundry](https://radiofoundry.org) firmware |
 | --- | --- | --- | --- | --- | --- |
 | Models | AT-D868UV, AT-D878UV (Plus, II, II Plus), AT-D890UV, AT-D168UV, AT-D578UV (Plus, III, III Pro) | GD77, GD77s, DM1801, RD5R, MD9600/RT90, MD-UV380/RT3S (also GPS), DM-1701/RT-84, MD-2017/RT-82 | PD755, PD785, PD985 (VHF or UHF) | VR-N76 | DM-32UV, DM-1701/RT84, DM-1801 Pro, DB25-D PRO/CDR-300UV, MD-380/MD-390/RT3 (UHF or VHF image), MD-UV380/MD-UV390/RT3S, MD-9600/RT90, AT-D578UV (partly tested), RT10; unfinished: GD-88, DM-36 (in development); AT-D878UV, GD-77/GD-77S/RD-5R, AT-D890UV, AT-D168UV, MD-2017 (port in progress); DB40-D, AT-D868UV, DMR-6X2 (planned) |
 | Bands / modes | 2 m, 70 cm / FM, DMR | 2 m, 70 cm / FM, DMR | 2 m **or** 70 cm (one per variant) / FM, DMR | 2 m, 70 cm / FM only | 2 m, 70 cm (MD-380: one of them; RT10: 33 cm only) / FM, DMR, C4FM (C4FM with cpgen's transfer only) |
@@ -291,7 +291,7 @@ ports included (marked).
 | Transmit ranges of the radio | – | – | – | – | yes, from the board source (e.g. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX outside becomes RX only |
 | Business radio conformity (EU DoC) | no (EU: amateur use only, TX 144-146/430-440 MHz) | no (open firmware) | yes (professional radio; assumed, owner decision) | unknown (no DoC found) | no (open firmware) |
 | Firmware update check | – | yes: version read (STM32 radios), download of firmware and donor file for the CPS loader | – | – | yes (radios with a release build): version read, web flasher's Update |
-| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
+| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | [OpenGD77](https://www.opengd77.com) CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the [RadioFoundry](https://radiofoundry.org) Codeplug Editor, transfer by USB or programming cable |
 
 ### Satellites: the radio needs the time and its position
 
@@ -299,19 +299,19 @@ A radio computes the passes itself, from the orbit data cpgen installs, the time
 its own position. Without the time or the position its satellite screen stays empty, even
 with fresh orbit data.
 
-- **Time.** On OpenGD77 radios cpgen sets the clock with every satellite install, and again
+- **Time.** On [OpenGD77](https://www.opengd77.com) radios cpgen sets the clock with every satellite install, and again
   after the radio's restart. The GD-77 family keeps the time only while the radio is on:
-  after a power-off install again or set it under Radio info > Time clock. A RadioFoundry
+  after a power-off install again or set it under Radio info > Time clock. A [RadioFoundry](https://radiofoundry.org)
   radio takes the time from its GPS.
 - **Position.** A radio with GPS takes it from there. Without GPS (or without a fix, e.g.
   indoors) set a fixed position in the codeplug's "Satellites" tab (latitude, longitude and
   altitude, as fields or on a map; a click on the map fills the altitude from the Copernicus
-  terrain model). A RadioFoundry radio gets latitude and longitude with the satellite
+  terrain model). A [RadioFoundry](https://radiofoundry.org) radio gets latitude and longitude with the satellite
   install; enter the altitude once on the radio under Settings > Location > Fixed position,
-  without it the radio computes no passes. OpenGD77 has no command for the position: enter
+  without it the radio computes no passes. [OpenGD77](https://www.opengd77.com) has no command for the position: enter
   it under Radio info > Location; cpgen shows the values. For a radio without GPS it is
   required before an install.
-- **RadioFoundry and the time.** RadioFoundry has no clock command and the GD-88 no clock
+- **[RadioFoundry](https://radiofoundry.org) and the time.** [RadioFoundry](https://radiofoundry.org) has no clock command and the GD-88 no clock
   of its own: it takes UTC from its GPS only, so its passes need a GPS fix now and then.
 
 ### How zones are built from the data
@@ -565,13 +565,13 @@ BrandMeister, with the frequency and color code BrandMeister reports.
 - **Other networks are not looked up**: a DMR hotspot on DMR+ or TGIF, an FM hotspot or a
   C4FM/WIRES-X hotspot has no list cpgen could read. Enter it as a
   [manual channel](#what-you-add-by-hand) (mode FM, DMR or C4FM; a C4FM channel appears
-  only on a radio with C4FM, such as RadioFoundry). WIRES-X nodes RepeaterBook lists are repeaters, not hotspots: they get a
+  only on a radio with C4FM, such as [RadioFoundry](https://radiofoundry.org)). WIRES-X nodes RepeaterBook lists are repeaters, not hotspots: they get a
   C4FM channel with the label WX on a radio with C4FM, and on any other radio only their
   FM channel (without WX), if they have FM.
 
 #### When a zone is too big for the radio
 
-A radio holds only so many channels per zone (AnyTone 250, Hytera 256, OpenGD77 80, GD77s 16,
+A radio holds only so many channels per zone (AnyTone 250, Hytera 256, [OpenGD77](https://www.opengd77.com) 80, GD77s 16,
 VR-N76 31), on every radio cpgen supports. cpgen fits each zone type in its own way,
 because each type means something different. A zone that is still too big after that is
 never cut off silently: generation stops and names the zone and what to change.
@@ -930,7 +930,7 @@ replaces the global list for that codeplug; it is not added to it.
   the talkgroups static on the zone's repeaters plus every talkgroup used through them in
   the last 90 days;
 - BrandMeister's whole talkgroup list behind that - but only if it fits the radio
-  (AnyTone yes; OpenGD77 and Hytera with 1024 contacts usually not, then only the pinned
+  (AnyTone yes; [OpenGD77](https://www.opengd77.com) and Hytera with 1024 contacts usually not, then only the pinned
   ones remain).
 
 Pin a talkgroup by hand when you want it for sure and it is static on none of your
