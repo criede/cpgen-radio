@@ -21541,6 +21541,9 @@ class OpenFirmwareCableWidget(QWidget):
             "bedienen; danach startet es neu. Fortfahren?"
         ).format(channels=len(document.get("channels") or []), zones=len(document.get("zones") or []),
                  backup_dir=self._backup_dir)
+        boot_melody = None if self._firmware == "RadioFoundry" else radiofoundry_cps.opengd77_boot_melody(document)
+        if boot_melody is not None:
+            question += "\n\n" + tr("Startmelodie: das Rufzeichen in Morse.")
         if selection is not None:
             question += "\n\n" + tr(
                 "Danach werden die {count} gewählten Satelliten mit frischen Bahndaten (AMSAT) installiert."
@@ -21557,7 +21560,8 @@ class OpenFirmwareCableWidget(QWidget):
 
         def job(progress, cancelled):
             result = radiofoundry_cps.transfer(
-                port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan, radiofoundry=rf, mk22=mk22)
+                port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan, radiofoundry=rf, mk22=mk22,
+                boot_melody=boot_melody)
             if satellite_job is None or cancelled():
                 return result, None, None
             try:

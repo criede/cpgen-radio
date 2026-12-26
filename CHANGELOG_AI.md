@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- OpenGD77 cable transfer: the boot melody becomes the callsign in Morse (about 22 WPM,
+  the nearest the radio's 27 ms grid allows to 25 WPM).
+
 - GD-77, GD-77S, DM-1801 and RD-5R cable transfer fixed: backups and the kept bytes were
   read from the radio's flash instead of its EEPROM, and a transfer wrote the start of the
   radio's own settings block, so an aborted transfer reset every setting ("Settings

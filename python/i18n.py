@@ -3640,4 +3640,5 @@ _CATALOG_EN: dict[str, str] = {
     "Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten CPS-Installer (Windows). Eine portable Fassung gibt es nicht.": "Opens the CPS section of the OpenGD77 forum, which links the newest CPS installer (Windows). There is no portable version.",
     "Anschluss {old} gibt es nicht mehr - nehme das Funkgerät an {new}.": "Port {old} is gone - using the radio on {new}.",
     "Anschluss {old} gibt es nicht mehr. Liste neu gelesen - bitte den Anschluss des Funkgeräts wählen (oder „Anschluss suchen…“).": "Port {old} is gone. List read again - please choose the radio's port (or \"Find port…\").",
+    "Startmelodie: das Rufzeichen in Morse.": "Boot melody: the callsign in Morse.",
 }

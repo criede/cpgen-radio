@@ -1017,14 +1017,15 @@ def _after_write(device: str, zone_count: int, plan: dict | None,
 
 def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_frequency_hz: int,
              progress: Progress, cancelled: Cancelled, plan: dict | None = None,
-             radiofoundry: bool = False, mk22: bool = False) -> TransferResult:
-    """Back up, encode, write. RadioFoundry (`radiofoundry`): the codeplug settings area is
+             radiofoundry: bool = False, mk22: bool = False, boot_melody: bytes | None = None) -> TransferResult:
+    """Back up, encode, write. `boot_melody` (OpenGD77, opengd77_boot_melody()) goes into the
+    custom data area in the same write, so one save-and-reboot covers both. RadioFoundry (`radiofoundry`): the codeplug settings area is
     read and backed up too; `plan` (radiofoundry.transfer_plan()) adds the C4FM tags and
     roaming sites to the image, and after the write the debug link sets the zones' roaming
     flags and the APRS send-via and reads the radio's APRS frequency; the radio settings
     before it are saved with the backup (settings_path()). The YAML is encoded before anything
     is written, so a broken file never reaches the radio."""
-    areas = rfimage.regions(radiofoundry)
+    areas = rfimage.regions(radiofoundry) + ((OPENGD77_CUSTOM_DATA,) if boot_melody else ())
     backup = backup_dir / backup_filename(radiofoundry)
     if radiofoundry:
         require_own_storage(device, progress)
@@ -1037,6 +1038,9 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         ysf = {str(entry["name"]): bool(entry.get("tx")) for entry in plan.get("ysf") or []} if plan else None
         image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), ysf,
                                str((plan or {}).get("ysf_callsign") or ""))
+        if boot_melody:
+            start, end = OPENGD77_CUSTOM_DATA
+            image[start:end] = opengd77_set_custom_block(base[start:end], OPENGD77_MELODY_BLOCK, boot_melody)
         sectors = _write(link, image, base, progress, areas)
     if not radiofoundry:
         return TransferResult(backup, sectors)
@@ -1350,31 +1354,112 @@ def opengd77_satellite_record(choice, tle) -> bytes:
 
 def opengd77_custom_data(area: bytes | bytearray, choices: list, tles: dict) -> bytearray:
     """The custom data area with its satellite block set to `choices`; every other block
-    (boot melody, boot image) stays. An area without the header becomes an empty one."""
-    size = OPENGD77_CUSTOM_DATA[1] - OPENGD77_CUSTOM_DATA[0]
-    data = bytearray(area[:size])
-    if data[:8] != OPENGD77_CUSTOM_MAGIC or int.from_bytes(data[8:12], "little") != 1:
-        data = bytearray(b"\xff" * size)
-        data[:8] = OPENGD77_CUSTOM_MAGIC
-        data[8:12] = (1).to_bytes(4, "little")
-    offset = 12
-    while True:
-        if offset + 8 + OPENGD77_SATELLITE_BLOCK_SIZE > size:
-            raise RadioFoundryCpsError("no room for the satellite block in the custom data area")
-        kind, length = int.from_bytes(data[offset:offset + 4], "little"), int.from_bytes(data[offset + 4:offset + 8], "little")
-        if kind == 0xFFFFFFFF or kind == OPENGD77_SATELLITE_BLOCK:
-            if kind == OPENGD77_SATELLITE_BLOCK and length != OPENGD77_SATELLITE_BLOCK_SIZE:
-                raise RadioFoundryCpsError(f"satellite block of unexpected size {length:#x}")
-            break
-        offset += 8 + length
+    (boot melody, boot image) stays."""
     block = bytearray(OPENGD77_SATELLITE_BLOCK_SIZE)
     for index, choice in enumerate(choices[:OPENGD77_SATELLITES]):
         block[index * OPENGD77_SATELLITE_RECORD:(index + 1) * OPENGD77_SATELLITE_RECORD] = \
             opengd77_satellite_record(choice, tles[choice.catalog_id])
-    data[offset:offset + 4] = OPENGD77_SATELLITE_BLOCK.to_bytes(4, "little")
-    data[offset + 4:offset + 8] = OPENGD77_SATELLITE_BLOCK_SIZE.to_bytes(4, "little")
-    data[offset + 8:offset + 8 + OPENGD77_SATELLITE_BLOCK_SIZE] = block
+    return opengd77_set_custom_block(area, OPENGD77_SATELLITE_BLOCK, bytes(block))
+
+
+def opengd77_set_custom_block(area: bytes | bytearray, kind: int, payload: bytes) -> bytearray:
+    """The custom data area with block `kind` set to `payload`, every other block kept in
+    its order. OpenGD77 walks the chain from offset 12 to the first type 0xFFFFFFFF
+    (codeplug.c, codeplugGetOpenGD77CustomDataStartAddressForType()), so a block whose
+    size changes moves the ones after it; the radio's own writer refuses a size change, the
+    CPS rewrites the area. The satellite block keeps its fixed size. An area without the
+    header becomes an empty one."""
+    size = OPENGD77_CUSTOM_DATA[1] - OPENGD77_CUSTOM_DATA[0]
+    blocks: list[tuple[int, bytes]] = []
+    if area[:8] == OPENGD77_CUSTOM_MAGIC and int.from_bytes(area[8:12], "little") == 1:
+        offset = 12
+        while offset + 8 <= size:
+            have, length = int.from_bytes(area[offset:offset + 4], "little"), int.from_bytes(area[offset + 4:offset + 8], "little")
+            if have == 0xFFFFFFFF or length in (0, 0xFFFFFFFF):
+                break
+            if offset + 8 + length > size:
+                raise RadioFoundryCpsError(f"custom data block {have} at {offset:#x} runs past the area")
+            if have == OPENGD77_SATELLITE_BLOCK and length != OPENGD77_SATELLITE_BLOCK_SIZE:
+                raise RadioFoundryCpsError(f"satellite block of unexpected size {length:#x}")
+            blocks.append((have, bytes(area[offset + 8:offset + 8 + length])))
+            offset += 8 + length
+    if any(have == kind for have, _ in blocks):
+        blocks = [(have, payload if have == kind else data) for have, data in blocks]
+    else:
+        blocks.append((kind, payload))
+    data = bytearray(b"\xff" * size)
+    data[:8] = OPENGD77_CUSTOM_MAGIC
+    data[8:12] = (1).to_bytes(4, "little")
+    offset = 12
+    for have, block in blocks:
+        if offset + 8 + len(block) > size:
+            raise RadioFoundryCpsError(f"no room for custom data block {have} in the custom data area")
+        data[offset:offset + 8] = have.to_bytes(4, "little") + len(block).to_bytes(4, "little")
+        data[offset + 8:offset + 8 + len(block)] = block
+        offset += 8 + len(block)
     return data
+
+
+# OpenGD77's boot melody (MK22 firmware 20260131): custom data block 2 (CODEPLUG_CUSTOM_DATA_
+# TYPE_BEEP), read into a 512 byte buffer (uiSplashScreen.c) as pairs of a tone index into
+# sound.c's freqs[] (0 is silence) and a duration in units of 27 ms, ended by a duration 0;
+# a first pair (0, 0) means no melody at all (soundCreateSong()). The block is always 512 bytes,
+# zero padded, as the official CPS left it on the owner's GD-77: the blocks after it don't move.
+OPENGD77_MELODY_BLOCK = 2
+OPENGD77_MELODY_MAX = 512
+OPENGD77_MELODY_UNIT_MS = 27
+MORSE_TONE = 37  # freqs[37] = 784 Hz
+MORSE_WPM = 25  # owner: "das Rufzeichen in 25 WPM morsen"
+MORSE = {
+    "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.", "G": "--.", "H": "....",
+    "I": "..", "J": ".---", "K": "-.-", "L": ".-..", "M": "--", "N": "-.", "O": "---", "P": ".--.",
+    "Q": "--.-", "R": ".-.", "S": "...", "T": "-", "U": "..-", "V": "...-", "W": ".--", "X": "-..-",
+    "Y": "-.--", "Z": "--..", "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-",
+    "5": ".....", "6": "-....", "7": "--...", "8": "---..", "9": "----.", "/": "-..-.",
+}
+
+
+def morse_melody(text: str, wpm: int = MORSE_WPM) -> bytes:
+    """`text` in Morse as an OpenGD77 boot melody. A dot is 1200/wpm ms (PARIS), on the
+    radio's 27 ms grid: 25 WPM (48 ms) becomes 2 units, 54 ms, so it plays at about 22 WPM;
+    the next step, 1 unit, would be 44 WPM. Dash 3, gaps 1/3/7 dots. Characters without a
+    Morse code are left out."""
+    dot = max(1, round(1200 / wpm / OPENGD77_MELODY_UNIT_MS))
+    pairs: list[list[int]] = []
+
+    def pause(units: int) -> None:
+        if pairs and pairs[-1][0] == 0:
+            pairs[-1][1] = max(pairs[-1][1], units)
+        elif pairs:
+            pairs.append([0, units])
+
+    for word in text.upper().split():
+        pause(7 * dot)
+        for char in word:
+            code = MORSE.get(char)
+            if code is None:
+                continue
+            pause(3 * dot)
+            for index, element in enumerate(code):
+                if index:
+                    pause(dot)
+                pairs.append([MORSE_TONE, dot if element == "." else 3 * dot])
+    if pairs and pairs[-1][0] == 0:
+        pairs.pop()
+    data = bytes(value for pair in pairs for value in pair) + bytes(2)
+    if len(data) > OPENGD77_MELODY_MAX:
+        raise RadioFoundryCpsError(f"Morse melody for {text!r} is longer than {OPENGD77_MELODY_MAX} bytes")
+    return data.ljust(OPENGD77_MELODY_MAX, b"\0")
+
+
+def opengd77_boot_melody(document: dict) -> bytes | None:
+    """The codeplug's callsign in Morse, None for a codeplug without one (SWL)."""
+    from codeplug import is_swl_callsign
+
+    callsign = str((document.get("settings") or {}).get("introLine1") or "").strip()
+    if not callsign or is_swl_callsign(callsign):
+        return None
+    return morse_melody(callsign) if any(char in MORSE for char in callsign.upper()) else None
 
 
 def _set_opengd77_clock(link: CpsLink) -> None:

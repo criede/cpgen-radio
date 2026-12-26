@@ -88,6 +88,10 @@ away and came back.
   RadioFoundry's own settings area stay as read. The radio's settings block (EEPROM 0x604B
   on) is never written, as in the official CPS and the RadioFoundry editor; the firmware
   never writes the quick keys (0x7524-0x7537), so the read-back leaves them out.
+- On OpenGD77 the transfer also sets the boot melody to the codeplug's callsign in Morse
+  (784 Hz), in the same write. The radio plays a melody on a 27 ms grid, so the asked
+  25 WPM (48 ms dot) becomes a 54 ms dot, about 22 WPM. The boot image, satellites and
+  theme in the same custom data area stay. An SWL codeplug keeps the radio's melody.
 - A radio that ran another firmware before (OpenGD77, the stock one) can still hold that
   firmware's data where RadioFoundry keeps its settings. RadioFoundry then refuses every
   write - codeplug, C4FM channels, satellites - and forgets its settings at each restart.

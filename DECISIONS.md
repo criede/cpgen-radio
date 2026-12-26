@@ -10620,3 +10620,18 @@ entry that says so instead (see #11).
      unknown bytes, with boot screen and password flags 0; then the codeplug was written
      and read back equal after the reboot. Owner rule from this: never guess a protocol,
      read the original sources first.
+
+660. An OpenGD77 cable transfer writes the callsign in Morse as the boot melody (owner:
+     "als Startup-Melodie bei OpenGD77 das Rufzeichen in 25wpm morsen"). The format is
+     the firmware's (MK22 20260131): custom data block 2, read into a 512 byte buffer
+     (`uiSplashScreen.c`), pairs of a `freqs[]` index and a duration in 27 ms units, ended
+     by duration 0 (`sound.c`, `soundCreateSong()`). 25 WPM is a 48 ms dot; the grid
+     gives 54 ms (about 22 WPM) or 27 ms (44 WPM), so cpgen rounds to 2 units. The block
+     is always 512 bytes, zero padded, the size the official CPS had left on the owner's
+     GD-77: the first test wrote 76 bytes, which moved the satellite and theme blocks
+     after it, and the radio hung after the reboot (no USB, no power knob, battery out).
+     The firmware finds blocks by walking the chain, so the move should be harmless and
+     the cause is not proven, but with 512 bytes nothing moves and the reboot came back
+     in 2 s. `opengd77_set_custom_block()` is now the one block writer; the satellite
+     install uses it too. The melody goes in the transfer's own write, one save and
+     reboot for both.
