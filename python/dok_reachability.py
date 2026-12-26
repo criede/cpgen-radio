@@ -109,6 +109,11 @@ def shipped_sources(path: Path = DEFAULT_PATH) -> frozenset[str]:
     return frozenset(str(key) for key in _load(Path(path))[1].get("sources") or [])
 
 
+def shipped_built(path: Path = DEFAULT_PATH) -> str:
+    """The date the list was built (ISO), or "" without a list."""
+    return str(_load(Path(path))[1].get("built") or "")
+
+
 def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], known: Iterable[str]) -> None:
     """`cells`: {digest: {"doks": [...], "reachable": [band keys], optional "cell_count" and
     "counts": {band key: [reached cells, mean quality]}}}. Keys are stored as indexes into

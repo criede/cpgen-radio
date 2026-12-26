@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background progress: the time left now appears even while you work in the GUI (only
+  running time counts, across the restarts each map or generation causes); the tooltip
+  explains what came precomputed and what is computed again, and why. Radio properties:
+  which radios of the same manufacturer have the same ones. APRS SSID: the choices follow
+  WB4APR's "APRS SSID Recommendations", with hints and the source in the tooltip.
 - Zones too big for the radio: OpenGD77 (incl. GD77s) no longer cuts them off silently when
   writing the CSV; generation stops with a hint, as on every other radio (e.g. a hotspot,
   license-free or business radio zone). Business radio channels never go into a roaming

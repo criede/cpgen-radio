@@ -10443,3 +10443,13 @@ entry that says so instead (see #11).
      Owner, overturning #585: a full OV zone is not proposed as a geo circle any more; it
      stays an OV zone and is cut by coverage share or by distance, measured from its own
      OV's site (the zone's label anchor).
+
+642. The remaining-time estimate runs on a run clock that advances only while the
+     background state is "running", and its samples are kept across plans (cleared only
+     when units_total changes). #639 kept them per plan, but every map preview or
+     generation stops the plan and starts a new one, so while the owner worked in the GUI
+     the five minutes the estimate needs never came together ("da fehlt noch die ETA").
+     The APRS SSID choices follow WB4APR's "APRS SSID Recommendations"
+     (<http://www.aprs.org/aprs11/SSIDs.txt>, 2012-02-06) instead of descriptions of our
+     own; -5 was wrongly "other mobile use" (the source: other networks such as D-Star and
+     smartphone apps).

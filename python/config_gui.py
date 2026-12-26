@@ -248,6 +248,41 @@ def _radiohorizon_background_state_label(state: object) -> str:
     }.get(str(state), str(state))
 
 
+def _dok_precalculation_explanation(info: dict[str, Any]) -> str:
+    """What came precomputed with cpgen and what the All-DOK pass computes again, and why
+    (owner) - from radiohorizon_background._dok_plan_info()."""
+    lines = [tr(
+        "Mitgeliefert: eine fertige Liste der erreichbaren Relais für jede der {cells} OV-Zellen "
+        "(Stand {built}), gerechnet mit den Standard-Funkparametern und den Quellen ohne "
+        "API-Schlüssel ({sources}). Sie wird beim Bauen von cpgen erstellt, wo es keine "
+        "persönlichen Schlüssel gibt."
+    ).format(
+        cells=info.get("cells", 0), built=info.get("built") or tr("unbekannt"),
+        sources=", ".join(info.get("shipped_sources") or []) or tr("keine"),
+    ), tr("Nachgerechnet wird, was die Liste nicht abdeckt:")]
+    if info.get("extra_sources"):
+        lines.append("• " + tr(
+            "Relais aus weiteren eingeschalteten Quellen ({sources}) - die Liste kennt sie nicht."
+        ).format(sources=", ".join(info["extra_sources"])))
+    lines.append("• " + tr("Relais, die neuer sind als die Liste."))
+    if info.get("custom_sets"):
+        lines.append("• " + tr(
+            "{custom} von {sets} Parametersätzen weichen von den Standardwerten ab (Antennenhöhe, "
+            "Leistung, Mindestqualität): Für sie gilt die Liste nicht, jede OV-Zelle wird ganz "
+            "gerechnet - das dauert am längsten."
+        ).format(custom=info["custom_sets"], sets=info.get("sets", 0)))
+    lines.append(tr(
+        "Jede Einheit ist eine OV-Zelle mit einem Parametersatz ({sets} Sätze aus den "
+        "Codeplugs). Fertige Einheiten bleiben im Cache; ein Neustart rechnet nur den Rest."
+    ).format(sets=info.get("sets", 0)))
+    import textwrap
+
+    # A plain-text tooltip does not wrap: one long paragraph would span the whole screen.
+    return "\n".join(
+        textwrap.fill(line, 90, subsequent_indent="  " if line.startswith("•") else "") for line in lines
+    )
+
+
 class _BackgroundStatusBar(QStackedWidget):
     """Progress display of the Radio Horizon background job, shared by the main toolbar and
     the Allgemein tab: a percentage bar while there is work (green while the job runs, gray
@@ -277,8 +312,8 @@ class _BackgroundStatusBar(QStackedWidget):
         self.addWidget(self.bar)
         self.addWidget(self.idle_label)
         if limit_width:
-            self.setMinimumWidth(210)
-            # Room for "Gesamt 10% · jetzt DOKs · noch ca. 2 d 23 h".
+            # Room for "Gesamt 10% · DOKs · noch 2 d 23 h" (owner: the text was cut off).
+            self.setMinimumWidth(270)
             self.setMaximumWidth(340)
         # Exactly as tall as a push button, so it lines up with the Start/Pause and Log
         # buttons beside it instead of stretching to whatever row height the parent gives it.
@@ -343,10 +378,10 @@ class _BackgroundStatusBar(QStackedWidget):
         # bare 100 % beside an active log (owner: "Hintergrund 100 % fertig, aber trotzdem
         # Aktivität im Log").
         eta_s = background.get("eta_s") if self._mode != "codeplugs" else None
-        eta = tr("noch ca. {eta}").format(eta=format_eta_duration(int(eta_s))) if eta_s is not None else ""
+        eta = tr("noch {eta}").format(eta=format_eta_duration(int(eta_s))) if eta_s is not None else ""
         pass_label = {
-            radiohorizon_background.PASS_CODEPLUGS: tr("jetzt Codeplugs"),
-            radiohorizon_background.PASS_ALL_DOKS: tr("jetzt DOKs"),
+            radiohorizon_background.PASS_CODEPLUGS: tr("Codeplugs"),
+            radiohorizon_background.PASS_ALL_DOKS: tr("DOKs"),
         }.get(str(background.get("pass") or "")) if self._mode != "codeplugs" else None
         bar_format = " · ".join(part for part in (self._bar_format, pass_label, eta) if part)
         self.bar.setFormat(
@@ -386,6 +421,9 @@ class _BackgroundStatusBar(QStackedWidget):
                     "später sofort aus dem Cache kommt."
                 ),
             }[str(background["pass"])]
+        dok_info = background.get("dok_info") or {}
+        if dok_info and self._mode != "codeplugs":
+            tooltip += "\n\n" + _dok_precalculation_explanation(dok_info)
         if eta:
             tooltip += "\n" + tr(
                 "{done} von {total} fertig, {eta} (Tempo der letzten zwei Stunden)."
@@ -1965,23 +2003,24 @@ _NO_GPS_ROAMING_MANUFACTURERS = frozenset({"Hytera", "RadioFoundry"})
 # for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
 # out of whichever of these labels was picked, or typed freely) since that's the plain
 # numeric string AnytoneConfig/the "aprs_ssid" YAML field itself expects.
+# After WB4APR's "APRS SSID Recommendations" (aprs.org/aprs11/SSIDs.txt, 2012-02-06).
 APRS_SSID_OPTIONS = [
-    ("0", "0 – Primärstation / Hauptgerät"),
-    ("1", "1 – alternative Station / oft zweites Gerät"),
-    ("2", "2 – alternative Station / experimentell"),
-    ("3", "3 – alternative Station"),
-    ("4", "4 – alternative Station"),
-    ("5", "5 – sonstige/mobile spezielle Nutzung"),
-    ("6", "6 – Satelliten-/Sonderanwendung, teils experimentell"),
-    ("7", "7 – Handfunkgerät / HT"),
-    ("8", "8 – Boot / maritime mobile Station"),
-    ("9", "9 – Mobilstation / Fahrzeug"),
-    ("10", "10 – Internet-/Gateway-Anwendung, teils experimentell"),
-    ("11", "11 – Ballon / Flugobjekt"),
-    ("12", "12 – APRStt / DTMF-Anwendung"),
+    ("0", "0 – Hauptstation, meist fest und nachrichtenfähig"),
+    ("1", "1 – weitere Station (Digi, Mobil, Wetter …)"),
+    ("2", "2 – weitere Station (Digi, Mobil, Wetter …)"),
+    ("3", "3 – weitere Station (Digi, Mobil, Wetter …)"),
+    ("4", "4 – weitere Station (Digi, Mobil, Wetter …)"),
+    ("5", "5 – andere Netze (D-Star, Smartphone-Apps)"),
+    ("6", "6 – Sonderbetrieb (Satellit, Camping, 6 m)"),
+    ("7", "7 – Handfunkgerät / tragbar"),
+    ("8", "8 – Boot, Wohnmobil oder zweites Fahrzeug"),
+    ("9", "9 – Hauptfahrzeug, meist nachrichtenfähig"),
+    ("10", "10 – Internet, IGate, EchoLink, Winlink"),
+    ("11", "11 – Ballon, Flugzeug, Raumfahrzeug"),
+    ("12", "12 – APRStt, DTMF, Einweg-Tracker"),
     ("13", "13 – Wetterstation"),
-    ("14", "14 – Truck / großes Fahrzeug"),
-    ("15", "15 – weitere alternative Station"),
+    ("14", "14 – Lkw / Berufsfahrer"),
+    ("15", "15 – weitere Station (Digi, Mobil, Wetter …)"),
 ]
 
 # codeplug.APRS_VIAS with their labels (RadioFoundry's own: AFSK, DMR, Both).
@@ -13367,8 +13406,17 @@ class CodeplugWidget(QScrollArea):
         self.callsign_edit.editingFinished.connect(self._refresh_dmr_id_for_edited_callsign)
         self.aprs_ssid_edit.setToolTip(
             tr(
-                "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
-                "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
+                "Die SSID (-0 bis -15 hinter dem Rufzeichen) unterscheidet mehrere Stationen "
+                "desselben Rufzeichens: Zwei Geräte, die gleichzeitig senden, brauchen "
+                "verschiedene SSIDs, sonst vermischen APRS-Karten ihre Positionen. Die Liste "
+                "folgt den Empfehlungen von Bob Bruninga, WB4APR, dem Erfinder von APRS („APRS "
+                "SSID Recommendations“, aprs.org/aprs11/SSIDs.txt, Stand 6. Februar 2012). Sie "
+                "sind nur ein Hinweis, keine Pflicht; das Kartensymbol kommt nicht von der SSID, "
+                "sondern aus Symboltabelle und -code. Typisch: -7 Handfunkgerät, -9 Fahrzeug, -0 "
+                "oder keine SSID für die feste Station; ein Einweg-Tracker ohne "
+                "Nachrichtenempfang nimmt -12 statt -9.\n\nGilt nur für analoges APRS (2m, 144.800 "
+                "MHz). Die SSID für digitales APRS über DMR/BrandMeister kommt nicht von hier, "
+                "sondern aus der DMR-ID selbst."
             )
         )
         identity_form.addRow(tr("Analog-APRS-SSID:"), self.aprs_ssid_edit)
@@ -13790,10 +13838,17 @@ class CodeplugWidget(QScrollArea):
         self._business_radio_visible = visible
         self._set_section_tab_visible(self.business_radio_override, visible and self._expert_mode)
 
-    def _show_device_properties(self, device_model: Any) -> None:
+    def _show_device_properties(self, device_model: Any, manufacturer: str, model_name: str) -> None:
         while self.device_properties_form.rowCount():
             self.device_properties_form.removeRow(0)
         rows = _device_property_rows(device_model)
+        if rows and manufacturer in _MODEL_REGISTRIES:
+            # Owner: name the radios of the same manufacturer that share every property shown.
+            same = sorted(
+                name for name, other in _manufacturer_models(manufacturer).items()
+                if other is not device_model and name != model_name and _device_property_rows(other) == rows
+            )
+            rows.append((tr("Gleiche Eigenschaften:"), ", ".join(same) if same else tr("kein anderes Gerät")))
         for label, text in rows:
             value = QLabel(text)
             value.setWordWrap(True)
@@ -13803,7 +13858,7 @@ class CodeplugWidget(QScrollArea):
 
     def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
-        self._show_device_properties(device_model)
+        self._show_device_properties(device_model, self.manufacturer_combo.currentText(), model_name)
         # Per model, not per manufacturer (see each model class's own analog_aprs field);
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))

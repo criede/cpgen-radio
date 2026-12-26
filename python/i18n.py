@@ -1795,10 +1795,7 @@ _CATALOG_EN: dict[str, str] = {
     "Hersteller:": "Manufacturer:",
     "Modell:": "Model:",
     "DMR-ID:": "DMR ID:",
-    "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
-    "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst.":
-        "Only applies to analog APRS (2m, 144.800 MHz). The SSID for digital APRS "
-        "via DMR/BrandMeister doesn't come from here, but from the DMR ID itself.",
+    "Die SSID (-0 bis -15 hinter dem Rufzeichen) unterscheidet mehrere Stationen desselben Rufzeichens: Zwei Geräte, die gleichzeitig senden, brauchen verschiedene SSIDs, sonst vermischen APRS-Karten ihre Positionen. Die Liste folgt den Empfehlungen von Bob Bruninga, WB4APR, dem Erfinder von APRS („APRS SSID Recommendations“, aprs.org/aprs11/SSIDs.txt, Stand 6. Februar 2012). Sie sind nur ein Hinweis, keine Pflicht; das Kartensymbol kommt nicht von der SSID, sondern aus Symboltabelle und -code. Typisch: -7 Handfunkgerät, -9 Fahrzeug, -0 oder keine SSID für die feste Station; ein Einweg-Tracker ohne Nachrichtenempfang nimmt -12 statt -9.\n\nGilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst.": "The SSID (-0 to -15 after the callsign) tells several stations of the same callsign apart: two radios transmitting at the same time need different SSIDs, or APRS maps mix up their positions. The list follows the recommendations of Bob Bruninga, WB4APR, the inventor of APRS (\"APRS SSID Recommendations\", aprs.org/aprs11/SSIDs.txt, as of 6 February 2012). They are a hint, not a rule; the map symbol does not come from the SSID but from the symbol table and code. Typical: -7 handheld, -9 vehicle, -0 or no SSID for the fixed station; a one-way tracker that cannot receive messages uses -12 instead of -9.\n\nOnly applies to analog APRS (2m, 144.800 MHz). The SSID for digital APRS over DMR/BrandMeister doesn't come from here but from the DMR ID itself.",
     "Analog-APRS-SSID:": "Analog APRS SSID:",
     "APRS-Symboltabelle:": "APRS symbol table:",
     "APRS-Symbolcode:": "APRS symbol code:",
@@ -2440,38 +2437,38 @@ _CATALOG_EN: dict[str, str] = {
         'The APRS settings go back to that state as well.',
     'Breche nach dem aktuellen Kanal ab…':
         'Stopping after the current channel…',
-    '0 – Primärstation / Hauptgerät':
-        '0 – primary station / main device',
-    '1 – alternative Station / oft zweites Gerät':
-        '1 – alternate station / often a second device',
-    '2 – alternative Station / experimentell':
-        '2 – alternate station / experimental',
-    '3 – alternative Station':
-        '3 – alternate station',
-    '4 – alternative Station':
-        '4 – alternate station',
-    '5 – sonstige/mobile spezielle Nutzung':
-        '5 – other/mobile special use',
-    '6 – Satelliten-/Sonderanwendung, teils experimentell':
-        '6 – satellite/special application, partly experimental',
-    '7 – Handfunkgerät / HT':
-        '7 – handheld / HT',
-    '8 – Boot / maritime mobile Station':
-        '8 – boat / maritime mobile station',
-    '9 – Mobilstation / Fahrzeug':
-        '9 – mobile station / vehicle',
-    '10 – Internet-/Gateway-Anwendung, teils experimentell':
-        '10 – internet/gateway application, partly experimental',
-    '11 – Ballon / Flugobjekt':
-        '11 – balloon / aircraft',
-    '12 – APRStt / DTMF-Anwendung':
-        '12 – APRStt / DTMF application',
+    '0 – Hauptstation, meist fest und nachrichtenfähig':
+        '0 – primary station, usually fixed and message capable',
+    '1 – weitere Station (Digi, Mobil, Wetter …)':
+        '1 – additional station (digi, mobile, weather …)',
+    '2 – weitere Station (Digi, Mobil, Wetter …)':
+        '2 – additional station (digi, mobile, weather …)',
+    '3 – weitere Station (Digi, Mobil, Wetter …)':
+        '3 – additional station (digi, mobile, weather …)',
+    '4 – weitere Station (Digi, Mobil, Wetter …)':
+        '4 – additional station (digi, mobile, weather …)',
+    '5 – andere Netze (D-Star, Smartphone-Apps)':
+        '5 – other networks (D-Star, smartphone apps)',
+    '6 – Sonderbetrieb (Satellit, Camping, 6 m)':
+        '6 – special activity (satellite, camping, 6 m)',
+    '7 – Handfunkgerät / tragbar':
+        '7 – handheld / portable',
+    '8 – Boot, Wohnmobil oder zweites Fahrzeug':
+        '8 – boat, RV or second vehicle',
+    '9 – Hauptfahrzeug, meist nachrichtenfähig':
+        '9 – primary mobile, usually message capable',
+    '10 – Internet, IGate, EchoLink, Winlink':
+        '10 – internet, IGate, EchoLink, Winlink',
+    '11 – Ballon, Flugzeug, Raumfahrzeug':
+        '11 – balloon, aircraft, spacecraft',
+    '12 – APRStt, DTMF, Einweg-Tracker':
+        '12 – APRStt, DTMF, one-way trackers',
     '13 – Wetterstation':
         '13 – weather station',
-    '14 – Truck / großes Fahrzeug':
-        '14 – truck / large vehicle',
-    '15 – weitere alternative Station':
-        '15 – further alternate station',
+    '14 – Lkw / Berufsfahrer':
+        '14 – truckers / full-time drivers',
+    '15 – weitere Station (Digi, Mobil, Wetter …)':
+        '15 – additional station (digi, mobile, weather …)',
     '(nicht belegt)':
         '(unassigned)',
     'radioid.net Repeaterliste':
@@ -3593,7 +3590,6 @@ _CATALOG_EN: dict[str, str] = {
     "Programmierung:": "Programming:",
     "Bluetooth": "Bluetooth",
     "Firmware-Stand:": "Firmware status:",
-    "noch ca. {eta}": "about {eta} left",
     "DMR-Roaming:": "DMR roaming:",
     "analog": "analog",
     "Gerade dran: die Zonen der geladenen Codeplugs.": "Working on: the zones of the loaded codeplugs.",
@@ -3603,8 +3599,15 @@ _CATALOG_EN: dict[str, str] = {
     "{zones}, {channels} Roaming-Kanäle": "{zones}, {channels} roaming channels",
     "auf normalen Zonen, {channels} Kanäle je Liste": "on normal zones, {channels} channels per list",
     "Gesamt %p%": "Total %p%",
-    "jetzt Codeplugs": "now codeplugs",
-    "jetzt DOKs": "now DOKs",
     "Gesamt: %v/%m Zonen und OV-Zellen (%p%)": "Total: %v/%m zones and OV cells (%p%)",
     "Grün: Die Hintergrundberechnung läuft gerade. Der Prozentwert ist der Gesamtfortschritt: der Anteil der fertig berechneten Kombinationen aus Zone und Geräteparametern über alle Codeplugs und, bei „Alle DOKs vorberechnen“, über alle OV-Zellen - nicht der Stand des einzelnen Codeplugs oder der einzelnen Zone.": "Green: the background calculation is running. The percentage is the overall progress: the share of finished zone/device-parameter combinations across all codeplugs and, with \"Precompute all DOKs\", across all OV cells - not the state of a single codeplug or zone.",
+    "Nachgerechnet wird, was die Liste nicht abdeckt:": "Computed again is what the list does not cover:",
+    "Relais, die neuer sind als die Liste.": "Repeaters newer than the list.",
+    "Mitgeliefert: eine fertige Liste der erreichbaren Relais für jede der {cells} OV-Zellen (Stand {built}), gerechnet mit den Standard-Funkparametern und den Quellen ohne API-Schlüssel ({sources}). Sie wird beim Bauen von cpgen erstellt, wo es keine persönlichen Schlüssel gibt.": "Shipped: a ready list of the reachable repeaters for each of the {cells} OV cells (as of {built}), computed with the default radio parameters and the sources without an API key ({sources}). It is made when cpgen is built, where no personal keys exist.",
+    "Jede Einheit ist eine OV-Zelle mit einem Parametersatz ({sets} Sätze aus den Codeplugs). Fertige Einheiten bleiben im Cache; ein Neustart rechnet nur den Rest.": "Each unit is one OV cell with one parameter set ({sets} sets from the codeplugs). Finished units stay in the cache; a restart computes only the rest.",
+    "noch {eta}": "{eta} left",
+    "Gleiche Eigenschaften:": "Same properties:",
+    "Relais aus weiteren eingeschalteten Quellen ({sources}) - die Liste kennt sie nicht.": "Repeaters from further enabled sources ({sources}) - the list does not know them.",
+    "{custom} von {sets} Parametersätzen weichen von den Standardwerten ab (Antennenhöhe, Leistung, Mindestqualität): Für sie gilt die Liste nicht, jede OV-Zelle wird ganz gerechnet - das dauert am längsten.": "{custom} of {sets} parameter sets differ from the defaults (antenna height, power, minimum quality): the list does not apply to them, every OV cell is computed in full - this takes longest.",
+    "kein anderes Gerät": "no other radio",
 }

@@ -573,8 +573,13 @@ pause or resume it, and inspect live codeplug/zone progress. Invalidating relate
 automatically starts a fresh plan when background calculation is enabled.
 The progress bar at the top right shows the overall progress (every codeplug zone and,
 with "Alle DOKs vorberechnen", every OV cell - not the current codeplug or zone), which
-pass runs now (codeplugs or DOKs) and, after a few minutes, the time left at the rate of
-the last two hours.
+pass runs now (codeplugs or DOKs) and, after five minutes of running, the time left at the
+rate of the last two hours of running time (pauses and foreground work do not count). Its
+tooltip explains what came precomputed with cpgen (the DOK list: default radio parameters,
+keyless sources) and what is computed again and why: repeaters from sources with an API
+key, repeaters newer than the list, and every OV cell in full for a parameter set off the
+defaults (e.g. a home station with a higher antenna). The Codeplug-Einstellungen tab shows
+the radio's properties and which radios of the same manufacturer share them all.
 Independent external-repeater checks run concurrently. Worker count follows the available
 logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.
 During codeplug generation, repeaters outside the selected radio model's supported bands or

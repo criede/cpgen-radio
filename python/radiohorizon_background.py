@@ -45,16 +45,23 @@ _status: dict[str, Any] = {
     # Which pass runs: PASS_CODEPLUGS (the loaded codeplugs' zones) or PASS_ALL_DOKS (every OV
     # cell) - owner: the progress bar says which of the two it is counting right now.
     "pass": "",
+    # What the All-DOK pass computes and why (_dok_plan_info()), for the progress tooltip.
+    "dok_info": {},
 }
 PASS_CODEPLUGS = "codeplugs"
 PASS_ALL_DOKS = "all_doks"
 _log_sequence = 0
 _log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
-# (monotonic time, units_done) of the current plan, for the remaining-time estimate. Kept per
-# plan (its cancel event): a paused or replanned run starts a new rate, so time spent paused
-# never counts as slow progress.
+# (run clock, units_done) for the remaining-time estimate. The run clock (_run_clock_s)
+# advances only while the state is "running", so pauses and foreground work never count as
+# slow progress. Kept across plans: every map preview or generation stops the plan and
+# starts a new one afterwards, and a per-plan rate never reached ETA_MIN_SPAN_S while the
+# user worked in the GUI (owner: "da fehlt noch die ETA"). Cleared when the plan's scope
+# (units_total) changes.
 _unit_samples: deque[tuple[float, int]] = deque(maxlen=2000)
-_unit_samples_plan: threading.Event | None = None
+_run_clock_s = 0.0
+_run_clock_at = time.monotonic()
+_run_clock_running = False
 # The estimate uses the progress of the last ETA_WINDOW_S only: the start of a plan marks
 # whole cached codeplugs done in seconds, and its rate would promise far too early an end.
 ETA_WINDOW_S = 2 * 3600.0
@@ -105,15 +112,27 @@ def status() -> dict[str, Any]:
         return dict(_status, enabled=_enabled, paused=_paused, eta_s=_eta_seconds_locked())
 
 
+def _tick_run_clock_locked() -> float:
+    """Advances the run clock by the time since the last tick if the state was "running"
+    then; call before every state change (and on every status read)."""
+    global _run_clock_s, _run_clock_at, _run_clock_running
+    now = time.monotonic()
+    if _run_clock_running:
+        _run_clock_s += now - _run_clock_at
+    _run_clock_at = now
+    _run_clock_running = _status["state"] == "running"
+    return _run_clock_s
+
+
 def _eta_seconds_locked() -> int | None:
     """Seconds until every unit is done at the rate of the recent window, or None while there
     is no running plan or not enough progress to tell."""
+    now = _tick_run_clock_locked()
     if _status["state"] != "running" or len(_unit_samples) < 2:
         return None
     total, done = int(_status["units_total"]), int(_status["units_done"])
     if done >= total:
         return None
-    now = time.monotonic()
     start = next(
         (sample for sample in _unit_samples if now - sample[0] <= ETA_WINDOW_S), _unit_samples[-1]
     )
@@ -155,9 +174,13 @@ def set_enabled(enabled: bool) -> None:
         _paused = False if not enabled else _paused
         cancel = _cancel
         if not enabled:
+            _tick_run_clock_locked()
             _status.update(state="disabled", message="", error="", zone="")
+            _tick_run_clock_locked()
         elif _status["state"] == "disabled":
+            _tick_run_clock_locked()
             _status.update(state="foreground" if _foreground_count else "idle", message="", error="")
+            _tick_run_clock_locked()
     if not enabled and cancel is not None:
         cancel.set()
     _append_log("Background computation enabled." if enabled else "Background computation switched off.")
@@ -171,7 +194,9 @@ def set_paused(paused: bool) -> None:
         _paused = paused
         cancel = _cancel
         # Unpausing during foreground work: say that it waits, not "idle" (Start looked dead).
+        _tick_run_clock_locked()
         _status["state"] = "paused" if paused else ("foreground" if _foreground_count else "idle")
+        _tick_run_clock_locked()
     if paused and cancel is not None:
         cancel.set()
     _append_log("Background computation paused." if paused else "Background computation resumed.")
@@ -186,7 +211,9 @@ def foreground_started() -> None:
         first = _foreground_count == 1
         cancel = _cancel
         if first and _enabled and not _paused:
+            _tick_run_clock_locked()
             _status.update(state="foreground", message="", zone="", error="")
+            _tick_run_clock_locked()
     if first:
         if cancel is not None:
             cancel.set()
@@ -201,7 +228,9 @@ def foreground_finished() -> None:
         resume = _foreground_count == 0
         path = _last_source
         if resume and _status["state"] == "foreground":
+            _tick_run_clock_locked()
             _status.update(state="idle")
+            _tick_run_clock_locked()
     if resume:
         _append_log("Foreground work finished.")
         if path is not None:
@@ -234,7 +263,9 @@ def request_replan(source: "Path | dict[str, Any]") -> None:
         # the config takes seconds, and until then Start looked dead (status "idle").
         # units_done/units_total stay as they were: the new plan reports today's finished
         # zones right after loading the config, so the bar continues instead of falling to 0.
+        _tick_run_clock_locked()
         _status.update(state="running", message=PREPARING_MESSAGE, zone="", error="")
+        _tick_run_clock_locked()
         thread.start()
     _append_log(f"New planning started: {'form (unsaved)' if is_form else source}")
 
@@ -574,6 +605,10 @@ def _run_plan(
             except Exception as exc:  # noqa: BLE001 - the codeplugs' own zones still run
                 log(f"All-DOK precomputation not plannable: {type(exc).__name__}: {exc}", "WARNING")
             all_units |= {unit for unit, _members, _cell, _assumptions in dok_jobs}
+            try:
+                report(dok_info=_dok_plan_info(cpgen_config, dok_jobs) if dok_jobs else {})
+            except Exception as exc:  # noqa: BLE001 - only the tooltip's explanation
+                log(f"All-DOK plan summary not determinable: {type(exc).__name__}: {exc}", "WARNING")
         data_stamp = _repeater_data_stamp(cpgen_config, definitions)
         done_today = _completed_units_today(cpgen_config.cache_dir, data_stamp)
         completed_units: set[tuple[str, str]] = done_today & all_units
@@ -656,6 +691,31 @@ def _all_dok_jobs(cpgen_config: Any, definitions: list, ov_sites: Any) -> list[t
         for key, assumptions in parameter_sets.items()
         for members, cell in dok_reachability.host_cells(ov_sites)
     ]
+
+
+def _dok_plan_info(cpgen_config: Any, jobs: "list[tuple[tuple[str, str], list[str], Any, Any]]") -> dict[str, Any]:
+    """Why the All-DOK pass still computes although cpgen ships a reachability list per OV
+    cell (owner: the progress tooltip explains what came precomputed and what is computed
+    again): the list holds a new user's default Radio Horizon parameters and the keyless
+    sources only (dok_reachability), so a parameter set off the defaults computes every cell
+    in full, and the repeaters of a source the list was not built from are computed in each
+    cell. Plain data - the GUI words it."""
+    import config
+    import dok_reachability
+    import radiohorizon_zones
+
+    default = repr(radiohorizon_zones.coverage_assumptions(config.CpgenConfig.from_dict({}), None))
+    sets = {repr(assumptions) for _unit, _members, _cell, assumptions in jobs}
+    shipped = dok_reachability.shipped_sources()
+    enabled = list(cpgen_config.repeater_sources())
+    return {
+        "cells": len({tuple(members) for _unit, members, _cell, _assumptions in jobs}),
+        "sets": len(sets),
+        "custom_sets": len(sets - {default}),
+        "built": dok_reachability.shipped_built(),
+        "shipped_sources": sorted(source.label for source in enabled if source.key in shipped),
+        "extra_sources": sorted(source.label for source in enabled if source.key not in shipped),
+    }
 
 
 def _run_all_doks_pass(
@@ -905,17 +965,16 @@ def _apply_report(cancel: threading.Event, updates: dict[str, Any]) -> None:
     one would otherwise overwrite the newer state."""
     with _lock:
         if _cancel is cancel and not cancel.is_set():
-            global _unit_samples_plan
-            if _unit_samples_plan is not cancel or (
-                "units_total" in updates and updates["units_total"] != _status["units_total"]
-            ):
+            if "units_total" in updates and updates["units_total"] != _status["units_total"]:
                 _unit_samples.clear()
-                _unit_samples_plan = cancel
+            _tick_run_clock_locked()
             _status.update(updates)
+            _tick_run_clock_locked()
+            clock = _tick_run_clock_locked()
             if "units_done" in updates and (
                 not _unit_samples or _unit_samples[-1][1] != int(updates["units_done"])
             ):
-                _unit_samples.append((time.monotonic(), int(updates["units_done"])))
+                _unit_samples.append((clock, int(updates["units_done"])))
 
 
 class _PipeWriter:
