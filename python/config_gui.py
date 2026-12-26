@@ -23172,8 +23172,12 @@ def _opengd77_cps_button() -> QPushButton:
     import firmware_update
 
     button = QPushButton(tr("🌐 OpenGD77-CPS herunterladen…"))
+    # Owner: the tooltip says what the CPS is still needed for.
     button.setToolTip(tr("Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten "
-                         "CPS-Installer (Windows). Eine portable Fassung gibt es nicht."))
+                         "CPS-Installer (Windows). Eine portable Fassung gibt es nicht.\n\nDas CPS braucht man für:\n"
+                         "• ein Firmware-Update (Firmware-Loader im CPS)\n"
+                         "• den Codeplug aus den hier erzeugten Dateien laden - schneller geht das hier mit "
+                         "„Codeplug übertragen“"))
     button.clicked.connect(lambda: _open_external_url(firmware_update.OPENGD77_CPS_URL))
     return button
 
@@ -23770,6 +23774,9 @@ class _BackgroundGenerator(QObject):
     def busy(self) -> bool:
         """A cancelled job still runs until its worker noticed - files are being written."""
         return self._job is not None
+
+    def running_name(self) -> str:
+        return self._job.name if self._job is not None else ""
 
     def adopt(self, name: str, fingerprint: str | None) -> BackgroundGenerationWorker | None:
         """Owner variant C: a manual generation of exactly the codeplug running here, same
@@ -24834,7 +24841,8 @@ class GenerationDialog(QDialog):
             # Another codeplug runs in the background: stop it and start only once it has
             # stopped writing (variant B) - two runs must not write the output at once.
             generator.interrupt()
-            self._append_text(tr("Warte, bis die Hintergrund-Generierung angehalten hat …") + "\n")
+            self._append_text(tr("Warte, bis die Hintergrund-Generierung von {name} angehalten hat …").format(
+                name=generator.running_name()) + "\n")
             self._start_when_background_idle()
         else:
             self.worker.start()

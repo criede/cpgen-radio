@@ -10635,3 +10635,13 @@ entry that says so instead (see #11).
      in 2 s. `opengd77_set_custom_block()` is now the one block writer; the satellite
      install uses it too. The melody goes in the transfer's own write, one save and
      reboot for both.
+
+661. The PDF documentation step checks the cancel flag on every zone page. A manual
+     generation waits until a running background codeplug has stopped writing, and the
+     background job was cancelled only between zones and codeplugs, so while it drew its
+     PDF (one map page per zone, 29 MB for the owner's RT3S) the dialog sat on "Warte,
+     bis die Hintergrund-Generierung angehalten hat" for minutes while the toolbar said
+     "Hintergrund ruht" (that label is the Radio Horizon planner's). The cancel raises
+     `ZoneCheckCancelled` through the best-effort PDF handler into the codeplug's own
+     cancel path; the PDF fingerprint is written only after a finished PDF, so the next
+     run draws it again. The wait message now names the codeplug it waits for.

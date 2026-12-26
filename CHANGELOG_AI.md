@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A manual generation no longer waits minutes for a background codeplug that is drawing
+  its PDF; the wait message names that codeplug.
+- OpenGD77 CPS download button: the tooltip says what the CPS is still needed for
+  (firmware update; loading the codeplug, faster with "Transfer codeplug").
+
 ## v0.0.40 (2026-12-26)
 
 - Cable transfer for the OpenGD77 GD-77, GD-77S, DM-1801 and RD-5R (MK22): EEPROM and

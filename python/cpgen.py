@@ -2835,6 +2835,12 @@ def _generate_all(
                         ))
                     if done and done < total and pdf_progress_due():
                         print(f"[{label}] PDF documentation: zone {done} of {total} …")
+                    # Owner: a manual generation waited for minutes on "Warte, bis die
+                    # Hintergrund-Generierung angehalten hat" while the background job drew
+                    # its PDF (one map page per zone) - the cancel was checked only between
+                    # zones and codeplugs.
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise radiohorizon_zones.ZoneCheckCancelled("PDF documentation cancelled")
 
                 if zone_progress is not None:
                     zone_progress(ZoneProgress(PDF_PHASE, codeplug=label))
@@ -2849,6 +2855,8 @@ def _generate_all(
                 _write_pdf_fingerprint(files_dir, pdf_fingerprint)
             except _PdfKept:
                 pass
+            except radiohorizon_zones.ZoneCheckCancelled:
+                raise
             except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
                 print(f"[{label}] PDF documentation could not be generated: {exc}", file=sys.stderr)
             print(f"[{label}] Writing files and ZIP …")

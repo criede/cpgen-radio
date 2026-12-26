@@ -3276,7 +3276,6 @@ _CATALOG_EN: dict[str, str] = {
     "Hintergrund-Generierung von {name} unterbrochen.": "Background generation of {name} interrupted.",
     "Hintergrund: {name} generiert.": "Background: {name} generated.",
     "Übernommen aus der laufenden Hintergrund-Generierung.": "Taken over from the running background generation.",
-    "Warte, bis die Hintergrund-Generierung angehalten hat …": "Waiting until the background generation has stopped …",
     "Empfehlungen für {name} berechnet - zu sehen unter Codeplugs anzeigen.": "Recommendations for {name} computed - see View Codeplugs.",
     "Gespeichertes Ergebnis (Konfiguration seitdem unverändert):": "Saved result (configuration unchanged since):",
     "Wartet, bis die Empfehlungen eines anderen Codeplugs berechnet sind …": "Waiting until the recommendations of another codeplug are computed …",
@@ -3637,8 +3636,9 @@ _CATALOG_EN: dict[str, str] = {
     "Sicherung: {path}": "Backup: {path}",
     "Am Anschluss hängt ein anderes Funkgerät (Gerätetyp {radio}), der Codeplug ist für {model}. Darum wurde nichts gelesen oder geschrieben. Abhilfe: in den Codeplug-Einstellungen das Modell des angeschlossenen Funkgeräts wählen (z. B. „GD77“) und neu erzeugen - oder das Funkgerät anschließen, für das der Codeplug gedacht ist.": "A different radio is connected (radio type {radio}); the codeplug is for {model}. So nothing was read or written. Fix: choose the connected radio's model in the codeplug settings (for example \"GD77\") and generate again - or connect the radio the codeplug is meant for.",
     "🌐 OpenGD77-CPS herunterladen…": "🌐 Download the OpenGD77 CPS…",
-    "Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten CPS-Installer (Windows). Eine portable Fassung gibt es nicht.": "Opens the CPS section of the OpenGD77 forum, which links the newest CPS installer (Windows). There is no portable version.",
     "Anschluss {old} gibt es nicht mehr - nehme das Funkgerät an {new}.": "Port {old} is gone - using the radio on {new}.",
     "Anschluss {old} gibt es nicht mehr. Liste neu gelesen - bitte den Anschluss des Funkgeräts wählen (oder „Anschluss suchen…“).": "Port {old} is gone. List read again - please choose the radio's port (or \"Find port…\").",
     "Startmelodie: das Rufzeichen in Morse.": "Boot melody: the callsign in Morse.",
+    "Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten CPS-Installer (Windows). Eine portable Fassung gibt es nicht.\n\nDas CPS braucht man für:\n• ein Firmware-Update (Firmware-Loader im CPS)\n• den Codeplug aus den hier erzeugten Dateien laden - schneller geht das hier mit „Codeplug übertragen“": "Opens the CPS section of the OpenGD77 forum, which links the latest CPS installer (Windows). There is no portable version.\n\nThe CPS is needed for:\n• a firmware update (the CPS's firmware loader)\n• loading the codeplug from the files generated here - faster here with \"Transfer codeplug\"",
+    "Warte, bis die Hintergrund-Generierung von {name} angehalten hat …": "Waiting for the background generation of {name} to stop …",
 }
