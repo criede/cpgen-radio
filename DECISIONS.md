@@ -10507,3 +10507,10 @@ entry that says so instead (see #11).
      Each cell also gets one line (owner: "Angabe wie viele Relais in der OV-Zone und wie
      viele neu berechnet"): repeaters inside, candidates outside, from the list, from the
      cache, computed anew (`ZoneRepeaterResult.computed_count`), reaching the zone.
+
+648. The DOK and Distrikt map pickers fit their cells only until the user clicks, drags or
+     zooms (`_PICKER_FIT_JS`, shared by both). The fit also ran on every map resize, and a
+     click changes the labels under the map ("Kanäle je Zone"), which resized it - owner:
+     "die Karte springt beim Klicken auf ein DOK zurück auf den Start-Zoomwert". The same
+     dialogs named no device for a radio without scan lists: `set_device_limits()` got the
+     name and roaming limits from the scan-list model only; it now reads the device itself.

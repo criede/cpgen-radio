@@ -7009,6 +7009,31 @@ _DOK_ROAMING_LEGEND_CSS = """
 """
 
 
+# Fits a map picker to its cells (`bounds`) while it opens; shared by the DOK and the
+# Distrikt picker.
+_PICKER_FIT_JS = """
+  // Owner: a click on a cell jumped back to the start zoom - the labels under the map
+  // change height after it, the map resizes, and the fit ran again. Once the user has
+  // clicked, dragged or zoomed, a resize keeps the view.
+  var userMoved = false;
+  map.getContainer().addEventListener('mousedown', function() { userMoved = true; }, true);
+  map.getContainer().addEventListener('wheel', function() { userMoved = true; }, true);
+  map.getContainer().addEventListener('touchstart', function() { userMoved = true; }, true);
+  function fitAllBounds() {
+    if (bounds.length > 0) {
+      map.invalidateSize();
+      if (!userMoved) { map.fitBounds(bounds, {padding: [20, 20]}); }
+    }
+  }
+  fitAllBounds();
+  map.whenReady(function() {
+    setTimeout(fitAllBounds, 0);
+    setTimeout(fitAllBounds, 200);
+  });
+  map.on('resize', fitAllBounds);
+"""
+
+
 def _build_dok_picker_map_html(
     cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
     dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
@@ -7144,18 +7169,7 @@ def _build_dok_picker_map_html(
     refreshCellStyle(keys[0]);
   }});
 
-  function fitAllBounds() {{
-    if (bounds.length > 0) {{
-      map.invalidateSize();
-      map.fitBounds(bounds, {{padding: [20, 20]}});
-    }}
-  }}
-  fitAllBounds();
-  map.whenReady(function() {{
-    setTimeout(fitAllBounds, 0);
-    setTimeout(fitAllBounds, 200);
-  }});
-  map.on('resize', fitAllBounds);
+{_PICKER_FIT_JS}
 </script>
 </body></html>"""
 
@@ -7350,7 +7364,9 @@ def _unsupported_features_label(dmr_supported: bool, gps_supported: bool, scan_s
     and say which it lacks instead of only greying the switches out."""
     features = (("DMR-Roaming", dmr_supported), ("GPS-Roaming", gps_supported), (tr("Scanliste"), scan_supported))
     missing = [name for name, supported in features if not supported]
-    line = tr("Gerät: {device}").format(device=device_name or tr("unbekannt")) + " - " + ", ".join(
+    # No name: the global zones tab, which serves every codeplug's radio at once.
+    line = tr("Gerät: {device}").format(
+        device=device_name or tr("keins (globale Zonen gelten für jeden Codeplug)")) + " - " + ", ".join(
         tr("{feature}: ja").format(feature=name) if supported else tr("{feature}: nein").format(feature=name)
         for name, supported in features)
     text = line if not missing else line + "\n" + tr(
@@ -7621,18 +7637,7 @@ def _build_distrikt_picker_map_html(
     cellLayers[c.distrikt] = layers;
   }});
 
-  function fitAllBounds() {{
-    if (bounds.length > 0) {{
-      map.invalidateSize();
-      map.fitBounds(bounds, {{padding: [20, 20]}});
-    }}
-  }}
-  fitAllBounds();
-  map.whenReady(function() {{
-    setTimeout(fitAllBounds, 0);
-    setTimeout(fitAllBounds, 200);
-  }});
-  map.on('resize', fitAllBounds);
+{_PICKER_FIT_JS}
 </script>
 </body></html>"""
 
@@ -14039,13 +14044,16 @@ class CodeplugWidget(QScrollArea):
         self.roaming_zones_editor.set_separate_roaming_zones_supported(
             getattr(device_model, "separate_roaming_zones", True)
         )
+        # The device itself, not `model` above: owner, a radio without scan lists showed
+        # "Gerät: unbekannt" in the DOK map and lost its roaming limits.
         self.roaming_zones_editor.set_device_limits(
-            model.name if model is not None else "",
-            getattr(model, "max_roaming_channels", None),
-            getattr(model, "max_roaming_channels_per_zone", None) or getattr(model, "max_channels_per_roaming_zone", None),
-            getattr(model, "max_roaming_zones", None),
-            getattr(model, "max_gps_roaming_zones", None),
-            getattr(model, "max_scan_lists", None),
+            str(getattr(device_model, "name", "") or ""),
+            getattr(device_model, "max_roaming_channels", None),
+            getattr(device_model, "max_roaming_channels_per_zone", None)
+            or getattr(device_model, "max_channels_per_roaming_zone", None),
+            getattr(device_model, "max_roaming_zones", None),
+            getattr(device_model, "max_gps_roaming_zones", None),
+            getattr(device_model, "max_scan_lists", None),
         )
 
     def set_capacity_stats(self, stats: dict[str, Any]) -> None:

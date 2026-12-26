@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK and Distrikt map selection: a click no longer jumps back to the start zoom.
+- The map selection named the radio "unknown" for radios without scan lists, which also
+  lost their roaming limits; in the global zones it now says that no single radio applies.
 - Background log of all DOKs: says that each cell takes the shipped list's verdicts and
   computes only the repeaters it does not know, and counts both; per OV zone one line with
   its repeaters and how many were computed anew.
