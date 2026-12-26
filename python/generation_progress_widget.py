@@ -9,7 +9,10 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QGridLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
 from i18n import tr
-from generation_progress import PDF_PHASE, PDF_PHASE_LABEL, PHASE_LABELS, ZoneProgress, format_eta_duration
+from generation_progress import (
+    CHECKING_COLOR, COMPUTING_COLOR, LINK_PHASES, PDF_PHASE, PDF_PHASE_LABEL, PHASE_LABELS, ZoneProgress,
+    format_eta_duration, overall_eta_seconds,
+)
 
 # Monospace so the numeric columns (count/percent/ETA/elapsed/cache-hit-rate) actually line
 # up vertically between the 5 phase rows - a proportional font left them ragged even once
@@ -143,12 +146,8 @@ class ZoneProgressWidget(QWidget):
         return format_eta_duration(math.floor(time.monotonic() - started))
 
     def _overall_eta(self, event: ZoneProgress) -> str:
-        remaining = max(0, event.zones_total - event.zones_done)
-        if not remaining:
-            return format_eta_duration(0)
-        if not event.zones_calculated:
-            return "—"
-        return self._duration(event.zone_calculation_seconds / event.zones_calculated * remaining)
+        remaining = overall_eta_seconds(event)
+        return "—" if remaining is None else self._duration(remaining)
 
     def on_event(self, text: str) -> None:
         event = ZoneProgress(**json.loads(text))
@@ -238,6 +237,10 @@ class ZoneProgressWidget(QWidget):
         # handing the (unfiltered) job to Rust, purely for this reporting - it never
         # changes which cells actually get submitted.
         self._cache_labels[phase].setText(self._cache_hit_rate_text(cached_link_count, calculated_link_count))
+        if phase in LINK_PHASES:
+            # Owner: green while links are really computed, blue while they only come from the cache.
+            color = COMPUTING_COLOR if calculated_link_count > 0 else CHECKING_COLOR
+            bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {color}; }}")
         self._elapsed_labels[phase].setText(self._elapsed_text(phase))
         if status in ("cached", "skipped"):
             bar.setRange(0, 1)

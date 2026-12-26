@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import i18n
+import generation_progress
 from generation_progress import PHASE_LABELS
 
 _lock = threading.Lock()
@@ -47,6 +48,8 @@ _status: dict[str, Any] = {
     "pass": "",
     # What the All-DOK pass computes and why (_dok_plan_info()), for the progress tooltip.
     "dok_info": {},
+    # Whether path losses are computed right now, not only found in the cache (bar color).
+    "computing": False,
 }
 PASS_CODEPLUGS = "codeplugs"
 PASS_ALL_DOKS = "all_doks"
@@ -586,6 +589,9 @@ def _run_plan(
             zone="", zones_done=0, zones_total=0,
         )
         log(f"Plan contains {len(definitions)} codeplug(s).")
+        import radiohorizon_zones
+
+        radiohorizon_zones.remove_legacy_path_loss_index(cpgen_config.cache_dir, log)
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
         codeplug_units: dict[int, set[tuple[str, str]]] = {}
@@ -852,6 +858,7 @@ def _run_main_pass(
             report(
                 state="running", message=codeplug_label, zone=event.zone,
                 zones_done=event.zones_done, zones_total=event.zones_total,
+                computing=generation_progress.is_computing(event),
             )
             phase = i18n.english(PHASE_LABELS.get(event.phase, event.phase))
             amount = f" {event.done}/{event.total}" if event.total else ""

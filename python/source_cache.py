@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import time
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -77,9 +78,11 @@ def error_text(error: Any) -> str:
 
 def write_atomic(path: Path, data: bytes) -> None:
     """Write `data` to `path` via a temporary file and os.replace(): a crash or a full disk
-    leaves the old file or the new one, never a truncated cache that a later run reads."""
+    leaves the old file or the new one, never a truncated cache that a later run reads. The
+    temporary name carries the thread too: worker threads of one process write the same
+    cache file (a zone's coverage shares)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         temporary.write_bytes(data)
         os.replace(temporary, path)

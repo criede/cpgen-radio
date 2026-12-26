@@ -44,6 +44,29 @@ PDF_PHASE = "pdf"
 PDF_PHASE_LABEL = "PDF-Dokumentation"
 
 
+# Owner: a progress bar shows whether links are really computed or only checked in the cache.
+COMPUTING_COLOR = "#2e9e4f"
+CHECKING_COLOR = "#3a7bd5"
+LINK_PHASES = ("prewarm", "reachability")
+
+
+def is_computing(event: ZoneProgress) -> bool:
+    """Whether this event's phase is computing path losses itself, not only finding them in
+    the cache (its calculated_link_count, counted by Rust or Python while it runs)."""
+    return event.phase in LINK_PHASES and event.status == "running" and event.calculated_link_count > 0
+
+
+def overall_eta_seconds(event: ZoneProgress) -> float | None:
+    """Seconds until every zone of the run is done, at the rate of the zones computed so far;
+    None before the first computed zone."""
+    remaining = max(0, event.zones_total - event.zones_done)
+    if not remaining:
+        return 0.0
+    if not event.zones_calculated:
+        return None
+    return event.zone_calculation_seconds / event.zones_calculated * remaining
+
+
 def format_eta_duration(total_seconds: int) -> str:
     hours, remainder = divmod(max(0, total_seconds), 3600)
     minutes, seconds = divmod(remainder, 60)

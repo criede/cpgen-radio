@@ -10691,3 +10691,14 @@ entry that says so instead (see #11).
      4 bytes in the NMEA builds (`gpsLogMemOffset`, LOG_GPS_DATA), which the radio info does
      not tell apart. STM32 OpenGD77 radios get the LUCZ carried as read, without the
      `C 6 0` first: their firmware source is not at hand.
+
+666. Three changes for a background run where everything is cached. Coverage shares are
+     cached per repeater in one file per zone (`COVERAGE_SHARE_CACHE_VERSION` 3), not per
+     repeater set: a share depends on the zone and the repeater only, and each cut pass
+     asked with fewer repeaters (owner's log, 236 then 160), so everything ran again. The
+     "uncached links" index is binary int64 with a numpy check (16 ms instead of about
+     170 ms per candidate of 30000 cells), since the JSON index had grown to 2.1 GB and
+     the check took 10 to 20 s a pass. And `write_atomic()` names its temporary file per
+     thread too: worker threads of one process write the same zone's share file. Bars that
+     count links are green while links are computed and blue while they only come from
+     the cache (`generation_progress.is_computing()`, background status `computing`).

@@ -161,7 +161,7 @@ def _invalidate_directory_cache(cache_dir: Path, name: str) -> int:
     if not directory.is_dir():
         return 0
     deleted = 0
-    for path in directory.glob("*.json"):
+    for path in (entry for entry in directory.iterdir() if entry.is_file()):
         try:
             path.unlink()
             deleted += 1
@@ -175,6 +175,7 @@ def invalidate_radiohorizon_path_loss(cache_dir: Path) -> int:
 
     # The index only lists what the path-loss files hold - it goes with them.
     _invalidate_directory_cache(cache_dir, radiohorizon_zones.PATH_LOSS_INDEX_DIR)
+    _invalidate_directory_cache(cache_dir, radiohorizon_zones.LEGACY_PATH_LOSS_INDEX_DIR)
     return _invalidate_directory_cache(cache_dir, RADIOHORIZON_PATH_CACHE)
 
 

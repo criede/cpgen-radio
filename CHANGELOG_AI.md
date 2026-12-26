@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background run with everything cached is much faster: coverage shares are cached per repeater (a cut pass with fewer repeaters computes nothing again) and the cache check reads a compact binary index. The old 2.1 GB JSON index is deleted.
+- Progress bars that count radio links are green while links are computed and blue while they only come from the cache.
+- Background codeplug generation shows its bar again, with the codeplug, the zone count and the ETA.
 - OpenGD77 transfer: every zone stays on the channel it was on (by name), instead of starting at its first channel again; on the GD-77 family the radio saves its current channels first.
 - A click on the background progress bar opens the background log, as the Log button does.
 - Coverage share: after each zone's Rust run only that zone's path-loss caches are read again, not every loaded one (saved about 45 s per zone in a background run with everything cached).

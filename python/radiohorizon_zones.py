@@ -24,6 +24,7 @@ import json
 import math
 import os
 import sys
+import struct
 import threading
 import time
 from contextlib import contextmanager
@@ -1135,15 +1136,7 @@ def _prewarm_via_rust(
                 h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
                 repeater_height_mm, radio_height_mm,
             )
-            values, failed_links = _cached_cell_ids(Path(cache_dir), digest)
-            missing_cells = [
-                cell for cell in plan.fine_cells
-                if cell.cell_id not in values
-                and not (
-                    cell.cell_id in failed_links
-                    and now - failed_links[cell.cell_id] < FAILED_LINK_RETRY_AFTER_S
-                )
-            ]
+            missing_cells = _uncached_cells(Path(cache_dir), digest, plan.fine_cells, now)
             if missing_cells:
                 prewarm_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
@@ -1459,39 +1452,96 @@ def _read_cache_body(path: Path) -> tuple[dict[str, float], dict[str, float]]:
 # failed links, stamped with that file's size and mtime. Owner: the "uncached links" check
 # before every zone's prewarm read each candidate's whole file (1-7 MB of JSON, ~0.1 s
 # each) only to learn which cells exist - 30 s for a fully cached zone of 260 candidates.
-PATH_LOSS_INDEX_DIR = "radiohorizon-path-loss-index"
+# Binary since: the JSON index itself grew to 2.1 GB in 1651 files of up to 3.8 MB, and the
+# check still took 10-20 s a zone pass (owner's background log). Now the cell ids are int64
+# (an H3 index is a 64-bit number), read with numpy and compared in one np.isin().
+PATH_LOSS_INDEX_DIR = "radiohorizon-path-loss-index2"
+# The JSON index before, removed by remove_legacy_path_loss_index().
+LEGACY_PATH_LOSS_INDEX_DIR = "radiohorizon-path-loss-index"
+_INDEX_MAGIC = b"PLI2"
+# magic, algorithm, cache file size, cache file mtime_ns, cell count, failed count.
+_INDEX_HEADER = struct.Struct("<4sIQqII")
 
 
-def _cached_cell_ids(cache_dir: Path, digest: str) -> tuple[set[str], dict[str, float]]:
-    """The cell ids and failed links of one repeater path-loss cache file, from its index
-    when the index still matches the file (same size and mtime), else read from the file
-    and the index rewritten. The file is stat'ed before it is read, so an index can only
-    ever hold more cells than its stamp promises, never fewer: a later write by Rust
+def _cell_numbers(cell_ids: Iterable[str]) -> np.ndarray:
+    """H3 cell ids (hex) as int64, in order: one bytes.fromhex() for all of them."""
+    hexes = "".join(cell_id.zfill(16) for cell_id in cell_ids)
+    return np.frombuffer(bytes.fromhex(hexes), dtype=">u8").astype(np.int64)
+
+
+def _uncached_cells(cache_dir: Path, digest: str, cells: Sequence[Any], now: float) -> list[Any]:
+    """The `cells` one repeater path-loss cache file has no value for, leaving out those with
+    a failure younger than FAILED_LINK_RETRY_AFTER_S (Rust skips them as well)."""
+    known, failed_ids, failed_at = _cached_cell_ids(cache_dir, digest)
+    if not cells:
+        return []
+    numbers = _cell_numbers(cell.cell_id for cell in cells)
+    missing = ~np.isin(numbers, known, assume_unique=True)
+    recent = failed_ids[now - failed_at < FAILED_LINK_RETRY_AFTER_S]
+    if len(recent):
+        missing &= ~np.isin(numbers, recent)
+    return [cells[int(i)] for i in np.flatnonzero(missing)]
+
+
+def _cached_cell_ids(cache_dir: Path, digest: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(cell ids, failed cell ids, their failure times) of one repeater path-loss cache file,
+    from its index when the index still matches the file (same size and mtime), else read
+    from the file and the index rewritten. The file is stat'ed before it is read, so an index
+    can only ever hold more cells than its stamp promises, never fewer: a later write by Rust
     changes the stamp and the next call reads the file again."""
+    empty = np.zeros(0, dtype=np.int64)
     path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
     try:
         stat = path.stat()
     except OSError:
-        return set(), {}
-    index_path = Path(cache_dir) / PATH_LOSS_INDEX_DIR / f"{digest}.json"
+        return empty, empty, np.zeros(0)
+    index_path = Path(cache_dir) / PATH_LOSS_INDEX_DIR / f"{digest}.bin"
     try:
-        index = json.loads(index_path.read_bytes())
-        if (
-            int(index["algorithm"]) == ALGORITHM_VERSION
-            and int(index["size"]) == stat.st_size and int(index["mtime_ns"]) == stat.st_mtime_ns
-        ):
-            return set(index["cells"]), {str(key): float(value) for key, value in index["failed"].items()}
-    except (OSError, ValueError, KeyError, TypeError):
+        data = index_path.read_bytes()
+        magic, algorithm, size, mtime_ns, cell_count, failed_count = _INDEX_HEADER.unpack_from(data)
+        offset = _INDEX_HEADER.size
+        if (magic == _INDEX_MAGIC and algorithm == ALGORITHM_VERSION and size == stat.st_size
+                and mtime_ns == stat.st_mtime_ns
+                and len(data) == offset + 8 * cell_count + 16 * failed_count):
+            cells = np.frombuffer(data, dtype="<i8", count=cell_count, offset=offset)
+            offset += 8 * cell_count
+            failed_ids = np.frombuffer(data, dtype="<i8", count=failed_count, offset=offset)
+            failed_at = np.frombuffer(data, dtype="<f8", count=failed_count, offset=offset + 8 * failed_count)
+            return cells, failed_ids, failed_at
+    except (OSError, struct.error, ValueError):
         pass
     values, failed = _read_cache_body(path)
+    cells = np.unique(_cell_numbers(values))
+    failed_ids = _cell_numbers(failed)
+    failed_at = np.array(list(failed.values()), dtype=np.float64)
     try:
-        source_cache.write_atomic(index_path, json.dumps({
-            "algorithm": ALGORITHM_VERSION, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
-            "cells": list(values), "failed": failed,
-        }, separators=(",", ":")).encode("utf-8"))
+        source_cache.write_atomic(index_path, _INDEX_HEADER.pack(
+            _INDEX_MAGIC, ALGORITHM_VERSION, stat.st_size, stat.st_mtime_ns, len(cells), len(failed_ids),
+        ) + cells.astype("<i8").tobytes() + failed_ids.astype("<i8").tobytes() + failed_at.astype("<f8").tobytes())
     except OSError:
         pass  # only a speed-up - the next check reads the file again
-    return set(values), failed
+    return cells, failed_ids, failed_at
+
+
+def remove_legacy_path_loss_index(cache_dir: Path, report: Callable[[str], None]) -> None:
+    """Deletes the JSON index directory LEGACY_PATH_LOSS_INDEX_DIR (2.1 GB on the owner's
+    machine), reporting on a wall-clock cadence; nothing reads it any more."""
+    directory = Path(cache_dir) / LEGACY_PATH_LOSS_INDEX_DIR
+    if not directory.is_dir():
+        return
+    files = list(directory.iterdir())
+    due = _time_gated()
+    for index, file in enumerate(files, 1):
+        try:
+            file.unlink()
+        except OSError:
+            pass
+        if due():
+            report(f"Removing the old path loss index: {index}/{len(files)} files.")
+    try:
+        directory.rmdir()
+    except OSError:
+        pass
 
 
 def _read_cache_file(path: Path) -> dict[str, float]:
@@ -2212,8 +2262,9 @@ class _ZoneLinkGrid:
         )
 
 
-# Bump when coverage_shares()' result changes meaning for the same inputs.
-COVERAGE_SHARE_CACHE_VERSION = 2
+# Bump when coverage_shares()' result changes meaning for the same inputs. 3: one file per zone
+# and stations, a share per repeater (was: per repeater set).
+COVERAGE_SHARE_CACHE_VERSION = 3
 
 
 def coverage_shares(
@@ -2241,8 +2292,11 @@ def coverage_shares(
     select_repeaters_for_zone() (_ZoneLinkGrid, DECISIONS #604): an outside repeater's
     links are mostly there already; inside repeaters, which the selection never evaluates,
     get theirs in the same Rust run. Cells gate 2 excludes count as not reached. Cached per
-    zone (geometry, repeaters, stations, heights, quality); a repeater whose links stay
-    missing (no Rust binary, no elevation) has no entry. None: nothing to rank by (cached_only() and no cached result,
+    zone (geometry, stations, heights, quality) and repeater: a repeater's share does not
+    depend on the others, and a full zone's cut asks again with fewer repeaters each pass
+    (owner's log: 236, then 160 repeaters, all computed again, since the cache was keyed
+    by the whole set). A repeater whose links stay missing (no Rust binary, no elevation)
+    has no entry. None: nothing to rank by (cached_only() and no cached result,
     or no cell at all) - the caller falls back to distance."""
     polygons = _normalized_polygons([list(polygon) for part in parts for polygon in part])
     usable = [
@@ -2260,7 +2314,6 @@ def coverage_shares(
         "cache_version": COVERAGE_SHARE_CACHE_VERSION, "algorithm_version": ALGORITHM_VERSION,
         "h3_resolution": H3_RESOLUTION,
         "cells": hashlib.sha256(",".join(cell.cell_id for cell in support_cells).encode("utf-8")).hexdigest(),
-        "repeater_keys": sorted({_repeater_key(repeater) for repeater in usable}),
         "repeater_station": _station_cache_payload(repeater_station),
         "radio_station": _station_cache_payload(radio_station),
         "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
@@ -2269,12 +2322,10 @@ def coverage_shares(
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     path = Path(cache_dir) / "radiohorizon-zone-shares" / f"{digest}.json"
-    try:
-        cached = json.loads(path.read_text(encoding="utf-8"))
-        if int(cached["cache_version"]) == COVERAGE_SHARE_CACHE_VERSION:
-            return {key: (float(value[0]), float(value[1])) for key, value in cached["shares"].items()}
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    stored_shares = _read_zone_shares(path)
+    wanted = {_repeater_key(repeater) for repeater in usable}
+    if wanted <= stored_shares.keys():
+        return {key: stored_shares[key] for key in wanted}
     if use_shipped:
         shipped = _shipped_coverage_shares(
             polygons, usable, repeater_station, radio_station, repeater_height_m, radio_height_m,
@@ -2285,6 +2336,8 @@ def coverage_shares(
     if getattr(_cached_only_context, "active", False):
         return None
     report = progress or (lambda _message: None)
+    known_shares = {key: stored_shares[key] for key in wanted if key in stored_shares}
+    usable = [repeater for repeater in usable if _repeater_key(repeater) not in known_shares]
     grid = _ZoneLinkGrid.build(
         support_cells, elevations, repeater_station, radio_station, repeater_height_m,
         radio_height_m, minimum_quality_percent, cache_dir, keep_unused_plans=True,
@@ -2301,22 +2354,23 @@ def coverage_shares(
     if cancel_event is not None and cancel_event.is_set():
         raise ZoneCheckCancelled("cancelled")
     shares: dict[str, tuple[float, float]] = {}
-    complete = True
+    # Only a share from every link of the plan (or none needed) is stored.
+    complete_keys: set[str] = set()
     for repeater in usable:
+        key = _repeater_key(repeater)
         stored = grid.plan_cache.get(repeater)
         if stored is None:
-            complete = False
             continue  # no terrain at the repeater or a failed plan: unranked
         plan = stored[4]
         if plan.kind != "full":
             # Gate 1 or 2 proved that no cell can reach the quality.
-            shares[_repeater_key(repeater)] = (0.0, 0.0)
+            shares[key] = (0.0, 0.0)
+            complete_keys.add(key)
             continue
         try:
             evaluator = RepeaterPathLossEvaluator(
                 repeater, repeater_height_m, radio_height_m, elevations, Path(cache_dir))
         except ValueError:
-            complete = False
             continue
         losses = []
         for cell in plan.fine_cells:
@@ -2325,23 +2379,33 @@ def coverage_shares(
             except MissingPathLossCacheError:
                 pass
         known = np.array(losses, dtype=float)
-        if len(known) < len(plan.fine_cells):
-            complete = False
         if len(known) * 2 < len(plan.fine_cells):
             continue  # most links unknown: unranked rather than ranked on a corner
         quality = grid.quality(known)
         reaching = quality[quality >= minimum_quality_percent]
         # Cells outside the plan (gate 2) cannot reach the quality: they count as not reached.
-        shares[_repeater_key(repeater)] = (
+        shares[key] = (
             float(len(reaching)) / len(support_cells), float(reaching.mean()) if len(reaching) else 0.0)
+        if len(known) == len(plan.fine_cells):
+            complete_keys.add(key)
     grid.plan_cache.flush()
-    if complete and len(shares) == len(usable):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(f".{threading.get_ident()}.tmp")
-        temporary.write_text(json.dumps({"cache_version": COVERAGE_SHARE_CACHE_VERSION,
-                                         "shares": {k: list(v) for k, v in shares.items()}}), encoding="utf-8")
-        os.replace(temporary, path)
-    return shares
+    if complete_keys:
+        # Read again before the write: another worker may have added its repeaters meanwhile.
+        merged = _read_zone_shares(path) | {key: shares[key] for key in complete_keys}
+        source_cache.write_atomic(path, json.dumps({
+            "cache_version": COVERAGE_SHARE_CACHE_VERSION, "shares": {k: list(v) for k, v in merged.items()},
+        }).encode("utf-8"))
+    return known_shares | shares
+
+
+def _read_zone_shares(path: Path) -> dict[str, tuple[float, float]]:
+    try:
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        if int(cached["cache_version"]) == COVERAGE_SHARE_CACHE_VERSION:
+            return {key: (float(value[0]), float(value[1])) for key, value in cached["shares"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {}
 
 
 def _shipped_coverage_shares(

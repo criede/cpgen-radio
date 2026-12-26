@@ -410,7 +410,8 @@ against the zone's fixed H3-8 support cells, with the selection's own grid, plan
 path losses (`_ZoneLinkGrid`, #604; cells gate 2 excludes count as not reached, missing
 links in one Rust run), giving each repeater its coverage share (cells reaching it at the
 zone's minimum quality) and the mean quality over those, cached under
-`radiohorizon-zone-shares/`. For a DOK or Distrikt zone whose OV cells are all in the
+`radiohorizon-zone-shares/`: one file per zone and stations, a share per repeater, so a
+later cut pass with fewer repeaters computes none again. For a DOK or Distrikt zone whose OV cells are all in the
 shipped list with counts, the shares are summed from those counts instead (#605). A cut
 records the channels it took out (`GeneratedZone.dropped_channels` /
 `scan_dropped_channels`); `map_zone_details()` passes them to the zone list's tooltip.
@@ -1571,11 +1572,12 @@ so a deliberately-cleared stale entry can't be silently reimported from a disk c
 than the removal.
 
 The "uncached links" check before a zone's prewarm needs only which cells each candidate's
-file holds, not their values: `_cached_cell_ids()` reads them from
-`radiohorizon-path-loss-index/<digest>.json` (cell ids and `failed`, stamped with the
-path-loss file's size and mtime) and reads the full file again only when the stamp no
-longer matches. About 4 times faster per candidate; invalidating path losses deletes the
-index too.
+file holds, not their values: `_uncached_cells()` reads them from
+`radiohorizon-path-loss-index2/<digest>.bin` (cell ids as int64, `failed` ids and times,
+stamped with the path-loss file's size and mtime) and compares them with numpy; the full
+file is read again only when the stamp no longer matches. The JSON index before it
+(`radiohorizon-path-loss-index/`) is deleted when a background plan starts; invalidating
+path losses deletes both.
 
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates

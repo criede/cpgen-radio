@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
-from generation_progress import format_eta_duration
+from generation_progress import CHECKING_COLOR, COMPUTING_COLOR, format_eta_duration, is_computing
 from generation_progress_widget import ZoneProgressWidget
 
 import yaml
@@ -290,7 +290,6 @@ class _BackgroundStatusBar(QStackedWidget):
     while paused, red after an error), otherwise a plain "Background idle" text - each with a
     tooltip explaining what it means."""
 
-    RUNNING_COLOR = "#2e9e4f"
     PAUSED_COLOR = "#9e9e9e"
     ERROR_COLOR = "#c0392b"
 
@@ -334,6 +333,33 @@ class _BackgroundStatusBar(QStackedWidget):
         else:
             _open_radiohorizon_background_log(window)
 
+    def _show_generation(self, name: str, event: Any) -> None:
+        from generation_progress import PHASE_LABELS, PDF_PHASE, overall_eta_seconds
+
+        parts = [tr("Erzeuge {name}").format(name=name)]
+        if event is not None and event.phase == PDF_PHASE:
+            total, done = max(1, event.total), min(event.done, max(1, event.total))
+            parts.append(tr("PDF"))
+        elif event is not None and event.zones_total:
+            total, done = event.zones_total, event.zones_done
+            parts.append(tr("Zone {done}/{total}").format(done=done, total=total))
+            eta_s = overall_eta_seconds(event)
+            if eta_s:
+                parts.append(tr("noch {eta}").format(eta=format_eta_duration(int(eta_s))))
+        else:
+            total, done = 0, 0  # not started yet: a busy bar
+        self.bar.setRange(0, total)
+        self.bar.setValue(done)
+        self.bar.setFormat(" · ".join(parts))
+        self._set_bar_color(COMPUTING_COLOR if event is not None and is_computing(event) else CHECKING_COLOR)
+        phase = tr(PHASE_LABELS[event.phase]) if event is not None and event.phase in PHASE_LABELS else ""
+        self.bar.setToolTip(tr(
+            "Die Radiohorizont-Vorberechnung ist fertig; jetzt erzeugt der Hintergrund einen "
+            "Codeplug nach dem anderen ({name}), damit Anzeige und Generierung sie fertig "
+            "vorfinden. Eine Generierung von Hand hält das an."
+        ).format(name=name) + (f"\n{event.zone}: {phase}" if phase and event.zone else ""))
+        self.setCurrentWidget(self.bar)
+
     def _set_bar_color(self, color: str | None) -> None:
         if color == self._bar_color:
             return
@@ -375,13 +401,8 @@ class _BackgroundStatusBar(QStackedWidget):
         generator = _BACKGROUND_GENERATOR
         running = generator.running_name() if generator is not None else ""
         if state == "done" and running:
-            self.idle_label.setText(tr("Hintergrund: erzeuge {name}").format(name=running))
-            self.idle_label.setToolTip(tr(
-                "Die Radiohorizont-Vorberechnung ist fertig; jetzt erzeugt der Hintergrund einen "
-                "Codeplug nach dem anderen ({name}), damit Anzeige und Generierung sie fertig "
-                "vorfinden. Eine Generierung von Hand hält das an."
-            ).format(name=running))
-            self.setCurrentWidget(self.idle_label)
+            # Owner: what is done, the bar and the ETA, all three.
+            self._show_generation(running, generator.running_progress() if generator is not None else None)
             return
         if state == "done":
             self.idle_label.setText(tr("Hintergrund fertig"))
@@ -399,7 +420,7 @@ class _BackgroundStatusBar(QStackedWidget):
                 "Konfiguration sind im Cache, oder es wurde noch nichts angestoßen. Die "
                 "Hintergrundberechnung startet von selbst wieder, sobald die Konfiguration "
                 "geladen oder gespeichert wird und Ergebnisse fehlen. Solange sie läuft, "
-                "erscheint hier ein grüner Fortschrittsbalken."
+                "erscheint hier ein Fortschrittsbalken (grün: rechnet, blau: prüft nur den Cache)."
             ))
             self.setCurrentWidget(self.idle_label)
             return
@@ -427,14 +448,12 @@ class _BackgroundStatusBar(QStackedWidget):
             and background["units_total"]
             else bar_format
         )
-        if state == "running":
-            self._set_bar_color(self.RUNNING_COLOR)
-            explanation = tr(
-                "Grün: Die Hintergrundberechnung läuft gerade. Der Prozentwert ist der "
-                "Gesamtfortschritt: der Anteil der fertig berechneten Kombinationen aus Zone und "
-                "Geräteparametern über alle Codeplugs und, bei „Alle DOKs vorberechnen“, über alle "
-                "OV-Zellen - nicht der Stand des einzelnen Codeplugs oder der einzelnen Zone."
-            )
+        if state == "running" and background.get("computing"):
+            self._set_bar_color(COMPUTING_COLOR)
+            explanation = tr("Grün: Die Hintergrundberechnung rechnet gerade Funkverbindungen, die noch nicht im Cache sind. Der Prozentwert ist der Gesamtfortschritt: der Anteil der fertig berechneten Kombinationen aus Zone und Geräteparametern über alle Codeplugs und, bei „Alle DOKs vorberechnen“, über alle OV-Zellen - nicht der Stand des einzelnen Codeplugs oder der einzelnen Zone.")
+        elif state == "running":
+            self._set_bar_color(CHECKING_COLOR)
+            explanation = tr("Blau: Die Hintergrundberechnung läuft und prüft gerade nur: Relais, Pläne und Funkverbindungen kommen aus dem Cache, gerechnet wird nichts. Der Prozentwert ist der Gesamtfortschritt über alle Codeplugs und, bei „Alle DOKs vorberechnen“, über alle OV-Zellen.")
         elif state == "paused":
             self._set_bar_color(self.PAUSED_COLOR)
             explanation = tr(
@@ -23710,6 +23729,8 @@ class _BackgroundGenerationJob:
     started: float
     adopted: bool = False  # a manual "generate this codeplug" took it over (shows its progress)
     cancelled: bool = False
+    # The worker's last zone progress event, for the background bar.
+    progress: Any = None
 
 
 class _BackgroundGenerator(QObject):
@@ -23819,6 +23840,7 @@ class _BackgroundGenerator(QObject):
         job = _BackgroundGenerationJob(name, fingerprint, output_dir, path, worker, time.time())
         worker.finished_generation.connect(self._on_finished_generation)
         worker.finished.connect(self._on_worker_done)
+        worker.zone_progress.connect(self._on_zone_progress)
         self._job = job
         worker.start()
         main_window.statusBar().showMessage(
@@ -23850,6 +23872,24 @@ class _BackgroundGenerator(QObject):
 
     def running_name(self) -> str:
         return self._job.name if self._job is not None else ""
+
+    def running_progress(self) -> Any:
+        """The running codeplug's last ZoneProgress, or None."""
+        return self._job.progress if self._job is not None else None
+
+    def _on_zone_progress(self, text: str) -> None:
+        import dataclasses
+
+        from generation_progress import ZoneProgress
+
+        if self._job is not None:
+            event = ZoneProgress(**json.loads(text))
+            previous = self._job.progress
+            # PDF events carry no zone counts: keep those of the last zone event beside them.
+            if event.phase == "pdf" and previous is not None:
+                event = dataclasses.replace(previous, phase="pdf", done=event.done, total=event.total,
+                                            status=event.status)
+            self._job.progress = event
 
     def adopt(self, name: str, fingerprint: str | None) -> BackgroundGenerationWorker | None:
         """Owner variant C: a manual generation of exactly the codeplug running here, same
