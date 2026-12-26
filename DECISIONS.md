@@ -10771,3 +10771,30 @@ entry that says so instead (see #11).
      path; the GUI and the CLI, or two GUIs, hit the same. A reader holds a cache file for
      milliseconds, so a short retry with backoff (10 ms doubling to 200 ms) is enough; a
      file still locked after `REPLACE_RETRY_S` raises as before.
+
+674. **RadioFoundry updates from cpgen, from our own unofficial builds; never a first install
+     (owner, 2026-12-26: "#612 -> flasht keine initialinstallation. wenn radiofoundry schon
+     drauf ist, können wir das tun", "immer mit --no-reporting flashen").** Narrows #612.
+     Planned, not built (TODO "RadioFoundry firmware update from cpgen"). Reasons:
+     (1) RadioFoundry has no release yet, and its web installer builds every image on
+     request at its build service (`POST /v1/builds`, `docs/dev/web-flasher.md`), which is
+     internal and has no download; using it without the project's consent would be guessing
+     an unpublished interface. (2) The repository builds everything except the AMBE codec
+     (submodules in `third_party/`, `arm-none-eabi-gcc`, `csky-elf-gcc`), and an update
+     needs no codec: `rfoundry` keeps the one in the radio, and where it has to move
+     (MD-380, MD-9600) reads it back over the debug link first. (3) MIT allows building and
+     shipping images without asking (`FORKING.md`), on condition that the notices travel
+     with them; the name is not licensed, so our builds say "unofficial build of
+     RadioFoundry `main`". (4) The flashing stays RadioFoundry's own code: `rfoundry`
+     from `rfoundry-tool.zip` of the same commit as the image (the manifest check refuses a
+     board or codec profile the tool doesn't know), run unchanged in its own process,
+     because its CLI asks with `input()`; calling its internals would copy `cmd_flash`'s
+     order of steps. So neither a uv git dependency (only the package, without the serial
+     tools) nor a submodule in cpgen (58 MB, a second pinning mechanism next to `uv.lock`).
+     (5) Images come on demand from the release of a separate build repository, never
+     inside cpgen's packages: weekly builds would always be newer than a cpgen release, a
+     user needs one image of about 25, and cpgen's own "latest" release stays clean.
+     (6) Only the presets are built; the radio reports `preset=` over the debug link, and a
+     custom build goes to the web installer instead of losing features. (7) A first
+     install needs the stock file, codec, bootloader key, backup and codeplug conversion,
+     which the web installer does and cpgen would have to keep in step.

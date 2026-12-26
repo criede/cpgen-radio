@@ -671,6 +671,64 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   changed sectors would be sent. Reuse the VR-N76's Bluetooth/BLE transport, no second
   one. Revisit when a default build has it on a radio the owner has.
 
+## RadioFoundry firmware update from cpgen - plan
+
+Owner-requested plan (2026-12-26), nothing built yet. Decisions and reasons: DECISIONS #674.
+Sources read: the [RadioFoundry](https://radiofoundry.org) repository at 7c8b0d6 (`docs/user/02-installing.md`,
+`docs/dev/web-flasher.md`, `docs/dev/release.md`, `docs/spec/debuglink.md`,
+`tools/rfoundry/README.md`, `rfoundry/cli.py`, `stub/USER-GUIDE.md`, `FORKING.md`,
+`boards/*/board.toml`).
+
+Scope: updates only, from [RadioFoundry](https://radiofoundry.org) to [RadioFoundry](https://radiofoundry.org). A first install (stock file, codec,
+bootloader key, backup, codeplug conversion) stays with the web installer. Every flash runs
+with `--no-reporting`.
+
+How each radio updates (`[flash] family` in `board.toml`, `rfoundry flash` dispatch):
+
+| Radio | Route | Tool | Update from cpgen |
+| --- | --- | --- | --- |
+| DM-1701, MD-380 (UHF/VHF), MD-UV380/RT3S, MD-9600 | `usb-dfu` | `rfoundry flash` | yes: the radio enters its bootloader itself, no keys; Windows needs WinUSB (Zadig) once |
+| DM-32UV, DM-1801 Pro | `serial-loader` | `rfoundry flash --port` (stub route) | yes, marked untested: "neither route of rfoundry has flashed a radio yet" |
+| AT-D578UV, AT-D578UV (AT32) | `anytone-update` | `rfoundry flash --board` | yes, with the key steps (power cable off, MENU+EXIT held, power on) |
+| GD-88, DB25-D PRO | `serial-iap` | `rfoundry` refuses; web installer or `stub/stubtool.py` | no, until rfoundry supports it |
+| DM-36 | `serial-loader` | rfoundry's serial route knows only DM-32UV and DM-1801 Pro | no |
+| RT10 | `boot-rom` | none found | no |
+| GD-77 family, AT-D878UV, AT-D890UV, AT-D168UV, MD-2017 | branches only | - | when merged and a build includes them |
+
+- [ ] Build repository `criede/cpgen-radiofoundry-builds`, not cpgen's own releases. Its
+  workflow (weekly and manual, `main` only) takes the newest [RadioFoundry](https://radiofoundry.org) `main` commit
+  whose CI is green, builds every radio of the table above that cpgen can update with
+  `make BOARD=<board>` (presets `full` and the release variants; no `custom`), writes the
+  manifests with `tools/release.py` (it refuses an image that holds the codec), builds
+  `rfoundry-tool.zip` from the same commit (`site/rfoundrysite/toolzip.py`: rfoundry,
+  `serial_loader.py`, `hrc7000_codec.py`, `stubtool.py`), and publishes a release
+  `rf-<date>-<commit>` with the images, manifests, the tool zip, `SHA256SUMS` and the
+  license texts (`LICENSE`, `AUTHORS`, `CONTRIBUTORS`, `LICENSES/`, `platform/<p>/THIRD_PARTY`,
+  BSD-3-Clause-Attribution of the SCT3258 boot block). Labelled everywhere "unofficial
+  build of [RadioFoundry](https://radiofoundry.org) `main`, not a [RadioFoundry](https://radiofoundry.org) release".
+- [ ] Read before building: the toolchains of `gd32f30x`/`at32f43x` (`platform.toml`);
+  whether an update takes the start language from the image or the settings; the release
+  variant names; how to query [RadioFoundry](https://radiofoundry.org)'s CI status.
+- [ ] cpgen firmware dialog: read board, `preset=`, build options and commit over the debug
+  link; compare with the newest build ("n changes"); download the matching image and tool
+  zip on demand into the cache and check SHA-256; refuse with a pointer to the web
+  installer on `preset=custom` or a missing variant; `rfoundry flash IMAGE --dry-run
+  --no-reporting` and show the plan; after confirmation `--yes --no-reporting` in a
+  `_LowPriorityThread`, output to the log, wall-clock progress; read the version back. Close
+  cpgen's own port first. Key steps for AT-D578UV, Zadig steps on Windows, "run the same
+  command again" after an interrupted write (the bootloader is never erased).
+- [ ] Packages: pyusb, libusb-package, pyserial, certifi in `pyproject.toml`/`uv.lock`; a
+  hidden entry `cpgen-rfoundry` runs the checked tool zip in its own process (the CLI uses
+  `input()` and `print`). No firmware image in any package. Linux .deb/.rpm install
+  [RadioFoundry](https://radiofoundry.org)'s udev rule for 0483:DF11; `dialout` and Zadig are shown as steps.
+- [ ] Docs: FEATURES, README/README.de device table, ARCHITECTURE, THIRD_PARTY_NOTICES,
+  CHANGELOG. Optional courtesy: a short issue at [RadioFoundry](https://radiofoundry.org) about the unofficial builds
+  (text drafted by Claude, sent by the owner).
+- [ ] Tests: offline `rfoundry flash ... --simulate rfoundry-codec`; then the RT3S (USB-DFU),
+  only with the owner's go each time.
+- [ ] Once [RadioFoundry](https://radiofoundry.org) publishes official releases: switch to them (`rfoundry flash
+  --release`) and retire the build repository.
+
 ## Owner requests 2026-12-25 (radio features)
 
 - [x] [RadioFoundry](https://radiofoundry.org) DMR roaming per zone: a cpgen roaming zone switches roaming on for that
