@@ -32,8 +32,8 @@ No radio holds the whole world. What I can have in it depends on the radio:
 | --- | --- | --- | --- |
 | Large | AnyTone | 2 m and 70 cm; FM, DMR | All repeaters of several countries; those around the places where I stay, with automatic DMR roaming; those along my travel routes |
 | Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (per variant); FM, DMR | Those around the places where I stay, with automatic DMR roaming; those along my travel routes |
-| Medium | GD77 (OpenGD77) | 2 m and 70 cm; FM, DMR | Those around the places where I stay (the radio cannot roam); those along my travel routes |
-| Medium | DM-32UV, MD-UV380 and others (RadioFoundry firmware) | 2 m and 70 cm; FM, DMR | Those around the places where I stay; those along my travel routes |
+| Medium | GD77 ([OpenGD77](https://www.opengd77.com)) | 2 m and 70 cm; FM, DMR | Those around the places where I stay (the radio cannot roam); those along my travel routes |
+| Medium | DM-32UV, MD-UV380 and others ([RadioFoundry](https://radiofoundry.org) firmware) | 2 m and 70 cm; FM, DMR | Those around the places where I stay; those along my travel routes |
 | Small | VGC VR-N76 | 2 m and 70 cm; FM only | Those around one or a few places where I stay |
 
 I do not want to type channels. The codeplug should build itself and stay current as

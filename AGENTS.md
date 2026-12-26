@@ -7,7 +7,7 @@ the current roadmap, and [CHANGELOG_AI.md](CHANGELOG_AI.md) for a log of AI-assi
 
 ## What this project is
 
-cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, OpenGD77 CSV sets -
+cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, [OpenGD77](https://www.opengd77.com) CSV sets -
 each also gets an alternate CPSProgrammer-format CSV rendering alongside its native files;
 Hytera has no native format at all, so it gets CPSProgrammer's own CSVs as its only output)
 from live repeater data (RepeaterBook, BrandMeister, repeatermap.de, radioid.net) plus a
@@ -31,7 +31,7 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   format of its own - it just calls `cpsprogrammer.build_files()` directly, unprefixed, as
   its only output (no verified real Hytera CPS export ever covered Zone/RadioID/ScanList
   data - see `hytera.py`'s own module docstring). `vgc.py` (VGC VR-N76, FM-only) works the
-  same way. `radiofoundry.py` (open RadioFoundry firmware) builds OpenGD77's tables and
+  same way. `radiofoundry.py` (open [RadioFoundry](https://radiofoundry.org) firmware) builds OpenGD77's tables and
   writes only their qdmr YAML (`qdmr.build_document()`) for the RadioFoundry Codeplug Editor.
   `radiofoundry_image.py` encodes that YAML into the open-firmware codeplug image,
   `radiofoundry_cps.py` reads/writes it over the radio's serial CPS port (GUI "Actions" tab) -

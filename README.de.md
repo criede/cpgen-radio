@@ -36,8 +36,8 @@ Die ganze Welt passt in kein Funkgerät. Was ich darin haben kann, hängt vom Ge
 | --- | --- | --- | --- |
 | Groß | AnyTone | 2 m und 70 cm; FM, DMR | Alle Relais mehrerer Länder; die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
 | Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante); FM, DMR | Die rund um meine Aufenthaltsorte, mit automatischem DMR-Roaming; die entlang meiner Fahrrouten |
-| Mittel | GD77 (OpenGD77) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte (das Gerät kann kein Roaming); die entlang meiner Fahrrouten |
-| Mittel | DM-32UV, MD-UV380 und andere (RadioFoundry-Firmware) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte; die entlang meiner Fahrrouten |
+| Mittel | GD77 ([OpenGD77](https://www.opengd77.com)) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte (das Gerät kann kein Roaming); die entlang meiner Fahrrouten |
+| Mittel | DM-32UV, MD-UV380 und andere ([RadioFoundry](https://radiofoundry.org)-Firmware) | 2 m und 70 cm; FM, DMR | Die rund um meine Aufenthaltsorte; die entlang meiner Fahrrouten |
 | Klein | VGC VR-N76 | 2 m und 70 cm; nur FM | Die rund um einen oder wenige Aufenthaltsorte |
 
 Kanäle abtippen will ich nicht. Der Codeplug soll von selbst entstehen und aktuell bleiben,

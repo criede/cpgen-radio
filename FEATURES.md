@@ -11,7 +11,7 @@ subdirectory beside their CSV files, including in ZIP output. Open the YAML in
 listed in the accompanying notes. Export is automatic; no extra configuration is needed.
 
 - AnyTone AT-D868UV, all cpgen AT-D878UV/Plus/II variants and AT-D578UV/Plus/III variants.
-- All cpgen OpenGD77 models, running OpenGD77 firmware (not vendor firmware).
+- All cpgen [OpenGD77](https://www.opengd77.com) models, running OpenGD77 firmware (not vendor firmware).
 - No qdmr output for AT-D890UV, Hytera or VGC.
 - RadioFoundry radios get the same YAML as their only output - see below.
 
