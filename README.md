@@ -291,7 +291,7 @@ ports included (marked).
 | Transmit ranges of the radio | – | – | – | – | yes, from the board source (e.g. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX outside becomes RX only |
 | Business radio conformity (EU DoC) | no (EU: amateur use only, TX 144-146/430-440 MHz) | no (open firmware) | yes (professional radio; assumed, owner decision) | unknown (no DoC found) | no (open firmware) |
 | Firmware update check | – | yes: version read (STM32 radios), download of firmware and donor file for the CPS loader | – | – | yes (radios with a release build): version read, web flasher's Update |
-| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
+| Output | AnyTone CPS CSV + LST, CPSProgrammer CSV, qdmr (not 890) | OpenGD77 CPS CSV, CPSProgrammer CSV, qdmr; transfer by USB (RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R) | CPSProgrammer CSV, CPS automation (Windows) | CPSProgrammer CSV, Bluetooth transfer | qdmr YAML for the RadioFoundry Codeplug Editor, transfer by USB or programming cable |
 
 ### Satellites: the radio needs the time and its position
 

@@ -10564,3 +10564,22 @@ entry that says so instead (see #11).
      GD-77, whose codeplug was set to MD-UV380RT/RT3S, got "prepare sector 0x0 refused".
      "Gerät prüfen" warns too. A failed sector write now sends C 5, so the radio leaves
      the "cpgen Writing" screen instead of staying there until switched off.
+
+655. The OpenGD77 MK22 radios (GD-77, GD-77S, DM-1801, RD-5R) get the cable transfer
+     (owner: "hier fehlt jetzt der knopf zum direkt installieren"). The image is the same
+     as on the STM32 radios; only the wire paths differ (RadioFoundry
+     open-firmware-cps.md 7.1): EEPROM image addresses go to the real EEPROM (`R` 2, `W`
+     4), flash image addresses go to flash without the 128 KB offset (flash codeplug at
+     0x7B000), and writes use `W` instead of `X`. `CpsLink(mk22=True)` maps them, from
+     `OpenGD77Model.cps_mk22`. Every MK22 write is 32 bytes, as qdmr writes them: the
+     original firmware's request buffer size is not documented. Checked against a
+     simulated radio only so far.
+
+656. Every OpenGD77 cable action first checks the exact radio type
+     (`OpenGD77Model.cps_radio_types`, `radiofoundry_cps.check_radio_type()`; owner: "vor
+     dem installieren des codeplugs prüfen, ob der richtige gerätetyp per USB verbunden
+     ist"). Only the types open-firmware-cps.md 4 names are pinned: RD-5R 3, MD-9600 5,
+     MD-UV380 6, DM-1701 8 and 10, MD-2017 9. The GD-77, GD-77S and DM-1801 accept the
+     unnamed MK22 types 0, 1, 2 and 4, rather than a guessed mapping that could refuse a
+     right radio. RadioFoundry models have no types (most boards report 6); the family
+     check of #654 covers them.

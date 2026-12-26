@@ -48,7 +48,7 @@ import binascii
 import json
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import TypeVar
 from dataclasses import dataclass
 from datetime import datetime
@@ -79,6 +79,10 @@ RADIO_TYPES = {0: _MK22, 1: _MK22, 2: _MK22, 3: "RD-5R", 4: _MK22, 5: "MD-9600",
                7: "MD-380", 8: "DM-1701", 9: "MD-2017", 10: "DM-1701", 11: "HR_C7000"}
 # open-firmware-cps.md 4 and 7.1: types 0-4 are the MK22 family (real EEPROM, `R` 2 / `W` 4).
 MK22_RADIO_TYPES = frozenset(range(5))
+# The MK22 EEPROM image (open-firmware-cps.md 3, area 2: 0x0000-0xFFFF), and the block every
+# MK22 write takes: qdmr writes the MK22 in 32-byte blocks (2); its request buffer is unknown.
+MK22_EEPROM_END = 0x10000
+MK22_WRITE_BLOCK = 32
 
 
 # The debug link (RadioFoundry docs/spec/debuglink.md 2-3, tools/rfoundry_debug.py).
@@ -141,13 +145,15 @@ class StorageNotOurs(RadioFoundryCpsError):
 
 
 class WrongRadio(RadioFoundryCpsError):
-    """The radio on the port is an MK22 one (GD-77, DM-1801, RD-5R): its codeplug sits in a
-    real EEPROM, read and written with other commands (open-firmware-cps.md 7.1), so every
-    STM32 sector write is refused. Owner: a codeplug set to MD-UV380RT/RT3S sent to a GD-77
-    stopped at "prepare sector 0x0 refused" and left "cpgen Writing" on its screen."""
+    """The radio on the port is of the other open-firmware family than the codeplug's model
+    (MK22: GD-77, DM-1801, RD-5R; STM32: MD-UV380 and the rest): addresses and write
+    commands differ (open-firmware-cps.md 7.1). Owner: a codeplug set to MD-UV380RT/RT3S
+    sent to a GD-77 stopped at "prepare sector 0x0 refused" and left "cpgen Writing" on its
+    screen."""
 
     def __init__(self, info: RadioInfo):
-        super().__init__(f"the radio is a {info.label} (radio type {info.radio_type}), not an STM32 open-firmware radio")
+        super().__init__(f"the radio is a {info.label} (radio type {info.radio_type}), "
+                         "of the other open-firmware family than the codeplug's model")
         self.info = info
 
 
@@ -237,12 +243,18 @@ class PortFinder:
 class CpsLink:
     """One open serial port to the radio's CPS shim."""
 
-    def __init__(self, device: str, offset: int):
+    def __init__(self, device: str, offset: int, mk22: bool = False):
+        """`mk22`: a GD-77, DM-1801 or RD-5R (radio types 0-4). Same image, other wire paths
+        (open-firmware-cps.md 7.1): the EEPROM image is a real I2C EEPROM, read with `R` 2
+        and written with `W` 4; the flash image sits at its own address without the STM32
+        family's 128 KB offset and is written with `W` 1-3 (`X` is STM32 only)."""
         import serial
 
         if offset % rfimage.SECTOR:
             raise RadioFoundryCpsError(f"offset {offset:#x} is not sector aligned")
         self.offset = offset
+        self.mk22 = mk22
+        self._write_command = 0x57 if mk22 else 0x58
         try:
             self._port = serial.Serial(device, BAUD, timeout=0.05)
         except serial.SerialException as exc:
@@ -314,30 +326,42 @@ class CpsLink:
         if self._receive(1) != b"R":
             raise RadioFoundryCpsError(f"read {address:#x}: refused or no reply")
         length = int.from_bytes(self._receive(2), "big")
-        if area == 1 and length != count:
+        if area in (1, 2) and length != count:
             raise RadioFoundryCpsError(f"read {address:#x}: {length} of {count} bytes")
         data = self._receive(length)
         if len(data) != length:
             raise RadioFoundryCpsError(f"read {address:#x}: short reply")
         return data
 
+    def _wire(self, address: int) -> tuple[int, int]:
+        """(read area, wire address) of an image address (open-firmware-cps.md 7.1)."""
+        if not self.mk22:
+            return 1, address + self.offset
+        if address < MK22_EEPROM_END:
+            return 2, address
+        if address >= rfimage.FLASH:
+            return 1, address - rfimage.FLASH
+        raise RadioFoundryCpsError(f"image address {address:#x} has no place on an MK22 radio")
+
     def read_range(self, address: int, end: int, step: Callable[[int], None] | None = None) -> bytes:
-        """Image bytes [address, end) of area 1, in blocks every firmware answers: READ_BLOCK,
-        and 32 bytes inside the VFO window (a larger read there returns the live VFOs).
+        """Image bytes [address, end), in blocks every firmware answers: READ_BLOCK, and 32
+        bytes inside the VFO window (a larger read there returns the live VFOs).
         Owner's RT3S (OpenGD77): a whole-sector read-back of 3968 bytes came back cut at 2045."""
         data = bytearray()
         while address < end:
             count = _block(address, end)
-            data += self.read(1, address + self.offset, count)
+            data += self.read(*self._wire(address), count)
             address += count
             if step is not None:
                 step(count)
         return bytes(data)
 
-    def require_stm32(self) -> RadioInfo:
-        """info(), refused for an MK22 radio (WrongRadio) before anything is read or written."""
+    def check_family(self) -> RadioInfo:
+        """info(), refused (WrongRadio) before anything is read or written when the radio's
+        family is not the one this link was opened for: the other family's addresses and
+        write commands would be wrong."""
         info = self.info()
-        if info.radio_type in MK22_RADIO_TYPES:
+        if (info.radio_type in MK22_RADIO_TYPES) != self.mk22:
             raise WrongRadio(info)
         return info
 
@@ -352,7 +376,7 @@ class CpsLink:
         return RadioInfo(int.from_bytes(data[4:8], "little"), text(data[8:24]), text(data[24:40]))
 
     def _ack(self, sub: int, what: str) -> None:
-        if self._receive(2, TIMEOUT_S * 3) != bytes([0x58, sub]):  # a commit erases and programs a sector
+        if self._receive(2, TIMEOUT_S * 3) != bytes([self._write_command, sub]):  # a commit erases and programs a sector
             raise RadioFoundryCpsError(f"{what}: refused or no reply")
 
     def write_sector(self, image: bytes | bytearray, sector: int, start: int, end: int) -> None:
@@ -371,23 +395,33 @@ class CpsLink:
         raise error
 
     def _write_sector_once(self, image: bytes | bytearray, sector: int, start: int, end: int) -> None:
-        wire = sector + self.offset // rfimage.SECTOR
-        prepare = bytes([0x58, 1]) + wire.to_bytes(3, "big")
+        area, wire_start = self._wire(sector * rfimage.SECTOR)
+        if area == 2:  # MK22 EEPROM: `W` 4 writes it directly, no sector to prepare
+            address = start
+            while address < end:
+                count = min(MK22_WRITE_BLOCK, end - address)
+                self._send(bytes([self._write_command, 4]) + address.to_bytes(4, "big") + count.to_bytes(2, "big")
+                           + bytes(image[address:address + count]))
+                self._ack(4, f"EEPROM {address:#x}")
+                address += count
+            return
+        wire = wire_start // rfimage.SECTOR
+        prepare = bytes([self._write_command, 1]) + wire.to_bytes(3, "big")
         self._send(prepare)
         reply = self._receive(2)
         if reply[:1] == b"-":  # a sector a spoiled attempt left pending: that refusal dropped it
             self._send(prepare)
             reply = self._receive(2)
-        if reply != bytes([0x58, 1]):
+        if reply != bytes([self._write_command, 1]):
             raise RadioFoundryCpsError(f"prepare sector {wire:#x}: refused or no reply")
         address = start
         while address < end:
-            count = min(WRITE_BLOCK, end - address)
-            self._send(bytes([0x58, 2]) + (address + self.offset).to_bytes(4, "big") + count.to_bytes(2, "big")
-                       + bytes(image[address:address + count]))
+            count = min(MK22_WRITE_BLOCK if self.mk22 else WRITE_BLOCK, end - address)
+            self._send(bytes([self._write_command, 2]) + self._wire(address)[1].to_bytes(4, "big")
+                       + count.to_bytes(2, "big") + bytes(image[address:address + count]))
             self._ack(2, f"data {address:#x}")
             address += count
-        self._send(bytes([0x58, 3]))
+        self._send(bytes([self._write_command, 3]))
         self._ack(3, f"commit sector {sector:#x}")
 
 
@@ -892,8 +926,14 @@ def backup_filename(radiofoundry: bool = True) -> str:
     return f"{firmware}-{datetime.now():%Y%m%d-%H%M%S}{BACKUP_SUFFIX}"
 
 
-def radio_info(device: str, offset: int) -> RadioInfo:
-    with CpsLink(device, offset) as link:
+def check_radio_type(info: RadioInfo, radio_types: Collection[int]) -> None:
+    """WrongRadio unless the radio reports one of the model's `radio_types` (empty: any)."""
+    if radio_types and info.radio_type not in radio_types:
+        raise WrongRadio(info)
+
+
+def radio_info(device: str, offset: int, mk22: bool = False) -> RadioInfo:
+    with CpsLink(device, offset, mk22) as link:
         return link.info()
 
 
@@ -906,12 +946,12 @@ class BackupResult:
 
 
 def backup_radio(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
-                 radiofoundry: bool = False) -> BackupResult:
+                 radiofoundry: bool = False, mk22: bool = False) -> BackupResult:
     """A RadioFoundry backup holds the codeplug settings area too (rfimage.SETTINGS_AREA),
     and the radio settings next to it (settings_path()), read first over the debug link."""
     settings_error = _save_radio_settings(device, path, progress) if radiofoundry else None
-    with CpsLink(device, offset) as link:
-        link.require_stm32()
+    with CpsLink(device, offset, mk22) as link:
+        link.check_family()
         image = _read_regions(link, progress, cancelled, rfimage.regions(radiofoundry))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bytes(image))
@@ -971,7 +1011,7 @@ def _after_write(device: str, zone_count: int, plan: dict | None,
 
 def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_frequency_hz: int,
              progress: Progress, cancelled: Cancelled, plan: dict | None = None,
-             radiofoundry: bool = False) -> TransferResult:
+             radiofoundry: bool = False, mk22: bool = False) -> TransferResult:
     """Back up, encode, write. RadioFoundry (`radiofoundry`): the codeplug settings area is
     read and backed up too; `plan` (radiofoundry.transfer_plan()) adds the C4FM tags and
     roaming sites to the image, and after the write the debug link sets the zones' roaming
@@ -983,8 +1023,8 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
     if radiofoundry:
         require_own_storage(device, progress)
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
-    with CpsLink(device, offset) as link:
-        link.require_stm32()
+    with CpsLink(device, offset, mk22) as link:
+        link.check_family()
         base = _read_regions(link, progress, cancelled, areas)
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup.write_bytes(bytes(base))
@@ -1012,7 +1052,7 @@ class RestoreResult:
 
 
 def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
-            radiofoundry: bool = False) -> RestoreResult:
+            radiofoundry: bool = False, mk22: bool = False) -> RestoreResult:
     """The settings area goes back only from a backup that holds one (its magic, or the
     saved settings say it was read: a blank area is then the radio's real state, and keys a
     transfer added since, such as C4FM tags, must go). An older backup, made without it, has
@@ -1037,8 +1077,8 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
     areas = rfimage.regions(radiofoundry and (has_area or read_blank))
     if radiofoundry:
         require_own_storage(device, progress)
-    with CpsLink(device, offset) as link:
-        link.require_stm32()
+    with CpsLink(device, offset, mk22) as link:
+        link.check_family()
         base = _read_regions(link, progress, cancelled, areas)
         sectors = _write(link, saved, base, progress, areas)
     if settings is None or (settings.get("zones") is None and not settings.get("aprs")):
@@ -1342,37 +1382,37 @@ def _set_opengd77_clock(link: CpsLink) -> None:
 OPENGD77_RESET_GRACE_S = 2.0
 
 
-def _set_opengd77_clock_after_reboot(device: str, offset: int, progress: Progress) -> str | None:
+def _set_opengd77_clock_after_reboot(device: str, offset: int, progress: Progress, mk22: bool = False) -> str | None:
     """Sets the clock again once the radio is back: the GD-77 family keeps time only while
     it runs (OpenGD77 user guide, Time clock), so a clock set before the save-and-reboot
     may be gone. None when it was set, else why not."""
     time.sleep(OPENGD77_RESET_GRACE_S)
     try:
-        with _after_reboot(device, progress, lambda: CpsLink(device, offset), CpsLink.info) as link:
+        with _after_reboot(device, progress, lambda: CpsLink(device, offset, mk22), CpsLink.info) as link:
             _set_opengd77_clock(link)
     except RadioFoundryCpsError as exc:
         return str(exc)
     return None
 
 
-def wait_for_opengd77(device: str, offset: int, progress: Progress) -> None:
+def wait_for_opengd77(device: str, offset: int, progress: Progress, mk22: bool = False) -> None:
     """Returns once an OpenGD77 radio answers again after a write's save-and-reboot - the
     satellites installed right after a codeplug transfer need it (the RadioFoundry debug
     link waits by itself, _open_debug_link())."""
     time.sleep(OPENGD77_RESET_GRACE_S)
-    _after_reboot(device, progress, lambda: CpsLink(device, offset), CpsLink.info).close()
+    _after_reboot(device, progress, lambda: CpsLink(device, offset, mk22), CpsLink.info).close()
 
 
 def install_opengd77_satellites(device: str, offset: int, choices: list, tles: dict, backup_dir: Path,
-                                progress: Progress, cancelled: Cancelled) -> SatelliteResult:
+                                progress: Progress, cancelled: Cancelled, mk22: bool = False) -> SatelliteResult:
     """Writes the satellites into an OpenGD77 radio's custom data area and sets its clock;
     the area as read goes to an opengd77-...satellites.bin in `backup_dir` first
     (restore_opengd77_satellites() writes it back)."""
     if not choices:
         raise RadioFoundryCpsError("no satellite selected")
     start, end = OPENGD77_CUSTOM_DATA
-    with CpsLink(device, offset) as link:
-        link.require_stm32()
+    with CpsLink(device, offset, mk22) as link:
+        link.check_family()
         base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
         backup = backup_dir / f"opengd77-{datetime.now():%Y%m%d-%H%M%S}.satellites.bin"
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -1386,20 +1426,20 @@ def install_opengd77_satellites(device: str, offset: int, choices: list, tles: d
         image[start:end] = opengd77_custom_data(base[start:end], choices, tles)
         written = _write(link, image, base, progress, (OPENGD77_CUSTOM_DATA,))
     if written:
-        clock_error = _set_opengd77_clock_after_reboot(device, offset, progress)
+        clock_error = _set_opengd77_clock_after_reboot(device, offset, progress, mk22)
     return SatelliteResult([c.catalog_id for c in choices[:OPENGD77_SATELLITES]], backup,
                            clock_error is None, clock_error)
 
 
 def restore_opengd77_satellites(device: str, offset: int, path: Path, progress: Progress,
-                                cancelled: Cancelled) -> int:
+                                cancelled: Cancelled, mk22: bool = False) -> int:
     """Writes a saved custom data area back; returns the sectors written."""
     saved = path.read_bytes()
     start, end = OPENGD77_CUSTOM_DATA
     if len(saved) != end - start:
         raise RadioFoundryCpsError(f"{path.name} is no OpenGD77 custom data area")
-    with CpsLink(device, offset) as link:
-        link.require_stm32()
+    with CpsLink(device, offset, mk22) as link:
+        link.check_family()
         base = _read_regions(link, progress, cancelled, (OPENGD77_CUSTOM_DATA,))
         image = bytearray(base)
         image[start:end] = saved

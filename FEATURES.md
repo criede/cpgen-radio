@@ -74,8 +74,11 @@ away and came back.
 - It speaks the open-firmware CPS protocol of OpenGD77, which RadioFoundry implements too
   (the one RadioFoundry's `cps_client.py` uses, 115200 baud on a cable). The same transfer
   therefore works for OpenGD77 on the STM32 radios: MD-UV380/RT3S (also GPS), MD-9600/RT90,
-  DM-1701/RT-84 and MD-2017/RT-82, from their `qdmr/codeplug.yaml`. The GD-77, DM-1801 and
-  RD-5R keep their codeplug in a real EEPROM at other addresses and have no transfer yet. The radio is read first and that image is saved as a `.bin`
+  DM-1701/RT-84 and MD-2017/RT-82, from their `qdmr/codeplug.yaml`. The GD-77, GD-77S,
+  DM-1801 and RD-5R (MK22) hold the same codeplug in a real EEPROM plus their flash:
+  cpgen writes the EEPROM part with the protocol's EEPROM write and the flash part without
+  the STM32 radios' 128 KB offset (RadioFoundry `open-firmware-cps.md` 7.1). That path is
+  checked against a simulated radio only, not yet on a real GD-77. The radio is read first and that image is saved as a `.bin`
   backup in `funkgeraet-sicherungen` next to the codeplug folders; the RadioFoundry editor
   opens such a file too.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
@@ -92,10 +95,12 @@ away and came back.
   then RadioFoundry erases the area and uses it. It acts only when the area really holds
   another firmware's data. RadioFoundry's own `tools/rfoundry_debug.py storage claim` does
   the same.
-- The GD-77, DM-1801 and RD-5R have no cable transfer yet. cpgen reads the radio type first
-  and refuses one of them before it reads or writes anything - for example when the
-  codeplug was set to MD-UV380RT/RT3S but a GD-77 is connected. Load their CSV files with
-  the OpenGD77 CPS.
+- Before it reads or writes, cpgen asks the radio its type and refuses a radio the
+  codeplug's model doesn't fit - for example a codeplug set to MD-UV380RT/RT3S with a
+  GD-77 connected, or an MD-9600 one with an RT3S. OpenGD77 models check the exact type
+  (RD-5R 3, MD-9600 5, MD-UV380 6, DM-1701 8 or 10, MD-2017 9); the GD-77, GD-77S and
+  DM-1801 accept every other MK22 type, as the spec doesn't name them apart. RadioFoundry
+  models check the family only.
 - APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
   The first time it sees a codeplug APRS record, it keeps its own region (default North
@@ -190,8 +195,7 @@ radios that have a release build. cpgen flashes no firmware itself. It only chec
 over to the project's own tool:
 
 - "Read firmware version" reads what the radio runs over its CPS port; nothing on the radio
-  changes. The MK22 radios (GD-77, DM-1801, RD-5R) are not read: cpgen has no cable link to
-  them. The newest version and the download still work.
+  changes. The newest version and the download work without the radio too.
 - RadioFoundry: the radio's commit is compared with the project's `main` branch on GitHub
   ("n changes since the radio's version"). "🌐 Open the web flasher (Update)" opens
   <https://radiofoundry.org/flash/index.html#update> (Chrome or Edge). The flasher builds the

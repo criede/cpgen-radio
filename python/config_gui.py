@@ -21242,6 +21242,8 @@ class OpenFirmwareCableWidget(QWidget):
 
         self._model = model
         self._firmware = manufacturer
+        # GD-77, DM-1801, RD-5R: the MK22 wire mapping (radiofoundry_cps.CpsLink).
+        self._mk22 = bool(getattr(model, "cps_mk22", False))
         self._config_path = config_path
         self._codeplug_name = codeplug_name or codeplug_dir.name
         self._satellite_ids = satellite_ids
@@ -21407,18 +21409,39 @@ class OpenFirmwareCableWidget(QWidget):
             return
         import radiofoundry_cps
 
-        offset = self._model.cps_offset
+        offset, mk22 = self._model.cps_offset, self._mk22
 
         def done(info) -> None:
             self._remember_port()
             self._append_log(tr("Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.").format(
                 firmware=self._firmware,
                 git=info.git or "?", build=info.build or "?", kind=info.label))
-            if info.radio_type in radiofoundry_cps.MK22_RADIO_TYPES:
+            types = getattr(self._model, "cps_radio_types", ())
+            if (info.radio_type in radiofoundry_cps.MK22_RADIO_TYPES) != mk22 or (
+                    types and info.radio_type not in types):
                 self._append_log(_wrong_radio_text(info.label, self._model.name))
             self.info_read.emit(info)
 
-        self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset), done, tr("Verbinde…"))
+        self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset, mk22), done,
+                  tr("Verbinde…"))
+
+    def _type_checked(self, port: str, job):
+        """`job`, after the radio on `port` reported one of the model's radio types
+        (radiofoundry_cps.check_radio_type(); owner: "vor dem installieren des codeplugs
+        prüfen, ob der richtige gerätetyp per USB verbunden ist"). A model without types
+        (RadioFoundry) keeps only the family check every cable link makes."""
+        import radiofoundry_cps
+
+        offset, mk22 = self._model.cps_offset, self._mk22
+        types = tuple(getattr(self._model, "cps_radio_types", ()))
+        if not types:
+            return job
+
+        def checked(progress, cancelled):
+            radiofoundry_cps.check_radio_type(radiofoundry_cps.radio_info(port, offset, mk22), types)
+            return job(progress, cancelled)
+
+        return checked
 
     def _open_firmware_update(self) -> None:
         # The port is free: every job here closes it when it ends, and the button is off while one runs.
@@ -21435,13 +21458,13 @@ class OpenFirmwareCableWidget(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "BIN (*.bin)")
         if not path:
             return
-        offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
+        offset, rf, mk22 = self._model.cps_offset, self._firmware == "RadioFoundry", self._mk22
         def done(result) -> None:
             self._append_log(tr("Gesichert: {path}").format(path=result.path))
             self._log_settings_backup(result.path, result.settings_error, rf)
 
-        self._run(lambda progress, cancelled: radiofoundry_cps.backup_radio(port, offset, Path(path), progress,
-                                                                            cancelled, rf),
+        self._run(self._type_checked(port, lambda progress, cancelled: radiofoundry_cps.backup_radio(
+                      port, offset, Path(path), progress, cancelled, rf, mk22)),
                   done, tr("Sichere…"))
 
     def _log_settings_backup(self, backup: Path, error: str | None, radiofoundry_firmware: bool) -> None:
@@ -21498,7 +21521,7 @@ class OpenFirmwareCableWidget(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self._remember_port()
-        offset, backup_dir = self._model.cps_offset, self._backup_dir
+        offset, backup_dir, mk22 = self._model.cps_offset, self._backup_dir, self._mk22
         aprs_hz = radiofoundry_cps.aprs_frequency_hz(document)
 
         rf = self._firmware == "RadioFoundry"
@@ -21506,12 +21529,12 @@ class OpenFirmwareCableWidget(QWidget):
 
         def job(progress, cancelled):
             result = radiofoundry_cps.transfer(
-                port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan, radiofoundry=rf)
+                port, offset, document, backup_dir, aprs_hz, progress, cancelled, plan, radiofoundry=rf, mk22=mk22)
             if satellite_job is None or cancelled():
                 return result, None, None
             try:
                 if not rf and result.sectors:
-                    radiofoundry_cps.wait_for_opengd77(port, offset, progress)
+                    radiofoundry_cps.wait_for_opengd77(port, offset, progress, mk22)
                 return result, satellite_job(progress, cancelled), None
             except Exception as exc:  # noqa: BLE001 - the codeplug is in; the satellites are reported apart
                 return result, None, exc
@@ -21544,7 +21567,7 @@ class OpenFirmwareCableWidget(QWidget):
                 # Asked once this worker is gone: _run() starts no second one meanwhile.
                 self._after_worker = lambda: self._offer_aprs_frequency(port, radio_hz, aprs_hz)
 
-        self._run(job, done, tr("Übertrage…"))
+        self._run(self._type_checked(port, job), done, tr("Übertrage…"))
 
     def _codeplug_entry(self) -> dict:
         """The saved codeplug entry, {} when it cannot be read."""
@@ -21610,7 +21633,7 @@ class OpenFirmwareCableWidget(QWidget):
             self._report_done(tr("FERTIG - Satelliten sind im Funkgerät und geprüft."),
                               self._satellite_lines(outcome, ids, position))
 
-        self._run(job, done, tr("Lade Bahndaten und schreibe Satelliten…"))
+        self._run(self._type_checked(port, job), done, tr("Lade Bahndaten und schreibe Satelliten…"))
 
     def _satellite_job(self, port: str, ids: list[int], position):
         """The worker job installing `ids`: loads fresh TLEs, writes them; returns (result,
@@ -21620,7 +21643,7 @@ class OpenFirmwareCableWidget(QWidget):
         import radiofoundry_cps
         import satellites
 
-        model, rf, backup_dir = self._model, self._firmware == "RadioFoundry", self._backup_dir
+        model, rf, backup_dir, mk22 = self._model, self._firmware == "RadioFoundry", self._backup_dir, self._mk22
         cache_dir = _satellite_cache_dir(self._config_path)
 
         def job(progress, cancelled):
@@ -21643,7 +21666,7 @@ class OpenFirmwareCableWidget(QWidget):
                     ).format(message=exc)) from exc
             else:
                 result = radiofoundry_cps.install_opengd77_satellites(port, model.cps_offset, choices, catalog.tles,
-                                                                      backup_dir, progress, cancelled)
+                                                                      backup_dir, progress, cancelled, mk22)
             return result, choices, catalog
 
         return job
@@ -21727,9 +21750,9 @@ class OpenFirmwareCableWidget(QWidget):
             "Den Codeplug des Funkgeräts mit der Sicherung {name} überschreiben?").format(name=Path(path).name))
         if answer != QMessageBox.StandardButton.Yes:
             return
-        offset, rf = self._model.cps_offset, self._firmware == "RadioFoundry"
-        self._run(lambda progress, cancelled: radiofoundry_cps.restore(port, offset, Path(path), progress, cancelled,
-                                                                       rf),
+        offset, rf, mk22 = self._model.cps_offset, self._firmware == "RadioFoundry", self._mk22
+        self._run(self._type_checked(port, lambda progress, cancelled: radiofoundry_cps.restore(
+                      port, offset, Path(path), progress, cancelled, rf, mk22)),
                   self._restore_done, tr("Spiele zurück…"))
 
     def _claim_storage(self) -> None:
@@ -22339,14 +22362,12 @@ def _format_position(latitude: float, longitude: float) -> str:
 
 
 def _wrong_radio_text(radio: str, model: str) -> str:
-    """An MK22 radio (GD-77, DM-1801, RD-5R) on the port of a codeplug for an STM32 model
-    (radiofoundry_cps.WrongRadio): owner's GD-77 got its MD-UV380RT/RT3S codeplug."""
-    return tr("Am Anschluss hängt ein {radio}, der Codeplug ist für {model}. Das ist ein anderes Funkgerät: "
-              "GD-77, DM-1801 und RD-5R halten den Codeplug in einem eigenen EEPROM, das cpgen noch nicht "
-              "beschreiben kann, darum wurde nichts geschrieben. Abhilfe: in den Codeplug-Einstellungen das "
-              "richtige Modell wählen (z. B. „GD77“), neu erzeugen und die CSV-Dateien mit dem OpenGD77 CPS "
-              "laden - oder das Funkgerät anschließen, für das der Codeplug gedacht ist.").format(
-                  radio=radio, model=model)
+    """A radio of the other open-firmware family on the port (radiofoundry_cps.WrongRadio):
+    owner's GD-77 got its MD-UV380RT/RT3S codeplug."""
+    return tr("Am Anschluss hängt ein anderes Funkgerät (Gerätetyp {radio}), der Codeplug ist für {model}. "
+              "Darum wurde nichts gelesen oder geschrieben. Abhilfe: in den Codeplug-Einstellungen das Modell "
+              "des angeschlossenen Funkgeräts wählen (z. B. „GD77“) und neu erzeugen - oder das Funkgerät "
+              "anschließen, für das der Codeplug gedacht ist.").format(radio=radio, model=model)
 
 
 def _storage_not_ours_text(region: str) -> str:
@@ -22842,7 +22863,7 @@ class FirmwareUpdateDialog(QDialog):
     over to the project's own tool - RadioFoundry's web flasher in update mode (cpgen holds no
     port then), OpenGD77's CPS firmware loader with the firmware zip and the donor file
     downloaded from their original sources. cpgen flashes nothing itself.
-    Without a CPS transfer for the model (MK22 radios: cps_offset None) the radio is not read;
+    Without a CPS transfer for the model (cps_offset None) the radio is not read;
     the newest release and the download still work."""
 
     # The firmware update mode per OpenGD77 radio, from the OpenGD77 user guide ("Transferring
