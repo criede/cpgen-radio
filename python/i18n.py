@@ -3349,6 +3349,15 @@ _CATALOG_EN: dict[str, str] = {
     "noch nicht berechnet": "not calculated yet",
     "keine Zonen": "no zones",
     "(gekürzt)": "(cut)",
+    "Nicht in der Roamingliste, aber in der Zone ({count}):": "Not in the roaming list, but in the zone ({count}):",
+    "Roamingliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
+    "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone.":
+        "Roaming list '{name}' had {total} channels (limit {limit}) - removed the {count} channels with "
+        "the smallest coverage share; they stay in the zone.",
+    "Roamingliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} am weitesten "
+    "entfernte Kanäle herausgenommen; sie bleiben in der Zone.":
+        "Roaming list '{name}' had {total} channels (limit {limit}) - removed the {count} farthest "
+        "channels; they stay in the zone.",
     "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
     "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone.":
         "Scan list '{name}' had {total} channels (limit {limit}) - removed the {count} channels with "

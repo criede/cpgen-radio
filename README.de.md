@@ -695,8 +695,10 @@ Kanäle.
   Roamingzone** - also der Relais, zwischen denen das Gerät wechseln darf: AnyTone 64, Hytera
   31 (eine normale Zone fasst 250 bzw. 256). Bei AnyTone teilen sich alle Roamingzonen
   zusammen außerdem höchstens 250 Roamingkanäle. Die Roamingzone einer Route wird ebenfalls
-  entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt
-  sortieren“ die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle
+  entlang der Route geteilt; ein Kreis, eine OV- oder Distrikt-Zone behält die Relais, die
+  „Volle Zonen kürzen nach“ bevorzugt, wie die Zone selbst. Mit „Entfernung“ braucht ein
+  Kreis „Kanäle nach Abstand zu diesem Punkt sortieren“, sonst bricht die Erzeugung ab. Die
+  Zone selbst behält alle
   Kanäle, nur weniger davon roamen. Betriebsfunkkanäle kommen nie in eine Roamingliste,
   so wie sie nie in eine Scanliste kommen.
 

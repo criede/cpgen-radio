@@ -453,6 +453,8 @@ def map_zone_details(codeplug) -> dict[str, Any]:
             entry["dropped"] = list(zone.dropped_channels)
         if zone.scan_dropped_channels:
             entry["scan_dropped"] = list(zone.scan_dropped_channels)
+        if zone.roaming_dropped_channels:
+            entry["roaming_dropped"] = list(zone.roaming_dropped_channels)
         note = (getattr(codeplug, "coverage_notes", None) or {}).get(zone.content_key or "")
         if note and not getattr(zone, "calls_part", False):
             entry["coverage_note"] = note

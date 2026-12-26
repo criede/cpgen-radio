@@ -656,9 +656,10 @@ and the zone's tooltip under "Zones in the codeplug" names the dropped channels.
 - **Roaming zones** have their own, smaller limit on the **number of channels per roaming
   zone** - the repeaters the radio may roam between: AnyTone 64, Hytera 31 (a normal zone
   holds 250 and 256). On AnyTone all roaming zones together also share at most 250 roaming
-  channels. A route's roaming zone is split along the route as well; for a circle, "Sort
-  channels by distance to this point" keeps the nearest ones, otherwise generation stops.
-  The zone itself keeps all its channels; only fewer of them roam. Business radio channels
+  channels. A route's roaming zone is split along the route as well; a circle, OV or
+  Distrikt zone keeps the repeaters "Cut full zones by" prefers, like the zone itself. With
+  "Distance", a circle needs "Sort channels by distance to this point"; without it,
+  generation stops. The zone itself keeps all its channels; only fewer of them roam. Business radio channels
   never go into a roaming list, just as they never go into a scan list.
 
   **Roaming channel names on AnyTone** are frequency and color code, not a callsign:

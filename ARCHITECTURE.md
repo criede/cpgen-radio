@@ -420,7 +420,8 @@ later cut pass with fewer repeaters computes none again. For a DOK or Distrikt z
 shipped list with counts, the shares are summed from those counts instead (#605). A cut
 records the channels it took out (`GeneratedZone.dropped_channels` /
 `scan_dropped_channels`); `map_zone_details()` passes them to the zone list's tooltip.
-Scan lists over the member limit are cut by the same rule.
+Scan and roaming lists over the member limit are cut by the same rule (`_cut_member_list()`,
+after the zone's own cut; `roaming_dropped_channels` for the tooltip).
 `codeplug._cut_to_fit()` keeps the best repeaters (share, then mean, then distance) while
 they fit; a repeater's channels go together, calling and OV round-table channels always
 stay. Without Radio Horizon, or under `cached_only()` with nothing cached, the ranking is

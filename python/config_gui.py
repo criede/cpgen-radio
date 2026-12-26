@@ -25968,7 +25968,7 @@ def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
 
 def _dropped_channels_text(zone: dict[str, Any], limit: int = 40) -> str:
     """Tooltip lines naming the channels a cut to the device limit took out of a zone or its
-    scan list (cpgen.map_zone_details() "dropped"/"scan_dropped") - owner: "Transparent
+    scan or roaming list (cpgen.map_zone_details() "dropped"/"scan_dropped"/"roaming_dropped") - owner: "Transparent
     machen, welche Kanäle weggefallen sind, z.B. bei Mouse-Over"."""
     def names(values: list[str]) -> str:
         shown = ", ".join(values[:limit])
@@ -25981,6 +25981,9 @@ def _dropped_channels_text(zone: dict[str, Any], limit: int = 40) -> str:
     if zone.get("scan_dropped"):
         text += "\n\n" + tr("Nicht in der Scanliste, aber in der Zone ({count}):").format(
             count=len(zone["scan_dropped"])) + "\n" + names(zone["scan_dropped"])
+    if zone.get("roaming_dropped"):
+        text += "\n\n" + tr("Nicht in der Roamingliste, aber in der Zone ({count}):").format(
+            count=len(zone["roaming_dropped"])) + "\n" + names(zone["roaming_dropped"])
     return text
 
 

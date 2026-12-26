@@ -32,7 +32,7 @@ own ScanList.csv via cpsprogrammer.scan_zones()), for Hytera and AnyTone only (t
 manufacturers with a scan-list concept), individually opt-in per zone via "scan_zone_names"
 (see Codeplug.generate_zones()' own docstring) - never automatic. A selection oversized past
 the device's own max_scan_list_channels is cut to fit (analog/FM channels only, by the
-same coverage-share-then-distance rule as a full zone - _cut_scan_list()), never simply
+same coverage-share-then-distance rule as a full zone - _cut_member_list()), never simply
 skipped; country/prefix and hotspot zones can never become scan
 lists at all. Scan lists can freely overlap (a channel can be a member of more than one) -
 AnyTone's Channel.CSV still needs exactly one "Scan List" value per channel row though, so
@@ -691,11 +691,12 @@ class GeneratedZone:
     # distance order (_zone_channel_sort_key()), which generate_zones()' final per-zone
     # name sort must keep - it overrode it before.
     keep_channel_order: bool = False
-    # Channel names a cut to the device limit took out of this zone / out of its scan list
-    # (they stay in the zone) - shown on mouse-over (owner: "Transparent machen, welche
+    # Channel names a cut to the device limit took out of this zone / out of its scan or
+    # roaming list (they stay in the zone) - shown on mouse-over (owner: "Transparent machen, welche
     # Kanäle weggefallen sind, z.B. bei Mouse-Over").
     dropped_channels: list[str] = field(default_factory=list)
     scan_dropped_channels: list[str] = field(default_factory=list)
+    roaming_dropped_channels: list[str] = field(default_factory=list)
 
     def scan_members(self) -> list[GeneratedChannel]:
         """The channels this zone's scan list holds: `scan_channels` once set, else its FM
@@ -907,46 +908,50 @@ def _dropped_names(before: Sequence[GeneratedChannel], after: Sequence[Generated
     return [channel.name for channel in before if id(channel) not in kept]
 
 
-def _cut_scan_list(
+# (by coverage share, by distance) of _cut_member_list().
+_SCAN_CUT_TEXTS = (
+    "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
+    "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone.",
+    "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} am weitesten "
+    "entfernte Kanäle herausgenommen; sie bleiben in der Zone.",
+)
+_ROAMING_CUT_TEXTS = (
+    "Roamingliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
+    "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone.",
+    "Roamingliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} am weitesten "
+    "entfernte Kanäle herausgenommen; sie bleiben in der Zone.",
+)
+
+
+def _cut_member_list(
     name: str, members: list[GeneratedChannel], limit: int | None,
     request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
-    anchors: Sequence[tuple[float, float]],
+    anchors: Sequence[tuple[float, float]], texts: tuple[str, str],
 ) -> tuple[list[GeneratedChannel], GeoZoneAdjustment | None]:
-    """Cuts a scan list over the device's member limit by the same rule as a full zone
-    (owner: "Scanlisten, wenn zu gross, nach gleichen kriterien wie Kanäle in einer Zone
-    kürzen"): coverage share, then distance. The channels stay in the zone itself."""
+    """Cuts a scan or roaming list over the device's member limit by the same rule as a full
+    zone (owner: "Scanlisten, wenn zu gross, nach gleichen kriterien wie Kanäle in einer Zone
+    kürzen", then "Roaming auf dieselbe Regel umstellen"): coverage share, then distance. The
+    channels stay in the zone itself."""
     if not limit or len(members) <= limit:
         return members, None
     kept, dropped, method = _cut_to_fit(members, limit, (), request, cut_by, ranking, anchors)
     if len(kept) > limit:
         kept = kept[:limit]  # position-less members alone exceed it
-    template = (
-        "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} Kanäle mit dem "
-        "geringsten Flächenanteil herausgenommen; sie bleiben in der Zone."
-        if method == CUT_BY_COVERAGE else
-        "Scanliste '{name}' hatte {total} Kanäle (Limit {limit}) - {count} am weitesten "
-        "entfernte Kanäle herausgenommen; sie bleiben in der Zone."
-    )
     return kept, GeoZoneAdjustment(
         name=name, new_radius_km=None,
-        message=i18n.message(template, name=name, total=len(members), limit=limit,
-                             count=len(members) - len(kept)),
+        message=i18n.message(texts[0] if method == CUT_BY_COVERAGE else texts[1], name=name,
+                             total=len(members), limit=limit, count=len(members) - len(kept)),
     )
 
 
-def _area_roaming_channels(channels: Sequence[GeneratedChannel], model) -> list[GeneratedChannel] | None:
-    """A DOK/Distrikt zone's roaming members (GeneratedZone.roaming_channels): its BrandMeister
-    DMR channels, cut to the device's members per roaming list. Always cut, unlike a geo zone
-    without sort_by_distance (GeoZoneCapacityError): selecting the OV/Distrikt for roaming is
-    the opt-in - after a live PD785 UHF run refused a 32-member Distrikt against a 31 limit.
-    None when nothing needs cutting: membership then follows from the zone's own channels."""
-    limit = (getattr(model, "max_roaming_channels_per_zone", None)
-             or getattr(model, "max_channels_per_roaming_zone", None))
-    candidates = [c for c in channels if _channel_supports_frequency_roaming(c, model)]
-    if limit is None or len(candidates) <= limit:
-        return None
-    axis_projection = _project_distance_along_spread_axis([c.repeater for c in candidates])
-    return sorted(candidates, key=lambda c: axis_projection[id(c.repeater)])[:limit]
+def _roaming_candidates(channels: Sequence[GeneratedChannel], model) -> list[GeneratedChannel]:
+    return [c for c in channels if _channel_supports_frequency_roaming(c, model)]
+
+
+def _roaming_list_limit(model) -> int | None:
+    """Members per roaming list: AnyTone's attribute name first, else Hytera's."""
+    return (getattr(model, "max_roaming_channels_per_zone", None)
+            or getattr(model, "max_channels_per_roaming_zone", None))
 
 
 def _cut_full_area_zones(
@@ -957,9 +962,11 @@ def _cut_full_area_zones(
     """Cuts every full DOK/Distrikt zone to the device's per-zone limit (owner: "OV-/
     Distrikt-Zonen kürzen statt abbrechen"), by coverage share over the zone's cells or by
     distance from its Ortsverband site; adds the dropped repeaters to `dropped_repeater_ids`
-    (they lose their channel only if no other zone keeps it). The roaming and scan subsets
-    keep only what stayed. A scan list still over the device's member limit is then cut by
-    the same rule (_cut_scan_list())."""
+    (they lose their channel only if no other zone keeps it). The scan subset
+    keeps only what stayed; the roaming members are chosen from what stayed (before, the zone
+    cut left gaps in them, DECISIONS #689). A scan or roaming list over the device's member
+    limit is then cut by the same rule (_cut_member_list()) - always, unlike a geo zone's
+    (GeoZoneCapacityError): selecting the OV/Distrikt for roaming is the opt-in."""
     adjustments: list[GeoZoneAdjustment] = []
     for zone in zones:
         cells = cells_by_id.get(id(zone)) or []
@@ -969,14 +976,24 @@ def _cut_full_area_zones(
             return ZoneCutRequest(kind, zone.name, repeaters, parts=(cells,))
 
         adjustments.extend(_cut_full_area_zone(
-            zone, model, protected_ids, request, cut_by, ranking, [anchor] if anchor else [],
-            dropped_repeater_ids,
+            zone, model.max_channels_per_zone, protected_ids, request, cut_by, ranking,
+            [anchor] if anchor else [], dropped_repeater_ids,
         ))
+        if zone.roaming_zone:
+            members = _roaming_candidates(zone.channels, model)
+            kept, roaming_adjustment = _cut_member_list(
+                zone.name, members, _roaming_list_limit(model), request, cut_by, ranking,
+                [anchor] if anchor else [], _ROAMING_CUT_TEXTS,
+            )
+            if roaming_adjustment is not None:  # else membership follows from zone.channels
+                zone.roaming_channels = kept
+                zone.roaming_dropped_channels = _dropped_names(members, kept)
+                adjustments.append(roaming_adjustment)
         if zone.scan_list:
             members = zone.scan_members()
-            zone.scan_channels, scan_adjustment = _cut_scan_list(
+            zone.scan_channels, scan_adjustment = _cut_member_list(
                 zone.name, members, getattr(model, "max_scan_list_channels", None),
-                request, cut_by, ranking, [anchor] if anchor else [],
+                request, cut_by, ranking, [anchor] if anchor else [], _SCAN_CUT_TEXTS,
             )
             zone.scan_dropped_channels = _dropped_names(members, zone.scan_channels)
             if scan_adjustment is not None:
@@ -985,11 +1002,10 @@ def _cut_full_area_zones(
 
 
 def _cut_full_area_zone(
-    zone: GeneratedZone, model, protected_ids: Collection[int],
+    zone: GeneratedZone, limit: int | None, protected_ids: Collection[int],
     request: Callable[[tuple[Repeater, ...]], ZoneCutRequest], cut_by: str, ranking: ZoneRanking | None,
     anchors: Sequence[tuple[float, float]], dropped_repeater_ids: set[int],
 ) -> list[GeoZoneAdjustment]:
-    limit = model.max_channels_per_zone
     total = len(zone.channels)
     if not limit or total <= limit:
         return []
@@ -999,10 +1015,6 @@ def _cut_full_area_zone(
     kept_ids = {id(channel) for channel in kept}
     zone.dropped_channels = [channel.name for channel in zone.channels if id(channel) not in kept_ids]
     zone.channels = kept
-    if zone.roaming_zone:
-        # Chosen again from what stayed: the choice made before the cut lost its dropped
-        # members and nobody moved up (17 of 31 places used with 72 candidates, DECISIONS #689).
-        zone.roaming_channels = _area_roaming_channels(kept, model)
     if zone.scan_channels is not None:
         zone.scan_channels = [c for c in zone.scan_channels if id(c) in kept_ids]
     dropped_repeater_ids.update(dropped)
@@ -4228,6 +4240,7 @@ def _build_geo_zones(
     # Per piece (sub_spec.name): channels a cut took out of the zone / its scan list.
     dropped_by_piece: dict[str, list[str]] = {}
     scan_dropped_by_piece: dict[str, list[str]] = {}
+    roaming_dropped_by_piece: dict[str, list[str]] = {}
     for entry in geo_zone_entries:
         spec = _parse_geo_zone(entry, roaming_zone_name_set, gps_roaming_zone_name_set, scan_zone_name_set)
         if not spec.enabled:
@@ -4378,16 +4391,20 @@ def _build_geo_zones(
                     continue
 
                 if sub_spec.roaming_zone:
-                    max_roaming_per_zone = (
-                        getattr(model, "max_roaming_channels_per_zone", None)
-                        or getattr(model, "max_channels_per_roaming_zone", None)
-                    )
+                    max_roaming_per_zone = _roaming_list_limit(model)
                     if max_roaming_per_zone is not None:
-                        roaming_eligible = [
-                            c for c in zone_channels if _channel_supports_frequency_roaming(c, model)
-                        ]
+                        roaming_eligible = _roaming_candidates(zone_channels, model)
                         if len(roaming_eligible) > max_roaming_per_zone:
-                            if sub_spec.sort_by_distance:
+                            if cut_full_zones_by == CUT_BY_COVERAGE:
+                                roaming_channels_override, roaming_adjustment = _cut_member_list(
+                                    sub_spec.name, roaming_eligible, max_roaming_per_zone,
+                                    lambda repeaters, piece=sub_spec: ZoneCutRequest(
+                                        "geo", piece.name, repeaters, spec=piece),
+                                    cut_full_zones_by, zone_ranking, sub_spec.points, _ROAMING_CUT_TEXTS,
+                                )
+                                if roaming_adjustment is not None:
+                                    adjustments.append(roaming_adjustment)
+                            elif sub_spec.sort_by_distance:
                                 # zone_channels is already distance-sorted (sort_by_distance
                                 # applies to the WHOLE zone via _zone_channel_sort_key - see
                                 # its own docstring), so filtering preserves that order.
@@ -4400,6 +4417,8 @@ def _build_geo_zones(
                                     "by distance to this point\" (then the farthest roaming channels "
                                     "are cut automatically) or reduce the radius/selection manually."
                                 )
+                            roaming_dropped_by_piece[sub_spec.name] = _dropped_names(
+                                roaming_eligible, roaming_channels_override)
 
                 if sub_spec.scan_zone:
                     max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
@@ -4415,10 +4434,10 @@ def _build_geo_zones(
                         c for c in zone_channels + call_channels if c.mode == "FM" and not c.listen_only
                     ]
                     scan_candidates = scan_channels_override
-                    scan_channels_override, scan_adjustment = _cut_scan_list(
+                    scan_channels_override, scan_adjustment = _cut_member_list(
                         sub_spec.name, scan_channels_override, max_scan_list_channels,
                         lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
-                        cut_full_zones_by, zone_ranking, sub_spec.points,
+                        cut_full_zones_by, zone_ranking, sub_spec.points, _SCAN_CUT_TEXTS,
                     )
                     scan_dropped_by_piece[sub_spec.name] = _dropped_names(scan_candidates, scan_channels_override)
                     if scan_adjustment is not None:
@@ -4613,6 +4632,7 @@ def _build_geo_zones(
                     scan_channels=zone_scan_channels,
                     dropped_channels=list(dropped_by_piece.get(sub_spec.name, [])),
                     scan_dropped_channels=list(scan_dropped_by_piece.get(sub_spec.name, [])),
+                    roaming_dropped_channels=list(roaming_dropped_by_piece.get(sub_spec.name, [])),
                     roaming_list_name=roaming_list_name,
                     keep_channel_order=sub_spec.sort_by_distance and len(sub_spec.points) == 1,
                 )
@@ -5398,7 +5418,7 @@ def _zones_from_groups(
     roaming Distrikt for capacity never silently drops the flag from some of its pieces). Its
     own BrandMeister DMR membership is truncated to `max_roaming_channels_per_zone`/
     `max_channels_per_roaming_zone` when oversized (`GeneratedZone.roaming_channels` -
-    `_area_roaming_channels()`), unconditionally (no `sort_by_distance`-style opt-in
+    `_cut_full_area_zones()`), unconditionally (no `sort_by_distance`-style opt-in
     flag exists for a DOK/Distrikt zone - the roaming selection itself is already one) unlike
     `_build_geo_zones()`'s own single-point case, which still hard-refuses via
     GeoZoneCapacityError when that flag is off - explicitly requested after a live run
@@ -5537,7 +5557,6 @@ def _zones_from_groups(
                 scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(member_channels + call_channels) if key_scans else None,
-                roaming_channels=_area_roaming_channels(member_channels, model) if key_roams else None,
                 roaming_list_name=roaming_list_name,
             )
             zones.append(zone)
@@ -5566,7 +5585,6 @@ def _zones_from_groups(
                 roaming_zone=key_roams,
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(chunk + call_channels) if key_scans else None,
-                roaming_channels=_area_roaming_channels(chunk, model) if key_roams else None,
                 roaming_list_name=roaming_list_name,
             )
             zones.append(zone)

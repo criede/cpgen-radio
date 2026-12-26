@@ -10964,3 +10964,12 @@ entry that says so instead (see #11).
      places used with 72 candidates, seen in the numbers of #687). `_cut_full_area_zone()` now
      calls `_area_roaming_channels()` on what stayed. Geo zones already did it in this order.
      The rule itself (position along the zone's main axis) is unchanged.
+
+690. **Roaming lists are cut by the zone rule.** Owner: "Roaming auf dieselbe Regel
+     umstellen". A DOK/Distrikt zone's roaming list kept the first members along the zone's
+     main axis, so those at one end; a circle was cut by distance only with
+     `sort_by_distance` and refused otherwise. Both now go through `_cut_member_list()`, which
+     the scan lists already used: coverage share, mean quality, distance, as
+     `cut_full_zones_by` says (#596). Changes the last sentence of #689. With `"distance"` a
+     circle behaves as before, refusal included. An AnyTone route is still split along the
+     route instead. The cut is reported (it was silent) and named in the zone's tooltip.

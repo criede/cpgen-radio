@@ -13,6 +13,10 @@ before the tag is pushed, not after.
 - **Full roaming lists for DOK and Distrikt zones over the zone size.** The roaming members
   were chosen before the zone was cut and lost those the cut removed, so a list could hold 17
   repeaters although 31 fit. They are now chosen from the repeaters that stay.
+- **Roaming lists are cut like zones and scan lists.** A roaming list over the radio's limit
+  keeps the repeaters that cover the most of the zone (or the nearest, as set under "Cut full
+  zones by"). Before, an OV or Distrikt zone kept those at one end of its area, and a circle
+  stopped the generation. The log and the zone's tooltip name what was left out.
 - MCP server: `list_devices` and `get_device` show the supported radios and each codeplug's
   radio with all device limits; `set_device` proposes another radio for a codeplug.
 - MCP server: `zone_repeaters` tells how many repeaters each geo, DOK and Distrikt zone has
