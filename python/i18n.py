@@ -3557,6 +3557,7 @@ _CATALOG_EN: dict[str, str] = {
     "Geo-Zone {zone} aus": "Geo zone {zone} off",
     "{codeplug}: {key} = {value}": "{codeplug}: {key} = {value}",
     "Neuer Codeplug {name}": "New codeplug {name}",
+    "{codeplug}: Gerät {manufacturer} {model}": "{codeplug}: radio {manufacturer} {model}",
     "Codeplug {source} kopiert als {name}": "Codeplug {source} copied as {name}",
     "Codeplug {name} entfernen": "Remove codeplug {name}",
     "Position nicht gesetzt: {message} - am Funkgerät unter Settings > Location > Fixed position eintragen.": "Position not set: {message} - enter it on the radio under Settings > Location > Fixed position.",

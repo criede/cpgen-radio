@@ -98,6 +98,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `config_tools.py` - config operations returning a `ConfigChange` (never writing).
   `codeplug_analysis.py` - limit usages, diagnosis, provenance, generation diff as data.
   `codeplug_advisor.py` - simulations and recommendations via `cpgen.assemble_codeplug()`.
+  `device_models.py` - manufacturers, their model registries, limits and capabilities as data
+  (GUI model selection, MCP device tools); add a manufacturer there, never in a second list.
   `cpgen_mcp.py` - the stdio MCP server over those (guide text: `docs/assistant.md`).
   `ai_integration.py` - registers it in AI tools' own config files (GUI: Tools > KI-Integration).
 

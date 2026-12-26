@@ -756,6 +756,8 @@ load per zone kind from the name markers and DOK/Distrikt bookkeeping), `explain
 (`Codeplug.zone_candidates`) and after splitting and cutting, with their scan and roaming
 eligibility; it is stored as `zone_repeaters` in the view snapshot, where the MCP's
 zone_repeaters reads it (also for a refused codeplug) and simulates only when it is missing.
+`device_models.py` is the one register of manufacturers and models for the GUI's selection and
+the MCP's list_devices/get_device; `config_tools.set_device()` changes a codeplug's radio.
 `config_tools.zone_options()` takes the settable `zones:` keys from
 `Codeplug.generate_zones()`'s own signature (minus the arguments cpgen computes), so a new
 zone option is reachable over MCP without a second list.

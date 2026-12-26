@@ -10947,3 +10947,20 @@ entry that says so instead (see #11).
      Repeaters are counted, not channels: simplex channels (calling, OV round tables) are in
      every zone, and scan or roaming lists get channel copies. The answer says when the
      configuration file changed since, instead of silently simulating again.
+
+688. **One register of radios for the GUI and the MCP, and the MCP may change a codeplug's
+     radio.** Owner: "der ki auch zugriff auf die Geräteauswahl pro Codeplug und die
+     gerätegrenzen geben". The manufacturer list, model registries and capability sets lived
+     in `config_gui.py`, which the MCP server must not import; they moved to
+     `device_models.py` instead of getting a second copy. `device_info()` reads every limit
+     from the model object. `set_device` accepts only known models and removes the settings
+     the new manufacturer's config class does not have (`aprs_via`,
+     `import_optional_settings`, ...), since that class refuses unknown fields and the whole
+     file would no longer load. Business radio stays untouched (#627).
+
+689. **A cut DOK/Distrikt zone chooses its roaming members after the cut.** Owner: "beheben".
+     The members were cut to the roaming list size when the zone was built and the zone was
+     cut to the device size later; members the second cut dropped were not replaced (17 of 31
+     places used with 72 candidates, seen in the numbers of #687). `_cut_full_area_zone()` now
+     calls `_area_roaming_channels()` on what stayed. Geo zones already did it in this order.
+     The rule itself (position along the zone's main axis) is unchanged.

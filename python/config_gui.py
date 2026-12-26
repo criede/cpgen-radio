@@ -137,6 +137,14 @@ else:
 
 import repeaters
 import repeater_sources as repeater_sources_module
+from device_models import (
+    MANUFACTURERS,
+    NO_GPS_ROAMING_MANUFACTURERS,
+    NO_ROAMING_MANUFACTURERS,
+    NO_SCAN_LIST_MANUFACTURERS,
+    device_model as _device_model,
+    manufacturer_models as _manufacturer_models,
+)
 import country_borders
 import map_tiles
 import secret_store
@@ -2049,14 +2057,7 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # EchoLink/IRLP/AllStar or C4FM's WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
-MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]
 MANUAL_CHANNEL_MODES = list(manual_channels.MANUAL_CHANNEL_MODES)
-# No scan-list concept in the generated codeplug (see _refresh_models()).
-_NO_SCAN_LIST_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
-# No DMR roaming zones. RadioFoundry has them: its zone flags are set by cpgen's own transfer
-# (radiofoundry_cps.set_zone_roaming()); it has no GPS roaming.
-_NO_ROAMING_MANUFACTURERS = frozenset({"OpenGD77", "VGC"})
-_NO_GPS_ROAMING_MANUFACTURERS = frozenset({"Hytera", "RadioFoundry"})
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
 # for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
@@ -2296,22 +2297,6 @@ APRS_ALTERNATE_SYMBOLS: dict[str, str] = {
 }
 
 
-# Maps Codeplug.manufacturer to (module, its model registry) - the one place the GUI looks a
-# manufacturer's models up (model combo, capability checks, oversized-zone warnings).
-_MODEL_REGISTRIES = {
-    "Anytone": ("anytone", "ANYTONE_MODELS"), "OpenGD77": ("opengd77", "OPENGD77_MODELS"),
-    "Hytera": ("hytera", "HYTERA_MODELS"), "VGC": ("vgc", "VGC_MODELS"),
-    "RadioFoundry": ("radiofoundry", "RADIOFOUNDRY_MODELS"),
-}
-
-
-def _manufacturer_models(manufacturer: str) -> dict[str, Any]:
-    import importlib
-
-    module_name, attribute = _MODEL_REGISTRIES.get(manufacturer, _MODEL_REGISTRIES["OpenGD77"])
-    return getattr(importlib.import_module(module_name), attribute)
-
-
 def _models_for_manufacturer(manufacturer: str) -> list[str]:
     """Shared by CodeplugWidget._refresh_models() and NewCodeplugWizard's own identity
     page, so the two never drift apart on which model list a manufacturer maps to."""
@@ -2409,17 +2394,6 @@ def _device_property_rows(model: Any) -> list[tuple[str, str]]:
     if status:
         rows.append((tr("Firmware-Stand:"), status))
     return rows
-
-
-def _device_model(manufacturer: str, model_name: str):
-    """The model object for a manufacturer/model-name pair, or None if unknown - so GUI
-    capability checks read the model's own fields instead of branching on manufacturer."""
-    import hytera
-
-    if manufacturer not in _MODEL_REGISTRIES:
-        return None
-    return _manufacturer_models(manufacturer).get(
-        hytera.resolve_model_name(model_name) if manufacturer == "Hytera" else model_name)
 
 
 # --------------------------------------------------------------------------------------
@@ -14064,7 +14038,7 @@ class CodeplugWidget(QScrollArea):
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
         self.zones_override.defer(
-            lambda zones_editor, supported=manufacturer not in _NO_SCAN_LIST_MANUFACTURERS:
+            lambda zones_editor, supported=manufacturer not in NO_SCAN_LIST_MANUFACTURERS:
             zones_editor.set_scan_lists_supported(supported)
         )
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
@@ -14073,13 +14047,13 @@ class CodeplugWidget(QScrollArea):
         # picker that would silently do nothing for this manufacturer.
         # VGC (FM-only) has no roaming either. RadioFoundry keeps DMR roaming per zone in its
         # settings; cpgen's transfer sets it (radiofoundry.py).
-        self._roaming_supported = manufacturer not in _NO_ROAMING_MANUFACTURERS
+        self._roaming_supported = manufacturer not in NO_ROAMING_MANUFACTURERS
         self._update_local_zone_boxes()
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
         self.roaming_zones_editor.set_gps_roaming_supported(
-            self._roaming_supported and manufacturer not in _NO_GPS_ROAMING_MANUFACTURERS)
+            self._roaming_supported and manufacturer not in NO_GPS_ROAMING_MANUFACTURERS)
         self.roaming_zones_editor.set_dmr_roaming_supported(self._roaming_supported)
         # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own opt-in mechanism, shared
         # by Hytera and AnyTone (the only two manufacturers with a scan-list concept) - see
@@ -14128,7 +14102,7 @@ class CodeplugWidget(QScrollArea):
         while self.device_properties_form.rowCount():
             self.device_properties_form.removeRow(0)
         rows = _device_property_rows(device_model)
-        if rows and manufacturer in _MODEL_REGISTRIES:
+        if rows and manufacturer in MANUFACTURERS:
             # Owner: name the radios of the same manufacturer that share every property shown.
             same = sorted(
                 name for name, other in _manufacturer_models(manufacturer).items()

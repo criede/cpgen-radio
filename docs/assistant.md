@@ -39,6 +39,12 @@ one geo, OV or Distrikt zone; `set_geo_zone` / `remove_geo_zone`, `add_dok_zone`
 `add_distrikt_zone` add and remove zones; `set_geo_zone_enabled` switches a geo zone off and
 keeps it.
 
+Devices: `get_device` returns the radio a codeplug is built for with all its limits, bands,
+modes and capabilities, `list_devices` the same for every radio cpgen supports. To move a
+codeplug to another radio use `propose_change(..., "set_device", {"manufacturer", "model"})`;
+name and zones stay, settings only the old manufacturer has are removed (the diff shows them).
+Change the radio only when the user has or wants that radio - never to get around a limit.
+
 Per codeplug: `set_codeplug_field` sets the DMR ID and the APRS SSID, symbol and send-via
 (rf, dmr, both); `add_codeplug` (callsign, device ID, manufacturer, model - like the GUI's
 wizard, it uses the global zones), `copy_codeplug` (new device ID, without business radio)

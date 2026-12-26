@@ -36,6 +36,7 @@ import codeplug as codeplug_module
 import config
 import config_store
 import config_tools
+import device_models
 import i18n
 
 # Same layout as config_gui.DOCS_DIR: the repository root in a checkout, the bundled "docs"
@@ -129,6 +130,23 @@ class CpgenMcp:
             for entry in data.get("codeplugs") or [] if isinstance(entry, dict)
         ]
 
+    def list_devices(self, manufacturer: str = "") -> list[dict[str, Any]]:
+        makers = [name for name in device_models.MANUFACTURERS
+                  if not manufacturer or name.lower() == manufacturer.strip().lower()]
+        if not makers:
+            raise ValueError(f"unknown manufacturer {manufacturer!r}; known: {', '.join(device_models.MANUFACTURERS)}")
+        return [device_models.device_info(name, model)
+                for name in makers for model in device_models.manufacturer_models(name).values()]
+
+    def get_device(self, codeplug: str) -> dict[str, Any]:
+        data, _ = self.read()
+        entry = data["codeplugs"][config_tools.find_codeplug(data, codeplug)]
+        manufacturer, name = entry.get("manufacturer") or "Anytone", str(entry.get("model") or "")
+        model = device_models.device_model(manufacturer, name)
+        if model is None:
+            raise ValueError(f"{codeplug} is set to an unknown radio: {manufacturer} {name!r}; see list_devices")
+        return device_models.device_info(manufacturer, model)
+
     def get_config(self, section: str = "") -> Any:
         data, _ = self.read()
         masked = config_tools.masked(data)
@@ -172,6 +190,7 @@ class CpgenMcp:
         "remove_geo_zone": ("zone_name",),
         "set_geo_zone_enabled": ("zone_name", "on"),
         "set_codeplug_field": ("key", "value"),
+        "set_device": ("manufacturer", "model"),
         "add_codeplug": ("callsign", "device_id", "manufacturer", "model"),
         "copy_codeplug": ("device_id",),
         "remove_codeplug": (),
@@ -385,6 +404,20 @@ def build_server(state: CpgenMcp):
 
     @server.tool()
     @quiet
+    def list_devices(manufacturer: str = "") -> list[dict[str, Any]]:
+        """Every radio cpgen can build for (all, or one manufacturer's): device limits (channels, zones, channels per
+        zone, contacts, scan lists, roaming, ...), bands, modes and capabilities. A limit not listed does not exist."""
+        return state.list_devices(manufacturer)
+
+    @server.tool()
+    @quiet
+    def get_device(codeplug: str) -> dict[str, Any]:
+        """The radio one codeplug is built for, with its device limits, bands, modes and capabilities. How full each
+        limit is: diagnose. Another radio: propose_change set_device."""
+        return state.get_device(codeplug)
+
+    @server.tool()
+    @quiet
     def get_config(section: str = "") -> Any:
         """The configuration (secrets masked), or one top-level section of it (e.g. "zones", "codeplugs")."""
         return state.get_config(section)
@@ -459,6 +492,7 @@ def build_server(state: CpgenMcp):
         scan_list, kind: geo|dok|distrikt, zone, on}, set_geo_zone{zone: a geo_zones entry, replaces the one with its
         name}, remove_geo_zone{zone_name}, set_geo_zone_enabled{zone_name, on}, set_codeplug_field{key: dmr_id|
         nxdn_id|aprs_ssid|aprs_symbol_table|aprs_symbol_code|aprs_via (rf|dmr|both), value; null removes it},
+        set_device{manufacturer, model} (another radio for this codeplug, names as list_devices gives them),
         add_codeplug{callsign, device_id, manufacturer, model} (codeplug ignored), copy_codeplug{device_id} (a copy
         of codeplug, without business radio), remove_codeplug{} (confirm with the user first). License-free
         transmitting (pmr_tx/freenet_tx/lpd_tx true) is refused: only the GUI switches it on. Returns proposal_id,

@@ -23,6 +23,7 @@ import yaml
 
 import codeplug as codeplug_module
 import config
+import device_models
 import i18n
 
 MASK = "***"
@@ -434,6 +435,25 @@ def set_codeplug_field(data, codeplug, key: str, value: Any) -> ConfigChange:
     )
 
 
+def set_device(data, codeplug, manufacturer: str, model: str) -> ConfigChange:
+    """The radio a codeplug is built for. Its name (callsign-device_id) and zones stay; a
+    setting only the old manufacturer has is removed, because the new one's config class
+    would refuse the whole file for it."""
+    manufacturer, model = device_models.find_device(str(manufacturer), str(model))
+    new = copy.deepcopy(data)
+    entry = new["codeplugs"][find_codeplug(new, codeplug)]
+    obsolete = (device_models.config_fields(entry.get("manufacturer") or "Anytone")
+                - device_models.config_fields(manufacturer))
+    for key in obsolete & entry.keys():
+        del entry[key]
+    entry["manufacturer"], entry["model"] = manufacturer, model
+    return ConfigChange(
+        summary=i18n.message("{codeplug}: Gerät {manufacturer} {model}", codeplug=codeplug,
+                             manufacturer=manufacturer, model=model),
+        data=new, target=codeplug, key="model", value=model, tags=["codeplug_field"],
+    )
+
+
 def _new_codeplug_entry(data: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
     name = codeplug_name(entry)
     if any(codeplug_module.same_codeplug_name(name, other) for other in codeplug_names(data)):
@@ -449,7 +469,8 @@ def add_codeplug(data, _codeplug, callsign: str, device_id: str, manufacturer: s
     callsign, device_id = str(callsign).strip().upper(), str(device_id).strip()
     if not callsign or not device_id:
         raise ValueError("add_codeplug needs callsign and device_id")
-    entry = {"callsign": callsign, "device_id": device_id, "manufacturer": str(manufacturer), "model": str(model)}
+    manufacturer, model = device_models.find_device(str(manufacturer), str(model))
+    entry = {"callsign": callsign, "device_id": device_id, "manufacturer": manufacturer, "model": model}
     name = codeplug_name(entry)
     return ConfigChange(summary=i18n.message("Neuer Codeplug {name}", name=name),
                         data=_new_codeplug_entry(data, entry), target=name, tags=["codeplug", "grow"])
