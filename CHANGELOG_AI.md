@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- MCP server: `zone_repeaters` tells how many repeaters each geo, DOK and Distrikt zone has
+  before and after splitting and cutting, and how many of them can be and are in scan and
+  roaming lists. The numbers are stored with every generation, so the answer is immediate.
 - **A codeplug over the radio's limits is built in two passes instead of up to 24.** cpgen
   counts from the first build how many channels and zones each country needs, picks the
   countries that fit and builds once more. Before, it built everything again for every

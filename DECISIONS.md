@@ -10936,3 +10936,14 @@ entry that says so instead (see #11).
      the members of every non-country zone are kept with the coverage check off too, and
      `known_repeaters` keeps a cut country's repeater frequencies from returning as OV simplex
      channels (the GD-88's one channel less). `CAPACITY_PHASE` (#680) is gone with its step.
+
+687. **The MCP reads repeater counts per zone from the last generation.** Owner: "gib dem
+     mcp server zugriff auf die gecachte information: wie viele relais pro geo zone, pro dok,
+     pro distrikt und zwar vor und nach zerlegung/anpassung", and how many can be in scan and
+     roaming lists. A simulation takes minutes with many DOK zones, so every generation stores
+     the counts in `view-snapshot.json` (`zone_repeaters`), a refused one too - that is where
+     they matter most. "Before" is recorded inside `generate_zones()`
+     (`Codeplug.zone_candidates`), because split pieces and shrunk radii no longer show it.
+     Repeaters are counted, not channels: simplex channels (calling, OV round tables) are in
+     every zone, and scan or roaming lists get channel copies. The answer says when the
+     configuration file changed since, instead of silently simulating again.

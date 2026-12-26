@@ -1257,6 +1257,10 @@ class Codeplug:
     # cpgen picks the countries that fit from this instead of building once per country
     # (DECISIONS #686). Populated by generate_zones().
     country_zone_usage: dict[str, tuple[int, int]] = field(default_factory=dict)
+    # {(kind "geo"/"dok"/"distrikt", configured zone name) -> its channels before any split,
+    # radius shrink, cut to the zone size or legality filter}: the "before" of
+    # codeplug_analysis.zone_repeater_counts(). Populated by generate_zones().
+    zone_candidates: dict[tuple[str, str], list[GeneratedChannel]] = field(default_factory=dict)
     # {geo-zone piece name -> whether its own "scan_zone" selection made it a scan list} -
     # keyed by each piece's own pre-sanitization name (a plain geo_zones
     # entry's own "name", or, for a split piece, its own "<name> <N>" - see
@@ -1719,6 +1723,10 @@ class Codeplug:
         effective_scan_dok_zones = scan_dok_zones if manual_scan_zones else None
         effective_scan_distrikt_zones = scan_distrikt_zones if manual_scan_zones else None
 
+        zone_candidates: dict[tuple[str, str], list[GeneratedChannel]] = {
+            **{("dok", dok): [] for dok in dok_zones or []},
+            **{("distrikt", distrikt): [] for distrikt in dok_distrikt_zones or []},
+        }
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels, geo_zone_dropped_repeater_ids = (
             _build_geo_zones_by_content(
                 channels, geo_zones or [], model, call_channels, ov_channel_ids,
@@ -1729,7 +1737,7 @@ class Codeplug:
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
                 scan_zone_names=effective_scan_zone_names, cept_frequencies_data=cept_frequencies_data,
                 cut_full_zones_by=cut_full_zones_by, zone_ranking=zone_ranking,
-                protected_channel_ids=pinned_channel_ids,
+                protected_channel_ids=pinned_channel_ids, candidates=zone_candidates,
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
@@ -1826,6 +1834,9 @@ class Codeplug:
             (dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id,
              "distrikt"),
         ):
+            for zone in area_zones:
+                if zone.content_key and not zone.calls_part:
+                    zone_candidates.setdefault((kind, zone.content_key), []).extend(zone.channels)
             geo_zone_adjustments.extend(_cut_full_area_zones(
                 area_zones, cells_by_id, anchors_by_id, kind, model, protected_ids, cut_full_zones_by,
                 zone_ranking, geo_zone_dropped_repeater_ids,
@@ -2022,6 +2033,7 @@ class Codeplug:
         self.zones = zones
         self.extra_scan_lists = extra_scan_lists
         self.country_zone_usage = country_usage
+        self.zone_candidates = zone_candidates
         self.roaming_channels = roaming_channels
         self.roaming_zones = roaming_zones
         self.roaming_zone_points = roaming_zone_points
@@ -4160,8 +4172,10 @@ def _build_geo_zones(
     cut_full_zones_by: str = CUT_BY_DISTANCE,
     zone_ranking: ZoneRanking | None = None,
     protected_channel_ids: Collection[int] = (),
+    candidates: dict[tuple[str, str], list[GeneratedChannel]] | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
-    """`protected_channel_ids`: channels of pinned manual channels (generate_zones()), never cut."""
+    """`protected_channel_ids`: channels of pinned manual channels (generate_zones()), never cut.
+    `candidates` is filled with each entry's channels as matched (Codeplug.zone_candidates)."""
     if not geo_zone_entries:
         return [], [], {}, {}, set()
     roaming_zone_name_set = frozenset(roaming_zone_names or ())
@@ -4214,6 +4228,11 @@ def _build_geo_zones(
         # specs for the loop below to re-match geometrically (a country isn't expressible
         # as geometry - see _resolve_geo_zone_by_country()'s own docstring).
         zone_extras = (extra_repeaters or {}).get(spec.name, [])
+        if candidates is not None:
+            matched = {id(repeater) for repeater in [*_repeaters_in_geo_zone(unique_repeaters, spec), *zone_extras]}
+            candidates.setdefault(("geo", spec.name), []).extend(
+                channel for channel in channels if id(channel.repeater) in matched
+            )
         if spec.split_by_country and spec.mode == "waypoints":
             country_pieces, adjustment = _resolve_geo_zone_by_country(
                 spec, unique_repeaters, channels, model, call_channels, zone_extras

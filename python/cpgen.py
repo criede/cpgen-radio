@@ -713,6 +713,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             (channel.repeater.callsign, round(channel.repeater.rx_frequency, 6), channel.repeater.country or "")
             for channel in codeplug.channels if channel.repeater.callsign
         }),
+        "zone_repeaters": codeplug_analysis.zone_repeater_counts(codeplug, model),
         # {channel name: [[source label, url], ...]} - the CSV tabs' "Quellen" column.
         "channel_sources": {
             channel.name: [list(link) for link in links]

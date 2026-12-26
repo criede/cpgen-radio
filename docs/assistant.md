@@ -24,6 +24,14 @@ the user agreed), and generate (`generate`).
 
 To look at what is generated: `list_zones` (every zone in radio order with kind, size,
 flags, countries, modes) and `get_zone` (one zone's channels with all their properties).
+For numbers per configured geo, DOK and Distrikt zone use `zone_repeaters`: repeaters `before`
+(as matched, with coverage check and neighbours) and `after` splitting and cutting to the
+device, how many could be in a scan list (`scan_eligible`: FM, transmitting allowed) or a
+roaming list (`roaming_eligible`: BrandMeister DMR) and how many are (`in_scan_lists`,
+`in_roaming_lists`). It reads the last generation, so it answers at once, also for a refused
+codeplug; `config_changed_since: true` means the configuration file changed after it
+(`recompute=True` simulates anew, which can take minutes). A repeater counts once per
+frequency; `distinct` counts it once over all zones, the zone rows overlap.
 To change any zone setting: `zone_options` lists every key of a `zones:` block with its
 default and current value, `propose_change(..., "set_zone_option", {"key", "value"})` sets
 one (null removes it); `set_zone_flag` switches DMR roaming, GPS roaming or the scan list for

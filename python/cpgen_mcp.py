@@ -21,12 +21,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import functools
 import itertools
 import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -192,6 +194,29 @@ class CpgenMcp:
         import codeplug_analysis
 
         return codeplug_analysis.zone_detail(self._built(codeplug).built, zone)
+
+    def zone_repeaters(self, codeplug: str, recompute: bool = False) -> dict[str, Any]:
+        """From the last generation's snapshot (a refused one has it too), else simulated."""
+        import codeplug_analysis
+        import cpgen
+
+        data, sha = self.read()
+        entry = data["codeplugs"][config_tools.find_codeplug(data, codeplug)]
+        folder = codeplug_module.output_folder_name(config_tools.codeplug_name(entry))
+        # The folder name comes from the config, which may be someone else's (DECISIONS #518).
+        if not recompute and cpgen.is_safe_output_name(folder):
+            directory = config.CpgenConfig.from_dict(copy.deepcopy(data)).output_dir / folder
+            snapshot = cpgen._read_previous_snapshot(directory) or {}
+            if counts := snapshot.get("zone_repeaters"):
+                generated = (directory / cpgen.VIEW_SNAPSHOT_FILENAME).stat().st_mtime
+                return {
+                    "source": "last generation",
+                    "generated_at": datetime.fromtimestamp(generated).isoformat(timespec="seconds"),
+                    "config_changed_since": snapshot.get("source_config_sha256") != sha, **counts,
+                }
+        result = self._built(codeplug)
+        return {"source": "simulation", "approximate": result.approximate,
+                **codeplug_analysis.zone_repeater_counts(result.built, result.model)}
 
     def zone_options(self, codeplug: str) -> dict[str, Any]:
         data, _ = self.read()
@@ -407,6 +432,15 @@ def build_server(state: CpgenMcp):
         """One generated zone (name as list_zones gives it) with every channel: callsign, mode, network,
         frequencies, country, city, listen only, color code, sources."""
         return state.get_zone(codeplug, zone)
+
+    @server.tool()
+    @quiet
+    def zone_repeaters(codeplug: str, recompute: bool = False) -> dict[str, Any]:
+        """Repeaters per configured geo, DOK and Distrikt zone, before and after splitting/cutting to the device,
+        and how many of them can be (scan_eligible, roaming_eligible) and are (in_scan_lists, in_roaming_lists)
+        in scan and roaming lists. Read from the last generation (instant); config_changed_since tells whether the
+        config file changed after it. recompute=True, or no stored numbers yet: simulates (can take minutes)."""
+        return state.zone_repeaters(codeplug, recompute)
 
     @server.tool()
     @quiet

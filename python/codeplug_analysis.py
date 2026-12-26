@@ -236,6 +236,71 @@ def zone_detail(codeplug, zone_name: str) -> dict[str, Any]:
     raise KeyError(f"no generated zone named {zone_name!r}")
 
 
+def _repeater_ids(channels) -> set[int]:
+    """The repeaters behind `channels`. Simplex channels (calling and OV round-table
+    frequencies, rx == tx) are in every zone and no repeater. By object, so a repeater's FM
+    and DMR channels and the copies made per scan or roaming list count once."""
+    return {id(c.repeater) for c in channels if c.repeater.rx_frequency != c.repeater.tx_frequency}
+
+
+def zone_repeater_counts(codeplug, model) -> dict[str, Any]:
+    """Repeaters per configured geo, DOK and Distrikt zone: "before" as matched (area, coverage
+    check, DOK neighbours), "after" in the generated zones (split, shrunk, cut to the device),
+    and how many of each a scan or roaming list could hold and does hold. Stored in the view
+    snapshot, so the MCP's zone_repeaters answers without building (DECISIONS #687)."""
+    def eligible(channels) -> dict[str, int]:
+        return {
+            "repeaters": len(_repeater_ids(channels)),
+            "scan_eligible": len(_repeater_ids(
+                c for c in channels if c.mode == "FM" and not c.listen_only and not c.business_radio)),
+            "roaming_eligible": len(_repeater_ids(c for c in channels if is_roaming_channel(c))),
+        }
+
+    def scan_members(zone) -> list:
+        return zone.scan_members() if zone.scan_list else []
+
+    def roaming_members(zone) -> list:
+        return hytera_roaming_members(zone) if zone.roaming_zone else []
+
+    def after(zones) -> dict[str, int]:
+        return {
+            **eligible([channel for zone in zones for channel in zone.channels]),
+            "in_scan_lists": len(_repeater_ids(c for zone in zones for c in scan_members(zone))),
+            "in_roaming_lists": len(_repeater_ids(c for zone in zones for c in roaming_members(zone))),
+        }
+
+    built: dict[tuple[str, str], list] = {}
+    for zone in codeplug.zones:
+        if zone.content_key and not zone.calls_part:
+            built.setdefault((zone_kind(codeplug, zone.name), zone.content_key), []).append(zone)
+    rows = []
+    for (kind, name), before in codeplug.zone_candidates.items():
+        zones = built.get((kind, name), [])
+        rows.append({
+            "kind": kind, "name": name, "before": eligible(before), "after": after(zones),
+            "generated_zones": [{
+                "name": zone.name, "channels": len(zone.channels),
+                "repeaters": len(_repeater_ids(zone.channels)),
+                "scan_list": bool(zone.scan_list), "scan_list_channels": len(scan_members(zone)),
+                "roaming": bool(zone.roaming_zone), "roaming_channels": len(roaming_members(zone)),
+            } for zone in zones],
+        })
+    return {
+        "limits": {
+            "channels_per_zone": model.max_channels_per_zone,
+            "scan_list_channels": getattr(model, "max_scan_list_channels", None),
+            "roaming_channels_per_list": (getattr(model, "max_roaming_channels_per_zone", None)
+                                          or getattr(model, "max_channels_per_roaming_zone", None)),
+        },
+        # Every repeater once, however many zones hold it - the rows count it per zone.
+        "distinct": {
+            "before": eligible([c for channels in codeplug.zone_candidates.values() for c in channels]),
+            "after": after([zone for zones in built.values() for zone in zones]),
+        },
+        "zones": rows,
+    }
+
+
 @dataclass
 class Diagnosis:
     codeplug: str

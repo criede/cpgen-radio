@@ -752,6 +752,10 @@ qdmr files, `_check_device_limits()`, the view snapshot, the generation diff
 device limit, the input of `_check_device_limits()`), `diagnose()` (violations, headroom,
 load per zone kind from the name markers and DOK/Distrikt bookkeeping), `explain_repeater()`,
 `generation_diff()`, and `zone_listing()` / `zone_detail()` (the MCP's list_zones/get_zone).
+`zone_repeater_counts()` counts the repeaters per configured geo/DOK/Distrikt zone before
+(`Codeplug.zone_candidates`) and after splitting and cutting, with their scan and roaming
+eligibility; it is stored as `zone_repeaters` in the view snapshot, where the MCP's
+zone_repeaters reads it (also for a refused codeplug) and simulates only when it is missing.
 `config_tools.zone_options()` takes the settable `zones:` keys from
 `Codeplug.generate_zones()`'s own signature (minus the arguments cpgen computes), so a new
 zone option is reachable over MCP without a second list.
