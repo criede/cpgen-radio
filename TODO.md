@@ -194,6 +194,56 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 - [x] After merge to main: run `.github/workflows/dok-reachability.yml` once by hand as
   the timing job, size the 16-shard matrix from it, review and merge its PR.
 
+## Faster builds: finished results in RAM - plan
+
+Planning only (owner 2026-12-26: "teile des caches im raum zu behalten, um das bauen zu
+beschleunigen", in tiers per memory size). Nothing built yet.
+
+Measured (31 GB PC; two DOK codeplugs, 60 s each, sandboxed copy of the caches, both
+stopped while still selecting zone repeaters, so `generate_zones()` is not covered):
+
+- About 39 % of the time: reading and merging the repeater sources, mostly opening files. One
+  generation run already does this only once per country; every new run does it again.
+- About 56 %: repeaters per zone, although all verdicts are cached. More than half of that is
+  creating one shapely `Point` per repeater and zone part; reading the result files is 4-8 %.
+- `shapely.points()` with an array distance: 100,000 repeaters 0.17 s instead of 0.96 s,
+  same distances.
+- Size as Python objects (extrapolated from samples): all zone results 0.8 GB, BrandMeister
+  0.2 GB, coverage shares 12 MB, shipped DOK list 9 MB; path losses about 31 GB and candidate
+  plans about 40 GB, so those two never fit.
+- `radiohorizon_zones._shared_repeater_caches` keeps every loaded path-loss file until the
+  process ends, without a limit. Written for a short run, but the GUI stays open (seen: 7.9 GB
+  private memory). Probable cause, not proven.
+
+Steps, each measured before the next:
+
+- [ ] 1. Limit `_shared_repeater_caches` (least recently used first out, never an entry with
+  unsaved values); check first what really fills the GUI's memory.
+- [ ] 2. Array geometry instead of one `Point` per repeater in `select_repeaters_for_zone()`;
+  results must stay identical. Needs no memory.
+- [ ] 3. Merged repeaters per country across runs of one process. Key: country, sources and
+  the cache files' times, because `_COUNTRY_REPEATER_MEMO` never looks at file times.
+- [ ] 4. Finished zone-part results shared by neighbouring zones and codeplugs. Key: cell
+  geometry, radio parameters, candidate set, shipped list version. Hold repeater keys, not
+  repeater objects (builds change those).
+- [ ] 5. Coverage shares and rankings, same store.
+- Not planned: elevation tiles, candidate plans, all path losses. The operating system's file
+  cache already helps there.
+
+One store with one byte budget for all of it, least recently used first out. Proposed tiers
+(to be checked by measuring, not device limits):
+
+| Installed RAM | Finished results | Path losses |
+| --- | --- | --- |
+| up to 8 GB | 128 MB | 256 MB |
+| 16 GB | 512 MB | 1 GB |
+| 32 GB | 1 GB | 3 GB |
+| 64 GB and more | 2 GB | 8 GB |
+
+Never more than a quarter of the free memory (`available_memory_bytes()`); below 2 GB free
+the store empties itself. Setting: Automatic / Off. A full or disabled store only costs time,
+never changes a result.
+
 ## Configuration GUI
 
 - [x] Lazily create embedded QtWebEngine maps when first shown so hidden codeplug tabs do
