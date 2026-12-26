@@ -21621,8 +21621,17 @@ class OpenFirmwareCableWidget(QWidget):
                 raise satellites.SatelliteError(tr("Keiner der gewählten Satelliten passt zu Bändern und "
                                                    "Betriebsarten des Funkgeräts oder hat aktuelle Bahndaten."))
             if rf:
-                result = radiofoundry_cps.install_radiofoundry_satellites(port, choices, catalog.tles, backup_dir,
-                                                                          progress, position)
+                try:
+                    result = radiofoundry_cps.install_radiofoundry_satellites(port, choices, catalog.tles,
+                                                                              backup_dir, progress, position)
+                except radiofoundry_cps.SatelliteUnsupported as exc:
+                    # Owner, RT3S: the raw "debug-link command 0x26 refused (status 4)" said nothing.
+                    raise satellites.SatelliteError(tr(
+                        "Die Firmware im Funkgerät hat keinen Satellitenspeicher ({message}). RadioFoundry baut "
+                        "ihn für Geräte mit Display ein; fehlt er, ist die Firmware älter oder ohne ihn gebaut, "
+                        "oder der Speicherchip wurde nicht erkannt. Abhilfe: Firmware aktualisieren "
+                        "(„Firmware aktualisieren…“), dann erneut installieren."
+                    ).format(message=exc)) from exc
             else:
                 result = radiofoundry_cps.install_opengd77_satellites(port, model.cps_offset, choices, catalog.tles,
                                                                       backup_dir, progress, cancelled)

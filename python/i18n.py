@@ -3624,4 +3624,5 @@ _CATALOG_EN: dict[str, str] = {
     "keins (globale Zonen gelten für jeden Codeplug)": "none (global zones apply to every codeplug)",
     "Danach werden die {count} gewählten Satelliten mit frischen Bahndaten (AMSAT) installiert.": "Afterwards the {count} chosen satellites are installed with fresh orbital data (AMSAT).",
     "Satelliten nicht installiert: {message} - mit „Satelliten installieren“ erneut versuchen.": "Satellites not installed: {message} - try again with \"Install satellites\".",
+    "Die Firmware im Funkgerät hat keinen Satellitenspeicher ({message}). RadioFoundry baut ihn für Geräte mit Display ein; fehlt er, ist die Firmware älter oder ohne ihn gebaut, oder der Speicherchip wurde nicht erkannt. Abhilfe: Firmware aktualisieren („Firmware aktualisieren…“), dann erneut installieren.": "The radio's firmware has no satellite store ({message}). RadioFoundry builds it in for radios with a display; without it the firmware is older or built without it, or the memory chip was not recognized. Remedy: update the firmware (\"Update firmware…\"), then install again.",
 }

@@ -10523,3 +10523,10 @@ entry that says so instead (see #11).
      it first (RadioFoundry's debug link waits by itself). A satellite failure never
      undoes or hides the codeplug: it is one line of the transfer report. The button and
      the transfer share `_satellite_job()`/`_satellite_lines()`.
+
+650. A satellite install on a radio whose RadioFoundry firmware has no satellite store
+     (debug-link command 0x26 answered with status 4, "unavailable") shows a German message
+     naming the likely causes - older firmware, a build without the store, or an
+     unrecognized memory chip - and the fix: update the firmware, then install again. The
+     raw status line alone left the user guessing whether the radio could do satellites at
+     all; RadioFoundry builds the store for every radio with a debug link and a display.
