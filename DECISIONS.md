@@ -10848,3 +10848,12 @@ entry that says so instead (see #11).
      writes none. Missing: unit ID 1 and a warning that names the effects (no callsign on
      hotspots, repeaters and reflectors; ignored where only registered IDs are admitted)
      and how to get one (request it at radioid.net, then generate again).
+
+678. **The live lookups after the zone build honour the cancel event.** A manual
+     generation hung on "waiting for the background generation to stop" while the
+     background job showed "Zone 57/57": after the zones, `assemble_codeplug()` ran cluster
+     roaming, the static-talkgroup and heard-contact BrandMeister lookups and the per-ID
+     radioid.net talkgroup names without ever checking `cancel_event`, so an interrupt waited
+     for all of them. `_raise_if_cancelled()` now runs between these steps, the static-TG,
+     heard-contact and `_radioid_talkgroup_names()` loops get the event, and the existing
+     `ZoneCheckCancelled` path ends the run.

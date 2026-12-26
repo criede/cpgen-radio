@@ -1334,11 +1334,15 @@ def _collect_geo_zone_static_talkgroups(
 
 
 def _radioid_talkgroup_names(
-    talkgroup_ids: set[int], catalog: dict[int, str], radioid_client: "radioid.Radioid"
+    talkgroup_ids: set[int], catalog: dict[int, str], radioid_client: "radioid.Radioid",
+    cancel_event: "threading.Event | None" = None,
 ) -> dict[int, str]:
-    """Resolve catalog-less BrandMeister TG numbers that are registered DMR user IDs."""
+    """Resolve catalog-less BrandMeister TG numbers that are registered DMR user IDs; stops
+    when `cancel_event` is set."""
     names: dict[int, str] = {}
     for talkgroup_id in sorted(talkgroup_ids - set(catalog)):
+        if cancel_event is not None and cancel_event.is_set():
+            break
         try:
             record = radioid_client.get_user_by_id(talkgroup_id)
         except radioid.RadioidError:
@@ -2443,6 +2447,11 @@ def _write_pdf_fingerprint(files_dir: Path, fingerprint: str) -> None:
         pass  # only costs a re-render next time
 
 
+def _raise_if_cancelled(cancel_event: threading.Event | None) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise radiohorizon_zones.ZoneCheckCancelled("generation cancelled")
+
+
 def assemble_codeplug(
     ctx: GenerationContext, backend_config, codeplug, label: str, *,
     live_extras: bool = True,
@@ -2532,14 +2541,23 @@ def assemble_codeplug(
     # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
     # has populated codeplug.zones with the final geo-zone membership.
     if live_extras:
+        # Owner: a manual generation hung on "Warte, bis die Hintergrund-Generierung ...
+        # angehalten hat" with the background job at "Zone 57/57" - these per-repeater live
+        # BrandMeister/radioid.net lookups ran without the cancel event, so an interrupted
+        # background run finished them all first. Both loops stop on the event; the run
+        # then ends here instead of writing a codeplug with half the contacts.
         cluster_roaming_zones = _build_cluster_roaming_zones(codeplug, model, brandmeister_client, label)
         codeplug.add_cluster_roaming_zones(cluster_roaming_zones, model)
+        _raise_if_cancelled(cancel_event)
         static_talkgroup_sources, repeater_device_names = _collect_geo_zone_static_talkgroups(
-            codeplug.zones, brandmeister_client, label
+            codeplug.zones, brandmeister_client, label, cancel_event=cancel_event
         )
+        _raise_if_cancelled(cancel_event)
         add_heard_contacts(
-            codeplug, model, static_talkgroup_sources, brandmeister_client, radioid_client, label
+            codeplug, model, static_talkgroup_sources, brandmeister_client, radioid_client, label,
+            cancel_event=cancel_event,
         )
+        _raise_if_cancelled(cancel_event)
     else:
         static_talkgroup_sources, repeater_device_names = {}, {}
     device_max_contacts = getattr(model, "max_contacts", None)
@@ -2547,8 +2565,10 @@ def assemble_codeplug(
     # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
     # a wasted network call and a worse name than the repeater's own real callsign.
     radioid_talkgroup_names = _radioid_talkgroup_names(
-        set(static_talkgroup_sources) - set(repeater_device_names), talkgroup_catalog, radioid_client
+        set(static_talkgroup_sources) - set(repeater_device_names), talkgroup_catalog, radioid_client,
+        cancel_event,
     ) if live_extras else {}
+    _raise_if_cancelled(cancel_event)
     pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
     pinned_talkgroup_names = _talkgroup_names(
         pinned_talkgroups,
