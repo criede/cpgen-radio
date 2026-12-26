@@ -10422,3 +10422,12 @@ entry that says so instead (see #11).
      whole plan, not the current codeplug or zone) and which pass runs. The radio properties
      beside the Codeplug-Einstellungen form are read from the model fields with getattr
      (_device_property_rows()), so a new manufacturer needs no branch.
+
+640. The path-loss index (`radiohorizon-path-loss-index/`) is stamped with the path-loss
+     file's size and mtime, not kept in step by its writers: Rust and Python both write the
+     path-loss files, and making both maintain a second file would be one more place to
+     forget. The file is stat'ed before it is read, so an index can hold more cells than
+     its stamp promises but never fewer; a cell wrongly missing would only be sent to Rust,
+     which checks the cache itself anyway. No in-memory copy: thousands of repeaters with up
+     to 100k cells each would take gigabytes in the long All-DOK pass. The remaining cost
+     (about 35 ms per repeater) is building the set of cell ids.

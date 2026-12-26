@@ -1568,6 +1568,13 @@ map the same read-latest-then-apply way `values` already did, with an explicit r
 so a deliberately-cleared stale entry can't be silently reimported from a disk copy older
 than the removal.
 
+The "uncached links" check before a zone's prewarm needs only which cells each candidate's
+file holds, not their values: `_cached_cell_ids()` reads them from
+`radiohorizon-path-loss-index/<digest>.json` (cell ids and `failed`, stamped with the
+path-loss file's size and mtime) and reads the full file again only when the stamp no
+longer matches. About 4 times faster per candidate; invalidating path losses deletes the
+index too.
+
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
 before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected

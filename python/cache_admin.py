@@ -171,6 +171,10 @@ def _invalidate_directory_cache(cache_dir: Path, name: str) -> int:
 
 
 def invalidate_radiohorizon_path_loss(cache_dir: Path) -> int:
+    import radiohorizon_zones
+
+    # The index only lists what the path-loss files hold - it goes with them.
+    _invalidate_directory_cache(cache_dir, radiohorizon_zones.PATH_LOSS_INDEX_DIR)
     return _invalidate_directory_cache(cache_dir, RADIOHORIZON_PATH_CACHE)
 
 

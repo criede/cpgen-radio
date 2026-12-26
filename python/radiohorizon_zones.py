@@ -37,6 +37,7 @@ from cache_lock import cross_process_file_lock
 
 import i18n
 import log_levels
+import source_cache
 from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 
 import radiohorizon
@@ -1130,9 +1131,7 @@ def _prewarm_via_rust(
                 h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
                 repeater_height_mm, radio_height_mm,
             )
-            values, failed_links = _read_cache_body(
-                Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
-            )
+            values, failed_links = _cached_cell_ids(Path(cache_dir), digest)
             missing_cells = [
                 cell for cell in plan.fine_cells
                 if cell.cell_id not in values
@@ -1441,6 +1440,45 @@ def _read_cache_body(path: Path) -> tuple[dict[str, float], dict[str, float]]:
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
         pass
     return {}, {}
+
+
+# Beside radiohorizon-path-loss: per repeater cache file, just the cell ids it holds and its
+# failed links, stamped with that file's size and mtime. Owner: the "uncached links" check
+# before every zone's prewarm read each candidate's whole file (1-7 MB of JSON, ~0.1 s
+# each) only to learn which cells exist - 30 s for a fully cached zone of 260 candidates.
+PATH_LOSS_INDEX_DIR = "radiohorizon-path-loss-index"
+
+
+def _cached_cell_ids(cache_dir: Path, digest: str) -> tuple[set[str], dict[str, float]]:
+    """The cell ids and failed links of one repeater path-loss cache file, from its index
+    when the index still matches the file (same size and mtime), else read from the file
+    and the index rewritten. The file is stat'ed before it is read, so an index can only
+    ever hold more cells than its stamp promises, never fewer: a later write by Rust
+    changes the stamp and the next call reads the file again."""
+    path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
+    try:
+        stat = path.stat()
+    except OSError:
+        return set(), {}
+    index_path = Path(cache_dir) / PATH_LOSS_INDEX_DIR / f"{digest}.json"
+    try:
+        index = json.loads(index_path.read_bytes())
+        if (
+            int(index["algorithm"]) == ALGORITHM_VERSION
+            and int(index["size"]) == stat.st_size and int(index["mtime_ns"]) == stat.st_mtime_ns
+        ):
+            return set(index["cells"]), {str(key): float(value) for key, value in index["failed"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    values, failed = _read_cache_body(path)
+    try:
+        source_cache.write_atomic(index_path, json.dumps({
+            "algorithm": ALGORITHM_VERSION, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "cells": list(values), "failed": failed,
+        }, separators=(",", ":")).encode("utf-8"))
+    except OSError:
+        pass  # only a speed-up - the next check reads the file again
+    return set(values), failed
 
 
 def _read_cache_file(path: Path) -> dict[str, float]:

@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon: the check for uncached links before a zone's precomputation reads a small
+  per-repeater index instead of each multi-megabyte cache file - about 4 times faster
+  (a cached zone of 260 repeaters: about 10 s instead of 40 s).
 - Background progress bar: says the percentage is the overall progress, which pass runs
   (codeplugs or all DOKs) and the time left. Codeplug-Einstellungen: the radio's properties
   (channels, zones, contacts, scan lists, roaming, GPS, APRS, satellites, ...) beside the form.
