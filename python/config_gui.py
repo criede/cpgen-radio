@@ -26872,7 +26872,7 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.jump_to_end_button.hide()
         self.text_edit.verticalScrollBar().valueChanged.connect(self._update_jump_button)
         self.text_edit.verticalScrollBar().rangeChanged.connect(self._update_jump_button)
-        close_button = QPushButton(tr("Schließen"))
+        close_button = QPushButton(tr("Logfenster schließen"))
         close_button.clicked.connect(self.close)
         row = QHBoxLayout()
         row.addStretch(1)
