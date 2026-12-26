@@ -542,6 +542,33 @@ Dresden), and some have no area at all - online, school, university and interest
 their own out of it: the same area, the same repeaters. On the DOK map such an area names
 all its DOKs, and a click asks which one you mean.
 
+#### Hotspot zones
+
+A hotspot zone (`*`) holds personal hotspots - your own and, if you want, other people's.
+Only **BrandMeister DMR hotspots** are found: a device registered at BrandMeister under
+the callsign as "MMDVM Host" and connected within the last 24 hours. Its channel is DMR on
+BrandMeister, with the frequency and color code BrandMeister reports.
+
+- **Own hotspots**: with no hotspot zone configured, every codeplug gets the zone "My
+  Hotspots" with its own callsign (`*MY HOTSPOTS`). Every one of your hotspots that is
+  online then gets a channel there - nothing to enter.
+- **Other people's hotspots**: tab "Zones" (global or the codeplug's), "Hotspot zones",
+  "+ New Hotspot Zone": a name and the callsigns. Once you configure a hotspot zone, the
+  automatic "My Hotspots" is gone - add your own callsign to one of your zones if you
+  still want it.
+- A hotspot that is not online at generation time gets no channel; a zone with none left
+  is skipped with a warning.
+- Hotspots never go into country or DOK zones. A hotspot whose position BrandMeister knows
+  also lands in every GEO zone it lies in.
+- A radio without DMR (VR-N76) gets no hotspot zones. A hotspot zone too big for the radio
+  is not cut: generation stops and names it.
+- **Other networks are not looked up**: a DMR hotspot on DMR+ or TGIF, an FM hotspot or a
+  C4FM/WIRES-X hotspot has no list cpgen could read. Enter a DMR or FM hotspot as a
+  [manual channel](#what-you-add-by-hand); C4FM cannot be entered there (manual channels
+  are FM or DMR). WIRES-X nodes RepeaterBook lists are repeaters, not hotspots: they get a
+  C4FM channel with the label WX on a radio with C4FM, and on any other radio only their
+  FM channel (without WX), if they have FM.
+
 #### When a zone is too big for the radio
 
 A radio holds only so many channels per zone (AnyTone 250, Hytera 256, OpenGD77 80, GD77s 16,
@@ -862,15 +889,39 @@ all manual channels" (tab "Zones (global)") also collects them in a zone `!MANUE
 of their own. Not for a
 repeater whose data is wrong - correct it at the source.
 
-Two options in the channel's dialog decide its zones instead of its location:
+How a manual channel gets into zones (the channel's dialog says the same):
 
+- It goes through the codeplug's band, mode and network filters like every repeater from
+  the databases, and into a country zone (`#`) of its country. A network filter drops a
+  channel without that network.
+- **With coordinates**: into every GEO zone it lies in, and in Germany into the DOK zone
+  of the nearest Ortsverband (and its Distrikt). With Radio Horizon it is computed like a
+  repeater (the repeater values of the device defaults) and also goes into every GEO, DOK
+  and Distrikt zone it serves well enough.
+- **Without coordinates, with a place**: the position is estimated from the place name
+  (a square on the map) and then used the same way.
+- **Without coordinates and place**: only the country zone - no GEO, DOK or Distrikt zone,
+  no Radio Horizon.
+- With "Generate a zone for all manual channels" on, it goes into `!MANUELLE KANALE`
+  instead of the country and DOK zones.
 - **Calling frequency**: the channel is treated like the band plan's calling channels - it
   goes into every GEO, DOK and Distrikt zone that gets calling channels and into the
   CALL/APRS zone, at the end of the zone, and a full zone is never cut there. It goes into
-  no country zone. For a frequency needed everywhere, such as a club frequency.
-- **Pinned zones**: check the GEO, DOK and Distrikt zones of the current configuration the
-  channel always belongs to, wherever it lies; cutting a full zone never removes it there.
-  The channel must lie in one of the codeplug's countries.
+  no country zone and is not placed by its location. For a frequency needed everywhere,
+  such as a club frequency.
+- **Pinned zones**: check the GEO, DOK and Distrikt zones the channel always belongs to,
+  wherever it lies; cutting a full zone never removes it there. The list holds the zones
+  of the global settings and of every codeplug, so a global channel can be pinned to one
+  codeplug's own zone: the pin names the zone, and it works in every codeplug that has a
+  zone of that name. The channel must lie in one of the codeplug's countries.
+- **Name conflict**: if a channel from the databases has the same name, the manual one
+  gets a `!` in front (`!DB0XX-70FM`) and the log says so. No channel from the databases
+  ever has a `!` in its name.
+- Not for BrandMeister hotspots: they come by themselves (see
+  [Hotspot zones](#hotspot-zones)).
+
+A codeplug's own list (tab "Manual channels" in the codeplug, "Own manual channels")
+replaces the global list for that codeplug; it is not added to it.
 
 **Talkgroups** (tab "Talkgroups") - automatically you get:
 

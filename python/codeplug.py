@@ -127,7 +127,7 @@ import manual_channels as manual_channels_module
 # formatting/level-filtering overrides - see its own docstring), not for any name used here -
 # codeplug.py is always imported early, both by cpgen.py's CLI path and config_gui.py's own
 # GUI workers, same reasoning this project already relied on before log_levels.py existed.
-import log_levels  # noqa: F401
+import log_levels
 import cept_frequencies
 import ov_frequenzen
 from repeaters import (
@@ -171,7 +171,7 @@ def default_channel_name(repeater: Repeater, mode: str, network: str | None, mod
     label = network or mode
     if label in ALWAYS_SHORT_CHANNEL_LABELS:
         label = CHANNEL_LABEL_ABBREVIATIONS[label]
-    callsign = repeater.callsign or "REPEATER"
+    callsign = (repeater.callsign or "").replace(MANUAL_CHANNEL_NAME_MARKER, "") or "REPEATER"
     band = band_digits(repeater.band)
     short_label = CHANNEL_LABEL_ABBREVIATIONS.get(label, label)
     # Longest readable form that fits, before cutting: on a 10-character VR-N76 the full
@@ -272,6 +272,10 @@ ROAMING_CLUSTER_ZONE_NAME_MARKER = "~"
 # "!", same unconfirmed-but-consistent reasoning as every marker below GEO_ZONE_NAME_MARKER/
 # HOTSPOT_ZONE_NAME_MARKER; added to DEFAULT_NAME_CHARS above since it wasn't already there.
 MANUAL_CHANNELS_ZONE_NAME_MARKER = "!"
+# Owner: a manual channel named like a channel from the sources is renamed with a prefix no
+# source channel ever has - default_channel_name() drops this character from every callsign,
+# so only _rename_manual_name_conflicts() puts it into a channel name (DECISIONS #644).
+MANUAL_CHANNEL_NAME_MARKER = MANUAL_CHANNELS_ZONE_NAME_MARKER
 
 # Prefix marking the business radio zone (owner decision 2026-12-25: "/" - the one
 # DEFAULT_NAME_CHARS character still unused). Its channels never go into any scan list
@@ -1674,6 +1678,7 @@ class Codeplug:
         channels.extend(call_channels)
         channels.extend(aprs_channels)
 
+        _rename_manual_name_conflicts(channels, model)
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
         pinned_ids = {id(repeater) for repeater in pinned_repeaters}
@@ -2879,6 +2884,30 @@ def _dedupe_names(items: list, model) -> None:
         item.name = candidate
         used.add(candidate)
         seen.add(candidate)
+
+
+def _rename_manual_name_conflicts(channels: list[GeneratedChannel], model) -> None:
+    """A channel only from "manual_channels:" whose name a channel from the sources already
+    has gets MANUAL_CHANNEL_NAME_MARKER in front (cut to the device's length), and the
+    conflict is logged - the plain disambiguating suffix of _dedupe_channel_names() would not
+    show which of the two is the user's own."""
+    def manual_only(channel: GeneratedChannel) -> bool:
+        return set(channel.repeater.sources) == {"manual"}
+
+    taken = {channel.name for channel in channels if not manual_only(channel)}
+    for channel in channels:
+        if not manual_only(channel) or channel.name not in taken:
+            continue
+        renamed = sanitize_channel_name(
+            MANUAL_CHANNEL_NAME_MARKER + channel.name, model.channel_name_allowed_chars,
+            model.channel_name_max_length,
+        )
+        log_levels.log(
+            f"Manual channel {channel.name!r} has the name of a channel from the repeater "
+            f"sources - renamed to {renamed!r}.",
+            level="WARNING",
+        )
+        channel.name = renamed
 
 
 def _dedupe_channel_names(channels: list[GeneratedChannel], model) -> None:

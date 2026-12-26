@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Switching between codeplugs keeps the open sub-tab (Zones, Contacts, ...).
+- A manual channel named like a channel from the databases gets a `!` in front, and the
+  log says so. The manual channel dialog explains how the channel gets into zones.
+- The background precalculation of all DOKs skips the Radio Horizon parameters of
+  codeplugs without DOK or Distrikt zones - with one such codeplug it took twice as long.
+- README: hotspot zones (own, other people's, which networks) and manual channels in detail.
 - Manual channels: new option "Calling frequency" (the channel is placed like the band plan's calling channels, not by its location) and checkboxes to pin a channel to GEO, DOK and Distrikt zones of the current configuration; a cut never removes a pinned channel.
 - Background progress: the time left now appears even while you work in the GUI (only
   running time counts, across the restarts each map or generation causes); the tooltip

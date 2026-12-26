@@ -10469,3 +10469,21 @@ entry that says so instead (see #11).
      instead of one per zone kept the plumbing small. A pinned channel outside the
      codeplug's countries is reported and not pinned: generate_zones() never creates an
      out-of-scope channel.
+
+644. A manual channel named like a channel from the sources is renamed, not just numbered
+     (owner: "loggen und den manuellen Kanal umbenennen mit einem Prefix-Zeichen, das bei
+     einem Kanal aus den Datenbanken nie vorkommt"): `codeplug._rename_manual_name_conflicts()`
+     puts `MANUAL_CHANNEL_NAME_MARKER` ("!", the manual-channels zone marker, allowed on every
+     radio) in front and logs a warning, before the generic `_dedupe_channel_names()`.
+     `default_channel_name()` drops "!" from every callsign, so only this rename can put it
+     into a channel name. Only a channel whose sources are "manual" alone is renamed; a
+     manual entry merged into a source repeater is that repeater. The manual channel dialog
+     explains how a channel gets into zones (owner: coordinates, Radio Horizon, no
+     coordinates, calling frequency, BrandMeister hotspots need no entry).
+
+645. The All-DOK precalculation computes only the Radio Horizon parameter sets of codeplugs
+     with a DOK or Distrikt zone, and the global set if none has one (owner: "Parametersätze
+     überspringen, deren Codeplug keine DOK- oder Distrikt-Zonen hat"). DB9CR's "Home"
+     codeplug (50 W, 8 dBi, 8 m, no DOK zones) doubled the pass to 1906 cell units, about
+     three days; its own GEO zones come from the codeplug pass anyway. A codeplug that gets
+     a DOK zone later brings its set back at the next plan.

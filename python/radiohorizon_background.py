@@ -671,16 +671,20 @@ def _run_plan(
 
 def _all_dok_jobs(cpgen_config: Any, definitions: list, ov_sites: Any) -> list[tuple[tuple[str, str], list[str], Any, Any]]:
     """(unit, DOKs, cell, assumptions) for every OV cell and every Radio Horizon parameter
-    set the codeplugs use (the global one if there is no codeplug) - the parts a DOK or
-    Distrikt zone of any neighbour degree is made of (codeplug.dok_zone_cell_parts()), so
-    every such zone later reads its parts from the cache."""
+    set of the codeplugs with a DOK or Distrikt zone (the global one if there is none) - the
+    parts a DOK or Distrikt zone of any neighbour degree is made of
+    (codeplug.dok_zone_cell_parts()), so every such zone later reads its parts from the cache.
+    Owner: a codeplug without DOK/Distrikt zones (DB9CR's "Home", 50 W/8 dBi/8 m) made every
+    one of the 953 cells compute a second time for days; its own zones come from the
+    codeplug pass anyway (DECISIONS #645)."""
     import dok_reachability
     import radiohorizon_zones
 
     quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
     parameter_sets: dict[str, Any] = {}
     for backend, codeplug in definitions:
-        if backend is not None:
+        filters = getattr(codeplug, "zone_filters", None) or {}
+        if backend is not None and (filters.get("dok_zones") or filters.get("dok_distrikt_zones")):
             assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, codeplug)
             parameter_sets.setdefault(repr(assumptions), assumptions)
     if not parameter_sets:

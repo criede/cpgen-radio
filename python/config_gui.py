@@ -6258,11 +6258,44 @@ class ManualChannelDialog(QDialog):
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
 
+        # Owner: the dialog says how the channel gets into zones (DECISIONS #644).
+        explanation = _wrapped_label(tr(
+            "So kommt der Kanal in Zonen:\n"
+            "• Er läuft durch die Band-, Modus- und Netzfilter des Codeplugs wie jedes Relais "
+            "aus den Datenbanken und kommt in eine Länderzone (#) seines Landes.\n"
+            "• Mit Koordinaten: in jede GEO-Zone, in der er liegt, und in Deutschland in die "
+            "DOK-Zone des nächsten Ortsverbands (und dessen Distrikt). Mit Ausbreitungsrechnung "
+            "wird er wie ein Relais gerechnet (Relais-Werte der Geräte-Standardwerte) und kommt "
+            "zusätzlich in jede GEO-, DOK- und Distrikt-Zone, die er ausreichend versorgt.\n"
+            "• Ohne Koordinaten, aber mit Ort: Die Position wird aus dem Ortsnamen geschätzt "
+            "(auf der Karte ein Quadrat) und dann genauso verwendet.\n"
+            "• Ohne Koordinaten und Ort: nur die Länderzone - keine GEO-, DOK-, Distrikt-Zone "
+            "und keine Ausbreitungsrechnung.\n"
+            "• Ist „Zone für alle manuellen Kanäle generieren“ an, kommt er in die Zone "
+            "„!MANUELLE KANALE“ statt in Länder- und DOK-Zonen.\n"
+            "• „Anruffrequenz“ (unten): statt nach dem Ort in jede Zone mit Anruffrequenzen.\n"
+            "• „Fest zugeordnete Zonen“ (unten): immer in den angehakten Zonen.\n"
+            "• Heißt ein Kanal aus den Datenbanken genauso, bekommt dieser Kanal ein „!“ vorn.\n\n"
+            "BrandMeister-Hotspots nicht hier anlegen: Ein Hotspot, der bei BrandMeister "
+            "online ist, kommt automatisch in seine Hotspot-Zone (*) - ohne Einstellung die "
+            "Zone „My Hotspots“ mit dem eigenen Rufzeichen."
+        ))
+        explanation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.addWidget(explanation)
+        content_layout.addLayout(form)
+        content_layout.addWidget(self.zones_box, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(content)
+
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(self.zones_box, 1)
+        layout.addWidget(scroll, 1)
         layout.addWidget(buttons)
-        self.resize(420, 760)
+        self.resize(600, 780)
 
         self._on_mode_changed(self.mode_combo.currentText())
 
@@ -14564,6 +14597,9 @@ class CodeplugsEditor(QWidget):
         self.tabs.tabBar().tabMoved.connect(lambda _from, _to: self.names_changed.emit(self.current_names()))
         self.tabs.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tabs.tabBar().customContextMenuRequested.connect(self._show_tab_context_menu)
+        # Owner: switching codeplugs opens the same sub-tab as in the previous one.
+        self._section_tab_index: int | None = None
+        self.tabs.currentChanged.connect(self._follow_section_tab)
         # The currently selected codeplug's own tab label in bold - plain QSS rather than a
         # currentChanged handler toggling fonts by hand, since QTabBar::tab:selected already
         # tracks the actual selection on its own (tab add/remove/reorder, keyboard
@@ -14687,6 +14723,20 @@ class CodeplugsEditor(QWidget):
         self.names_changed.emit(self.current_names())
         return page
 
+    def _remember_section_tab(self, index: int) -> None:
+        if index >= 0:
+            self._section_tab_index = index
+
+    def _follow_section_tab(self, index: int) -> None:
+        """Every codeplug has the same sub-tabs; one hidden there (business radio off)
+        leaves the new codeplug's own choice."""
+        wanted = self._section_tab_index
+        if index < 0 or wanted is None or not isinstance(self.tabs.widget(index), _LazyCodeplugPage):
+            return
+        tabs = self._widget(index).section_tabs
+        if 0 <= wanted < tabs.count() and tabs.isTabVisible(wanted) and tabs.currentIndex() != wanted:
+            tabs.setCurrentIndex(wanted)
+
     def _build_page(self, page: _LazyCodeplugPage) -> None:
         if page.widget is not None:
             return
@@ -14707,6 +14757,7 @@ class CodeplugsEditor(QWidget):
         )
         self._seed_capacity_countries(widget)
         widget.section_state_changed.connect(self.ui_state_changed)
+        widget.section_tabs.currentChanged.connect(self._remember_section_tab)
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
         widget.radiohorizon_device_override.configure(

@@ -572,6 +572,35 @@ Ortsverbands, statt sich ein eigenes herauszuschneiden: dasselbe Gebiet, dieselb
 Auf der DOK-Karte nennt so ein Gebiet alle seine DOKs, und ein Klick fragt, welches gemeint
 ist.
 
+#### Hotspot-Zonen
+
+Eine Hotspot-Zone (`*`) enthält persönliche Hotspots - die eigenen und, wenn man will,
+fremde. Gefunden werden nur **BrandMeister-DMR-Hotspots**: ein Gerät, das bei BrandMeister
+unter dem Rufzeichen als „MMDVM Host“ angemeldet und in den letzten 24 Stunden verbunden
+war. Sein Kanal ist DMR auf BrandMeister, mit der Frequenz und dem Farbcode, die
+BrandMeister meldet.
+
+- **Eigene Hotspots**: Ist keine Hotspot-Zone eingestellt, bekommt jeder Codeplug die Zone
+  „My Hotspots“ mit seinem eigenen Rufzeichen (`*MY HOTSPOTS`). Jeder eigene Hotspot, der
+  online ist, bekommt dort einen Kanal - nichts einzutragen.
+- **Fremde Hotspots**: Tab „Zonen“ (global oder die des Codeplugs), „Hotspot-Zonen“,
+  „+ Neue Hotspot-Zone“: ein Name und die Rufzeichen. Sobald eine Hotspot-Zone eingestellt
+  ist, fällt das automatische „My Hotspots“ weg - das eigene Rufzeichen dann in eine der
+  Zonen mit aufnehmen, wenn man es weiter will.
+- Ein Hotspot, der bei der Erzeugung nicht online ist, bekommt keinen Kanal; eine Zone, in
+  der keiner übrig bleibt, wird mit Warnung übersprungen.
+- Hotspots kommen nie in Länder- oder DOK-Zonen. Ein Hotspot, dessen Position BrandMeister
+  kennt, landet zusätzlich in jeder GEO-Zone, in der er liegt.
+- Ein Gerät ohne DMR (VR-N76) bekommt keine Hotspot-Zonen. Eine Hotspot-Zone, die zu groß
+  fürs Gerät ist, wird nicht gekürzt: Die Erzeugung bricht ab und nennt sie.
+- **Andere Netze werden nicht abgefragt**: Ein DMR-Hotspot auf DMR+ oder TGIF, ein
+  FM-Hotspot oder ein C4FM-/WIRES-X-Hotspot steht in keiner Liste, die cpgen lesen kann.
+  Einen DMR- oder FM-Hotspot als [manuellen Kanal](#was-man-von-hand-anlegt) eintragen;
+  C4FM geht dort nicht (manuelle Kanäle sind FM oder DMR). WIRES-X-Knoten, die RepeaterBook
+  listet, sind Relais, keine Hotspots: Sie bekommen auf einem Gerät mit C4FM einen
+  C4FM-Kanal mit der Kennung WX, auf jedem anderen Gerät nur ihren FM-Kanal (ohne WX), wenn
+  sie FM haben.
+
 #### Wenn eine Zone zu groß fürs Gerät ist
 
 Ein Gerät fasst nur eine bestimmte Zahl von Kanälen je Zone (AnyTone 250, Hytera 256,
@@ -910,16 +939,40 @@ manuellen Kanäle generieren“ (Tab „Zonen (global)“) sammelt sie zusätzli
 Zone `!MANUELLE KANALE`.
 Nicht für ein Relais mit falschen Daten - das in der Quelle korrigieren.
 
-Zwei Optionen im Dialog des Kanals bestimmen seine Zonen statt seines Orts:
+So kommt ein manueller Kanal in Zonen (der Dialog des Kanals sagt dasselbe):
 
+- Er läuft durch die Band-, Modus- und Netzfilter des Codeplugs wie jedes Relais aus den
+  Datenbanken und kommt in eine Länderzone (`#`) seines Landes. Ein Netzfilter wirft einen
+  Kanal ohne dieses Netz hinaus.
+- **Mit Koordinaten**: in jede GEO-Zone, in der er liegt, und in Deutschland in die
+  DOK-Zone des nächsten Ortsverbands (und dessen Distrikt). Mit Ausbreitungsrechnung wird
+  er wie ein Relais gerechnet (Relais-Werte der Geräte-Standardwerte) und kommt zusätzlich
+  in jede GEO-, DOK- und Distrikt-Zone, die er ausreichend versorgt.
+- **Ohne Koordinaten, mit Ort**: Die Position wird aus dem Ortsnamen geschätzt (auf der
+  Karte ein Quadrat) und dann genauso verwendet.
+- **Ohne Koordinaten und Ort**: nur die Länderzone - keine GEO-, DOK-, Distrikt-Zone und
+  keine Ausbreitungsrechnung.
+- Ist „Zone für alle manuellen Kanäle generieren“ an, kommt er in `!MANUELLE KANALE` statt
+  in Länder- und DOK-Zonen.
 - **Anruffrequenz**: Der Kanal wird wie die Anruffrequenzen des Bandplans behandelt - er
   kommt in jede GEO-, DOK- und Distrikt-Zone mit Anruffrequenzen und in die CALL/APRS-Zone,
   ans Zonenende, und wird beim Kürzen einer vollen Zone nie gestrichen. In keine
-  Länderzone. Für eine Frequenz, die überall gebraucht wird, etwa eine Vereinsfrequenz.
-- **Fest zugeordnete Zonen**: Die GEO-, DOK- und Distrikt-Zonen der aktuellen
-  Konfiguration anhaken, zu denen der Kanal immer gehört, egal wo er liegt; beim Kürzen
-  einer vollen Zone wird er dort nie gestrichen. Der Kanal muss in einem Land des Codeplugs
-  liegen.
+  Länderzone, nicht nach seinem Ort. Für eine Frequenz, die überall gebraucht wird, etwa
+  eine Vereinsfrequenz.
+- **Fest zugeordnete Zonen**: Die GEO-, DOK- und Distrikt-Zonen anhaken, zu denen der
+  Kanal immer gehört, egal wo er liegt; beim Kürzen einer vollen Zone wird er dort nie
+  gestrichen. Die Liste enthält die Zonen der globalen Einstellungen und aller Codeplugs,
+  also lässt sich ein globaler Kanal auch der eigenen Zone eines Codeplugs zuordnen: Die
+  Zuordnung nennt die Zone und wirkt in jedem Codeplug mit einer Zone dieses Namens. Der
+  Kanal muss in einem Land des Codeplugs liegen.
+- **Namenskonflikt**: Heißt ein Kanal aus den Datenbanken genauso, bekommt der manuelle ein
+  `!` vorn (`!DB0XX-70FM`), und das Log sagt es. Kein Kanal aus den Datenbanken hat je ein
+  `!` im Namen.
+- Nicht für BrandMeister-Hotspots: Die kommen von selbst (siehe
+  [Hotspot-Zonen](#hotspot-zonen)).
+
+Die eigene Liste eines Codeplugs (Tab „Manuelle Kanäle“ im Codeplug, „Eigene manuelle
+Kanäle“) ersetzt für diesen Codeplug die globale Liste; sie kommt nicht hinzu.
 
 **Talkgroups** (Tab „Talkgroups“) - automatisch bekommt man:
 
