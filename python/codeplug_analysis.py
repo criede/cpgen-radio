@@ -22,12 +22,6 @@ from codeplug import (
     is_roaming_channel,
 )
 
-# Manufacturers without a CSV-time truncation safety net for an oversized zone - the
-# per-zone channel check only applies to them (see cpgen._check_device_limits()).
-# RadioFoundry builds OpenGD77's tables, but its YAML import would keep only "the first 80
-# channels" of a zone without a word - refused here instead.
-PER_ZONE_CHECKED_MANUFACTURERS = frozenset({"Anytone", "Hytera", "VGC", "RadioFoundry"})
-
 # Limit keys in the order cpgen._check_device_limits() has always reported them.
 LIMIT_KEYS = (
     "channels", "zones", "channels_per_zone", "contacts", "radio_alias",
@@ -101,11 +95,12 @@ def limit_usages(codeplug, model) -> list[LimitUsage]:
         LimitUsage("channels", len(codeplug.channels), model.max_channels),
         LimitUsage("zones", len(codeplug.zones), model.max_zones),
     ]
-    if codeplug.manufacturer in PER_ZONE_CHECKED_MANUFACTURERS:
-        rows += _per_item(
-            "channels_per_zone", model.max_channels_per_zone,
-            [(zone.name, len(zone.channels)) for zone in codeplug.zones],
-        )
+    # Every manufacturer (owner, DECISIONS #641): OpenGD77 used to cut an oversized zone at
+    # CSV-write time instead, silently dropping its channels.
+    rows += _per_item(
+        "channels_per_zone", model.max_channels_per_zone,
+        [(zone.name, len(zone.channels)) for zone in codeplug.zones],
+    )
     max_contacts = getattr(model, "max_contacts", None)
     if max_contacts is not None:
         rows.append(LimitUsage(

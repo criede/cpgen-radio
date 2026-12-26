@@ -575,8 +575,22 @@ ist.
 #### Wenn eine Zone zu groß fürs Gerät ist
 
 Ein Gerät fasst nur eine bestimmte Zahl von Kanälen je Zone (AnyTone 250, Hytera 256,
-OpenGD77 80, GD77s 16, VR-N76 31). cpgen passt jede Zonenart auf eigene Weise an, weil jede
-etwas anderes bedeutet:
+OpenGD77 80, GD77s 16, VR-N76 31), bei jedem Gerät, das cpgen unterstützt. cpgen passt jede
+Zonenart auf eigene Weise an, weil jede etwas anderes bedeutet. Eine Zone, die danach noch
+zu groß ist, wird nie stillschweigend abgeschnitten: Die Erzeugung bricht ab und nennt die
+Zone und was zu ändern ist.
+
+Volle Geo-, DOK- und Distrikt-Zonen werden nach der Zoneneinstellung „Volle Zonen kürzen
+nach“ gekürzt:
+
+- **Flächenanteil** (Standard): Zuerst fallen die Relais weg, die die wenigsten Sechsecke
+  der Zone erreichen, dann die mit der geringeren mittleren Güte, dann die entferntesten.
+  Braucht Radiohorizont; ohne wird nach Abstand gekürzt.
+- **Entfernung**: Zuerst fallen die entferntesten Relais weg.
+
+Anruf- und OV-Kanäle bleiben immer. Log und Kartenhinweis sagen, wie viele Relais
+weggefallen sind, und der Tooltip der Zone unter „Zonen im Codeplug“ nennt die gestrichenen
+Kanäle.
 
 - **Länder-/Präfixzonen** sind nur ein Verzeichnis, darum schneidet cpgen sie frei. Die Kanäle
   werden nach Rufzeichen sortiert und in etwa gleich große Zonen geteilt - ungefähr √n Zonen
@@ -591,7 +605,9 @@ etwas anderes bedeutet:
     ein Netz vom anderen) und schneidet dann jeden Teil.
 
   Ergibt das mehr Zonen, als das Gerät fasst, wird die Zonengröße bis zur Gerätegrenze erhöht.
-- **DOK-Zonen**, die zu groß sind, werden genauso nach Rufzeichenpräfix geteilt.
+- **DOK-Zonen** werden nie geteilt: Eine DOK-Zone ist der OV mit seinen Nachbarn und bleibt
+  eine Zone. Eine volle wird wie oben gekürzt; der Abstand zählt vom Standort des eigenen
+  OVs der Zone.
 - **Distrikt-Zonen**, die zu groß sind, werden entlang ihrer längeren Seite halbiert:
   Nord/Süd bei einem hohen Distrikt (Baden, Hessen), West/Ost bei einem breiten (Sachsen,
   Mecklenburg-Vorpommern) - `-DISTRIKT-P N`, `-DISTRIKT-P S`. Der Schnitt teilt die Kanäle
@@ -601,12 +617,15 @@ etwas anderes bedeutet:
   seinen eigenen GPS-Roaming-Bereich. Die Himmelsrichtungen folgen der Sprache, die beim
   Erzeugen des Codeplugs in cpgen eingestellt ist: N/O/S/W auf Deutsch, N/E/S/W auf
   Englisch (eine Sprache, deren Buchstaben mehrdeutig wären, nimmt die englischen). Auch
-  die Kommandozeile nimmt die zuletzt im Programm eingestellte Sprache.
+  die Kommandozeile nimmt die zuletzt im Programm eingestellte Sprache. Ein Teil, das dann
+  noch zu groß ist, wird wie eine DOK-Zone gekürzt; der Abstand zählt vom Mittel der
+  OV-Standorte des Distrikts.
 - **Eine Route (`waypoints`)** wird entlang ihres Wegs in 2, 3, ... bis 12 gleich lange
   Stücke geteilt, bis jedes passt: `+A7 1`, `+A7 2`, ... Die Stücke folgen der Route in
   Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht
   mehr (alle Relais liegen dicht beieinander), wird stattdessen der Radius in 5-km-Schritten
-  verkleinert und der neue Radius in die Konfiguration zurückgeschrieben. Relais von außerhalb
+  verkleinert und der neue Radius in die Konfiguration zurückgeschrieben. Mit „Flächenanteil“
+  wird ein Stück, das dann noch zu voll ist, gekürzt. Relais von außerhalb
   der Grenze (Abdeckungsprüfung) zählen mit; jedes kommt in das Stück, dessen Routenabschnitt
   am nächsten vorbeiführt. Beispiele:
   - Eine Route von 800 km mit 120 Kanälen auf einem AnyTone (250 je Zone): passt, bleibt eine
@@ -622,19 +641,23 @@ etwas anderes bedeutet:
 
   ![Eine 800-km-Route mit 600 Kanälen auf einem AnyTone: 1 bis 3 gleich lange Stücke sind noch zu groß, 4 Stücke zu 200 km passen](assets/readme/route-split.de.png)
 
-- **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
-  ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
-  „Kanäle nach Abstand zu diesem Punkt sortieren“ werden die Kanäle nach Entfernung sortiert
-  und die entferntesten weggelassen, bis die Zone passt. Ohne diese Option bricht die
-  Erzeugung mit einer Meldung ab. Mit der Option also einen großzügigen Radius wählen
-  (z. B. 200 km): Die Zone füllt sich dann mit den nächsten Relais, bis sie voll ist - in
-  dichten Gegenden wie in leeren.
+- **Ein Kreis (ein Punkt)** behält seinen Radius: Er steht für einen Ort, und ein kleinerer
+  Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
+  „Flächenanteil“ wird ein voller Kreis wie oben gekürzt. Mit „Entfernung“ und „Kanäle nach
+  Abstand zu diesem Punkt sortieren“ werden die entferntesten Kanäle weggelassen, bis die
+  Zone passt; mit „Entfernung“ ohne diese Option bricht die Erzeugung mit einer Meldung ab.
+  Also einen großzügigen Radius wählen (z. B. 200 km): Die Zone füllt sich dann mit den
+  besten Relais, bis sie voll ist - in dichten Gegenden wie in leeren.
 
   ![Ein 200-km-Kreis nach Abstand sortiert: In einer dichten Gegend ist die Zone bei 30 km voll, in einer dünnen bei 165 km](assets/readme/circle-distance-sort.de.png)
 
-- **Ein `area` mit mehreren Punkten** wird nicht automatisch verändert; die Erzeugung bricht
-  mit der Meldung zur Gerätegrenze ab. Radius oder Punkte verkleinern oder einen
-  Band-/Betriebsartfilter setzen.
+- **Ein `area` mit mehreren Punkten** wird mit „Flächenanteil“ gekürzt. Mit „Entfernung“ wird
+  es nicht verändert; die Erzeugung bricht mit der Meldung zur Gerätegrenze ab. Radius oder
+  Punkte verkleinern oder einen Band-/Betriebsartfilter setzen.
+- **Hotspot-Zonen** (`*`), **Jedermannfunk-Zonen** (`_`, z. B. LPD433 mit 69 Kanälen auf
+  einem GD77s mit 16) und die **Betriebsfunk-Zone** (`/`) werden nie geteilt oder gekürzt:
+  Die Erzeugung bricht ab und nennt die Zone. Die CALL/APRS-Zone (`.`) hat höchstens vier
+  Kanäle.
 - **Mehrere Länder**: siehe „Zonen über Grenzen“ unten.
 - **Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“** legt die Anruf-/OV-Kanäle in eine eigene
   Zone und schafft so Platz in der Relaiszone. Beim VR-N76 ist das Standard, seine Zonen
@@ -645,7 +668,8 @@ etwas anderes bedeutet:
   zusammen außerdem höchstens 250 Roamingkanäle. Die Roamingzone einer Route wird ebenfalls
   entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt
   sortieren“ die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle
-  Kanäle, nur weniger davon roamen.
+  Kanäle, nur weniger davon roamen. Betriebsfunkkanäle kommen nie in eine Roamingliste,
+  so wie sie nie in eine Scanliste kommen.
 
   **Namen der Roamingkanäle bei AnyTone** sind Frequenz und Color Code, kein Rufzeichen:
   `R439,0000-7,6-1` heißt Ausgabe 439,0000 MHz, Eingabe 7,6 MHz darunter, Color Code 1.

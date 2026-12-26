@@ -43,9 +43,9 @@ CODEPLUG_DTMF_CONTACTS_MAX) and cross-checked against a developer's own forum po
 across models. The one genuine per-model exception is GD-77S: its single 16-position
 rotary switch "can only access the first 16 channels in each Zone" (official User Guide),
 so every other channel in an oversized zone would simply be unreachable on that specific
-radio - enforced here as a hard per-zone truncation at CSV-write time (see build_zone_rows()),
-not just a warning like every other model's own max_channels_per_zone check
-(codeplug._check_limits()).
+radio. An oversized zone refuses generation (cpgen._check_device_limits()), the same for
+every manufacturer - it used to be cut at CSV-write time here with only a log warning,
+which dropped channels silently (owner, DECISIONS #641).
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ OPENGD77_MODELS = {
     for model in [
         OpenGD77Model("GD77", country_zones=False, firmware_family="MK22", firmware_files=("OpenGD77",)),
         # GD-77S: single 16-position rotary channel selector - only the first 16 channels of
-        # any zone are reachable on the radio itself (see the module docstring/build_zone_rows()).
+        # any zone are reachable on the radio itself (see the module docstring).
         OpenGD77Model("GD77s", max_channels_per_zone=16, satellite_capacity=0, firmware_family="MK22",
                       firmware_files=("OpenGD77S",)),
         OpenGD77Model("DM1801", firmware_family="MK22", firmware_files=("OpenDM1801", "OpenDM1801A")),
@@ -438,7 +438,7 @@ class OpenGD77:
         codeplug.device_type = model.name
         codeplug.files = {
             "Channels.csv": _channels_to_csv(channels).encode("utf-8"),
-            "Zones.csv": _zones_to_csv(build_zone_rows(codeplug.zones, model)).encode("utf-8"),
+            "Zones.csv": _zones_to_csv(build_zone_rows(codeplug.zones)).encode("utf-8"),
             "Contacts.csv": _contacts_to_csv(contact_rows).encode("utf-8"),
             "TG_Lists.csv": _tg_lists_to_csv(build_tg_list_rows(codeplug)).encode("utf-8"),
             "DTMF.csv": _dtmf_to_csv(build_dtmf_rows()).encode("utf-8"),
@@ -565,23 +565,14 @@ def _channels_to_csv(channels: list[dict[str, str]]) -> str:
     return output.getvalue()
 
 
-def build_zone_rows(zones: list[GeneratedZone], model: OpenGD77Model) -> list[dict[str, str]]:
-    """Build Zones.csv rows from codeplug.zones (see Codeplug.generate_zones). Each zone is
-    truncated to model.max_channels_per_zone (80 for every model except GD-77S, which is
-    hard-limited to 16 - see the module docstring/OPENGD77_MODELS) - a real restriction, not
-    just a warning, since anything past that position in a zone is physically unreachable on
-    that specific radio regardless of what the CSV itself could otherwise hold."""
+def build_zone_rows(zones: list[GeneratedZone]) -> list[dict[str, str]]:
+    """Build Zones.csv rows from codeplug.zones (see Codeplug.generate_zones). Never cuts a
+    zone: one over model.max_channels_per_zone is refused before anything is written
+    (cpgen._check_device_limits(), DECISIONS #641)."""
     rows = []
     for zone in zones:
-        members = zone.channels[: model.max_channels_per_zone]
-        if len(members) < len(zone.channels):
-            warnings.warn(
-                f"Zone {zone.name!r} has {len(zone.channels)} channels, truncated to "
-                f"{model.name}'s {model.max_channels_per_zone}-channel-per-zone limit - "
-                f"{len(zone.channels) - len(members)} channel(s) dropped from this zone."
-            )
         row = {"Zone Name": zone.name}
-        for index, channel in enumerate(members, start=1):
+        for index, channel in enumerate(zone.channels, start=1):
             row[f"Channel {index}"] = channel.name
         rows.append(row)
     return rows

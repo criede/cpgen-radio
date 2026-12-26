@@ -2130,10 +2130,6 @@ _CATALOG_EN: dict[str, str] = {
         "wrong (e.g. the location), report it to the source with \"Correct data\".",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "Alle DOKs vorberechnen": "Precompute all DOKs",
-    "OV-Zone {dok} als Geo-Zone {zone} ({radius} km, nach Abstand sortiert - entfernte "
-    "Relais fallen weg, wenn sie nicht passt)":
-        "DOK zone {dok} as geo-zone {zone} ({radius} km, sorted by distance - the farthest "
-        "repeaters are cut if it does not fit)",
     "ohne Länderzonen, nur Relais aus GEO-/DOK-/Distrikt-Zonen: {countries}":
         "no country zones, only repeaters of geo/DOK/Distrikt zones: {countries}",
     "ganz weggelassen: {countries}": "left out entirely: {countries}",

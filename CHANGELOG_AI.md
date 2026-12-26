@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Zones too big for the radio: OpenGD77 (incl. GD77s) no longer cuts them off silently when
+  writing the CSV; generation stops with a hint, as on every other radio (e.g. a hotspot,
+  license-free or business radio zone). Business radio channels never go into a roaming
+  list. The proposal to turn a full OV zone into a geo circle is gone: a full OV zone stays
+  an OV zone and is cut by coverage share or by distance from its OV site. README: "When a
+  zone is too big for the radio" describes every zone type as it now works.
 - Radio Horizon: the check for uncached links before a zone's precomputation reads a small
   per-repeater index instead of each multi-megabyte cache file - about 4 times faster
   (a cached zone of 260 repeaters: about 10 s instead of 40 s).

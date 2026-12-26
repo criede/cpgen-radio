@@ -545,8 +545,19 @@ all its DOKs, and a click asks which one you mean.
 #### When a zone is too big for the radio
 
 A radio holds only so many channels per zone (AnyTone 250, Hytera 256, OpenGD77 80, GD77s 16,
-VR-N76 31). cpgen fits each zone type in its own way, because each type means something
-different:
+VR-N76 31), on every radio cpgen supports. cpgen fits each zone type in its own way,
+because each type means something different. A zone that is still too big after that is
+never cut off silently: generation stops and names the zone and what to change.
+
+Geo, DOK and Distrikt zones that are full are cut by the zone setting "Cut full zones by":
+
+- **Coverage share** (default): the repeaters the fewest of the zone's hexagons reach go
+  first, then those with the lower mean quality, then the farthest. Needs Radio Horizon;
+  without it, the cut goes by distance.
+- **Distance**: the farthest repeaters go first.
+
+Calling and OV channels always stay. The log and the map note say how many repeaters went,
+and the zone's tooltip under "Zones in the codeplug" names the dropped channels.
 
 - **Country/prefix zones** are only an index, so cpgen cuts them freely. The channels are
   sorted by callsign and cut into zones of about equal size - roughly √n zones of √n
@@ -562,7 +573,8 @@ different:
 
   If that gives more zones than the radio holds, the zone size is raised up to the radio's
   limit.
-- **DOK zones** that are too big are cut the same way, by callsign prefix.
+- **DOK zones** are never split: a DOK zone is the OV with its neighbours, and stays one
+  zone. A full one is cut as above; distance is measured from the site of the zone's own OV.
 - **Distrikt zones** that are too big are halved along their longer side: north/south for
   a tall Distrikt (Baden, Hessen), west/east for a wide one (Sachsen,
   Mecklenburg-Vorpommern) - `-DISTRIKT-P N`, `-DISTRIKT-P S`. The cut splits the channels
@@ -572,12 +584,14 @@ different:
   area. The compass letters follow the language set in cpgen when the codeplug is
   generated: N/E/S/W in English, N/O/S/W in German (a language whose letters would be
   ambiguous uses the English ones). The command line uses the language last set in the
-  program, too.
+  program, too. A piece that is still too big is cut like a DOK zone; distance is measured
+  from the mean of the Distrikt's OV sites.
 - **A route (`waypoints`)** is split along its path into 2, 3, ... up to 12 pieces of equal
   length until each piece fits: `+A7 1`, `+A7 2`, ... The pieces follow the route in driving
   order, so you switch to the next zone as you go. If more pieces stop helping (all
   repeaters sit close together), the radius is reduced in 5 km steps instead, and the
-  new radius is written back into the configuration. Repeaters added from outside the
+  new radius is written back into the configuration. With "Coverage share", a piece that
+  is still too full is cut. Repeaters added from outside the
   border (coverage check) count too, and each goes to the piece whose part of the route
   passes nearest. Examples:
   - A route of 800 km with 120 channels, on an AnyTone (250 per zone): fits, stays one zone `+A7`.
@@ -592,17 +606,22 @@ different:
 
   ![An 800 km route with 600 channels on an AnyTone: 1 to 3 equal pieces are still too big, 4 pieces of 200 km fit](assets/readme/route-split.en.png)
 
-- **A circle (one point)** is never changed silently: it exists for one place, and a smaller
-  radius could drop exactly the repeater it was built around. With "Sort channels by distance
-  to this point" on, the channels are ordered nearest first and the farthest ones
-  are dropped until the zone fits. Without it, generation stops with a message. So with
-  that option, pick a generous radius (e.g. 200 km): the zone then fills up with the
-  nearest repeaters until it is full, in a dense area as well as in an empty one.
+- **A circle (one point)** keeps its radius: it exists for one place, and a smaller radius
+  could drop exactly the repeater it was built around. With "Coverage share" a full circle
+  is cut as above. With "Distance" and "Sort channels by distance to this point" on, the
+  farthest channels are dropped until the zone fits; with "Distance" and without that
+  option, generation stops with a message. So pick a generous radius (e.g. 200 km): the
+  zone then fills up with the best repeaters until it is full, in a dense area as well as
+  in an empty one.
 
   ![A 200 km circle sorted by distance: in a dense region the zone is full at 30 km, in a sparse one at 165 km](assets/readme/circle-distance-sort.en.png)
 
-- **An `area` with several points** is not changed automatically; generation stops with
-  the device-limit message. Reduce the radius or the points, or add a band/mode filter.
+- **An `area` with several points** is cut with "Coverage share". With "Distance" it is not
+  changed; generation stops with the device-limit message. Reduce the radius or the points,
+  or add a band/mode filter.
+- **Hotspot zones** (`*`), **license-free zones** (`_`, e.g. LPD433 with 69 channels on a
+  GD77s with 16) and the **business radio zone** (`/`) are never split or cut: generation
+  stops and names the zone. The CALL/APRS zone (`.`) has at most four channels.
 - **Several countries**: see "Zones across borders" below.
 - **Content "Repeaters and calls/OV separate (2 zones)"** moves the calling/OV channels into
   their own zone, which frees room in the repeater zone. It is the default on the VR-N76,
@@ -612,7 +631,8 @@ different:
   holds 250 and 256). On AnyTone all roaming zones together also share at most 250 roaming
   channels. A route's roaming zone is split along the route as well; for a circle, "Sort
   channels by distance to this point" keeps the nearest ones, otherwise generation stops.
-  The zone itself keeps all its channels; only fewer of them roam.
+  The zone itself keeps all its channels; only fewer of them roam. Business radio channels
+  never go into a roaming list, just as they never go into a scan list.
 
   **Roaming channel names on AnyTone** are frequency and color code, not a callsign:
   `R439,0000-7,6-1` is output 439.0000 MHz, input 7.6 MHz below, color code 1. AnyTone keeps

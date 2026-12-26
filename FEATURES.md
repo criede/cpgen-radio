@@ -266,8 +266,6 @@ proposals arise:
 - Candidates remove load where it comes from: country zones off or only with repeaters no
   other zone has, one country dropped, a geo-zone radius shrunk by 30 %, fewer OV
   neighbours, one OV or district zone removed.
-- An OV zone with more channels than the device allows per zone can become a geo-zone: a
-  circle around the OV's cells, sorted by distance.
 - A geo, OV or Distrikt zone with more channels than the device allows per zone is cut
   (zone setting "Volle Zonen kürzen nach", in the zone split box): by **coverage share**
   (default) it drops the repeaters the fewest of the zone's hexagons reach, then those with

@@ -72,6 +72,7 @@ from codeplug import (
     CALL_APRS_ZONE_NAME_MARKER,
     COUNTRY_ZONE_NAME_MARKER,
     LICENSE_FREE_ZONE_NAME_MARKER,
+    BUSINESS_RADIO_ZONE_NAME_MARKER,
     SCAN_LIST_NAME_MARKER,
     GEO_ZONE_NAME_MARKER,
     HOTSPOT_ZONE_NAME_MARKER,
@@ -155,6 +156,13 @@ def _oversized_zone_advice(zone_name: str) -> str:
         )
     if zone_name.startswith(HOTSPOT_ZONE_NAME_MARKER):
         return "list fewer callsigns in this hotspot_zones entry, or split it across several hotspot zones."
+    if zone_name.startswith(LICENSE_FREE_ZONE_NAME_MARKER):
+        return (
+            "this license-free channel plan has more channels than one zone of this device holds "
+            "(e.g. LPD433's 69) - switch that band off for this codeplug."
+        )
+    if zone_name.startswith(BUSINESS_RADIO_ZONE_NAME_MARKER):
+        return "activate fewer business radio rows for this codeplug."
     if zone_name.startswith(COUNTRY_ZONE_NAME_MARKER):
         return (
             "a single repeater alone produces more channels here (e.g. several modes/networks) than fit "
@@ -201,15 +209,9 @@ def _check_device_limits(codeplug, model, label: str) -> None:
     codeplug.py/anytone.py/opengd77.py - several of those cover an already-recovered/cosmetic
     situation that still produces a fully working codeplug (e.g.
     codeplug._pack_channels_into_chunks()'s own cap-escalation, still within
-    model.max_channels_per_zone by construction) or a deliberate, permanent safety net every
-    OpenGD77 model already has (opengd77.build_zone_rows() truncates ANY oversized zone to
-    model.max_channels_per_zone at CSV-write time regardless of model - see its own
-    docstring; GD-77S is only special in that ITS OWN max_channels_per_zone is smaller (16
-    vs. 80), not in having a different mechanism) - neither belongs here, so the per-zone
-    check below only ever applies to AnyTone/Hytera, neither of which has such a truncation
-    safety net (an oversized zone is a real, unrecovered problem for both - Hytera's own
-    output is entirely cpsprogrammer.py's generic renderer, which likewise never truncates).
-    What IS checked here is every situation where the device would end up holding more than
+    model.max_channels_per_zone by construction) - that does not belong here. No builder
+    cuts an oversized zone any more (OpenGD77 did, at CSV-write time, DECISIONS #641), so the
+    per-zone check below applies to every manufacturer. What IS checked here is every situation where the device would end up holding more than
     it actually can, unrecovered:
 
     - total channels > model.max_channels (build_codeplug_channels()'s own country-dropping
@@ -217,7 +219,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
       if even zero countries doesn't fit, e.g. hotspot/geo_zones/OV channels alone already
       exceed the device).
     - total zones > model.max_zones.
-    - (AnyTone/Hytera/VGC only) any single zone's own channel count > model.max_channels_per_zone
+    - any single zone's own channel count > model.max_channels_per_zone
       (geo-zones/hotspot zones are never auto-split, unlike country/prefix zones and an OV/
       Distrikt zone - see codeplug._pack_channels_into_chunks()/_zones_from_groups() - so
       this is where an oversized geo-zone/hotspot-zone actually surfaces; see

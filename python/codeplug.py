@@ -507,8 +507,10 @@ def is_roaming_channel(channel: GeneratedChannel) -> bool:
     to a repeater whose merged metadata mentions BrandMeister somewhere. A physical relay
     may expose both BrandMeister and DMR+ channels; only its BrandMeister representation
     authorizes that relay for roaming. Every manufacturer renderer must use this predicate.
+    Owner, unchangeable like the scan-list rule (#617): a business radio channel never goes
+    into a roaming list, whatever its network says (DECISIONS #641).
     """
-    return channel.mode == "DMR" and channel.network == ROAMING_NETWORK
+    return channel.mode == "DMR" and channel.network == ROAMING_NETWORK and not channel.business_radio
 
 
 def _channel_supports_frequency_roaming(channel: GeneratedChannel, model) -> bool:
@@ -5645,19 +5647,6 @@ def _add_empty_dok_zone_map_entries(
 def dok_zone_name(dok: str, ortsverband: str, model) -> str:
     """The device zone name of one DOK zone (without a scan-list "$")."""
     return sanitize_zone_name(OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband), model)
-
-
-def enclosing_circle(cells: Sequence[Sequence[tuple[float, float]]]) -> tuple[float, float, float] | None:
-    """(lat, lon, radius km) of a circle around every vertex of `cells` (lat/lon polygons):
-    centre at the vertices' mean, radius to the farthest one, rounded up to 0.5 km. Owner: a
-    DOK zone too big for the device becomes a geo-zone "im Radius des Umkreises des DOKs"."""
-    points = [point for cell in cells for point in cell]
-    if not points:
-        return None
-    lat = sum(point[0] for point in points) / len(points)
-    lon = sum(point[1] for point in points) / len(points)
-    radius = max(_haversine_km(lat, lon, point[0], point[1]) for point in points)
-    return lat, lon, math.ceil(radius * 2) / 2
 
 
 def dok_zone_members(

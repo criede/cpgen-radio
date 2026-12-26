@@ -10431,3 +10431,15 @@ entry that says so instead (see #11).
      which checks the cache itself anyway. No in-memory copy: thousands of repeaters with up
      to 100k cells each would take gigabytes in the long All-DOK pass. The remaining cost
      (about 35 ms per repeater) is building the set of cell ids.
+
+641. Owner: a zone over the radio's channels per zone refuses generation on every radio,
+     with a hint naming the zone (hotspot, license-free, business radio, an `area` cut by
+     distance, ...). OpenGD77 used to cut it to 80 (GD77s 16) when writing Zones.csv with
+     only a log warning - channels silently gone, against the hard rule that a capacity
+     violation refuses and never truncates. The per-zone check now runs for every
+     manufacturer in codeplug_analysis.limit_usages(), the one place the limits are
+     measured. Owner, like #617 for scan lists: a business radio channel never goes into a
+     roaming list - is_roaming_channel(), the predicate every renderer uses, refuses it.
+     Owner, overturning #585: a full OV zone is not proposed as a geo circle any more; it
+     stays an OV zone and is cut by coverage share or by distance, measured from its own
+     OV's site (the zone's label anchor).
