@@ -209,6 +209,10 @@ over to the project's own tool:
   OpenGD77 CPS's Extras > Firmware Loader, with the keys for the update mode where the user
   guide names them. The guide names no donor file for the MD-2017; cpgen offers it the
   STM32 donor.
+- "🌐 Download the OpenGD77 CPS…" (firmware dialog, "Actions" tab) opens the CPS section of
+  the OpenGD77 forum archive, which links the newest installer. The installer is on Proton
+  Drive, Windows only, and there is no portable version, so cpgen neither downloads nor
+  installs it; the forum asks other sites to link that section rather than the file.
 
 ## VGC VR-N76: Bluetooth programming
 

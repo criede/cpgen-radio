@@ -34,6 +34,12 @@ RADIOFOUNDRY_REPOSITORY = "radiofoundry/radiofoundry"
 RADIOFOUNDRY_FLASHER_URL = "https://radiofoundry.org/flash/index.html#update"
 OPENGD77_RELEASES_URL = "https://www.opengd77.com/downloads/releases/"
 OPENGD77_SITE_URL = "https://www.opengd77.com"
+# Where the OpenGD77 CPS is announced with its download: the CPS section of the forum, now a
+# static archive (home page: "the forum ... static archive"). The installer itself sits on
+# Proton Drive, and VK3KYY asks other sites to link this section rather than the file
+# ("those sites should reference the CPS sectiuon of this forum", archive t=5049, 2025-04-13).
+# No portable build is published, so cpgen opens the page instead of fetching an installer.
+OPENGD77_CPS_URL = "https://www.opengd77.com/archive/viewforumf979.html?f=12&"
 # The donor files the OpenGD77 user guide names ("Download links and other resources"):
 # where to get the vendor archive, which file inside it the loader takes.
 OPENGD77_DONORS = {

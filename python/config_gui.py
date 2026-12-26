@@ -21349,6 +21349,8 @@ class OpenFirmwareCableWidget(QWidget):
             ).format(status=status)))
         box_layout.addLayout(port_row)
         box_layout.addLayout(action_row)
+        if manufacturer == "OpenGD77" and not satellites_only and not firmware_only:
+            box_layout.addWidget(_opengd77_cps_button(), 0, Qt.AlignmentFlag.AlignLeft)
         box_layout.addWidget(self.progress_bar)
         box_layout.addWidget(self.log_view, 1)
         layout = QVBoxLayout(self)
@@ -22937,6 +22939,7 @@ class FirmwareUpdateDialog(QDialog):
             folder_btn.clicked.connect(self._open_folder)
             file_row.addWidget(folder_btn)
             action_layout.addLayout(file_row)
+            action_layout.addWidget(_opengd77_cps_button(), 0, Qt.AlignmentFlag.AlignLeft)
             self.file_hint = _wrapped_label("")
             self.file_combo.currentIndexChanged.connect(self._show_file_hint)
             action_layout.addWidget(self.file_hint)
@@ -23133,6 +23136,18 @@ class FirmwareUpdateDialog(QDialog):
         super().reject()
 
 
+def _opengd77_cps_button() -> QPushButton:
+    """Opens the OpenGD77 CPS download page (firmware_update.OPENGD77_CPS_URL; owner:
+    "Downloadlink zum CPS")."""
+    import firmware_update
+
+    button = QPushButton(tr("🌐 OpenGD77-CPS herunterladen…"))
+    button.setToolTip(tr("Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten "
+                         "CPS-Installer (Windows). Eine portable Fassung gibt es nicht."))
+    button.clicked.connect(lambda: _open_external_url(firmware_update.OPENGD77_CPS_URL))
+    return button
+
+
 class CpsInstructionsWidget(QGroupBox):
     """"Ins Funkgerät laden" for a manufacturer without an automated transfer (AnyTone,
     OpenGD77): the steps in the vendor's CPS, the file to pick and a button to its folder.
@@ -23176,6 +23191,8 @@ class CpsInstructionsWidget(QGroupBox):
         steps_label = _wrapped_label("<ol>" + "".join(f"<li>{html.escape(step)}</li>" for step in steps) + "</ol>")
         steps_label.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(steps_label)
+        if manufacturer not in ("Anytone", "RadioFoundry"):
+            layout.addWidget(_opengd77_cps_button(), 0, Qt.AlignmentFlag.AlignLeft)
         path_edit = QLineEdit(str(path))
         path_edit.setReadOnly(True)
         copy_btn = QPushButton(tr("Pfad kopieren"))

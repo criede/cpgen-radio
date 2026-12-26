@@ -10583,3 +10583,11 @@ entry that says so instead (see #11).
      unnamed MK22 types 0, 1, 2 and 4, rather than a guessed mapping that could refuse a
      right radio. RadioFoundry models have no types (most boards report 6); the family
      check of #654 covers them.
+
+657. The OpenGD77 CPS gets a link button, not a download or a portable install (owner:
+     "Downloadlink zum CPS. Können wir hier eine portable installation starten?"). The
+     CPS is published only as a Windows installer on Proton Drive, announced in the
+     forum's CPS section (now a static archive), and VK3KYY asks other sites to link
+     that section rather than the file (archive t=5049, 2025-04-13). A Proton share
+     cannot be fetched without its web page, and no portable build exists, so the
+     button opens `firmware_update.OPENGD77_CPS_URL`.
