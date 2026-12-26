@@ -46,8 +46,18 @@ PDF_PHASE_LABEL = "PDF-Dokumentation"
 # for capacity was tried again whole - each try a full zone build, minutes each, unreported.
 CAPACITY_PHASE = "capacity"
 CAPACITY_PHASE_LABEL = "Gekürzte Länder erneut probieren"
+# Owner, window at "57/57 100 %" with the run going on for minutes: "gehts hier noch weiter
+# oder ist der fertig?" - the channel/zone build and the live lookups were not reported.
+BUILD_PHASE = "build"
+CONTACTS_PHASE = "contacts"
 # Steps after the zones, in run order: each has its own bar, and leaves the zone rows alone.
-STEP_PHASES: dict[str, str] = {CAPACITY_PHASE: CAPACITY_PHASE_LABEL, PDF_PHASE: PDF_PHASE_LABEL}
+# One without a total (build, contacts) shows a busy bar.
+STEP_PHASES: dict[str, str] = {
+    BUILD_PHASE: "Kanäle und Zonen bauen",
+    CAPACITY_PHASE: CAPACITY_PHASE_LABEL,
+    CONTACTS_PHASE: "Kontakte und Talkgroups abfragen",
+    PDF_PHASE: PDF_PHASE_LABEL,
+}
 
 
 # Owner: a progress bar shows whether links are really computed or only checked in the cache.

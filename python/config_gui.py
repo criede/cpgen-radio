@@ -338,7 +338,7 @@ class _BackgroundStatusBar(QStackedWidget):
 
         parts = [tr("Erzeuge {name}").format(name=name)]
         if event is not None and event.phase in STEP_PHASES:
-            total, done = max(1, event.total), min(event.done, max(1, event.total))
+            total, done = event.total, min(event.done, event.total)  # total 0: a busy bar
             parts.append(tr(STEP_PHASES[event.phase]) + (f" {event.done}/{event.total}" if event.total else ""))
         elif event is not None and event.zones_total:
             total, done = event.zones_total, event.zones_done

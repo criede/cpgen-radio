@@ -3662,4 +3662,7 @@ _CATALOG_EN: dict[str, str] = {
     "radioid.net hat für dieses Rufzeichen keine NXDN-ID registriert. Ohne eigene NXDN-ID senden die NXDN-Kanäle die Kennung 1: Hotspots, Relais und das NXDN-Reflektornetz zeigen dann kein Rufzeichen, und manche lassen nur registrierte IDs zu. Die NXDN-ID (4 bis 5 Stellen) ist von der DMR-ID getrennt und wird im eigenen Konto bei https://radioid.net beantragt.": "radioid.net has no NXDN ID registered for this callsign. Without an NXDN ID of your own the NXDN channels send ID 1: hotspots, repeaters and the NXDN reflector network then show no callsign, and some admit only registered IDs. The NXDN ID (4 to 5 digits) is separate from the DMR ID and is requested in your account at https://radioid.net.",
     "NXDN-ID-Abfrage bei radioid.net fehlgeschlagen": "NXDN ID lookup at radioid.net failed",
     "NXDN-ID:": "NXDN ID:",
+    "Kanäle und Zonen bauen": "Building channels and zones",
+    "Kontakte und Talkgroups abfragen": "Looking up contacts and talkgroups",
+    "Läuft …": "Running …",
 }

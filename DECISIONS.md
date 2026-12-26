@@ -10883,3 +10883,9 @@ entry that says so instead (see #11).
      DMR-ID dropdown logic moved into `_OwnIdSelector` (lookup method, texts) with
      `OwnIdLookupWorker`, and both dropdowns use it instead of a second copy; the NXDN row is
      shown only for a model with NXDN in `modes`.
+
+682. **Every step after the zones has a bar, a busy one when its amount is unknown.** Owner,
+     with the window at "57/57 100 %": "gehts hier noch weiter oder ist der fertig?" The
+     channel/zone build (repeated per country cut) and the live contact lookups ran for
+     minutes unreported. `BUILD_PHASE` and `CONTACTS_PHASE` join `STEP_PHASES` (extends #680);
+     without a total they show a busy bar and "Running", not an invented percentage.

@@ -286,6 +286,11 @@ class ZoneProgressWidget(QWidget):
                 self._count_labels[phase].setText("–")
                 self._percent_labels[phase].setText("100 %")
                 self._eta_labels[phase].setText(tr("Fertig"))
+            elif phase in STEP_PHASES:
+                bar.setRange(0, 0)  # busy: running, amount unknown
+                self._count_labels[phase].setText("–")
+                self._percent_labels[phase].setText("")
+                self._eta_labels[phase].setText(tr("Läuft …"))
             else:
                 self._count_labels[phase].setText("0/0")
                 self._percent_labels[phase].setText("0 %")

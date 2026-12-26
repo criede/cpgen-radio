@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The generation window shows the steps after the last zone (building channels and zones, looking up contacts) as running, instead of standing on "57/57 100 %".
 - Generation progress bars all have the same height (styled and native Windows bars were mixed).
 - NXDN ID dropdown on a RadioFoundry codeplug's page: with several NXDN IDs at radioid.net, pick the one the radio sends, as for the DMR ID.
 - Retrying countries cut for capacity now shows its own progress ("Retrying reduced countries 3/6") instead of standing on the last zone, and stops on an interrupt.

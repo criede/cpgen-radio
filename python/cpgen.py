@@ -38,7 +38,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from generation_progress import CAPACITY_PHASE, PDF_PHASE, ProgressSink, ZoneProgress
+from generation_progress import BUILD_PHASE, CAPACITY_PHASE, CONTACTS_PHASE, PDF_PHASE, ProgressSink, ZoneProgress
 
 import anytone
 import bandplan
@@ -2238,6 +2238,8 @@ def build_codeplug_channels(
                 failure_messages.append(message)
             return False
 
+    if zone_progress is not None:
+        zone_progress(ZoneProgress(BUILD_PHASE, codeplug=label))
     generation_ok = _try_generate()
     configured_countries = list(country_repeaters)
     dropped_countries: list[str] = []
@@ -2276,7 +2278,11 @@ def build_codeplug_channels(
             reduced_countries.append(dropped_country)
         else:
             dropped_countries.append(dropped_country)
+        _raise_if_cancelled(cancel_event)
+        print(f"[{label}] over the radio limits: {dropped_country} cut, building again …")
         generation_ok = _try_generate()
+    if zone_progress is not None:
+        zone_progress(ZoneProgress(BUILD_PHASE, codeplug=label, status="done"))
 
     # Owner ("ja einbauen"): the loop cuts from the end of the list, so Austria and
     # Switzerland were gone before Germany was reduced - and afterwards the RT3S had 274 of
@@ -2553,6 +2559,8 @@ def assemble_codeplug(
     # actual static talkgroups (read live from BrandMeister - see
     # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
     # has populated codeplug.zones with the final geo-zone membership.
+    if live_extras and zone_progress is not None:
+        zone_progress(ZoneProgress(CONTACTS_PHASE, codeplug=label))
     if live_extras:
         # Owner: a manual generation hung on "Warte, bis die Hintergrund-Generierung ...
         # angehalten hat" with the background job at "Zone 57/57" - these per-repeater live
@@ -2582,6 +2590,8 @@ def assemble_codeplug(
         cancel_event,
     ) if live_extras else {}
     _raise_if_cancelled(cancel_event)
+    if live_extras and zone_progress is not None:
+        zone_progress(ZoneProgress(CONTACTS_PHASE, codeplug=label, status="done"))
     pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
     pinned_talkgroup_names = _talkgroup_names(
         pinned_talkgroups,
