@@ -662,6 +662,14 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   nor CPS remote control for now); (2) no `dmrconf` route; (3) write tests allowed on the
   GD-77 family (MK22) only - analog radios postponed; (4) new radios postponed (no
   verified formats/limits yet).
+- [ ] RadioFoundry codeplug over Bluetooth / BLE (owner, 2026-12-26). Waiting on
+  RadioFoundry: its host link (CPS) over the module's serial link, classic or Low Energy,
+  is `CONFIG_BT_HOSTLINK`, off by default (anyone paired gets the debug link), the menu's
+  "Computer link" starts off at every power-on, and only the AT-D578UV builds Bluetooth
+  (`docs/spec/bluetooth.md` 6, `feature-matrix.md`). Measured on BLE: about 0.76 KB/s
+  toward the radio (acknowledged writes of 96 bytes or less, 40 ms apart), so only the
+  changed sectors would be sent. Reuse the VR-N76's Bluetooth/BLE transport, no second
+  one. Revisit when a default build has it on a radio the owner has.
 
 ## Owner requests 2026-12-25 (radio features)
 
