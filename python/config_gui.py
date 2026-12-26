@@ -21383,6 +21383,32 @@ class OpenFirmwareCableWidget(QWidget):
     def _selected_port(self) -> str | None:
         return self.port_combo.currentData()
 
+    def _action_port(self) -> str | None:
+        """The selected port, checked against the ports there are now: the list is read when
+        the tab opens, and a radio plugged in since gets another port (owner: GD-77 on COM60
+        unplugged, RT3S on COM61 plugged in - the transfer still went to COM60, "cannot open
+        COM60"). A port gone is replaced by the one radio USB port, if exactly one is there;
+        otherwise the user picks."""
+        import radiofoundry_cps
+
+        port = self._selected_port()
+        try:
+            ports = radiofoundry_cps.list_ports()
+        except ImportError:
+            return port
+        if port in [entry.device for entry in ports]:
+            return port
+        radios = [entry.device for entry in ports if entry.radio_usb]
+        self.refresh_ports()
+        if len(radios) == 1:
+            self.port_combo.setCurrentIndex(self.port_combo.findData(radios[0]))
+            self._append_log(tr("Anschluss {old} gibt es nicht mehr - nehme das Funkgerät an {new}.").format(
+                old=port or "-", new=radios[0]))
+            return radios[0]
+        self._append_log(tr("Anschluss {old} gibt es nicht mehr. Liste neu gelesen - bitte den Anschluss des "
+                            "Funkgeräts wählen (oder „Anschluss suchen…“).").format(old=port or "-"))
+        return None
+
     def _find_port(self) -> None:
         try:
             dialog = _PortFinderDialog(self)
@@ -21406,7 +21432,7 @@ class OpenFirmwareCableWidget(QWidget):
     # -- radio actions ----------------------------------------------------------------------
 
     def _check(self) -> None:
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         import radiofoundry_cps
@@ -21450,7 +21476,7 @@ class OpenFirmwareCableWidget(QWidget):
         FirmwareUpdateDialog(self._model, self._firmware, self._backup_dir.parent, self).exec()
 
     def _backup(self) -> None:
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         import radiofoundry_cps
@@ -21484,7 +21510,7 @@ class OpenFirmwareCableWidget(QWidget):
                 path=radiofoundry_cps.settings_path(backup)))
 
     def _transfer(self) -> None:
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         import radiofoundry_cps
@@ -21614,7 +21640,7 @@ class OpenFirmwareCableWidget(QWidget):
         return ids, position
 
     def _install_satellites(self) -> None:
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         selection = self._satellite_selection()
@@ -21739,7 +21765,7 @@ class OpenFirmwareCableWidget(QWidget):
                       frequency=mhz(hz))), tr("Setze APRS-Frequenz…"))
 
     def _restore(self) -> None:
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         import radiofoundry_cps
@@ -21760,7 +21786,7 @@ class OpenFirmwareCableWidget(QWidget):
     def _claim_storage(self) -> None:
         """radiofoundry_cps.claim_storage() after a confirmation: it erases radio data (owner
         decided the button, DECISIONS #653)."""
-        port = self._selected_port()
+        port = self._action_port()
         if port is None:
             return
         import radiofoundry_cps

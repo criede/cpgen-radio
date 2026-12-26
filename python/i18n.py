@@ -3638,4 +3638,6 @@ _CATALOG_EN: dict[str, str] = {
     "Am Anschluss hängt ein anderes Funkgerät (Gerätetyp {radio}), der Codeplug ist für {model}. Darum wurde nichts gelesen oder geschrieben. Abhilfe: in den Codeplug-Einstellungen das Modell des angeschlossenen Funkgeräts wählen (z. B. „GD77“) und neu erzeugen - oder das Funkgerät anschließen, für das der Codeplug gedacht ist.": "A different radio is connected (radio type {radio}); the codeplug is for {model}. So nothing was read or written. Fix: choose the connected radio's model in the codeplug settings (for example \"GD77\") and generate again - or connect the radio the codeplug is meant for.",
     "🌐 OpenGD77-CPS herunterladen…": "🌐 Download the OpenGD77 CPS…",
     "Öffnet den CPS-Bereich des OpenGD77-Forums: Dort steht der Link zum neuesten CPS-Installer (Windows). Eine portable Fassung gibt es nicht.": "Opens the CPS section of the OpenGD77 forum, which links the newest CPS installer (Windows). There is no portable version.",
+    "Anschluss {old} gibt es nicht mehr - nehme das Funkgerät an {new}.": "Port {old} is gone - using the radio on {new}.",
+    "Anschluss {old} gibt es nicht mehr. Liste neu gelesen - bitte den Anschluss des Funkgeräts wählen (oder „Anschluss suchen…“).": "Port {old} is gone. List read again - please choose the radio's port (or \"Find port…\").",
 }

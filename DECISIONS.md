@@ -10591,3 +10591,10 @@ entry that says so instead (see #11).
      that section rather than the file (archive t=5049, 2025-04-13). A Proton share
      cannot be fetched without its web page, and no portable build exists, so the
      button opens `firmware_update.OPENGD77_CPS_URL`.
+
+658. A cable action reads the port list again before it opens the selected port
+     (`OpenFirmwareCableWidget._action_port()`). The list was read when the tab opened, so
+     after the owner swapped the GD-77 (COM60) for the RT3S (COM61) the transfer still
+     went to COM60 ("cannot open COM60") and the radio showed nothing. A port that is gone
+     is replaced by the one radio USB port if exactly one is there, with a log line;
+     otherwise the list is refreshed and the user picks.
