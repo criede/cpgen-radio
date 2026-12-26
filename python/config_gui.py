@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
 from generation_progress import CHECKING_COLOR, COMPUTING_COLOR, format_eta_duration, is_computing
-from generation_progress_widget import ZoneProgressWidget
+from generation_progress_widget import ZoneProgressWidget, bar_style
 
 import yaml
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QThread, QTimer, QMimeData, QUrl, Signal
@@ -364,11 +364,7 @@ class _BackgroundStatusBar(QStackedWidget):
         if color == self._bar_color:
             return
         self._bar_color = color
-        self.bar.setStyleSheet(
-            "" if color is None else
-            "QProgressBar { border: 1px solid #b0b0b0; border-radius: 3px; text-align: center; }"
-            f"QProgressBar::chunk {{ background-color: {color}; border-radius: 2px; }}"
-        )
+        self.bar.setStyleSheet("" if color is None else bar_style(color))
 
     def update_from_status(self, background: dict[str, Any]) -> None:
         import radiohorizon_background

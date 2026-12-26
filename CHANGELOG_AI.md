@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Generation progress bars all have the same height (styled and native Windows bars were mixed).
 - NXDN ID dropdown on a RadioFoundry codeplug's page: with several NXDN IDs at radioid.net, pick the one the radio sends, as for the DMR ID.
 - Retrying countries cut for capacity now shows its own progress ("Retrying reduced countries 3/6") instead of standing on the last zone, and stops on an interrupt.
 - RadioFoundry codeplugs get P25 and NXDN calling channels ("P25 CALL 2M", "NXDN CALL 70CM") on the IARU digital-voice calling frequencies.

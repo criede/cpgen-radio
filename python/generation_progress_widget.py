@@ -18,6 +18,16 @@ from generation_progress import (
 # up vertically between the 5 phase rows - a proportional font left them ragged even once
 # each value lived in its own QGridLayout column (explicitly requested: "die Angaben hinter
 # dem Fortschrittsbalken sauber in Spalten sortieren").
+def bar_style(color: str) -> str:
+    """The one progress-bar style sheet. Owner: "balken gleich dick" - only the bars with a
+    chunk color had a style sheet, and a styled QProgressBar fills its whole height while the
+    native Windows one draws a thin line, so styled and native bars stood side by side."""
+    return (
+        "QProgressBar { border: 1px solid #b0b0b0; border-radius: 3px; text-align: center; }"
+        f"QProgressBar::chunk {{ background-color: {color}; border-radius: 2px; }}"
+    )
+
+
 _MONOSPACE_FONT = QFont("Consolas")
 _MONOSPACE_FONT.setStyleHint(QFont.StyleHint.Monospace)
 
@@ -71,6 +81,7 @@ class ZoneProgressWidget(QWidget):
             bar.setValue(0)
             bar.setTextVisible(False)
             bar.setFixedHeight(14)
+            bar.setStyleSheet(bar_style(CHECKING_COLOR))
             bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.bars[key] = bar
             grid.addWidget(bar, row, 1)
@@ -241,7 +252,7 @@ class ZoneProgressWidget(QWidget):
         if phase in LINK_PHASES:
             # Owner: green while links are really computed, blue while they only come from the cache.
             color = COMPUTING_COLOR if calculated_link_count > 0 else CHECKING_COLOR
-            bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {color}; }}")
+            bar.setStyleSheet(bar_style(color))
         self._elapsed_labels[phase].setText(self._elapsed_text(phase))
         if status in ("cached", "skipped"):
             bar.setRange(0, 1)
