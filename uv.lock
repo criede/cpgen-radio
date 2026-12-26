@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_machine == 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
@@ -345,14 +345,14 @@ wheels = [
 name = "cpgen"
 version = "0.0.0"
 source = { virtual = "." }
+default-groups = ["runtime"]
 
 [package.dev-dependencies]
 build = [
     { name = "bleak" },
     { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "cryptography", version = "51.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
-    { name = "h3", version = "4.3.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "h3", version = "4.5.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "h3" },
     { name = "imagecodecs" },
     { name = "mcp" },
     { name = "numba", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
@@ -379,8 +379,7 @@ runtime = [
     { name = "bleak" },
     { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "cryptography", version = "51.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
-    { name = "h3", version = "4.3.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "h3", version = "4.5.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "h3" },
     { name = "imagecodecs" },
     { name = "mcp" },
     { name = "numba", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
@@ -410,7 +409,7 @@ build = [
     { name = "cryptography", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "cryptography", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = "<49" },
     { name = "h3", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'", specifier = ">=4.1" },
-    { name = "h3", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = ">=4.1,<4.4" },
+    { name = "h3", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = ">=4.1,<4.6" },
     { name = "imagecodecs" },
     { name = "mcp", specifier = ">=2" },
     { name = "numba", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
@@ -438,7 +437,7 @@ runtime = [
     { name = "cryptography", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "cryptography", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = "<49" },
     { name = "h3", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'", specifier = ">=4.1" },
-    { name = "h3", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = ">=4.1,<4.4" },
+    { name = "h3", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", specifier = ">=4.1,<4.6" },
     { name = "imagecodecs" },
     { name = "mcp", specifier = ">=2" },
     { name = "numba", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
@@ -635,45 +634,8 @@ wheels = [
 
 [[package]]
 name = "h3"
-version = "4.3.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15' and platform_machine == 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version >= '3.15' and platform_machine == 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version == '3.14.*' and platform_machine == 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version == '3.14.*' and platform_machine == 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version < '3.14' and platform_machine == 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version < '3.14' and platform_machine == 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/97/7c795fd4b7f7913cc001d73c5470ec278d705fdea7bb23b67b561e198426/h3-4.3.1.tar.gz", hash = "sha256:ecac67318538ecef1d893c019946d4cce58c1eef9349090b887ebfe8a59d4f31", size = 167964, upload-time = "2025-08-10T19:54:43.963Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f2/e4/37f37656f2f3aac6e057a4796f8acba9042ece471679d202614b2810d5fe/h3-4.3.1-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:2a838d17726baf573cde98338b8eba9c78f5fb0a60e076a4f038b1573c64959d", size = 865460, upload-time = "2025-08-10T19:54:06.305Z" },
-    { url = "https://files.pythonhosted.org/packages/df/2c/5194b5f27465c4ea65e1b779ac62551e2893bdfb26933d03e113310658f7/h3-4.3.1-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:836903c620114b67438cf589be108d974d72c96091e9f0d1461975114ce439a2", size = 858154, upload-time = "2025-08-10T19:54:14.773Z" },
-    { url = "https://files.pythonhosted.org/packages/5c/40/49b703d520189f2df139a72a9d899fec0a4382855e69241187272738887d/h3-4.3.1-cp314-cp314-macosx_10_13_x86_64.whl", hash = "sha256:adf011133912ec8346b7c9c2e396f8c4ad8395a3713d3ceac36c0fad6e66e7d5", size = 858473, upload-time = "2025-08-10T19:54:22.13Z" },
-    { url = "https://files.pythonhosted.org/packages/10/ff/c5bd98976a9904f314ed4edd960f115e865adc2e85205d9273bf3c8211a8/h3-4.3.1-cp314-cp314t-macosx_10_13_x86_64.whl", hash = "sha256:fc8a2c12d945ce840d20bbca68c2c4aae52db7b27a5c275c0171e9887ee902c0", size = 893161, upload-time = "2025-08-10T19:54:26.426Z" },
-]
-
-[[package]]
-name = "h3"
 version = "4.5.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15' and platform_machine != 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version >= '3.15' and platform_machine != 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and platform_machine != 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.14.*' and platform_machine != 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version == '3.14.*' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'win32'",
-    "python_full_version < '3.14' and platform_machine != 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version < '3.14' and platform_python_implementation != 'PyPy' and sys_platform != 'darwin'",
-    "python_full_version < '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version < '3.14' and platform_machine != 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin'",
-    "python_full_version < '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'win32'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/a8/307aba523fae45079c7e940ec394ffc81ffe9231f07a982ca97f73b2fa36/h3-4.5.1.tar.gz", hash = "sha256:be7fd86fcf742d23c7e7e249b5a416b5cb36ecc2b2169c585f7d7a17df7f7e66", size = 182858, upload-time = "2026-11-18T20:36:00.935Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b4/dd/9ef5d76e6f8977f3b2aa6ed3c87cddc97e538dd435140444d5be7039fe9e/h3-4.5.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:142a25eccd0ed411792a929d9c381aa270d81a50cbcf3c26fa65d8f3547e50df", size = 874670, upload-time = "2026-11-18T20:35:17.281Z" },
