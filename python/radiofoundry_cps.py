@@ -81,6 +81,9 @@ DEBUG_SOF = b"\xa5\x5a"
 DEBUG_HEADER = 6
 DEBUG_PING, DEBUG_GET_VIEW, DEBUG_RADIO, DEBUG_APRS, DEBUG_ERROR = 0x01, 0x09, 0x0A, 0x11, 0xFF
 DEBUG_OK, DEBUG_BUSY = 0, 3
+# STORAGE INFO (debuglink.md 3.13, debuglink_proto.h DL_STORAGE_OP_INFO): region u8 first.
+DEBUG_STORAGE, STORAGE_INFO = 0x0F, 0
+STORAGE_REGIONS = {0: "none", 1: "ours", 2: "foreign"}
 VIEW_CORE, VIEW_ROAM, VIEW_APRS, VIEW_APRS_SET = 0, 12, 13, 14
 # APRS SET (debuglink.md 3.16, debuglink_proto.h DL_APRS_F_*): field 1 region, 2 the custom
 # frequency, 9 send via (aprs_via_t), 10 the DMR destination ID. The regions' frequencies as
@@ -110,6 +113,18 @@ SETTLE_WAIT_S = 3.0
 
 class RadioFoundryCpsError(RuntimeError):
     """A transfer failed: no reply, a refused request, a sector that read back different."""
+
+
+class StorageNotOurs(RadioFoundryCpsError):
+    """The radio refuses every write: its settings / journal region holds another
+    firmware's data ("foreign", kept until claimed) or it has no usable flash map ("none").
+    Owner's RT3S, once on OpenGD77: "prepare sector 0x1 refused" and the satellite store
+    "unavailable" both came from this (RadioFoundry 20-troubleshooting.md, "Settings are
+    not kept"; cps_openfw.c writable() and satellite store.c sat_map() need storage_ready())."""
+
+    def __init__(self, region: str):
+        super().__init__(f"radio storage region is {region}: the radio refuses every write")
+        self.region = region
 
 
 class TransferCancelled(RuntimeError):
@@ -501,6 +516,35 @@ def _open_debug_link(device: str, progress: Progress) -> DebugLink:
     return _after_reboot(device, progress, lambda: DebugLink(device), DebugLink.ping)
 
 
+def storage_region(link: DebugLink) -> str | None:
+    """The settings / journal region's state (debuglink.md 3.13 STORAGE INFO): "ours",
+    "foreign" or "none"; None from a build that doesn't answer the command."""
+    try:
+        data = link.request(DEBUG_STORAGE, bytes([STORAGE_INFO]))
+    except RadioFoundryCpsError:
+        return None
+    return STORAGE_REGIONS.get(data[0], str(data[0])) if data else None
+
+
+def check_storage(link: DebugLink) -> None:
+    """Raises StorageNotOurs when the radio would refuse every write."""
+    region = storage_region(link)
+    if region is not None and region != "ours":
+        raise StorageNotOurs(region)
+
+
+def require_own_storage(device: str, progress: Progress) -> None:
+    """check_storage() before a write; a radio whose debug link doesn't answer (older
+    firmware) goes on - its sector writes say themselves whether they are refused."""
+    try:
+        with _open_debug_link(device, progress) as link:
+            check_storage(link)
+    except StorageNotOurs:
+        raise
+    except (RadioFoundryCpsError, OSError):
+        return
+
+
 def _wait_codeplug(link: DebugLink, zone_count: int) -> dict[str, str]:
     """The core view once the radio shows the written codeplug's zones (it reads them again
     after the reboot, and checks the APRS record at the same time). No stored zone: the
@@ -827,6 +871,8 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
     is written, so a broken file never reaches the radio."""
     areas = rfimage.regions(radiofoundry)
     backup = backup_dir / backup_filename(radiofoundry)
+    if radiofoundry:
+        require_own_storage(device, progress)
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
     with CpsLink(device, offset) as link:
         link.info()
@@ -880,6 +926,8 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
         saved = bytearray(saved)
         rfimage.write_settings_area(saved, [])
     areas = rfimage.regions(radiofoundry and (has_area or read_blank))
+    if radiofoundry:
+        require_own_storage(device, progress)
     with CpsLink(device, offset) as link:
         link.info()
         base = _read_regions(link, progress, cancelled, areas)
@@ -969,6 +1017,7 @@ def _sat_info(link: DebugLink) -> tuple[int, int, int]:
     try:
         info = _sat(link, SAT_INFO)
     except RadioFoundryCpsError as exc:
+        check_storage(link)  # the store is "unavailable" on a radio whose storage is not ours
         raise SatelliteUnsupported(f"radio firmware has no satellite store: {exc}") from exc
     if len(info) != 5:
         raise RadioFoundryCpsError("malformed satellite capability reply")

@@ -10530,3 +10530,20 @@ entry that says so instead (see #11).
      unrecognized memory chip - and the fix: update the firmware, then install again. The
      raw status line alone left the user guessing whether the radio could do satellites at
      all; RadioFoundry builds the store for every radio with a debug link and a display.
+
+651. DF6AX's EchoLink part (`el`) is no longer read, neither as network nor as online
+     state. DF6AX pairs an EchoLink node with a relay by callsign alone and has no node
+     frequency, so the node DB0BT-R of the Bayreuth 2 m repeater showed up as EchoLink on
+     the 70 cm DMR/FM repeater DB0BT 439.900 (owner: "macht kein EchoLink"). The EchoLink
+     node list (echolink.py) carries the frequency, and RepeaterBook names the link per
+     channel, so EchoLink comes only from those.
+
+652. Before a RadioFoundry transfer or restore, and when the satellite store answers
+     "unavailable", cpgen asks the radio's storage state (debug link STORAGE INFO, 0x0F).
+     A region of another firmware ("foreign", left by OpenGD77 or the stock firmware) or
+     no usable flash ("none") makes the firmware refuse every write, so the codeplug, the
+     C4FM tags and the satellites all failed with bare protocol errors on the owner's RT3S
+     ("prepare sector 0x1 refused", "status 4"). cpgen now stops before writing with
+     `radiofoundry_cps.StorageNotOurs` and says how to hand the area over
+     (`rfoundry_debug.py storage claim`). cpgen does not claim the area itself: that
+     erases radio data. A firmware without the command goes on as before.

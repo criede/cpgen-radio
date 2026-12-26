@@ -593,12 +593,12 @@ class Dl3elSource(_SingleFileSource):
 
 
 class Df6axSource(Dl3elSource):
-    """DF6AX's network part of the same file: BrandMeister/DMR+/FM-Funknetz/EchoLink
+    """DF6AX's network part of the same file: BrandMeister/DMR+/FM-Funknetz
     membership, online state, FM-Funknetz tone - enrich only."""
 
     key = "df6ax"
     listed_modes = None  # network dashboards of every mode, unlike the DL3EL part it inherits from
-    description = "Netzinformationen der DF6AX-Karte (BrandMeister, DMR+, FM-Funknetz, EchoLink); ergänzt nur bestehende Kanäle."
+    description = "Netzinformationen der DF6AX-Karte (BrandMeister, DMR+, FM-Funknetz); ergänzt nur bestehende Kanäle."
     label = "DF6AX (Netze)"
     attribution = "DF6AX-Relaiskarte (df6ax.de)"
     role = ROLE_ENRICH

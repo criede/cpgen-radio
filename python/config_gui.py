@@ -21742,6 +21742,8 @@ class OpenFirmwareCableWidget(QWidget):
     def _run(self, job, on_success, busy_text: str) -> None:
         """`job(progress, cancelled)` is blocking serial I/O; _BluetoothWorker runs a
         coroutine on its own thread, so the job is wrapped in one."""
+        import radiofoundry_cps
+
         if self._worker is not None:
             return
         self._append_log(busy_text)
@@ -21749,7 +21751,10 @@ class OpenFirmwareCableWidget(QWidget):
         self.progress_bar.setVisible(True)
 
         async def coroutine(progress, cancelled):
-            return job(progress, cancelled)
+            try:
+                return job(progress, cancelled)
+            except radiofoundry_cps.StorageNotOurs as exc:
+                raise RuntimeError(_storage_not_ours_text(exc.region)) from exc
 
         worker = _BluetoothWorker(coroutine, self)
         worker.progress.connect(self._on_progress)
@@ -22287,6 +22292,24 @@ def _format_position(latitude: float, longitude: float) -> str:
     """Degrees with hemisphere, as the radios' own location screens show them."""
     return (f"{abs(latitude):.4f}° {tr('N') if latitude >= 0 else tr('S')}, "
             f"{abs(longitude):.4f}° {tr('O') if longitude >= 0 else tr('W')}")
+
+
+def _storage_not_ours_text(region: str) -> str:
+    """Why a RadioFoundry radio refuses every write (radiofoundry_cps.StorageNotOurs), and
+    the fix. Owner's RT3S, formerly on OpenGD77: codeplug, C4FM tags and satellites all
+    failed with bare protocol errors."""
+    if region == "foreign":
+        return tr("Das Funkgerät hat in seinem Einstellungsbereich Daten einer anderen Firmware gefunden "
+                  "(z. B. von OpenGD77 vor RadioFoundry). RadioFoundry löscht sie nicht von selbst und "
+                  "verweigert darum jedes Schreiben: Codeplug, C4FM-Kanäle, Einstellungen und Satelliten "
+                  "kommen nicht ins Gerät, Einstellungen gehen beim Neustart verloren. Abhilfe: den Bereich "
+                  "einmal an RadioFoundry übergeben, mit RadioFoundrys Werkzeug „tools/rfoundry_debug.py "
+                  "storage claim --out ORDNER“ (sichert erst den alten Inhalt und die Kalibrierung, dann "
+                  "löscht es den Bereich). Danach erneut übertragen.")
+    return tr("Das Funkgerät meldet keinen nutzbaren Datenspeicher (Speicherchip nicht erkannt oder zu klein) "
+              "und verweigert darum jedes Schreiben: Codeplug, C4FM-Kanäle und Satelliten kommen nicht ins "
+              "Gerät. Abhilfe: Firmware aktualisieren; bleibt es so, unter Tools > Diagnostics am Funkgerät "
+              "den Speicher prüfen und den Fehler bei RadioFoundry melden.")
 
 
 def _position_entry_hint(manufacturer: str, position) -> str:

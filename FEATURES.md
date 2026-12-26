@@ -83,6 +83,12 @@ away and came back.
   in the codeplug settings area (other keys there stay; the area is in the backup too, and a
   backup restores it only if it holds one). Calibration, the radio's settings, VFOs, key assignment and
   RadioFoundry's own settings area stay as read.
+- A radio that ran another firmware before (OpenGD77, the stock one) can still hold that
+  firmware's data where RadioFoundry keeps its settings. RadioFoundry then refuses every
+  write - codeplug, C4FM channels, satellites - and forgets its settings at each restart.
+  cpgen asks the radio first and stops with that explanation instead of a protocol error.
+  The fix is RadioFoundry's own `tools/rfoundry_debug.py storage claim --out FOLDER`, which
+  saves the old data and the calibration before it erases the area; cpgen does not erase it.
 - APRS frequency on RadioFoundry: the codeplug carries the band plan's frequency (144.800 MHz
   in Europe), but the firmware takes it only when it differs from the one it last saw there.
   The first time it sees a codeplug APRS record, it keeps its own region (default North

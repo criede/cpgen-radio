@@ -5,7 +5,11 @@ One file, two registry sources (repeater_sources.Dl3elSource / Df6axSource):
   and tone. Primary data (to_repeaters()).
 - `s.bm`/`dmrplus`/`dmr`/`fm`/`el`/`ds`: what DF6AX collects from the network dashboards
   (BrandMeister, DMR+, FM-Funknetz, EchoLink, D-Star). Enrich only
-  (to_enrich_repeaters()): networks, online state and the FM-Funknetz tone.
+  (to_enrich_repeaters()): networks, online state and the FM-Funknetz tone. Not `el`:
+  DF6AX pairs an EchoLink node with a relay by callsign alone, without its frequency, so
+  the node of a site's 2 m repeater landed on its 70 cm one (owner, DB0BT 439.900: "macht
+  kein EchoLink"; node DB0BT-R). EchoLink comes from echolink.py, which has the node's
+  frequency, and from RepeaterBook.
 
 Frequencies are from the REPEATER's view: `tx` is its output (our receive frequency), `rx`
 its input. Verified against DB0AA (output 439.200, input 431.600). Tones come as
@@ -76,7 +80,7 @@ def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
 
 def to_enrich_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
     """One enrich record per relay and frequency: DMR networks at the relay's own output
-    frequency; FM-Funknetz/EchoLink at its FM channel when DL3EL lists exactly one,
+    frequency; FM-Funknetz at its FM channel when DL3EL lists exactly one,
     otherwise at the relay's output frequency too (an FM link can't be pinned to one of
     several FM channels)."""
     result = []
@@ -102,10 +106,10 @@ def to_enrich_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
             fm_networks: set[str] = set()
             if parts.get("fm"):
                 fm_networks.add("FM-Funknetz")
-            if parts.get("el"):
-                fm_networks.add("EchoLink")
 
-            online_flags = [part.get("on") for part in parts.values() if isinstance(part, dict) and "on" in part]
+            # `el` neither as network nor as online state (module docstring).
+            online_flags = [part.get("on") for key, part in parts.items()
+                            if key != "el" and isinstance(part, dict) and "on" in part]
             online = any(bool(flag) for flag in online_flags) if online_flags else None
             fm_tone = repeaters.parse_ctcss((parts.get("fm") or {}).get("ctcss"))
             color_code = next(
