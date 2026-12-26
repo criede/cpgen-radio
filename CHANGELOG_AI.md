@@ -10,9 +10,23 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.40 (2026-12-26)
+
+- Cable transfer for the OpenGD77 GD-77, GD-77S, DM-1801 and RD-5R (MK22): EEPROM and
+  flash written over their own wire paths. Before writing, cpgen checks that the connected
+  radio is the configured type (e.g. an RT3S on a GD-77 codeplug is refused).
+- RadioFoundry: new button "Hand over storage…" for a radio whose settings area still
+  holds another firmware's data (it refused every write: codeplug, C4FM channels,
+  satellites). It backs up the old content and the calibration first. A transfer to such
+  a radio now says why it fails, and the satellite install says when the firmware has no
+  satellite store.
+- Firmware dialog and cable tab: a link to download the OpenGD77 CPS.
+- Cable actions read the port list again before opening the port, so a swapped radio on
+  another COM port is found.
+- A read-back error names the addresses that differ.
+- DF6AX list: no longer marks repeaters as EchoLink (e.g. DB0BT 70 cm).
 - OpenGD77 cable transfer: the boot melody becomes the callsign in Morse (about 22 WPM,
   the nearest the radio's 27 ms grid allows to 25 WPM).
-
 - GD-77, GD-77S, DM-1801 and RD-5R cable transfer fixed: backups and the kept bytes were
   read from the radio's flash instead of its EEPROM, and a transfer wrote the start of the
   radio's own settings block, so an aborted transfer reset every setting ("Settings
