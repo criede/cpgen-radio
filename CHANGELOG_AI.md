@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Plainer note about zones that take long to calculate.** It now says what cpgen works out,
+  that this is slow only the first time, and what is faster, without technical terms.
 - **Codeplugs with many zones are built about ten times faster.** Zones and channels of a
   large DOK codeplug took over 5 minutes although everything was cached; now about half a
   minute, and 5 to 9 seconds when it is built again in the same session. The distances from

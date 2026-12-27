@@ -292,14 +292,14 @@ _CATALOG_EN: dict[str, str] = {
     "Nur diese Datenquelle live prüfen.": "Check only this data source live.",
     "{count} Relais nicht in der mitgelieferten DOK-Liste, werden selbst gerechnet: {missing} nur in nicht enthaltenen Datenquellen ({sources}), {other} mit anderem Rufzeichen/Band oder neu.":
         "{count} repeaters not in the shipped DOK list, computed here: {missing} only in sources it does not contain ({sources}), {other} under another callsign/band or new.",
-    "⏱️ Rechenintensive Zonen bei {codeplug}:":
-        "⏱️ Computing-intensive zones in {codeplug}:",
-    "Geo-Zone „{zone}“: Die Funkabdeckung wird selbst gerechnet; vorberechnet sind nur OV-Zellen, die ganz darin liegen. Schneller: eine OV-Zone mit Nachbarschaft (Tab „DOK-Zonen (Voronoi)“) - deren OV-Zellen sind vorberechnet.":
-        "Geo-zone \"{zone}\": its radio coverage is computed here; only OV cells lying wholly inside it are precomputed. Faster: an OV zone with neighbours (tab \"DOK zones (Voronoi)\") - its OV cells are precomputed.",
-    "Geo-Zone „{zone}“ (Deutschland und Ausland): Die Funkabdeckung wird selbst gerechnet, im Ausland ohne jede Vorberechnung. Schneller: für den deutschen Teil eine OV-Zone mit Nachbarschaft, für das Ausland ein kleinerer Radius.":
-        "Geo-zone \"{zone}\" (Germany and abroad): its radio coverage is computed here, abroad without any precomputation. Faster: an OV zone with neighbours for the German part, a smaller radius abroad.",
-    "Geo-Zone „{zone}“ (Ausland): Die Funkabdeckung wird ganz selbst gerechnet, dafür gibt es keine Vorberechnung. Schneller: ein kleinerer Radius oder die Funkabdeckung für diese Zone aus.":
-        "Geo-zone \"{zone}\" (abroad): its radio coverage is computed entirely here, there is no precomputation for it. Faster: a smaller radius, or radio coverage off for this zone.",
+    "⏱️ Hier dauert das Berechnen länger - {codeplug}:":
+        "⏱️ Calculating takes longer here - {codeplug}:",
+    "Geo-Zone „{zone}“: cpgen muss erst ausrechnen, welche Relais in diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange dauern, danach ist das Ergebnis gespeichert. Schneller geht es mit einer Zone für einen Ortsverband (DOK) und seine Nachbarn, Tab „DOK-Zonen (Voronoi)“: Dafür bringt cpgen meist schon fertige Ergebnisse mit.":
+        "Geo-zone \"{zone}\": cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: a zone for a local club (DOK) and its neighbours, tab \"DOK zones (Voronoi)\" - cpgen usually comes with finished results for it.",
+    "Geo-Zone „{zone}“ (Deutschland und Ausland): cpgen muss erst ausrechnen, welche Relais in diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange dauern, danach ist das Ergebnis gespeichert. Schneller geht es so: für den deutschen Teil eine Zone für einen Ortsverband (DOK) und seine Nachbarn nehmen, für das Ausland eine kleinere Geo-Zone.":
+        "Geo-zone \"{zone}\" (Germany and abroad): cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: for the German part use a zone for a local club (DOK) and its neighbours, for the part abroad a smaller geo-zone.",
+    "Geo-Zone „{zone}“ (Ausland): cpgen muss erst ausrechnen, welche Relais in diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange dauern, danach ist das Ergebnis gespeichert. Schneller geht es mit einer kleineren Zone oder ohne Funkabdeckung für diese Zone.":
+        "Geo-zone \"{zone}\" (abroad): cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: a smaller zone, or no radio coverage for this zone.",
     "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",

@@ -1317,23 +1317,28 @@ def expensive_zone_hints(codeplug: Any) -> list[dict[str, Any]]:
         located = {_point_in_germany(point) for point in entry.get("points") or []}
         if located == {True}:
             hints.append(i18n.message(
-                "Geo-Zone „{zone}“: Die Funkabdeckung wird selbst gerechnet; vorberechnet sind nur "
-                "OV-Zellen, die ganz darin liegen. Schneller: eine OV-Zone mit Nachbarschaft "
-                "(Tab „DOK-Zonen (Voronoi)“) - deren OV-Zellen sind vorberechnet.",
+                "Geo-Zone „{zone}“: cpgen muss erst ausrechnen, welche Relais in diesem Gebiet "
+                "erreichbar sind. Das kann beim ersten Mal lange dauern, danach ist das "
+                "Ergebnis gespeichert. Schneller geht es mit einer Zone für einen Ortsverband "
+                "(DOK) und seine Nachbarn, Tab „DOK-Zonen (Voronoi)“: Dafür bringt cpgen meist "
+                "schon fertige Ergebnisse mit.",
                 zone=name,
             ))
         elif True in located:
             hints.append(i18n.message(
-                "Geo-Zone „{zone}“ (Deutschland und Ausland): Die Funkabdeckung wird selbst "
-                "gerechnet, im Ausland ohne jede Vorberechnung. Schneller: für den deutschen Teil "
-                "eine OV-Zone mit Nachbarschaft, für das Ausland ein kleinerer Radius.",
+                "Geo-Zone „{zone}“ (Deutschland und Ausland): cpgen muss erst ausrechnen, "
+                "welche Relais in diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange "
+                "dauern, danach ist das Ergebnis gespeichert. Schneller geht es so: für den "
+                "deutschen Teil eine Zone für einen Ortsverband (DOK) und seine Nachbarn "
+                "nehmen, für das Ausland eine kleinere Geo-Zone.",
                 zone=name,
             ))
         else:
             hints.append(i18n.message(
-                "Geo-Zone „{zone}“ (Ausland): Die Funkabdeckung wird ganz selbst gerechnet, dafür "
-                "gibt es keine Vorberechnung. Schneller: ein kleinerer Radius oder die Funkabdeckung "
-                "für diese Zone aus.",
+                "Geo-Zone „{zone}“ (Ausland): cpgen muss erst ausrechnen, welche Relais in "
+                "diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange dauern, danach "
+                "ist das Ergebnis gespeichert. Schneller geht es mit einer kleineren Zone oder "
+                "ohne Funkabdeckung für diese Zone.",
                 zone=name,
             ))
     return hints

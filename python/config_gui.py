@@ -11965,7 +11965,7 @@ class _ExpensiveZonesBanner(QFrame):
         super().__init__(parent)
         style_notice(self, "warning")
         lines = [
-            tr("⏱️ Rechenintensive Zonen bei {codeplug}:").format(codeplug=name)
+            tr("⏱️ Hier dauert das Berechnen länger - {codeplug}:").format(codeplug=name)
             + "\n" + "\n".join("• " + i18n.render(hint) for hint in found)
             for name, found in entries
         ]
