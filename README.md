@@ -1285,6 +1285,9 @@ Also when off:
   needs no expert mode: change the callsign in its "Codeplug settings" tab, which is always
   shown. The new codeplug uses the global zones either way.
 
+To load a codeplug into the radio, right-click its tab → "Install codeplug…". cpgen generates it
+if its files are not current and opens it on the "Actions" tab.
+
 To give other radios the settings of one, right-click the source codeplug's tab → "Copy
 settings to…". Tick one or more target codeplugs and the sections (codeplug settings, device
 defaults, zones, contacts, talkgroups, APRS talkgroups, manual channels); the dialog shows for

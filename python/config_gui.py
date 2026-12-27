@@ -8365,6 +8365,7 @@ class DokZonesEditor(QWidget):
         ))
         self.brandmeister_note.setWordWrap(True)
         for check in self.brandmeister_checks:
+            check.setChecked(True)  # the default of Codeplug.generate_zones()
             check.toggled.connect(lambda _checked: self.changed.emit())
             layout.addWidget(check)
         layout.addWidget(self.brandmeister_note)
@@ -8665,7 +8666,7 @@ class DokZonesEditor(QWidget):
 
     def set_brandmeister_options(self, data: dict[str, Any]) -> None:
         for key, check in zip(self.BRANDMEISTER_KEYS, getattr(self, "brandmeister_checks", ())):
-            check.setChecked(bool(data.get(key, False)))
+            check.setChecked(bool(data.get(key, True)))
 
     def set_dmr_supported(self, supported: bool) -> None:
         """See GeoZonesEditor.set_dmr_supported() - hidden, values kept."""
@@ -10882,7 +10883,7 @@ class ZonesEditor(QWidget):
         if self.dok_zones_editor.neighbor_degree() != codeplug_module.DEFAULT_DOK_NEIGHBOR_DEGREE or include_empty_lists:
             result["dok_neighbor_degree"] = self.dok_zones_editor.neighbor_degree()
         for key, checked in self.dok_zones_editor.brandmeister_options().items():
-            if checked or include_false_booleans:
+            if not checked or include_false_booleans:  # on by default
                 result[key] = checked
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
@@ -12010,20 +12011,13 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.codeplug, self.model, brandmeister_client, self.label
             )
             self.codeplug.add_cluster_roaming_zones(cluster_roaming_zones, self.model)
-            static_talkgroup_sources, repeater_device_names = cpgen_module._collect_geo_zone_static_talkgroups(
-                self.codeplug.zones, brandmeister_client, self.label
+            # No repeater talkgroups and heard contacts here (owner: only generating needs Last
+            # Heard): hundreds of BrandMeister queries that change no channel on the map.
+            contacts_missing = any(
+                cpgen_module.zone_brandmeister_devices(self.codeplug.zones, option)
+                for option in ("read_static_talkgroups", "collect_heard_contacts")
             )
-            cpgen_module.add_heard_contacts(
-                self.codeplug, self.model, static_talkgroup_sources, brandmeister_client,
-                radioid_client, self.label,
-            )
-            # A catalog-less static TG that's actually a known repeater's own device ID
-            # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
-            # a wasted network call and a worse name than the repeater's own real callsign.
-            radioid_talkgroup_names = cpgen_module._radioid_talkgroup_names(
-                set(static_talkgroup_sources) - set(repeater_device_names), talkgroup_catalog, radioid_client
-            )
-            pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
+            pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9]
             max_contacts = getattr(self.model, "max_contacts", None)
             max_talkgroups = (
                 None if max_contacts is None else max(0, max_contacts - len(self.codeplug.resolved_contacts))
@@ -12034,10 +12028,8 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.label,
                 max_talkgroups,
                 catalog_mccs=cpgen_module.talkgroup_mccs(self.codeplug),
-                numeric_fallback_sources=static_talkgroup_sources,
-                fallback_names={**radioid_talkgroup_names, **repeater_device_names},
             )
-            stats = _codeplug_stats(self.codeplug, self.model)
+            stats = {**_codeplug_stats(self.codeplug, self.model), "contacts_missing": contacts_missing}
 
             # {raw geo_zones entry name -> channel count actually generated for it, for
             # THIS codeplug's own device} - matched by re-deriving the exact sanitized zone
@@ -12740,6 +12732,13 @@ class CodeplugChannelsMapPanel(QWidget):
         self.limits_bar.setMaximumHeight(self.limits_bar.natural_height())
         self.limits_bar.setVisible(False)
         layout.addWidget(self.limits_bar)
+        self.contacts_note = QLabel(tr(
+            "Talkgroups der Relais und gehörte Kontakte fehlen in dieser Zählung - sie kommen erst beim Erzeugen dazu."
+        ))
+        self.contacts_note.setWordWrap(True)
+        style_text(self.contacts_note, "muted")
+        self.contacts_note.setVisible(False)
+        layout.addWidget(self.contacts_note)
 
     def _create_map_view(self) -> QWidget:
         assert QWebEngineView is not None
@@ -12809,6 +12808,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._geo_zone_counts = {}
         self._full_channels = []
         self.limits_bar.setVisible(False)
+        self.contacts_note.setVisible(False)
         self.error_row.setVisible(False)
         self.seed_snapshot(map_data)
         self._set_shown(_channels_config_digest(cache_config))
@@ -13115,6 +13115,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
         self.limits_bar.update_stats(self._limits_row_name, stats)
         self.limits_bar.setVisible(True)
+        self.contacts_note.setVisible(bool(stats.get("contacts_missing")))
         if self._stats_callback is not None:
             self._stats_callback(stats)
         self.built.emit()
@@ -14910,6 +14911,8 @@ class CodeplugsEditor(QWidget):
     # to _generate_codeplugs(only=...), same save-prompt/GenerationDialog flow as the
     # "Codeplugs generieren" menu/toolbar action, just scoped to one codeplug.
     generate_requested = Signal(str)
+    # "Codeplug installieren…": generate if needed, then the viewer's "Aktionen" tab.
+    install_requested = Signal(str)
     # Asks MainWindow to validate the saved/generated state before using the same PDF
     # worker as the generated-codeplug viewer's Actions tab.
     pdf_requested = Signal(str)
@@ -15340,6 +15343,7 @@ class CodeplugsEditor(QWidget):
         if index < 0:
             return
         menu = QMenu(self)
+        install_action = menu.addAction(tr("📲 Codeplug installieren…"))
         generate_action = menu.addAction(tr("Nur diesen Codeplug erzeugen"))
         pdf_action = menu.addAction(tr("PDF-Dokumentation anzeigen"))
         view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
@@ -15362,6 +15366,8 @@ class CodeplugsEditor(QWidget):
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
         if action is copy_action:
             self._copy_settings_from(index)
+        elif action is install_action:
+            self.install_requested.emit(self._tab_title(self._values_at(index)))
         elif action is generate_action:
             self.generate_requested.emit(self._tab_title(self._values_at(index)))
         elif action is pdf_action:
@@ -24333,8 +24339,8 @@ class _BackgroundGenerator(QObject):
 class _BackgroundPreviews:
     """Computes the channel map of every codeplug that has no result of today for its saved
     configuration, one after another (owner: opening a codeplug's tab should show data at
-    once). Starts when the planner has fetched the data and computed the codeplugs' zones,
-    also while its long All-DOK pass still runs. Once the planner is done, the generation
+    once). Runs beside the planner: a codeplug whose zones are not in the cache yet is skipped
+    and tried again after the planner's codeplug pass (status "data"). Once the planner is done, the generation
     comes first - its snapshot is the same result - and only refused codeplugs are left."""
 
     def __init__(self, main_window: "MainWindow") -> None:
@@ -24346,13 +24352,10 @@ class _BackgroundPreviews:
 
     def tick(self, background: dict[str, Any], generator: _BackgroundGenerator) -> None:
         """Called every second with the planner status, after the generator's tick."""
-        import radiohorizon_background
-
         state, data_state = str(background["state"]), background.get("data")
         path = self._main_window.current_path
         if (
             self._worker is not None or path is None or not background["enabled"] or background.get("paused")
-            or data_state not in (radiohorizon_background.DATA_DONE, radiohorizon_background.DATA_FAILED)
             or not (state == "running" or (state == "done" and generator.settled()))
         ):
             return
@@ -24360,7 +24363,7 @@ class _BackgroundPreviews:
             mtime = Path(path).stat().st_mtime_ns
         except OSError:
             return
-        round_key = (state, datetime.date.today().isoformat())
+        round_key = (state, data_state, datetime.date.today().isoformat())
         signature = (str(path), mtime, *round_key)
         if signature == self._idle_signature or self._main_window.is_dirty():
             return
@@ -25136,6 +25139,11 @@ class CodeplugViewerWidget(QWidget):
         if index >= 0:
             self._current_vertical_tab_label = tabs.tabText(index)
 
+    def show_tab(self, label: str) -> None:
+        """Opens the current codeplug on this tab (a refused one stays on "Empfehlungen")."""
+        self._current_vertical_tab_label = label
+        self._restore_vertical_tab(0)
+
     def _restore_vertical_tab(self, _index: int) -> None:
         tabs = self._codeplug_tabs.currentWidget()
         if not isinstance(tabs, QTabWidget):
@@ -25276,7 +25284,7 @@ class GenerationDialog(QDialog):
         def start() -> None:
             if not started[0]:
                 started[0] = True
-                main_window._generate_codeplugs(only)
+                main_window._generate_codeplugs(only, install=self.install)
 
         running = worker.isRunning()
         if running:
@@ -25305,9 +25313,10 @@ class GenerationDialog(QDialog):
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
-        parent=None, only: str | None = None, log_level: str = "INFO",
+        parent=None, only: str | None = None, log_level: str = "INFO", install: bool = False,
     ):
         super().__init__(parent)
+        self.install = install  # the result opens on its "Aktionen" tab
         self.setWindowTitle(
             tr("Codeplug {only!r} wird erzeugt…").format(only=only) if only
             else tr("Codeplugs werden erzeugt…")
@@ -25481,6 +25490,8 @@ class GenerationDialog(QDialog):
             _start_recommendations_for_refused(codeplug_dirs, self.config_path)
             viewer = CodeplugViewerWidget(codeplug_dirs, config_path=self.config_path, parent=self)
             self._viewer = viewer
+            if self.install:
+                viewer.show_tab(tr("Aktionen"))
             self.stack.addWidget(viewer)
             self.stack.setCurrentWidget(viewer)
             # The zone-progress bars above are done their job once the result view (map +
@@ -28189,6 +28200,7 @@ class MainWindow(QMainWindow):
         # "Nur diesen Codeplug erzeugen" (a codeplug tab's own context menu) - see
         # _generate_codeplugs()'s own `only` parameter.
         self.codeplugs_tab.generate_requested.connect(self._generate_codeplugs)
+        self.codeplugs_tab.install_requested.connect(self._install_codeplug)
         self.codeplugs_tab.pdf_requested.connect(self._generate_one_codeplug_pdf)
         # "Diesen Codeplug anschauen" (same context menu) - see _view_one_codeplug().
         self.codeplugs_tab.view_requested.connect(self._view_one_codeplug)
@@ -28904,7 +28916,12 @@ class MainWindow(QMainWindow):
         self._codeplug_viewer.raise_()
         self._codeplug_viewer.activateWindow()
 
-    def _view_one_codeplug(self, name: str) -> None:
+    def _install_codeplug(self, name: str) -> None:
+        """"Codeplug installieren…" (a codeplug tab's context menu): the "Aktionen" tab of the
+        generated codeplug, generating it first unless its files are current."""
+        self._generate_codeplugs(name, install=True)
+
+    def _view_one_codeplug(self, name: str, tab: str = "") -> None:
         """"Diesen Codeplug anschauen" (a codeplug tab's own context menu, see
         CodeplugsEditor.view_requested) - opens a viewer scoped to just `name`'s own already-
         generated output directory (default_output_dir() / name, the same location
@@ -28930,6 +28947,8 @@ class MainWindow(QMainWindow):
             return
         # Non-modal, fresh instance each time - same reasoning as _view_codeplugs() above.
         self._codeplug_viewer = CodeplugViewerDialog([codeplug_dir], config_path=self.current_path, parent=self)
+        if tab:
+            self._codeplug_viewer.viewer.show_tab(tab)
         self._codeplug_viewer.show()
         self._codeplug_viewer.raise_()
         self._codeplug_viewer.activateWindow()
@@ -29664,7 +29683,7 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001 - nothing to do after the window is closing
             pass
 
-    def _generate_codeplugs(self, only: str | None = None) -> None:
+    def _generate_codeplugs(self, only: str | None = None, *, install: bool = False) -> None:
         """If there are unsaved changes, ask whether to save them or cancel (rather than
         silently saving - a person who typo'd the "generate" trigger should get a chance to
         back out, not have their half-finished edit persisted for them); confirmed or
@@ -29689,7 +29708,10 @@ class MainWindow(QMainWindow):
         through to GenerationDialog/cpgen.main()'s own `only`. The unsaved-changes prompt
         above still applies unconditionally even for a single-codeplug run - generation
         always reads from disk (self.current_path), so any unsaved edit (to this codeplug or
-        a shared/global setting it inherits from) needs saving first regardless of scope."""
+        a shared/global setting it inherits from) needs saving first regardless of scope.
+
+        `install`: the result opens on its "Aktionen" tab; files of `only` that are current
+        (_current_generation_dir()) are not generated again."""
         if self.is_dirty() and not self._asks_before_saving():
             if not self.save_file():
                 return
@@ -29705,11 +29727,22 @@ class MainWindow(QMainWindow):
             if box.clickedButton() is not save_btn or not self.save_file():
                 return
 
+        if install and only is not None:
+            data = self.collect()
+            try:
+                cpgen_config, _model, codeplug, _label = _resolve_codeplug_for_map(data, only)
+            except ValueError:
+                pass  # the generation reports it
+            else:
+                if _current_generation_dir(data, cpgen_config, codeplug) is not None:
+                    self._view_one_codeplug(only, tr("Aktionen"))
+                    return
+
         output_dir = self.general_tab.output_dir()
         ignore_overrides = not self.general_tab.expert_mode_check.isChecked()
         dialog = GenerationDialog(
             output_dir, ignore_overrides, self.current_path, self, only=only,
-            log_level=self.general_tab.log_level_combo.currentText(),
+            log_level=self.general_tab.log_level_combo.currentText(), install=install,
         )
         dialog.exec()
 

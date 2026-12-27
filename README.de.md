@@ -1362,6 +1362,10 @@ Außerdem, wenn ausgeschaltet:
   braucht keinen Expert-Modus: das Rufzeichen in seinem Tab „Codeplug-Einstellungen“ ändern,
   der immer angezeigt wird. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
 
+Um einen Codeplug ins Funkgerät zu laden: Rechtsklick auf seinen Tab → „Codeplug
+installieren…“. cpgen erzeugt ihn, falls seine Dateien nicht aktuell sind, und öffnet ihn im
+Tab „Aktionen“.
+
 Um anderen Geräten die Einstellungen eines Geräts zu geben: Rechtsklick auf den Tab des
 Quell-Codeplugs → „Einstellungen kopieren nach…“. Dort einen oder mehrere Ziel-Codeplugs
 anhaken und die Bereiche (Codeplug-Einstellungen, Geräte-Standardwerte, Zonen, Kontakte,

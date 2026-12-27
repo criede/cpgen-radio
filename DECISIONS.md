@@ -11068,3 +11068,17 @@ entry that says so instead (see #11).
      so both never query the same service twice, and leaves codeplugs to the generation once the
      planner is done, whose snapshot is the same result. An automatic build that failed is not
      repeated for the same configuration.
+
+699. **DOK zones read talkgroups and heard contacts by default; the channel map never does
+     (amends #695, #698).** Owner. `dok_read_static_talkgroups` and `dok_collect_heard_contacts`
+     are on when the config does not name them; a saved `false` stays. Off by default had left
+     codeplugs with a handful of contacts and nobody knew why. Measured on the owner's cache: 167
+     repeaters name 443 different talkgroups, which fits a 1024-entry contact memory. The preview
+     (`CodeplugChannelsWorker`) skips these queries, since they change no channel, and says below
+     its limits that the contact count is incomplete. So the background previews need not wait
+     for the planner's data either: they start at once and skip codeplugs whose coverage is not
+     cached yet.
+
+700. **"Install codeplug…" generates only when needed.** Owner: a context menu entry that starts
+     the calculation and jumps to the "Aktionen" tab. Files already generated from the saved
+     configuration today are opened directly; a refused codeplug opens on its recommendations.

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **"Install codeplug…" in the context menu of a codeplug's tab.** It generates the codeplug (unless
+  its files are current) and opens it directly on the "Actions" tab.
+- **"Calculate Channels" is much faster for codeplugs with BrandMeister zones.** It no longer asks
+  BrandMeister who was heard where; only generating needs that.
 - **The channel map is filled when you open a codeplug.** The background computes the channels of
   every codeplug ahead; without a result, opening the tab computes it at once. The last result is
   kept over a restart, also after a night or an update of cpgen (the button then shows its date).
@@ -24,7 +28,7 @@ before the tag is pushed, not after.
 - **Talkgroups and contacts from DOK and Distrikt zones.** The talkgroups of the BrandMeister
   repeaters and the stations heard there were read for geo-zones only, so a codeplug made of DOK
   zones had almost no contacts. Two new options in "DOK zones (Voronoi)" do it for all DOK and
-  Distrikt zones of a codeplug (off by default, many zones mean many queries).
+  Distrikt zones of a codeplug (on by default; many zones mean many queries at first).
 - **Radios with 1024 contacts get the talkgroups that matter.** BrandMeister's list (over 1800)
   does not fit, so OpenGD77, RadioFoundry and Hytera codeplugs got none of it. They now get the
   worldwide ones, those of your own country and of the countries of the codeplug's repeaters.

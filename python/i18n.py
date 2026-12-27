@@ -1868,6 +1868,9 @@ _CATALOG_EN: dict[str, str] = {
         "(registration, then usually activated within a few days).",
     "DMR-ID-Abfrage bei radioid.net fehlgeschlagen": "DMR ID lookup at radioid.net failed",
     "+ Neuer Codeplug": "+ New codeplug",
+    "📲 Codeplug installieren…": "📲 Install codeplug…",
+    "Talkgroups der Relais und gehörte Kontakte fehlen in dieser Zählung - sie kommen erst beim Erzeugen dazu.":
+        "This count leaves out the repeaters' talkgroups and the heard contacts - they are added when generating.",
     "Nur diesen Codeplug erzeugen": "Generate only this codeplug",
     "Diesen Codeplug anschauen": "View this codeplug",
     "Codeplug klonen": "Clone codeplug",

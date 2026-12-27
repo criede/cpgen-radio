@@ -366,7 +366,7 @@ def _last_heard_key(codeplug: Any, model: Any, codeplug_label: str) -> str | Non
         if (entry.get("read_static_talkgroups") or entry.get("collect_heard_contacts"))
     ]
     filters = codeplug.zone_filters
-    dok_options = [bool(filters.get(key)) for key in ("dok_read_static_talkgroups", "dok_collect_heard_contacts")]
+    dok_options = [bool(filters.get(key, True)) for key in ("dok_read_static_talkgroups", "dok_collect_heard_contacts")]
     dok_selection = [filters.get(key) or [] for key in ("dok_zones", "dok_distrikt_zones")]
     if any(dok_options) and any(dok_selection):
         entries.append({"dok": [dok_options, dok_selection, filters.get("dok_neighbor_degree")]})

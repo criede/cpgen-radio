@@ -233,7 +233,7 @@ opengd77: {}
 #   dok_neighbor_degree: 1 (default) - every DOK zone also covers the neighbouring
 #     Ortsverbände up to this degree (1 = direct neighbours, 2 = theirs too, ...); 0 = the
 #     Ortsverband alone.
-#   dok_read_static_talkgroups / dok_collect_heard_contacts: false (default) - the same as
+#   dok_read_static_talkgroups / dok_collect_heard_contacts: true (default) - the same as
 #     read_static_talkgroups / collect_heard_contacts of a geo_zones entry, for all dok_zones
 #     and dok_distrikt_zones of the codeplug.
 #   coverage_for_dok_distrikt_zones: true (default) - same as coverage_for_geo_zones, but for

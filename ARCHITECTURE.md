@@ -1018,7 +1018,7 @@ style sheet (DECISIONS #683).
   the current form (checked on show and when the mouse enters the panel - there is no
   config-changed signal) stays under a notice.
   `_BackgroundPreviews` fills this cache for every codeplug of the saved configuration, one
-  at a time, once the planner reports its data as fetched. Its `BackgroundChannelsWorker` uses
+  at a time, beside the planner. Its `BackgroundChannelsWorker` uses
   cached coverage only (`cached_only()`) and stops for any foreground work.
 - The Codeplugs tab bar has a context menu for cloning or deleting an entry. A clone is
   inserted directly after its source, copies its complete current in-memory settings, and

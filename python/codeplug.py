@@ -632,8 +632,8 @@ class GeneratedZone:
     # subscribed talkgroups live (Brandmeister.get_static_talkgroups()) and pin them in
     # DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(). Set for
     # geo-zones (GeoZoneSpec.read_static_talkgroups below) and DOK/Distrikt zones
-    # (generate_zones(dok_read_static_talkgroups=...)); opt-in, since it costs one live API
-    # call per BrandMeister repeater in the zone.
+    # (generate_zones(dok_read_static_talkgroups=...)); costs one live API call per
+    # BrandMeister repeater in the zone.
     read_static_talkgroups: bool = False
     collect_heard_contacts: bool = False
     # The originating geo-zone's own "waypoints" route points (GeoZoneSpec.points), ONLY
@@ -1378,8 +1378,8 @@ class Codeplug:
         dok_neighbor_degree: int = DEFAULT_DOK_NEIGHBOR_DEGREE,
         # The geo-zones' read_static_talkgroups/collect_heard_contacts for every DOK and
         # Distrikt zone of the codeplug.
-        dok_read_static_talkgroups: bool = False,
-        dok_collect_heard_contacts: bool = False,
+        dok_read_static_talkgroups: bool = True,
+        dok_collect_heard_contacts: bool = True,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,

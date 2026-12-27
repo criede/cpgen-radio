@@ -437,7 +437,8 @@ zone repeater during that period. It keeps at most 90 days and names contacts
 `CALLSIGN Firstname`.
 
 `dok_read_static_talkgroups` and `dok_collect_heard_contacts` do the same for all DOK and
-Distrikt zones of a codeplug.
+Distrikt zones of a codeplug. Both are on by default. The channel map does not make these
+queries: its contact count leaves these talkgroups and contacts out.
 
 Last Heard is fetched at most once per day for each repeater/TG query. Separate daily cache
 snapshots are retained for 90 days and combined during generation, so older contacts do not
