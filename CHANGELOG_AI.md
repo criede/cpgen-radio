@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **"Transfer codeplug" is bold**, as the main action of the "Actions" tab.
 - **Firmware dialog: the changes behind "33 changes", and one date format.** "Show changes…" lists
   what the newest RadioFoundry version has over the radio's, with descriptions. The radio's
   version and the newest one show their dates alike, in local time.

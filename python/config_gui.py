@@ -21335,6 +21335,19 @@ class _BluetoothWorker(_LowPriorityThread):
         self.succeeded.emit(result)
 
 
+def _set_bold(widget: QWidget) -> None:
+    font = widget.font()
+    font.setBold(True)
+    widget.setFont(font)
+
+
+def _bold_button(text: str) -> QPushButton:
+    """The main action among several buttons of a row (owner: "fette schrift")."""
+    button = QPushButton(text)
+    _set_bold(button)
+    return button
+
+
 class VgcBluetoothWidget(QWidget):
     """Actions-tab block that writes a generated VR-N76 codeplug straight to the radio over
     Bluetooth LE (vgc_bluetooth.py). Shown only for a model with `bluetooth_programming` and
@@ -21372,7 +21385,7 @@ class VgcBluetoothWidget(QWidget):
         self.check_btn.clicked.connect(self._check)
         self.backup_btn = QPushButton(tr("Sichern…"))
         self.backup_btn.clicked.connect(self._backup)
-        self.transfer_btn = QPushButton(tr("📡 Codeplug übertragen"))
+        self.transfer_btn = _bold_button(tr("📡 Codeplug übertragen"))
         self.transfer_btn.clicked.connect(self._transfer)
         self.restore_btn = QPushButton(tr("Sicherung zurückspielen…"))
         self.restore_btn.clicked.connect(self._restore)
@@ -21815,7 +21828,7 @@ class OpenFirmwareCableWidget(QWidget):
         self.check_btn.clicked.connect(self._check)
         self.backup_btn = QPushButton(tr("Sichern…"))
         self.backup_btn.clicked.connect(self._backup)
-        self.transfer_btn = QPushButton(tr("📡 Codeplug übertragen"))
+        self.transfer_btn = _bold_button(tr("📡 Codeplug übertragen"))
         self.transfer_btn.clicked.connect(self._transfer)
         self.restore_btn = QPushButton(tr("Sicherung zurückspielen…"))
         self.restore_btn.clicked.connect(self._restore)
@@ -21850,9 +21863,7 @@ class OpenFirmwareCableWidget(QWidget):
             for button in (self.backup_btn, self.transfer_btn, self.restore_btn):
                 button.setVisible(False)
             # Owner: "Knopf Satelliten installieren fett" - the dialog's one action.
-            bold = self.satellite_btn.font()
-            bold.setBold(True)
-            self.satellite_btn.setFont(bold)
+            _set_bold(self.satellite_btn)
         if firmware_only:
             for button in (self.backup_btn, self.transfer_btn, self.restore_btn, self.satellite_btn,
                            self.firmware_btn):
