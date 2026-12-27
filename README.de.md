@@ -1046,6 +1046,10 @@ der Werkzeugleiste, „Start/Pause“):
 - Parallel holt es den BrandMeister-Last-Heard-Verlauf und löst DMR-IDs bei radioid.net auf,
   langsam genug, um die Grenzen der Dienste einzuhalten. Ein Codeplug, der währenddessen
   erzeugt wird, nimmt die Daten der letzten Tage, statt zu warten.
+- Rechts unten in der Statusleiste steht, wann man cpgen schließen kann: „✅ Daten geholt -
+  cpgen kann geschlossen werden“. Schließt man es früher, bietet es an, im minimierten Fenster
+  fertig zu machen und sich dann selbst zu beenden. Öffnet man das Fenster wieder, ist das
+  abgebrochen. Auf „Alle DOKs vorberechnen“ wartet es nicht: das geht beim nächsten Start weiter.
 - Ist die Abdeckung fertig, erzeugt es die Codeplugs selbst, einen nach dem anderen, aus der
   gespeicherten Konfiguration (ungespeicherte Änderungen warten aufs Speichern). Ein
   Codeplug wird nur neu erzeugt, wenn sich seine eigenen Einstellungen, eine globale
@@ -1353,12 +1357,14 @@ Außerdem, wenn ausgeschaltet:
   braucht keinen Expert-Modus: das Rufzeichen in seinem Tab „Codeplug-Einstellungen“ ändern,
   der immer angezeigt wird. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
 
-Um einem Gerät die Einstellungen eines anderen zu geben: Rechtsklick auf den Tab des
-Quell-Codeplugs → „Einstellungen kopieren nach“ → das Ziel. Ein Dialog listet die Bereiche
-(Codeplug-Einstellungen, Geräte-Standardwerte, Zonen, Kontakte, Talkgroups,
-APRS-Talkgroups, Manuelle Kanäle) und zeigt je Bereich, ob die Quelle dort eigene
-Einstellungen hat oder die globalen nutzt; nur die angehakten Bereiche werden ersetzt.
-Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und APRS-Angaben des Ziels bleiben immer.
+Um anderen Geräten die Einstellungen eines Geräts zu geben: Rechtsklick auf den Tab des
+Quell-Codeplugs → „Einstellungen kopieren nach…“. Dort einen oder mehrere Ziel-Codeplugs
+anhaken und die Bereiche (Codeplug-Einstellungen, Geräte-Standardwerte, Zonen, Kontakte,
+Talkgroups, APRS-Talkgroups, Manuelle Kanäle); der Dialog zeigt je Bereich, ob die Quelle dort
+eigene Einstellungen hat oder die globalen nutzt. Codeplug-Einstellungen und
+Geräte-Standardwerte sind anfangs nicht angehakt, weil sie meist zu einem Gerät gehören. Nur
+die angehakten Bereiche werden ersetzt. Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und
+APRS-Angaben der Ziele bleiben immer.
 
 ## Kommandozeile
 

@@ -499,6 +499,67 @@ class _BackgroundStatusBar(QStackedWidget):
         self.setCurrentWidget(self.bar)
 
 
+def _background_outstanding(background: dict[str, Any], generator: "_BackgroundGenerator") -> str:
+    """What the background still does for the next build: "data" (fetching), "codeplugs"
+    (generating them) or "". The All-DOK pass does not count: it can take days."""
+    import radiohorizon_background
+
+    state = str(background["state"])
+    if not background["enabled"] or background.get("paused"):
+        return ""
+    if state in ("running", "foreground") and background.get("data") == radiohorizon_background.DATA_FETCHING:
+        return "data"
+    return "codeplugs" if state == "done" and not generator.settled() else ""
+
+
+def _update_close_hint(
+    label: QLabel, background: dict[str, Any], generator: "_BackgroundGenerator", quitting: bool = False,
+) -> None:
+    """Owner: "Hinweis im Programm, wann geschlossen werden kann, weil die Daten geholt sind".
+    Hidden while the planner is off, paused or waiting for foreground work - then nothing is
+    fetched and closing makes no difference."""
+    import radiohorizon_background
+
+    state, data = str(background["state"]), str(background.get("data") or "")
+    active = quitting or (bool(background["enabled"]) and state in ("running", "done") and bool(data))
+    outstanding = _background_outstanding(background, generator)
+    label.setVisible(active)
+    if not active:
+        return
+    if quitting:
+        text, role = tr("⏳ cpgen beendet sich, sobald der Hintergrund fertig ist"), "muted"
+        tooltip = tr("Fenster wieder öffnen bricht das automatische Beenden ab.")
+    elif outstanding == "data":
+        text, role = tr("⏳ Holt noch Daten - cpgen bitte offen lassen"), "muted"
+        tooltip = tr(
+            "cpgen holt Relaislisten, Talkgroups und Kontakte für den nächsten Bau. Schließen "
+            "schadet nicht: Was schon da ist, bleibt gespeichert, der Rest kommt beim nächsten Start."
+        )
+    elif outstanding == "codeplugs":
+        text, role = tr("⏳ Erzeugt noch Codeplugs - cpgen bitte offen lassen"), "muted"
+        tooltip = tr(
+            "Alle Daten sind geholt, cpgen erzeugt jetzt die Codeplugs. Schließen bricht den "
+            "laufenden ab; er wird beim nächsten Start neu erzeugt."
+        )
+    elif data == radiohorizon_background.DATA_FAILED:
+        text, role = tr("⚠️ Daten unvollständig - cpgen kann geschlossen werden"), "warning"
+        tooltip = tr(
+            "BrandMeister oder radioid.net hat nicht (genug) geantwortet, oder ein Codeplug ließ "
+            "sich nicht vorbereiten. cpgen versucht es beim nächsten Start wieder; Einzelheiten "
+            "stehen im Hintergrund-Log."
+        )
+    else:
+        text, role = tr("✅ Daten geholt - cpgen kann geschlossen werden"), "success"
+        tooltip = tr(
+            "Relaislisten, Talkgroups und Kontakte sind auf dem Stand von heute. Läuft die "
+            "Funkreichweiten-Berechnung noch, geht sie beim nächsten Start an derselben Stelle weiter."
+        )
+    if label.text() != text:
+        label.setText(text)
+        label.setToolTip(tooltip)
+        style_text(label, role)
+
+
 def _style_background_toggle(button: QPushButton, background: dict[str, Any]) -> None:
     """Start/Pause button state shared by the main toolbar and the Allgemein tab."""
     if _radiohorizon_background_is_active(background):
@@ -14986,29 +15047,56 @@ class CodeplugsEditor(QWidget):
                     result[key] = source[key]
         return result
 
-    def _copy_settings_to(self, source_index: int, target_index: int) -> None:
-        """Copies the sections the user ticks from `source_index` onto `target_index`;
-        the target's identity always stays (_COPY_KEEP_KEYS)."""
+    # Sections not ticked in the copy dialog (owner: "default off beim kopieren"): they belong
+    # to one radio rather than to what goes into its codeplug.
+    _COPY_SECTIONS_OFF = ("Codeplug-Einstellungen", "Geräte-Standardwerte")
+
+    def _copy_settings_dialog(
+        self, source_index: int,
+    ) -> tuple[QDialog, dict[int, QCheckBox], dict[str, QCheckBox], QPushButton]:
+        """The dialog of _copy_settings_from(): (dialog, target checks by tab index, section
+        checks by label, the overwrite button)."""
         source = self._values_at(source_index)
-        target = self._values_at(target_index)
-        source_name, target_name = self._tab_title(source), self._tab_title(target)
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("Einstellungen kopieren"))
         layout = QVBoxLayout(dialog)
         layout.addWidget(_wrapped_label(tr(
-            'Welche Bereiche von "{source}" sollen nach "{target}" kopiert werden? Die gewählten '
-            'Bereiche werden in "{target}" ersetzt, die anderen bleiben unverändert.\n\n'
+            'Einstellungen von "{source}" in andere Codeplugs kopieren. Die gewählten Bereiche '
+            "werden dort ersetzt, die anderen bleiben unverändert.\n\n"
             "Immer erhalten bleiben Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und "
-            'APRS-SSID/-Symbol von "{target}".'
-        ).format(source=source_name, target=target_name)))
-        checks: dict[str, QCheckBox] = {}
+            "APRS-SSID/-Symbol der Ziele."
+        ).format(source=self._tab_title(source))))
+
+        targets_box = CardGroupBox(tr("Kopieren nach"))
+        targets_layout = QVBoxLayout(targets_box)
+        targets: dict[int, QCheckBox] = {}
+        for index in range(self.tabs.count()):
+            if index != source_index:
+                targets[index] = QCheckBox(self.tabs.tabText(index))
+                targets_layout.addWidget(targets[index])
+        bulk_row = QHBoxLayout()
+        for text, checked in ((tr("Alle"), True), (tr("Keine"), False)):
+            button = QPushButton(text)
+            button.setAutoDefault(False)
+            button.clicked.connect(
+                lambda _clicked=False, checked=checked: [check.setChecked(checked) for check in targets.values()]
+            )
+            bulk_row.addWidget(button)
+        bulk_row.addStretch(1)
+        targets_layout.addLayout(bulk_row)
+        layout.addWidget(targets_box)
+
+        sections_box = CardGroupBox(tr("Bereiche"))
+        sections_layout = QVBoxLayout(sections_box)
+        sections: dict[str, QCheckBox] = {}
         for label, _keys in self._COPY_SECTIONS:
             own = any(key in source for key in self._copy_section_keys(label, source))
             state = tr("eigene Einstellungen") if own else tr("global - das Ziel übernimmt dann auch die globalen")
-            check = QCheckBox(f"{tr(label)} ({state})")
-            check.setChecked(True)
-            checks[label] = check
-            layout.addWidget(check)
+            sections[label] = QCheckBox(f"{tr(label)} ({state})")
+            sections[label].setChecked(label not in self._COPY_SECTIONS_OFF)
+            sections_layout.addWidget(sections[label])
+        layout.addWidget(sections_box)
+
         buttons = QDialogButtonBox()
         overwrite_btn = buttons.addButton(tr("Überschreiben"), QDialogButtonBox.ButtonRole.AcceptRole)
         cancel_btn = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
@@ -15016,17 +15104,39 @@ class CodeplugsEditor(QWidget):
         overwrite_btn.setAutoDefault(False)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        for check in checks.values():
-            check.toggled.connect(
-                lambda _checked=False: overwrite_btn.setEnabled(any(c.isChecked() for c in checks.values()))
+
+        def update_button(_checked: bool = False) -> None:
+            overwrite_btn.setEnabled(
+                any(check.isChecked() for check in targets.values())
+                and any(check.isChecked() for check in sections.values())
             )
+
+        for check in (*targets.values(), *sections.values()):
+            check.toggled.connect(update_button)
+        update_button()
         layout.addWidget(buttons)
+        return dialog, targets, sections, overwrite_btn
+
+    def _copy_settings_from(self, source_index: int) -> None:
+        """Copies the sections the user ticks from `source_index` onto every ticked codeplug;
+        the targets' identity always stays (_COPY_KEEP_KEYS)."""
+        dialog, targets, sections, _button = self._copy_settings_dialog(source_index)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        selected = [label for label, check in checks.items() if check.isChecked()]
-        merged = self.copy_sections(source, target, selected)
-        self._remove_tab(target_index)
-        self._add_tab(merged, insert_at=target_index)
+        self._copy_settings_onto(
+            source_index,
+            [index for index, check in targets.items() if check.isChecked()],
+            [label for label, check in sections.items() if check.isChecked()],
+        )
+
+    def _copy_settings_onto(self, source_index: int, target_indexes: list[int], sections: list[str]) -> None:
+        source = self._values_at(source_index)
+        for target_index in target_indexes:
+            # A copy per target: tabs must not share lists they edit in place.
+            merged = copy.deepcopy(self.copy_sections(source, self._values_at(target_index), sections))
+            self._remove_tab(target_index)
+            self._add_tab(merged, insert_at=target_index)
+        self.tabs.setCurrentIndex(source_index)
 
     def _clone_tab(self, index: int) -> None:
         clone = self._values_at(index)
@@ -15054,19 +15164,13 @@ class CodeplugsEditor(QWidget):
         firmware_action = None
         if getattr(device_model, "firmware_update", ""):
             firmware_action = menu.addAction(tr("⬆ Firmware aktualisieren…"))
-        copy_menu = menu.addMenu(tr("Einstellungen kopieren nach"))
-        copy_targets = {}
-        for target_index in range(self.tabs.count()):
-            if target_index != index:
-                target_action = copy_menu.addAction(self.tabs.tabText(target_index))
-                copy_targets[target_action] = target_index
-        copy_menu.setEnabled(bool(copy_targets))
+        copy_action = menu.addAction(tr("Einstellungen kopieren nach…"))
+        copy_action.setEnabled(self.tabs.count() > 1)
         delete_action = menu.addAction(tr("Codeplug löschen"))
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
-        if action in copy_targets:
-            self._copy_settings_to(index, copy_targets[action])
-            return
-        if action is generate_action:
+        if action is copy_action:
+            self._copy_settings_from(index)
+        elif action is generate_action:
             self.generate_requested.emit(self._tab_title(self._values_at(index)))
         elif action is pdf_action:
             self.pdf_requested.emit(self._tab_title(self._values_at(index)))
@@ -23829,6 +23933,7 @@ class _BackgroundGenerator(QObject):
         self._config_cache: tuple[Path, int, dict[str, str], set[str]] | None = None
         self._cache_day = ""
         self._idle_signature: tuple | None = None
+        self._waits_for_save = False
         self._stopped = False
 
     # --- state of the saved config --------------------------------------------------------
@@ -23899,7 +24004,8 @@ class _BackgroundGenerator(QObject):
             self._start_pending_recommendations()
             return
         # collect() only now that there would be work: unsaved edits wait for Save.
-        if main_window.is_dirty():
+        self._waits_for_save = main_window.is_dirty()
+        if self._waits_for_save:
             return
         self._start(pending[0], fingerprints[pending[0]], output_dir, path)
 
@@ -23939,6 +24045,13 @@ class _BackgroundGenerator(QObject):
     def busy(self) -> bool:
         """A cancelled job still runs until its worker noticed - files are being written."""
         return self._job is not None
+
+    def settled(self) -> bool:
+        """No codeplug is being generated and none is about to be (planner "done")."""
+        return self._job is None and (
+            self._stopped or self._idle_signature is not None or self._waits_for_save
+            or self._main_window.current_path is None
+        )
 
     def running_name(self) -> str:
         return self._job.name if self._job is not None else ""
@@ -27885,6 +27998,14 @@ class MainWindow(QMainWindow):
         self._main_tabs.currentChanged.connect(self._on_main_tab_changed)
 
         self._build_menu()
+        # Closed with "finish minimized, then quit" (_finish_then_quit()); the snapshot to
+        # restore when the user changes their mind.
+        self._quit_when_done = False
+        self._snapshot_before_quit: dict[str, Any] | None = None
+        # Before the toolbar: its first refresh already updates this.
+        self._close_hint = QLabel()
+        self._close_hint.setVisible(False)
+        self.statusBar().addPermanentWidget(self._close_hint)
         self._build_toolbar()
         self.statusBar().showMessage(tr("Keine Datei geladen."))
 
@@ -28710,6 +28831,13 @@ class MainWindow(QMainWindow):
     def _background_plan_source(self) -> "Path | dict[str, Any] | None":
         """What the planner should plan right now: the saved file if the form matches it, else
         the form itself (unsaved edits)."""
+        if self._quit_when_done:
+            # Without the All-DOK pass, or the window would stay open for days; from the saved
+            # file, since edits still in the form were discarded.
+            import radiohorizon_background
+
+            data = load_yaml(self.current_path) if self.current_path is not None else self.collect()
+            return {**data, "radiohorizon_background_scope": radiohorizon_background.SCOPE_CODEPLUGS}
         if self.current_path is not None and self.current_path.exists() and not self.is_dirty():
             return self.current_path
         return self.collect()
@@ -28734,6 +28862,8 @@ class MainWindow(QMainWindow):
         and auto-save after a longer quiet time - one collect() for both."""
         import radiohorizon_background
 
+        if self._quit_when_done:
+            return  # discarded edits must not be auto-saved, and a new day must not start over
         planner = radiohorizon_background.status()["enabled"]
         if not planner and not self.auto_save_enabled():
             return
@@ -28911,6 +29041,8 @@ class MainWindow(QMainWindow):
         self._sync_background_controls_from_status(background)
         self.general_tab.update_background_status(background)
         self._background_generator.tick(background)
+        _update_close_hint(self._close_hint, background, self._background_generator, self._quit_when_done)
+        self._quit_if_done(background)
 
     _UI_STATE_KEY = _CODEPLUG_UI_STATE_KEY
 
@@ -29119,7 +29251,71 @@ class MainWindow(QMainWindow):
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
         settings.setValue("main_window/geometry", self.saveGeometry())
 
+    def _quit_if_done(self, background: dict[str, Any]) -> None:
+        """Every second while minimized to finish: quits once nothing is outstanding. An error
+        ends it as well - nobody is looking at the window to press Start."""
+        if not self._quit_when_done:
+            return
+        state = str(background["state"])
+        if state == "error" or not background["enabled"] or (
+            state == "done" and not _background_outstanding(background, self._background_generator)
+        ):
+            self.close()
+
+    def _ask_finish_background(self) -> str:
+        """Owner: "Beim Schließen anbieten, die Hintergrundberechnung mit minimiertem Fenster
+        abzuschließen und dann zu beenden". "finish", "quit" or "cancel"."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("Hintergrund ist noch nicht fertig"))
+        box.setText(tr(
+            "cpgen holt noch Daten oder erzeugt noch Codeplugs für den nächsten Start.\n\n"
+            "Soll cpgen das im minimierten Fenster fertig machen und sich dann selbst beenden?"
+        ))
+        box.setInformativeText(tr(
+            "Beim sofortigen Beenden geht nichts verloren: Fertiges bleibt gespeichert, der Rest "
+            "folgt beim nächsten Start. „Alle DOKs vorberechnen“ wartet in jedem Fall bis dahin."
+        ))
+        finish_btn = box.addButton(tr("Minimiert fertig machen"), QMessageBox.ButtonRole.AcceptRole)
+        quit_btn = box.addButton(tr("Sofort beenden"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel_btn = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(finish_btn)
+        box.setEscapeButton(cancel_btn)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is finish_btn:
+            return "finish"
+        return "quit" if clicked is quit_btn else "cancel"
+
+    def _finish_then_quit(self) -> None:
+        import radiohorizon_background
+
+        # Discarded edits would keep the generator waiting for a save.
+        self._snapshot_before_quit = self._saved_snapshot
+        self._saved_snapshot = self.collect()
+        self.showMinimized()
+        self._quit_when_done = True
+        if self.general_tab.background_scope_combo.currentData() == radiohorizon_background.SCOPE_ALL_DOKS:
+            self._request_background_replan()
+        self._refresh_radiohorizon_toolbar()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if (
+            event.type() == QEvent.Type.WindowStateChange and getattr(self, "_quit_when_done", False)
+            and not self.isMinimized()
+        ):
+            # The user came back: they are working here again.
+            self._quit_when_done = False
+            self._saved_snapshot = self._snapshot_before_quit
+            self.statusBar().showMessage(tr("Automatisches Beenden abgebrochen."), 10000)
+            self._request_background_replan()
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self._quit_when_done:
+            event.accept()
+            self._launch_pending_update()
+            return
         self._apply_pending_background_workers()  # don't lose a value entered just before closing
         self._save_window_geometry()
         self._save_codeplug_tab_selection()
@@ -29151,6 +29347,15 @@ class MainWindow(QMainWindow):
                 event.accept()
             else:
                 event.ignore()
+        if event.isAccepted() and not QApplication.instance().isSavingSession():
+            import radiohorizon_background
+
+            if _background_outstanding(radiohorizon_background.status(), self._background_generator):
+                choice = self._ask_finish_background()
+                if choice != "quit":
+                    event.ignore()
+                if choice == "finish":
+                    self._finish_then_quit()
         if event.isAccepted():
             self._launch_pending_update()
 

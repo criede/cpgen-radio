@@ -49,9 +49,16 @@ _status: dict[str, Any] = {
     "pass": "",
     # What the All-DOK pass computes and why (_dok_plan_info()), for the progress tooltip.
     "dok_info": {},
+    # Whether the live data of the loaded codeplugs (repeater lists, Last Heard, DMR IDs) is
+    # here: DATA_FETCHING, DATA_DONE or DATA_FAILED (service not reachable) - the "cpgen may be
+    # closed" note. Independent of the All-DOK pass, which can take days.
+    "data": "",
     # Whether path losses are computed right now, not only found in the cache (bar color).
     "computing": False,
 }
+DATA_FETCHING = "fetching"
+DATA_DONE = "done"
+DATA_FAILED = "failed"
 PASS_CODEPLUGS = "codeplugs"
 PASS_ALL_DOKS = "all_doks"
 _log_sequence = 0
@@ -270,7 +277,7 @@ def request_replan(source: "Path | dict[str, Any]") -> None:
         # units_done/units_total stay as they were: the new plan reports today's finished
         # zones right after loading the config, so the bar continues instead of falling to 0.
         _tick_run_clock_locked()
-        _status.update(state="running", message=PREPARING_MESSAGE, zone="", error="")
+        _status.update(state="running", message=PREPARING_MESSAGE, zone="", error="", data=DATA_FETCHING)
         _tick_run_clock_locked()
         thread.start()
     _append_log(f"New planning started: {'form (unsaved)' if is_form else source}")
@@ -529,6 +536,18 @@ def _warm_last_heard(
         return False
     if cancel.is_set():
         return False
+    # Single failures are only logged by the collectors. Most repeaters without today's
+    # snapshot means BrandMeister (or the network) was away: not done, the next plan retries.
+    # A few are broken entries that would fail every time.
+    devices = {
+        device for option in ("read_static_talkgroups", "collect_heard_contacts")
+        for device in cpgen.zone_brandmeister_devices(codeplug.zones, option)
+    }
+    missing = sum(client.last_heard_needs_live_query("ContextID", device) for device in devices)
+    if missing * 2 > len(devices) or radioid.rate_limit_remaining_seconds() > 0:
+        log(f"{codeplug_label}: Last Heard/RadioID incomplete ({missing} of {len(devices)} repeaters missing).",
+            "WARNING")
+        return False
     key = _last_heard_key(codeplug, model, codeplug_label)
     if key is not None:
         _mark_last_heard_done(cpgen_config.cache_dir, key)
@@ -548,14 +567,15 @@ def _last_heard_needed(cpgen_config: Any, codeplug: Any, model: Any, codeplug_la
 
 def _warm_cached_codeplugs_first(
     cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any, cept_data: Any,
-    cancel: threading.Event, report: Report, log: Log,
+    cancel: threading.Event, report: Report, log: Log, failed: list[str],
 ) -> "set[int] | None":
     """Quick first pass of the warmer thread, ahead of the Radio Horizon computation running
     beside it (owner: "Last Heard für alle Codeplugs vor der langen Radiohorizont-Berechnung,
     RadioID-Auflösung auch"): every
     codeplug whose zones are all cached already is built (cached_only() - an uncached zone
     skips the codeplug instead of computing it) and gets its Last Heard and RadioID warm-up
-    now. Returns the indexes warmed (the main pass skips their warm-up), None if cancelled."""
+    now. Returns the indexes warmed (the main pass skips their warm-up), None if cancelled.
+    Codeplugs whose data could not be fetched are added to `failed`."""
     import cpgen
     import repeater_sources
     import radiohorizon_zones
@@ -595,7 +615,8 @@ def _warm_cached_codeplugs_first(
                 continue
             if result is None:
                 continue
-            _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
+            if not _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log):
+                failed.append(codeplug_label)
             if cancel.is_set():
                 log("Background planning cancelled.")
                 return None
@@ -611,24 +632,31 @@ def _last_heard_warmer(
     """Thread beside the main pass (owner: "geht statt vorher auch parallel?"): warms the
     cached codeplugs first, then each codeplug the main pass hands over (skipping those
     already warmed), until the None sentinel. Never raises - a failure only costs warm-up.
-    Waits for _fetch_overdue() first: two threads would double the request rate."""
+    Waits for _fetch_overdue() first: two threads would double the request rate. At the end
+    reports whether the data is here (status "data")."""
+    failed: list[str] = []
     try:
         overdue_thread.join()  # ends soon after `cancel`, at most one request later
         warmed = _warm_cached_codeplugs_first(
-            cpgen_config, geo_client, ov_channels, ov_sites, cept_data, cancel, report, log,
+            cpgen_config, geo_client, ov_channels, ov_sites, cept_data, cancel, report, log, failed,
         )
         while True:
             item = warm_queue.get()
             if item is None or cancel.is_set() or warmed is None:
                 if item is None or cancel.is_set():
-                    return
+                    break
                 continue
             index, codeplug, model, label, codeplug_label = item
             if index not in warmed and _last_heard_needed(cpgen_config, codeplug, model, codeplug_label, log):
-                _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log)
+                if not _warm_last_heard(cpgen_config, codeplug, model, label, codeplug_label, cancel, report, log):
+                    failed.append(codeplug_label)
     except Exception as exc:  # noqa: BLE001 - optional warm-up
+        failed.append("")
         if not cancel.is_set():
             log(f"Last Heard preparation failed ({type(exc).__name__}: {exc})", "WARNING")
+    if not cancel.is_set():
+        report(data=DATA_FAILED if failed else DATA_DONE)
+        log("Live data incomplete." if failed else "Live data complete - the program may be closed.")
 
 
 def _run_plan(
@@ -741,6 +769,9 @@ def _run_plan(
                     codeplug_units, completed_units, mark_units, warm_queue, cancel, report, log,
                     config_path, fingerprint,
                 )
+                # Nothing more to warm: the thread ends, and with it the data is complete, not
+                # only after the All-DOK pass.
+                warm_queue.put(None)
                 if dok_jobs and not cancel.is_set():
                     report(**{"pass": PASS_ALL_DOKS})
                     _run_all_doks_pass(cpgen_config, ov_sites, dok_jobs, completed_units, mark_units, cancel, report, log)

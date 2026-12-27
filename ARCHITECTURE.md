@@ -605,6 +605,13 @@ and passed to the next plan, whose first step fetches them in a thread of its ow
 (`radiohorizon_background._fetch_overdue()`, 1 s between requests). Deleting snapshots also clears its "done today" list
 (`forget_last_heard_done()`) and replans.
 
+The planner's status key `data` (`DATA_FETCHING`/`DATA_DONE`/`DATA_FAILED`) covers this fetching
+alone; it is complete before the All-DOK pass starts. `config_gui._background_outstanding()` turns
+it and `_BackgroundGenerator.settled()` into the one answer to "is there still work for the next
+build", used by the status bar hint and by `MainWindow.closeEvent()`. With "finish minimized"
+(`_quit_when_done`) the window plans from the saved file without the All-DOK pass, ignores form
+edits and closes itself from the toolbar timer.
+
 ## Roaming zones
 
 `codeplug.is_roaming_channel()` is the single manufacturer-independent eligibility rule:

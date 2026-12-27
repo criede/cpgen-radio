@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **cpgen says when it can be closed.** The status bar shows whether the background still
+  fetches data or generates codeplugs, and when everything is there.
+- **Close now, finish anyway.** Closing cpgen while the background still works offers to finish
+  in a minimized window and then quit by itself. Opening the window again cancels that.
+- **Copy settings to several codeplugs at once.** "Copy settings to…" now has a list of targets
+  to tick. Codeplug settings and device defaults are no longer ticked at first.
 - **Talkgroups and contacts from DOK and Distrikt zones.** The talkgroups of the BrandMeister
   repeaters and the stations heard there were read for geo-zones only, so a codeplug made of DOK
   zones had almost no contacts. Two new options in "DOK zones (Voronoi)" do it for all DOK and

@@ -11042,3 +11042,16 @@ entry that says so instead (see #11).
      zones are a list of names without settings of their own. Off by default like the geo-zones':
      a codeplug with 28 DOKs and their neighbours has several hundred BrandMeister repeaters, one
      daily query each plus one per talkgroup.
+
+696. **cpgen says when it can be closed, and can finish on its own.** Owner: a hint when the data
+     is fetched, and an offer on closing to finish minimized and then quit. Both leave the All-DOK
+     pass out: it can take days, so nobody would ever see "can be closed". Finishing minimized
+     therefore plans with scope "codeplugs", from the saved file, since discarded edits must not
+     come back. An error also ends it, because nobody watches a minimized window. Restoring the
+     window cancels the quitting: the user is working there again. No question while the
+     operating system ends the session, which would block the shutdown.
+
+697. **Copying settings: several targets, two sections off at first.** Owner request. "Codeplug
+     settings" and "Device defaults" mostly describe one radio, so copying them by accident
+     changed more than wanted. No target is ticked at first, and "Overwrite" needs at least one
+     target and one section.

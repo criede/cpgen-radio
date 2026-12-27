@@ -1249,6 +1249,20 @@ class _LivePacer:
         self._last_end = time.monotonic()
 
 
+def zone_brandmeister_devices(zones: list, option: str) -> dict[int, set[str]]:
+    """BrandMeister device ID -> callsigns of the repeaters in the zones with `option` on
+    ("read_static_talkgroups" or "collect_heard_contacts"; geo-, DOK and Distrikt zones)."""
+    devices: dict[int, set[str]] = {}
+    for zone in zones:
+        if not getattr(zone, option):
+            continue
+        for channel in zone.channels:
+            device_id = channel.repeater.sources.get("brandmeister")
+            if device_id is not None:
+                devices.setdefault(int(device_id), set()).add(channel.repeater.callsign)
+    return devices
+
+
 def _collect_geo_zone_static_talkgroups(
     zones: list,
     brandmeister_client: "brandmeister.Brandmeister",
@@ -1284,14 +1298,7 @@ def _collect_geo_zone_static_talkgroups(
     callsign is a far more useful catalog-less name than a bare number. See its use in
     main()'s own per-codeplug loop, alongside _radioid_talkgroup_names()'s equivalent
     registered-user-ID heuristic."""
-    device_repeaters: dict[int, set[str]] = {}
-    for zone in zones:
-        if not zone.read_static_talkgroups:
-            continue
-        for channel in zone.channels:
-            device_id = channel.repeater.sources.get("brandmeister")
-            if device_id is not None:
-                device_repeaters.setdefault(int(device_id), set()).add(channel.repeater.callsign)
+    device_repeaters = zone_brandmeister_devices(zones, "read_static_talkgroups")
 
     talkgroup_sources: dict[int, set[str]] = {}
     cutoff = (time.time() if now is None else now) - 90 * 86400
@@ -1417,14 +1424,7 @@ def _collect_geo_zone_heard_contacts(
     The union is capped to the last 90 days and then resolved through radioid.net;
     unregistered SourceIDs are deliberately omitted.
     """
-    device_callsigns: dict[int, set[str]] = {}
-    for zone in zones:
-        if not zone.collect_heard_contacts:
-            continue
-        for channel in zone.channels:
-            device_id = channel.repeater.sources.get("brandmeister")
-            if device_id is not None:
-                device_callsigns.setdefault(int(device_id), set()).add(channel.repeater.callsign)
+    device_callsigns = zone_brandmeister_devices(zones, "collect_heard_contacts")
     if not device_callsigns:
         return []
 

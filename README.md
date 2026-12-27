@@ -991,6 +991,10 @@ row of the toolbar, "Start/Pause"):
 - In parallel it fetches the BrandMeister Last Heard history and resolves DMR IDs at
   radioid.net, slowly enough to respect the services' limits. A build in the meantime uses
   the data of the last days instead of waiting.
+- The status bar at the bottom right says when you can close cpgen: "✅ Data fetched - cpgen can
+  be closed". If you close it earlier, it offers to finish in a minimized window and then quit
+  by itself. Opening the window again cancels that. "Precompute all DOKs" is not waited for:
+  it continues at the next start.
 - When the coverage is done, it generates the codeplugs themselves, one after another, from
   the saved configuration (unsaved edits wait for Save). A codeplug is generated again only
   when its own settings, a global setting or the day (live data) changed; one refused for
@@ -1276,12 +1280,13 @@ Also when off:
   needs no expert mode: change the callsign in its "Codeplug settings" tab, which is always
   shown. The new codeplug uses the global zones either way.
 
-To give one radio the settings of another, right-click the source codeplug's tab → "Copy
-settings to" → the target. A dialog lists the sections (codeplug settings, device defaults,
-zones, contacts, talkgroups, APRS talkgroups, manual channels) and shows for each whether
-the source has its own settings there or uses the global ones; only the ticked sections are
-replaced. The target's callsign, device ID, manufacturer, model, DMR ID and APRS settings
-always stay.
+To give other radios the settings of one, right-click the source codeplug's tab → "Copy
+settings to…". Tick one or more target codeplugs and the sections (codeplug settings, device
+defaults, zones, contacts, talkgroups, APRS talkgroups, manual channels); the dialog shows for
+each section whether the source has its own settings there or uses the global ones. Codeplug
+settings and device defaults are not ticked at first, because they usually belong to one radio.
+Only the ticked sections are replaced. The targets' callsign, device ID, manufacturer, model,
+DMR ID and APRS settings always stay.
 
 ## Command line
 

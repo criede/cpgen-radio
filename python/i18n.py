@@ -302,6 +302,28 @@ _CATALOG_EN: dict[str, str] = {
         "Geo-zone \"{zone}\" (abroad): cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: a smaller zone, or no radio coverage for this zone.",
     "Beides gilt für alle DOK- und Distrikt-Zonen. Viele Zonen bedeuten viele Abfragen: Die erste dauert dann lange, danach holt sie der Hintergrund.":
         "Both apply to all DOK and Distrikt zones. Many zones mean many queries: the first run then takes long, later ones are fetched in the background.",
+    "⏳ Holt noch Daten - cpgen bitte offen lassen": "⏳ Still fetching data - please keep cpgen open",
+    "cpgen holt Relaislisten, Talkgroups und Kontakte für den nächsten Bau. Schließen schadet nicht: Was schon da ist, bleibt gespeichert, der Rest kommt beim nächsten Start.":
+        "cpgen is fetching repeater lists, talkgroups and contacts for the next build. Closing does no harm: what is already here stays saved, the rest follows at the next start.",
+    "⏳ Erzeugt noch Codeplugs - cpgen bitte offen lassen": "⏳ Still generating codeplugs - please keep cpgen open",
+    "Alle Daten sind geholt, cpgen erzeugt jetzt die Codeplugs. Schließen bricht den laufenden ab; er wird beim nächsten Start neu erzeugt.":
+        "All data has been fetched, cpgen is now generating the codeplugs. Closing stops the current one; it is generated again at the next start.",
+    "⚠️ Daten unvollständig - cpgen kann geschlossen werden": "⚠️ Data incomplete - cpgen can be closed",
+    "BrandMeister oder radioid.net hat nicht (genug) geantwortet, oder ein Codeplug ließ sich nicht vorbereiten. cpgen versucht es beim nächsten Start wieder; Einzelheiten stehen im Hintergrund-Log.":
+        "BrandMeister or radioid.net did not answer (enough), or a codeplug could not be prepared. cpgen tries again at the next start; details are in the background log.",
+    "✅ Daten geholt - cpgen kann geschlossen werden": "✅ Data fetched - cpgen can be closed",
+    "Relaislisten, Talkgroups und Kontakte sind auf dem Stand von heute. Läuft die Funkreichweiten-Berechnung noch, geht sie beim nächsten Start an derselben Stelle weiter.":
+        "Repeater lists, talkgroups and contacts are up to date as of today. If the radio coverage computation is still running, it goes on from the same point at the next start.",
+    "⏳ cpgen beendet sich, sobald der Hintergrund fertig ist": "⏳ cpgen quits as soon as the background is done",
+    "Fenster wieder öffnen bricht das automatische Beenden ab.": "Opening the window again cancels the automatic quit.",
+    "Automatisches Beenden abgebrochen.": "Automatic quit cancelled.",
+    "Hintergrund ist noch nicht fertig": "The background is not done yet",
+    "cpgen holt noch Daten oder erzeugt noch Codeplugs für den nächsten Start.\n\nSoll cpgen das im minimierten Fenster fertig machen und sich dann selbst beenden?":
+        "cpgen is still fetching data or generating codeplugs for the next start.\n\nShould cpgen finish that in a minimized window and then quit by itself?",
+    "Beim sofortigen Beenden geht nichts verloren: Fertiges bleibt gespeichert, der Rest folgt beim nächsten Start. „Alle DOKs vorberechnen“ wartet in jedem Fall bis dahin.":
+        "Quitting now loses nothing: what is done stays saved, the rest follows at the next start. \"Precompute all DOKs\" waits until then in any case.",
+    "Minimiert fertig machen": "Finish minimized",
+    "Sofort beenden": "Quit now",
     "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",
@@ -1183,9 +1205,12 @@ _CATALOG_EN: dict[str, str] = {
     "{count} Kanalnamen ausgeblendet (kein Platz) - Maus über einen Punkt fahren oder hineinzoomen": "{count} channel names hidden (no room) - hover over a point or zoom in",
     "Von global übernommen - Einstellung im Tab „Zonen (global)“.": "Taken over from global - set in the \"Zonen (global)\" tab.",
     "Einstellungen kopieren": "Copy settings",
-    "Einstellungen kopieren nach": "Copy settings to",
+    "Einstellungen kopieren nach…": "Copy settings to…",
     "Überschreiben": "Overwrite",
-    'Welche Bereiche von "{source}" sollen nach "{target}" kopiert werden? Die gewählten Bereiche werden in "{target}" ersetzt, die anderen bleiben unverändert.\n\nImmer erhalten bleiben Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und APRS-SSID/-Symbol von "{target}".': 'Which sections of "{source}" should be copied to "{target}"? The selected sections are replaced in "{target}", the others stay unchanged.\n\nThe callsign, device ID, manufacturer, model, DMR ID and APRS SSID/symbol of "{target}" are always kept.',
+    'Einstellungen von "{source}" in andere Codeplugs kopieren. Die gewählten Bereiche werden dort ersetzt, die anderen bleiben unverändert.\n\nImmer erhalten bleiben Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und APRS-SSID/-Symbol der Ziele.':
+        'Copy settings of "{source}" to other codeplugs. The selected sections are replaced there, the others stay unchanged.\n\nThe callsign, device ID, manufacturer, model, DMR ID and APRS SSID/symbol of the targets are always kept.',
+    "Kopieren nach": "Copy to",
+    "Bereiche": "Sections",
     "eigene Einstellungen": "own settings",
     "global - das Ziel übernimmt dann auch die globalen": "global - the target then uses the global ones too",
     "Auf der Karte zeigen": "Show on the map",
