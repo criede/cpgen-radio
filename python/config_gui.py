@@ -155,6 +155,7 @@ import source_corrections
 import license_free
 import ov_frequenzen
 from codeplug import (
+    COUNTRY_ZONE_NAME_MARKER,
     enabled_geo_zone_entries,
     output_folder_name,
     same_codeplug_name,
@@ -12368,8 +12369,14 @@ def _country_map_zones(
     each once, and what _build_map_html() draws. The outline comes later
     (CodeplugChannelsMapPanel._load_country_outlines()); "extent" is the box around its
     located channels, to leave out overseas parts without one."""
+    # A snapshot generated before zones named their "country" has it in the markers' own
+    # repeater reference (cpgen.channel_repeater_ref()) - no new generation needed.
+    country_by_channel = {marker[0]: marker[8][2] for marker in markers if len(marker) > 8 and marker[8]}
     rows_by_country: dict[str, dict[str, Any]] = {}
     for zone in zone_channels:
+        if "country" not in zone and str(zone["name"]).startswith(COUNTRY_ZONE_NAME_MARKER):
+            known = next((country_by_channel[row[0]] for row in zone["channels"] if country_by_channel.get(row[0])), "")
+            zone["country"] = repeaters.normalize_country(str(known))
         country = zone.get("country")
         if country:
             rows = rows_by_country.setdefault(str(country), {})
