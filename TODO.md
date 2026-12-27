@@ -673,7 +673,8 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   IC-705, GT-5R, FT-818; 4. FT3D, TK11, IC-E92D, DJ-G7, GD-73; 5. waiting: GD-88, Retevis A3,
   D890UV; 6. Hytera stays on CPS automation.
 - [x] Owner decisions (2026-12-25): (1) AnyTone programming postponed (neither direct USB
-  nor CPS remote control for now); (2) no `dmrconf` route; (3) write tests allowed on the
+  nor CPS remote control for now; CPS remote control planned since 2026-12-27, next
+  section); (2) no `dmrconf` route; (3) write tests allowed on the
   GD-77 family (MK22) only - analog radios postponed; (4) new radios postponed (no
   verified formats/limits yet).
 - [ ] [RadioFoundry](https://radiofoundry.org) codeplug over Bluetooth / BLE (owner, 2026-12-26). Waiting on
@@ -684,6 +685,81 @@ Unchecked: cable chips (CT-62, ERW-7, SCU-19), IC-705 CSV columns, TK11 USB inte
   toward the radio (acknowledged writes of 96 bytes or less, 40 ms apart), so only the
   changed sectors would be sent. Reuse the VR-N76's Bluetooth/BLE transport, no second
   one. Revisit when a default build has it on a radio the owner has.
+
+## AnyTone codeplug installation through the AnyTone CPS - plan
+
+Owner-requested plan (2026-12-27), nothing built yet. It replaces the postponement of "CPS
+remote control" in the decisions of 2026-12-25; a direct memory write stays postponed.
+cpgen drives the vendor's own CPS, as with Hytera, so no memory layout is guessed: cpgen
+itself only sends the identification to the radio.
+
+What was found (read only: qdmr sources, the installed CPS files and this PC's registry;
+no CPS started, no radio touched):
+
+- Identification (qdmr `anytone_interface.cc`/`.hh`): 115200 baud, `PROGRAM` -> `QX` 0x06;
+  0x02 -> 16 bytes (`I`, model, bands, version, 0x06); `END` leaves program mode. Model names:
+  `D868UVE`, `D878UV`, `D878UV2`, `D578UV`, `D578UV2`, `D168UV`. The D890UV is not in qdmr.
+- **The version in that answer may not be the firmware version**: qdmr calls it "either
+  hardware or 'radio' version". The CPS has a "Local Information" page and a "Device
+  Information" window with a version; what they show is unchecked.
+- USB ids: 28E9:018A (GD32) and 2E3C:5740 in qdmr. On the owner's PC the D890UV CPS last used
+  a port with 0483:5740, ST's generic id, which many other devices have too. So the USB id
+  only suggests a port, the identification or unplugging and replugging confirms it.
+- The CPS is a VB6 program (`MSVBVM60`), without dialog resources: controls have the
+  `ThunderRT6...` classes. Captions come from `language/*.ini` by number, so texts are looked
+  up there in the CPS's own language instead of being hard-coded.
+- Installations are in the Windows uninstall list, one entry per version, several side by
+  side (`D878UVII_4.00`, `D890UV_1.05`, `D578UV_1.21`). The EXE carries the exact version.
+- The CPS keeps its port in `mysetup.ini` (`comPort=87`), below `Program Files` in the user's
+  `VirtualStore`. The menu "Set > COM" does the same.
+- Menus: "Program > Read From Radio / Write To Radio", "Tool > Import" with "Import From File
+  List" (`.LST`), "File > Save As" (`.rdt`). The CPS warns that CSV files of one CPS version do
+  not fit another. cpgen does not record which CPS versions its CSV layout was taken from.
+
+Flow in the "Actions" tab, one button "Install codeplug" with a confirmation first:
+
+1. Port: the same port list and "find port" dialog as the open-firmware radios. Move
+   `list_ports()`/`PortFinder` out of `radiofoundry_cps.py` into a shared `radio_serial.py`.
+2. Identify the radio and close the port again before the CPS opens it. A radio that is not the
+   codeplug's model stops the run; an unknown answer is shown and stops it too.
+3. Find the CPS: uninstall list, then a folder the user picks (remembered). Only programs for
+   the identified model; choose by the firmware-to-CPS table (below), else the user picks from
+   the list, newest first. cpgen never downloads or installs a CPS.
+4. Start the CPS, or refuse if one is already open (it may hold unsaved work). Set the port
+   through "Set > COM" and read it back.
+5. Read the radio, wait for "completed", save this state at once as
+   `<codeplug>-<date>-<time>-before.rdt`. No backup file, no further step.
+6. Import `Anytone.LST`. Any conflict or error window stops the run before the write.
+7. Save as `<codeplug>-<date>.rdt` **before** writing, so the file exists even if the write
+   fails. An existing file of the same day is never overwritten (time appended).
+8. Last question (model, port, CPS version, files), then write and wait for "completed".
+9. Optional: read again, "Export All" and compare with cpgen's CSV files.
+
+Safety: stop is possible up to step 8, never during a write. An unknown window is logged with
+its text and stops the run, never clicked away. Reading and writing have a timeout without
+progress, not a fixed total. Business radio stays untouched by MCP: this action gets no MCP
+tool.
+
+Structure: `anytone_automation.py` (CPS windows), shared Win32 helpers taken out of
+`hytera_automation.py` instead of copied, `anytone_cps.py` (find CPS, versions, identification;
+testable without Windows), `AnytoneCpsWidget` in the GUI. Windows only; elsewhere the present
+instructions stay.
+
+- [ ] Phase 0, live look with the owner at the radio (ask first): record windows and control
+  classes; does the version in the identification equal the firmware version; which USB id has
+  each radio; does the import replace the lists or add to them (old zones and channels left
+  over?); does the empty digital contact list delete the radio's contact database; does the
+  CPS ask for administrator rights (cpgen could then not operate it). The answers can change
+  the flow above.
+- [ ] Phase 1: `radio_serial.py`, identification, finding the CPS, port and model check.
+- [ ] Phase 2: start, port, read, backup, import, save - ends before the write.
+- [ ] Phase 3: write, comparison, one model at a time, each released only after a live test.
+- [ ] Firmware-to-CPS table: only from AnyTone's release notes, with source; no entry, no
+  automatic choice.
+- [ ] Owner decisions: (1) which radio first (suggestion: the D578UV III Pro or the D890UV, both
+  have a generated codeplug); (2) where the `.rdt` files go (suggestion: a folder
+  `anytone-cps` in the output directory, outside the regenerated codeplug folders);
+  (3) always ask before the write (suggestion: yes).
 
 ## RadioFoundry firmware update from cpgen - plan
 
