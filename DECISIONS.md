@@ -11018,3 +11018,12 @@ entry that says so instead (see #11).
      are a few downloads. A codeplug built with yesterday's snapshots counts as built today, so
      heard contacts may lag a day. No scheduled system task: cpgen installs nothing that runs
      while it is closed.
+
+693. **What a build used past its due date is fetched first.** Owner: a user who only opens the
+     program to build and closes it again never gets the background's data (#692). The warm-up had
+     to build every codeplug again before it knew which queries were due. The build knows them, so
+     the GUI process notes each one and hands the list to the plan that starts after the build. A
+     pause of 1 s instead of 5 s: without #692 the build would have made the same requests with no
+     pause. The normal warm-up waits for this thread, so the rates do not add up. The list is
+     neither stored nor older than today: stored, it would keep asking for repeaters no codeplug
+     uses. Whoever closes the program at once still gets the live queries in the build after 7 days.

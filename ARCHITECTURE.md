@@ -600,7 +600,9 @@ In the GUI process, while the background planner is enabled and not paused
 (`source_cache.set_background_refresh()`), a snapshot up to 7 days old counts as current, as do
 static talkgroups and DMR IDs up to 7 days past their cache age (`refresh_grace_days()`). The
 planner's own process, the CLI and the MCP server have no such grace, so the planner fetches
-what is due. Deleting snapshots also clears its "done today" list
+what is due. Entries a build used past their due date are noted (`source_cache.note_overdue()`)
+and passed to the next plan, whose first step fetches them in a thread of its own
+(`radiohorizon_background._fetch_overdue()`, 1 s between requests). Deleting snapshots also clears its "done today" list
 (`forget_last_heard_done()`) and replans.
 
 ## Roaming zones

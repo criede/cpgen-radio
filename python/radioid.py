@@ -23,7 +23,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 import i18n
-from source_cache import is_cache_fresh, read_response, refresh_grace_days, write_atomic
+from source_cache import is_cache_fresh, note_overdue, read_response, refresh_grace_days, write_atomic
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
@@ -174,7 +174,8 @@ class Radioid:
         lookups, and an active radioid.net rate-limit cooldown ends the batch early (IDs left
         over are simply looked up by a later run; they are then missing from the result). `progress`, if given, is called
         with (completed, total, known_so_far) after every ID."""
-        cutoff = time.time() - (self.config.max_cache_age_days + refresh_grace_days()) * 86400
+        due = time.time() - self.config.max_cache_age_days * 86400
+        cutoff = due - refresh_grace_days() * 86400
         try:
             with os.scandir(self.config.cache_dir) as entries:
                 mtimes = {entry.name: entry.stat().st_mtime for entry in entries if entry.is_file()}
@@ -188,6 +189,8 @@ class Radioid:
             cache_path = self._cache_path(f"user_id_{dmr_id}")
             mtime = mtimes.get(cache_path.name)
             if mtime is not None and mtime > cutoff:
+                if mtime <= due:
+                    note_overdue("user", dmr_id)
                 record = next(
                     (r for r in self._read_cache(cache_path) if int(r.get("id", -1)) == int(dmr_id)), None
                 )

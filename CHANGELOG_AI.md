@@ -14,7 +14,8 @@ before the tag is pushed, not after.
   computation already fetched Last Heard and DMR IDs once a day, but only while the program was
   open; the first build of the morning then queried everything itself, several minutes. A build
   now uses the last known data (at most a week past its due date) and the background fetches
-  today's afterwards. Repeaters, talkgroups and DMR IDs never fetched before are still queried
+  today's right after the build, before anything else, so it is usually there before the
+  program is closed again. Repeaters, talkgroups and DMR IDs never fetched before are still queried
   at once. The command line and the MCP server work as before.
 - **Plainer note about zones that take long to calculate.** It now says what cpgen works out,
   that this is slow only the first time, and what is faster, without technical terms.

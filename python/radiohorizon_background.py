@@ -418,10 +418,72 @@ def _save_state_locked(cache_dir: Path, data: dict[str, Any]) -> None:
 # Last Heard search) in the background. On top of the limits brandmeister.py already enforces:
 # one live Last Heard search per repeater and day, static TGs cached for max_cache_age_days.
 LAST_HEARD_MIN_INTERVAL_S = 5.0
+# The same pause for what a build just used although it was due (_fetch_overdue()): shorter,
+# to be through before the user closes the window. Without the grace the build would have made
+# exactly these requests itself, with no pause at all.
+OVERDUE_MIN_INTERVAL_S = 1.0
+# In a row. Offline, every request fails after its timeout: give up instead of holding back the warm-up.
+OVERDUE_MAX_FAILURES = 3
 
 
 Report = Callable[..., None]
 Log = Callable[..., None]
+
+
+def _fetch_overdue(
+    cpgen_config: Any, overdue: list[tuple[str, int]], cancel: threading.Event, log: Log,
+) -> None:
+    """First thing of a plan (owner: "im Hintergrund diese Abfrage zuerst, damit das möglichst
+    vor Schließen des Programms kommt"): fetches what the last builds used past its due date
+    (source_cache.overdue_today()), without building a codeplug to find out what is needed.
+    Every answer is stored at once, so an interrupted run goes on where it stopped."""
+    import brandmeister
+    import cpgen
+    import radiohorizon_zones
+    import radioid
+
+    try:
+        client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
+        pacer = cpgen._LivePacer(cancel, OVERDUE_MIN_INTERVAL_S)
+        queries = [
+            (kind, value) for kind, value in overdue
+            if (kind == "static" and client.static_talkgroups_need_live_query(value))
+            or (kind in ("ContextID", "DestinationID") and client.last_heard_needs_live_query(kind, value))
+        ]
+        users = [value for kind, value in overdue if kind == "user"]
+        if queries:
+            log(f"Fetching first what the last build used although it was due: {len(queries)} "
+                "Last Heard/talkgroup queries.")
+        due = radiohorizon_zones._time_gated()
+        failed = 0
+        for index, (kind, value) in enumerate(queries, start=1):
+            if not pacer.wait():
+                return
+            try:
+                if kind == "static":
+                    client.get_static_talkgroups(value)
+                else:
+                    client.get_last_heard(kind, value)
+                failed = 0
+            except brandmeister.BrandmeisterError as exc:
+                failed += 1
+                log(f"Overdue {kind} {value} not fetched: {exc}", "WARNING")
+                if failed >= OVERDUE_MAX_FAILURES:
+                    log("Overdue queries stopped: BrandMeister does not answer.", "WARNING")
+                    break
+            pacer.done()
+            if due() or index == len(queries):
+                log(f"Overdue Last Heard/talkgroup queries: {index}/{len(queries)}.")
+        if users and not cancel.is_set():
+            log(f"Refreshing {len(users)} overdue DMR IDs.")
+            radioid.Radioid(cpgen_config.radioid_config()).get_users_by_ids(
+                users, cancel_event=cancel, min_miss_interval_s=cpgen.RADIOID_BACKGROUND_MIN_INTERVAL_S,
+            )
+            if not cancel.is_set():
+                log("Overdue DMR IDs done.")
+    except Exception as exc:  # noqa: BLE001 - optional; the normal warm-up follows
+        if not cancel.is_set():
+            log(f"Fetching overdue data failed ({type(exc).__name__}: {exc})", "WARNING")
 
 
 def _warm_last_heard(
@@ -539,12 +601,14 @@ def _warm_cached_codeplugs_first(
 def _last_heard_warmer(
     cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any, cept_data: Any,
     warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]",
-    cancel: threading.Event, report: Report, log: Log,
+    cancel: threading.Event, report: Report, log: Log, overdue_thread: threading.Thread,
 ) -> None:
     """Thread beside the main pass (owner: "geht statt vorher auch parallel?"): warms the
     cached codeplugs first, then each codeplug the main pass hands over (skipping those
-    already warmed), until the None sentinel. Never raises - a failure only costs warm-up."""
+    already warmed), until the None sentinel. Never raises - a failure only costs warm-up.
+    Waits for _fetch_overdue() first: two threads would double the request rate."""
     try:
+        overdue_thread.join()  # ends soon after `cancel`, at most one request later
         warmed = _warm_cached_codeplugs_first(
             cpgen_config, geo_client, ov_channels, ov_sites, cept_data, cancel, report, log,
         )
@@ -564,6 +628,7 @@ def _last_heard_warmer(
 
 def _run_plan(
     source: "Path | dict[str, Any]", cancel: threading.Event, worker_count: int, report: Report, log: Log,
+    overdue: list[tuple[str, int]],
 ) -> None:
     """The plan, run inside the planner process: `report(**status)` and `log(message, level)`
     reach this module's status and log in the GUI process (see _supervise_plan())."""
@@ -598,6 +663,11 @@ def _run_plan(
             zone="", zones_done=0, zones_total=0,
         )
         log(f"Plan contains {len(definitions)} codeplug(s).")
+        overdue_thread = threading.Thread(
+            target=_fetch_overdue, args=(cpgen_config, overdue, cancel, log),
+            name="overdue-fetch", daemon=True,
+        )
+        overdue_thread.start()
         import memory_store
         import radiohorizon_zones
 
@@ -654,7 +724,8 @@ def _run_plan(
             warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]" = queue.Queue()
             warm_thread = threading.Thread(
                 target=_last_heard_warmer,
-                args=(cpgen_config, geo_client, ov_channels, ov_sites, cept_data, warm_queue, cancel, report, log),
+                args=(cpgen_config, geo_client, ov_channels, ov_sites, cept_data, warm_queue, cancel, report, log,
+                      overdue_thread),
                 name="last-heard-warmer", daemon=True,
             )
             warm_thread.start()
@@ -942,7 +1013,7 @@ def _supervise_plan(source: "Path | dict[str, Any]", cancel: threading.Event, wo
     events_in, events_out = context.Pipe(duplex=False)
     control_in, control_out = context.Pipe(duplex=False)
     process = context.Process(
-        target=_child_main, args=(source, events_out, control_in, worker_count),
+        target=_child_main, args=(source, events_out, control_in, worker_count, source_cache.overdue_today()),
         name="radiohorizon-background-planner", daemon=True,
     )
     try:
@@ -1074,6 +1145,7 @@ def _lower_process_priority() -> None:
 
 def _child_main(
     source: "Path | dict[str, Any]", events: Any, control: Any, worker_count: int,
+    overdue: list[tuple[str, int]],
 ) -> None:
     """Entry point of the planner process. A "cancel" from the GUI process - or the control
     pipe closing because the GUI process is gone - cancels cooperatively, so the plan stops
@@ -1107,6 +1179,7 @@ def _child_main(
             source, cancel, worker_count,
             report=lambda **updates: send(("status", updates)),
             log=lambda message, level="INFO": send(("log", message, level)),
+            overdue=overdue,
         )
     finally:
         for stream in (sys.stdout, sys.stderr):

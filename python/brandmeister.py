@@ -16,7 +16,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
-from source_cache import is_cache_fresh, read_response, refresh_grace_days, write_atomic
+from source_cache import is_cache_fresh, note_overdue, read_response, refresh_grace_days, write_atomic
 from radioid import Radioid, RadioidConfig
 import i18n
 
@@ -326,6 +326,8 @@ class Brandmeister:
         avoid."""
         cache_path = self.config.cache_dir / f"static_talkgroups_{device_id}.json"
         if not force_refresh and not self.static_talkgroups_need_live_query(device_id):
+            if not self._is_cache_fresh(cache_path):
+                note_overdue("static", device_id)
             raw = self._read_cache(cache_path)
         else:
             raw = self._download_static_talkgroups(device_id)
@@ -368,6 +370,8 @@ class Brandmeister:
             if self.last_heard_needs_live_query(field, value):
                 rows = self._download_last_heard(field, value, amount)
                 self._write_cache(today_path, rows)
+            elif not today_path.exists():
+                note_overdue(field, value)
             return self._merged_last_heard_snapshots(field, value, today)
 
     def last_heard_needs_live_query(self, field: str, value: int) -> bool:

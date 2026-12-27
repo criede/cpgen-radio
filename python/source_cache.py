@@ -143,6 +143,28 @@ def refresh_grace_days() -> int:
     return BACKGROUND_REFRESH_GRACE_DAYS if _background_refreshes else 0
 
 
+# What builds in this process used although it was due: (kind, value) -> day, in order of use.
+_overdue: dict[tuple[str, int], str] = {}
+_overdue_lock = threading.Lock()
+
+
+def note_overdue(kind: str, value: int) -> None:
+    """A build used this entry past its due date (refresh_grace_days()). `kind`: "ContextID" or
+    "DestinationID" (Last Heard), "static" (a repeater's talkgroups), "user" (a DMR ID)."""
+    with _overdue_lock:
+        _overdue.setdefault((kind, int(value)), time.strftime("%Y-%m-%d"))
+
+
+def overdue_today() -> list[tuple[str, int]]:
+    """Today's noted entries, for the planner to fetch first. Only today's: a window left open
+    for days must not keep asking for repeaters no codeplug uses any more."""
+    today = time.strftime("%Y-%m-%d")
+    with _overdue_lock:
+        for key in [key for key, day in _overdue.items() if day != today]:
+            del _overdue[key]
+        return list(_overdue)
+
+
 def refresh_age_days(path: Path, mtime: float, max_age_days: float) -> float:
     """Age at which this download of `path` is refreshed: `max_age_days` minus a random part
     of the spread window. Random per download but derived from the file name and mtime, so
