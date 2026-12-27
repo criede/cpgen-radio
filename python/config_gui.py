@@ -1468,7 +1468,7 @@ def _build_map_html(
     has_dok_distrikt_zone = any(zone.get("is_dok_distrikt") for zone in zones)
     has_normal_zone = any(
         not (
-            zone.get("is_scan_list") or zone.get("is_roaming") or zone.get("is_gps_roaming")
+            zone.get("is_scan_list") or zone.get("is_roaming") or zone.get("is_gps_roaming") or zone.get("is_country")
             or zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt")
         )
         for zone in zones
@@ -1505,6 +1505,11 @@ def _build_map_html(
         )
         zone_line_rows += (
             f'<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>{html.escape(dok_label)}</li>'
+        )
+
+    if any(zone.get("is_country") for zone in zones):
+        zone_line_rows += (
+            f'<li><span class="cpgen-legend-line" style="border-top-style:solid"></span>{html.escape(tr("Land"))}</li>'
         )
 
     legend_sections = []
@@ -1575,9 +1580,11 @@ def _build_map_html(
             "isGpsRoaming": bool(zone.get("is_gps_roaming", False)),
             "isDokVoronoi": bool(zone.get("is_dok_voronoi", False)),
             "isDokDistrikt": bool(zone.get("is_dok_distrikt", False)),
+            "isCountry": bool(zone.get("is_country", False)),
             "editName": zone.get("source_geo_zone", zone["name"] if not any(
                 zone.get(flag) for flag in
-                ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt", "is_scan_list_group")
+                ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt", "is_scan_list_group",
+                 "is_country")
             ) else None),
             "labelPoint": label_point,
             "note": _zone_note_text(zone.get("note")),
@@ -1746,7 +1753,7 @@ def _build_map_html(
     // own circle's center) and a real radiusMeters already set, so the plain marker+circle
     // path right below already draws exactly its real geofence circle, with no separate
     // hull/polyline logic needed at all.
-    var isHullOnly = zone.isRoaming || zone.isScanListGroup || zone.isDokVoronoi || zone.isDokDistrikt;
+    var isHullOnly = zone.isRoaming || zone.isScanListGroup || zone.isDokVoronoi || zone.isDokDistrikt || zone.isCountry;
     var circleWeight = zone.isScanList ? 5 : 2;
     var lineWeight = zone.isScanList ? 6 : 3;
     var color = zone.isRoaming ? '#ff6600' : (zone.isScanListGroup ? '{_DOK_ZONE_SCAN_COLOR}'
@@ -1781,9 +1788,9 @@ def _build_map_html(
     }}
     zone.hulls.forEach(function(h) {{
       var isDokOrDistrikt = zone.isDokVoronoi || zone.isDokDistrikt;
-      var hullWeight = zone.isRoaming ? 4 : (isDokOrDistrikt ? 3 : lineWeight);
-      var hullDash = (zone.isRoaming || zone.isScanListGroup) ? '2 8' : (isDokOrDistrikt ? '6 4' : '8 5');
-      var hullOpacity = (zone.isRoaming || zone.isScanListGroup) ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
+      var hullWeight = zone.isRoaming ? 4 : (zone.isCountry ? 2 : (isDokOrDistrikt ? 3 : lineWeight));
+      var hullDash = (zone.isRoaming || zone.isScanListGroup) ? '2 8' : (zone.isCountry ? null : (isDokOrDistrikt ? '6 4' : '8 5'));
+      var hullOpacity = (zone.isRoaming || zone.isScanListGroup || zone.isCountry) ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
       var hull = L.polygon(h, {{color: color, weight: hullWeight, dashArray: hullDash, fillColor: color, fillOpacity: hullOpacity}}).addTo(map);
       bindZoneEdit(hull, zone);
       if (zone.note) {{ hull.bindTooltip(esc(zone.name) + '<br>' + esc(zone.note)); }}
@@ -12348,7 +12355,74 @@ def _zone_kind(zone: dict[str, Any]) -> str:
         return "ov"
     if zone.get("is_dok_distrikt"):
         return "distrikt"
+    if zone.get("is_country"):
+        return "country"
     return "geo"
+
+
+def _country_map_zones(
+    zone_channels: Sequence[dict[str, Any]], markers: Sequence[_RepeaterMarker],
+) -> list[dict[str, Any]]:
+    """One entry per country with alphabetical zones (owner: "in der codeplugansicht wie eine
+    zone anzeigbar machen in der Karte und in der Tabelle"): its channels over all its zones,
+    each once, and what _build_map_html() draws. The outline comes later
+    (CodeplugChannelsMapPanel._load_country_outlines()); "extent" is the box around its
+    located channels, to leave out overseas parts without one."""
+    rows_by_country: dict[str, dict[str, Any]] = {}
+    for zone in zone_channels:
+        country = zone.get("country")
+        if country:
+            rows = rows_by_country.setdefault(str(country), {})
+            for row in zone["channels"]:
+                rows.setdefault(row[0], row)
+    position = {marker[0]: (marker[1], marker[2]) for marker in markers}
+    result = []
+    for country in sorted(rows_by_country, key=lambda key: i18n.country(key).casefold()):
+        rows = rows_by_country[country]
+        points = [position[name] for name in rows if name in position]
+        entry: dict[str, Any] = {
+            "name": i18n.country(country), "country": country, "is_country": True, "points": [],
+            "color_key": f"country:{country}", "channels": list(rows.values()),
+        }
+        if points:
+            lats, lons = [lat for lat, _lon in points], [lon for _lat, lon in points]
+            entry["label_anchor"] = (sum(lats) / len(lats), sum(lons) / len(lons))
+            entry["extent"] = (min(lats), min(lons), max(lats), max(lons))
+        result.append(entry)
+    return result
+
+
+def _outlines_in_extent(
+    outlines: list[list[list[float]]], extent: tuple[float, float, float, float] | None,
+) -> list[list[list[float]]]:
+    """The parts of a country whose bounding box touches `extent` - without this a tick on
+    France zoomed the map out to Guiana and Réunion."""
+    if extent is None:
+        return outlines
+    south, west, north, east = extent
+    return [
+        ring for ring in outlines
+        if min(p[0] for p in ring) <= north and max(p[0] for p in ring) >= south
+        and min(p[1] for p in ring) <= east and max(p[1] for p in ring) >= west
+    ]
+
+
+class _CountryOutlinesWorker(_LowPriorityThread):
+    """country_borders.map_outlines() - the first call may download and simplify the borders."""
+
+    loaded = Signal(dict)
+
+    def __init__(self, cache_dir: Path):
+        super().__init__()
+        self._cache_dir = cache_dir
+
+    def run(self) -> None:
+        try:
+            outlines = country_borders.map_outlines(self._cache_dir)
+        except Exception as exc:  # noqa: BLE001 - the channels show without the outline
+            print(f"country outlines unavailable: {exc}", file=sys.stderr)
+            outlines = {}
+        self.loaded.emit(outlines)
 
 
 class _ErrorLogDialog(QDialog):
@@ -12476,13 +12550,15 @@ class CodeplugChannelsMapPanel(QWidget):
     # Own tier since the owner asked for it ("Default aktiv: GEO, DOK, Distrikt"); Distrikt
     # zones used to fold into FILTER_OV.
     FILTER_DISTRICT = "Distrikt"
+    FILTER_COUNTRY = "Länder"  # the countries with alphabetical zones
     FILTER_CODEPLUG = "Codeplug"
     FILTER_ALL = "Alle"
-    FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_DISTRICT, FILTER_CODEPLUG, FILTER_ALL]
+    FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_DISTRICT, FILTER_COUNTRY,
+                      FILTER_CODEPLUG, FILTER_ALL]
 
     @classmethod
     def default_channel_filter(cls, zones: list[dict[str, Any]]) -> set[str]:
-        """Geo-zones, plus DOK/Distrikt when such a shape exists - set_selected() ignores the
+        """Geo-zones, plus DOK/Distrikt/countries when such a shape exists - set_selected() ignores the
         enabled state, so an absent tier must not be selected (it would stay checked while
         greyed out)."""
         selection = {cls.FILTER_GEO_ZONE}
@@ -12490,8 +12566,10 @@ class CodeplugChannelsMapPanel(QWidget):
             selection.add(cls.FILTER_OV)
         if any(zone.get("is_dok_distrikt") for zone in zones):
             selection.add(cls.FILTER_DISTRICT)
+        if any(zone.get("is_country") for zone in zones):
+            selection.add(cls.FILTER_COUNTRY)
         return selection
-    # codeplug_zone_list role holding a row's index into _zone_channels;
+    # codeplug_zone_list role holding a row's index into _table_zones;
     # separate from UserRole, which marks the checkable map-shape rows.
     _ZONE_INDEX_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -12546,6 +12624,12 @@ class CodeplugChannelsMapPanel(QWidget):
         # Every generated zone with its channel rows (cpgen.map_zone_details()) - listed
         # in codeplug_zone_list; clicking one fills zone_table.
         self._zone_channels: list[dict[str, Any]] = []
+        # _country_map_zones(); beside self._zones, which the config's own zone counts read.
+        self._country_zones: list[dict[str, Any]] = []
+        # What codeplug_zone_list lists: _zone_channels, each country before its first zone.
+        self._table_zones: list[dict[str, Any]] = []
+        self._country_outlines: dict[str, list[list[list[float]]]] | None = None  # None: not loaded
+        self._outlines_worker: _CountryOutlinesWorker | None = None
         # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
         # this codeplug - only drawn (as gray dots) when "Kanäle anzeigen" has FILTER_ALL
         # checked - see _on_built()/_visible_channels()/_render_map().
@@ -12616,7 +12700,8 @@ class CodeplugChannelsMapPanel(QWidget):
             "Mehrfachauswahl. \"Geo-Zone\": Kanäle, deren Relais in einer ausgewählten "
             "Geo-Zone landen. \"Roaming-Zone\"/\"DOK\" (nur verfügbar, wenn diese Karte "
             "mindestens eine solche Zone zeigt): dasselbe für eine ausgewählte Roaming-Zone "
-            "bzw. die Voronoi-Zone eines Ortsverbands. \"Codeplug\": jeder generierte Kanal, "
+            "bzw. die Voronoi-Zone eines Ortsverbands. \"Länder\": die Kanäle der alphabetischen "
+            "Zonen eines ausgewählten Landes. \"Codeplug\": jeder generierte Kanal, "
             "auch weit außerhalb jeder Zone (z.B. andere Länder). \"Alle\": zusätzlich jedes "
             "gefundene Relais, das NICHT im Codeplug gelandet ist (falscher Modus/Band/"
             "Netzwerk, oder wegen Geräte-Kapazität verworfen), als graue Punkte zur "
@@ -13200,6 +13285,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self, channels: list, zones: list, geo_zone_channel_names: list, zone_details: dict, stats: dict,
         geo_zone_counts: dict, unused_repeaters: list, alphabetical_zone_names: list, geo_zone_channel_map: dict,
     ) -> None:
+        had_countries = bool(self._country_zones)
         self._channels = channels
         self._geo_zone_channel_names = set(geo_zone_channel_names)
         self._set_zone_details(zone_details)
@@ -13221,11 +13307,15 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
         self.build_btn.setToolTip(self._build_btn_tooltip)
         self._set_build_btn_bold(False)
-        if not self.channel_filter_button.selected():
+        selected = self.channel_filter_button.selected()
+        if selected and self._country_zones and not had_countries:
+            # Else a tick on a country would show its outline without its channels.
+            self.channel_filter_button.set_selected(selected | {self.FILTER_COUNTRY})
+        if not selected:
             # set_selected() is silent (no `changed` signal) by design - seeding a selection
             # programmatically should never look like a user's own click - so this render
             # has to be triggered explicitly here instead of relying on that signal.
-            self.channel_filter_button.set_selected(self.default_channel_filter(self._zones))
+            self.channel_filter_button.set_selected(self.default_channel_filter(self._zones + self._country_zones))
         self._render_map()
         self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
         self.limits_bar.update_stats(self._limits_row_name, stats)
@@ -13349,6 +13439,12 @@ class CodeplugChannelsMapPanel(QWidget):
             allowed_coords |= self._ov_voronoi_zone_coords()
         if self.FILTER_DISTRICT in tiers:
             allowed_coords |= self._district_zone_coords()
+        if self.FILTER_COUNTRY in tiers:
+            selected_keys = self._selected_zone_keys()
+            allowed_names |= {
+                row[0] for zone in self._country_zones if (zone["name"], "country") in selected_keys
+                for row in zone["channels"]
+            }
         return [
             channel for channel in self._channels
             if channel[0] in allowed_names or (channel[1], channel[2]) in allowed_coords
@@ -13445,6 +13541,8 @@ class CodeplugChannelsMapPanel(QWidget):
             ("GPS-Roaming-Zonen", [zone for zone in self._zones if zone.get("is_gps_roaming")], False),
             ("DOK-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], True),
             ("Distrikt-Zonen", [zone for zone in self._zones if zone.get("is_dok_distrikt")], True),
+            # Off: a country's outline and hundreds of channels would bury the zones.
+            ("Länder", self._country_zones, False),
         )
         for heading, zones, default_checked in zone_groups:
             if not zones:
@@ -13485,10 +13583,19 @@ class CodeplugChannelsMapPanel(QWidget):
         self.zone_select_list.blockSignals(False)
         self.codeplug_zone_list.blockSignals(True)
         self.codeplug_zone_list.clear()
-        for index, zone in enumerate(self._zone_channels):
-            item = QListWidgetItem(f"{zone['name']} ({len(zone['channels'])})")
+        countries = {zone["country"]: zone for zone in self._country_zones}
+        self._table_zones = []
+        for zone in self._zone_channels:
+            total = countries.pop(zone.get("country"), None)
+            self._table_zones += [zone] if total is None else [total, zone]
+        for index, zone in enumerate(self._table_zones):
+            is_country = bool(zone.get("is_country"))
+            item = QListWidgetItem(f"{'🌍 ' if is_country else ''}{zone['name']} ({len(zone['channels'])})")
             item.setData(self._ZONE_INDEX_ROLE, index)
-            tooltip = tr("Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.")
+            tooltip = (
+                tr("Klicken zeigt die Kanäle aller alphabetischen Zonen dieses Landes in der Tabelle rechts.")
+                if is_country else tr("Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.")
+            )
             if zone.get("coverage_note"):
                 # Owner: the shipped DOK list's share shows here and in the log only (#561).
                 tooltip += "\n" + i18n.render(zone["coverage_note"])
@@ -13507,6 +13614,7 @@ class CodeplugChannelsMapPanel(QWidget):
         """Takes cpgen.map_zone_details()'s dict (live build or saved snapshot). A snapshot
         written before it existed only has a flat "missing_geo_names" list: shown ungrouped."""
         self._zone_channels = list(zone_details.get("zone_channels") or [])
+        self._country_zones = _country_map_zones(self._zone_channels, self._channels)
         missing = zone_details.get("missing_geo_by_zone")
         if missing is None and zone_details.get("missing_geo_names"):
             missing = {"": list(zone_details["missing_geo_names"])}
@@ -13517,13 +13625,13 @@ class CodeplugChannelsMapPanel(QWidget):
     def _show_zone_channels(self, item: QListWidgetItem | None) -> None:
         """Fills zone_table with the clicked codeplug_zone_list row's channels."""
         index = item.data(self._ZONE_INDEX_ROLE) if item is not None else None
-        if index is None or not 0 <= index < len(self._zone_channels):
+        if index is None or not 0 <= index < len(self._table_zones):
             self.zone_table.setRowCount(0)
             self.zone_table_label.setText(
                 tr("Zone links unter „Zonen im Codeplug → Tabelle“ wählen, um ihre Kanäle zu sehen.")
             )
             return
-        zone = self._zone_channels[index]
+        zone = self._table_zones[index]
         rows = zone["channels"]
         self.zone_table_label.setText(
             tr("Zone {name}: {count} Kanäle").format(name=zone["name"], count=len(rows))
@@ -13613,6 +13721,7 @@ class CodeplugChannelsMapPanel(QWidget):
             button.set_option_enabled(self.FILTER_ROAMING_ZONE, has_roaming)
             button.set_option_enabled(self.FILTER_OV, has_dok)
             button.set_option_enabled(self.FILTER_DISTRICT, has_district)
+            button.set_option_enabled(self.FILTER_COUNTRY, bool(self._country_zones))
 
     def known_callsigns(self) -> list[str]:
         """Every repeater callsign among the last-computed full channel list (the callsign
@@ -13668,6 +13777,14 @@ class CodeplugChannelsMapPanel(QWidget):
         visible_zones = [
             zone for zone in self._zones if (str(zone.get("name", "")), _zone_kind(zone)) in selected_zone_keys
         ]
+        visible_countries = [zone for zone in self._country_zones if (zone["name"], "country") in selected_zone_keys]
+        if visible_countries:
+            self._load_country_outlines()
+            visible_zones += [
+                {**zone, "cell_polygon": _outlines_in_extent(
+                    (self._country_outlines or {}).get(zone["country"], []), zone.get("extent"))}
+                for zone in visible_countries
+            ]
         selected_tiers = self.channel_filter_button.selected()
         labeled_names = {
             name
@@ -13682,7 +13799,8 @@ class CodeplugChannelsMapPanel(QWidget):
         visible = self._visible_channels()
         members = {
             channel[0] for channel in self._channels_for_tiers(
-                {self.FILTER_GEO_ZONE, self.FILTER_ROAMING_ZONE, self.FILTER_OV, self.FILTER_DISTRICT}
+                {self.FILTER_GEO_ZONE, self.FILTER_ROAMING_ZONE, self.FILTER_OV, self.FILTER_DISTRICT,
+                 self.FILTER_COUNTRY}
             )
         } if visible_zones else set()
         fit_points = [(channel[1], channel[2]) for channel in visible if channel[0] in members]
@@ -13694,6 +13812,26 @@ class CodeplugChannelsMapPanel(QWidget):
             initial_view=initial_view, editable_zones=self.edit_zone is not None, source_keys=source_keys,
         )
         _set_map_html(self.map_view, page_html)
+
+    def _load_country_outlines(self) -> None:
+        """Fetches the borders once, when the first country is ticked; the map then draws again."""
+        if self._country_outlines is not None or self._outlines_worker is not None:
+            return
+        try:
+            cache_dir = self._resolve()[0].cache_dir
+        except (AssertionError, ValueError):
+            self._country_outlines = {}
+            return
+        worker = _CountryOutlinesWorker(cache_dir)
+        worker.loaded.connect(self._on_country_outlines)
+        self._outlines_worker = worker
+        worker.start()
+
+    def _on_country_outlines(self, outlines: dict[str, list[list[list[float]]]]) -> None:
+        self._outlines_worker = None
+        self._country_outlines = outlines
+        if outlines:
+            self._render_map()
 
     def _render_map_preserving_view(self) -> None:
         """Same as _render_map(), but keeps the user's current pan/zoom - wired to
@@ -13760,10 +13898,12 @@ class CodeplugChannelsMapPanel(QWidget):
         shape) - the viewer's map and a preview whose codeplug was generated from the
         current config (_generated_map_data())."""
         saved_zones = list(map_data.get("zones") or [])
+        channels = [tuple(channel) for channel in map_data.get("channels") or []]
+        shown_zones = saved_zones + _country_map_zones(map_data.get("zone_channels") or [], channels)
         self.seed(
-            [tuple(channel) for channel in map_data.get("channels") or []],
+            channels,
             set(map_data.get("geo_zone_channel_names") or []),
-            saved_zones, self.default_channel_filter(saved_zones), map_data,
+            saved_zones, self.default_channel_filter(shown_zones), map_data,
             alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
             geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
         )

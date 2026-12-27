@@ -11098,3 +11098,12 @@ entry that says so instead (see #11).
      on no repeater, are optional extras: when the talkgroups alone exceed the memory, the least
      used go, named in the log. That is no silent truncation of configured data; manual and static
      talkgroups are never dropped, and if they do not fit the codeplug is refused as before.
+
+703. **A country is a map entry of its own, not a zone.** Owner: the countries with alphabetical
+     zones should be shown "wie eine zone". `cpgen.map_zone_details()` names the country of each
+     `#` zone; `_country_map_zones()` joins them for the map and the table. They stay out of
+     the panel's `_zones`, which other parts read as the codeplug's real zones. Off by default,
+     since a country's channels bury the geo-zones. The border is Natural Earth's 1:10m,
+     simplified once to a 2 MB file, because parsing the 13 MB original holds the GIL for half a
+     second. Parts outside the box around the country's channels are left out (France's
+     overseas departments zoomed the map out to the Atlantic).

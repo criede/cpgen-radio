@@ -98,6 +98,41 @@ def _polygons(geometry: dict[str, Any]) -> list[Any]:
     return list(geometry.get("coordinates") or [])
 
 
+# Outlines for drawing: about 1 km of tolerance, invisible at the zoom a whole country fits.
+_OUTLINE_TOLERANCE_DEG = 0.01
+_OUTLINES_FILE = "outlines-10m-v1.json"
+_outlines_by_path: dict[Path, dict[str, list[list[list[float]]]]] = {}
+
+
+def map_outlines(cache_dir: Path) -> dict[str, list[list[list[float]]]]:
+    """{country key: outer rings as [[lat, lon], ...]} of every known country, for the map.
+    Empty without border data. Kept as an own small file (2 MB): parsing the 13 MB original
+    holds the GIL for half a second, which the GUI would feel on every start."""
+    from repeaters import COUNTRY_INFO
+
+    path = cache_dir / "natural-earth" / _OUTLINES_FILE
+    if path in _outlines_by_path:
+        return _outlines_by_path[path]
+    try:
+        outlines = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        geojson = load_geojson(geojson_path(cache_dir, "10m"), "10m")
+        if geojson is None:
+            return {}
+        from shapely.geometry import shape
+
+        outlines = {}
+        for country, geometry in country_features(geojson, set(COUNTRY_INFO)).items():
+            simplified = shape(geometry).simplify(_OUTLINE_TOLERANCE_DEG)
+            outlines[country] = [
+                [[round(lat, 3), round(lon, 3)] for lon, lat, *_ in polygon.exterior.coords]
+                for polygon in getattr(simplified, "geoms", [simplified]) if len(polygon.exterior.coords) > 3
+            ]
+        write_atomic(path, json.dumps(outlines, separators=(",", ":")).encode("utf-8"))
+    _outlines_by_path[path] = outlines
+    return outlines
+
+
 def _geometry(country: str, cache_dir: Path) -> Any:
     path = geojson_path(cache_dir, "10m")
     key = (path, country)

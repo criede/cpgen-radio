@@ -992,7 +992,8 @@ _CATALOG_EN: dict[str, str] = {
     "Mehrfachauswahl. \"Geo-Zone\": Kanäle, deren Relais in einer ausgewählten "
     "Geo-Zone landen. \"Roaming-Zone\"/\"DOK\" (nur verfügbar, wenn diese Karte "
     "mindestens eine solche Zone zeigt): dasselbe für eine ausgewählte Roaming-Zone "
-    "bzw. die Voronoi-Zone eines Ortsverbands. \"Codeplug\": jeder generierte Kanal, "
+    "bzw. die Voronoi-Zone eines Ortsverbands. \"Länder\": die Kanäle der alphabetischen "
+    "Zonen eines ausgewählten Landes. \"Codeplug\": jeder generierte Kanal, "
     "auch weit außerhalb jeder Zone (z.B. andere Länder). \"Alle\": zusätzlich jedes "
     "gefundene Relais, das NICHT im Codeplug gelandet ist (falscher Modus/Band/"
     "Netzwerk, oder wegen Geräte-Kapazität verworfen), als graue Punkte zur "
@@ -1001,7 +1002,8 @@ _CATALOG_EN: dict[str, str] = {
         "Multi-select. \"Geo-Zone\": channels whose repeater lands in a selected "
         "geo-zone. \"Roaming Zone\"/\"DOK\" (only available when this map shows at "
         "least one such zone): the same for a selected roaming zone or an "
-        "Ortsverband's Voronoi zone. \"Codeplug\": every generated channel, even "
+        "Ortsverband's Voronoi zone. \"Countries\": the channels of a selected country's "
+        "alphabetical zones. \"Codeplug\": every generated channel, even "
         "far outside any zone (e.g. other countries). \"All\": additionally every "
         "found repeater that did NOT end up in the codeplug (wrong mode/band/"
         "network, or dropped due to device capacity), as gray dots for "
@@ -1242,6 +1244,8 @@ _CATALOG_EN: dict[str, str] = {
     "Klick auf eine Zone zeigt ihre Kanäle in der Tabelle rechts neben der Karte.": "Click a zone to show its channels in the table right of the map.",
     "⏱️ Was geht schnell, was dauert?": "⏱️ What is fast, what takes time?",
     "Was schnell geht, was gerechnet werden muss": "What is fast, what needs computing",
+    "Länder": "Countries",
+    "Klicken zeigt die Kanäle aller alphabetischen Zonen dieses Landes in der Tabelle rechts.": "Click to show the channels of all alphabetical zones of this country in the table on the right.",
     "Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.": "Click to show this zone's channels in the table on the right.",
     "Erreichbarkeit von {count} Relais aus der mitgelieferten DOK-Liste (Stand {date}).": "Reachability of {count} repeaters from the shipped DOK list (as of {date}).",
     "Position": "Position",

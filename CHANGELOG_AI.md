@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Countries with alphabetical zones can be shown like a zone.** The channel map lists them under
+  "Countries": a tick draws the border and the country's channels. "Zones in the codeplug → table"
+  has one row per country with the channels of all its alphabetical zones.
 - **"Transfer codeplug" is bold**, as the main action of the "Actions" tab.
 - **Firmware dialog: the changes behind "33 changes", and one date format.** "Show changes…" lists
   what the newest RadioFoundry version has over the radio's, with descriptions. The radio's

@@ -436,7 +436,8 @@ def map_zone_details(codeplug) -> dict[str, Any]:
     (config_gui.CodeplugChannelsWorker) and the saved view snapshot.
 
     "zone_channels": every generated zone, in codeplug order, as {"name", "channels"}; a
-    channel row is [name, "RX / TX MHz", mode, callsign, has position].
+    channel row is [name, "RX / TX MHz", mode, callsign, has position]. An alphabetical
+    country zone also names its "country" (one zone never mixes countries).
     "missing_geo_by_zone": {zone name: [channel names]} of repeater channels with no position
     (data gaps). Simplex channels never have one: license-free ("_") and calling/CALL-APRS
     (".") zones are skipped, and so is any simplex channel (rx == tx) in other zones."""
@@ -453,6 +454,8 @@ def map_zone_details(codeplug) -> dict[str, Any]:
             for channel in zone.channels
         ]
         entry: dict[str, Any] = {"name": zone.name, "channels": rows}
+        if zone.name.startswith(COUNTRY_ZONE_NAME_MARKER) and zone.channels:
+            entry["country"] = normalize_country(zone.channels[0].repeater.country or "")
         if zone.dropped_channels:
             entry["dropped"] = list(zone.dropped_channels)
         if zone.scan_dropped_channels:
