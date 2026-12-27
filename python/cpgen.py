@@ -1249,6 +1249,16 @@ class _LivePacer:
         self._last_end = time.monotonic()
 
 
+# Owner's strategy for a full contact memory: frequency and recency together. After this many
+# days a transmission counts half, so somebody heard yesterday beats six calls 80 days ago.
+HEARD_HALF_LIFE_DAYS = 14
+
+
+def _heard_weight(started: float, now: float) -> float:
+    """What one Last Heard record counts in the ranking of stations and talkgroups."""
+    return 0.5 ** (max(0.0, now - started) / 86400 / HEARD_HALF_LIFE_DAYS)
+
+
 def zone_brandmeister_devices(zones: list, option: str) -> dict[int, set[str]]:
     """BrandMeister device ID -> callsigns of the repeaters in the zones with `option` on
     ("read_static_talkgroups" or "collect_heard_contacts"; geo-, DOK and Distrikt zones)."""
@@ -1271,8 +1281,10 @@ def _collect_geo_zone_static_talkgroups(
     now: float | None = None,
     cancel_event: "threading.Event | None" = None,
     min_live_interval_s: float = 0.0,
-) -> tuple[dict[int, set[str]], dict[int, str]]:
-    """Every selected geo-zone repeater's static and recently-active talkgroups.
+) -> tuple[dict[int, set[str]], dict[int, str], dict[int, float]]:
+    """Every selected geo-zone repeater's static and recently-active talkgroups, the repeater
+    names by device ID, and the usage (_heard_weight() sum) of the talkgroups that are static on
+    none of them - what drop_rare_talkgroups() may leave out.
 
     `cancel_event` / `min_live_interval_s` are for the background caller: the loop stops as soon
     as the event is set (returning what it has so far), and at least `min_live_interval_s`
@@ -1301,7 +1313,10 @@ def _collect_geo_zone_static_talkgroups(
     device_repeaters = zone_brandmeister_devices(zones, "read_static_talkgroups")
 
     talkgroup_sources: dict[int, set[str]] = {}
-    cutoff = (time.time() if now is None else now) - 90 * 86400
+    all_static_ids: set[int] = set()
+    usage: dict[int, float] = {}
+    current_time = time.time() if now is None else now
+    cutoff = current_time - 90 * 86400
     if device_repeaters:
         print(
             f"[{label}] Last Heard TG lookup starting for {len(device_repeaters)} repeaters; "
@@ -1329,6 +1344,7 @@ def _collect_geo_zone_static_talkgroups(
         try:
             for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
                 static_ids.add(talkgroup_id)
+                all_static_ids.add(talkgroup_id)
                 talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
         except brandmeister.BrandmeisterError as exc:
             print(
@@ -1348,6 +1364,7 @@ def _collect_geo_zone_static_talkgroups(
                     continue
                 if started >= cutoff and talkgroup_id > 0:
                     recent_ids.add(talkgroup_id)
+                    usage[talkgroup_id] = usage.get(talkgroup_id, 0.0) + _heard_weight(started, current_time)
                     talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
         except brandmeister.BrandmeisterError as exc:
             print(
@@ -1370,7 +1387,8 @@ def _collect_geo_zone_static_talkgroups(
     repeater_names_by_device_id = {
         device_id: sorted(callsigns)[0] for device_id, callsigns in device_repeaters.items()
     }
-    return talkgroup_sources, repeater_names_by_device_id
+    active_usage = {number: value for number, value in usage.items() if number not in all_static_ids}
+    return talkgroup_sources, repeater_names_by_device_id, active_usage
 
 
 def _radioid_talkgroup_names(
@@ -1407,7 +1425,8 @@ def _collect_geo_zone_heard_contacts(
     """Collect known operators heard via selected geo-zones or TGs active there.
 
     `max_contacts` (see heard_contact_budget()): the most contacts to return. IDs are ranked -
-    heard through the zones' own repeaters first, then by how often they were heard - and
+    heard through the zones' own repeaters first, then by how often and how recently they were
+    heard (_heard_weight()) - and
     resolved through radioid.net in that order only until the budget is filled, so a wide
     TG's thousands of distant users neither cost a lookup each nor make the whole list get
     dropped for not fitting the device (owner: "C bauen" - trim to the budget, don't discard).
@@ -1444,11 +1463,12 @@ def _collect_geo_zone_heard_contacts(
     static_talkgroups: set[int] = set()
     active_talkgroups: set[int] = set()
     source_ids: set[int] = set()
-    # How often each SourceID was heard (rows within 90 days), and which were heard through
-    # the zones' own repeaters - the ranking for max_contacts.
-    heard_counts: dict[int, int] = {}
+    # How often and how recently each SourceID was heard (rows within 90 days), and which were
+    # heard through the zones' own repeaters - the ranking for max_contacts.
+    heard_scores: dict[int, float] = {}
     local_ids: set[int] = set()
-    cutoff = (time.time() if now is None else now) - 90 * 86400
+    current_time = time.time() if now is None else now
+    cutoff = current_time - 90 * 86400
 
     pacer = _LivePacer(cancel_event, min_live_interval_s)
     progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
@@ -1481,7 +1501,9 @@ def _collect_geo_zone_heard_contacts(
             if started >= cutoff:
                 if source_id > 0:
                     query_source_ids.add(source_id)
-                    heard_counts[source_id] = heard_counts.get(source_id, 0) + 1
+                    heard_scores[source_id] = (
+                        heard_scores.get(source_id, 0.0) + _heard_weight(started, current_time)
+                    )
                 if destination_id > 0:
                     query_talkgroups.add(destination_id)
         source_ids.update(query_source_ids)
@@ -1566,9 +1588,9 @@ def _collect_geo_zone_heard_contacts(
     contacts: list[tuple[str, int]] = []
     if source_ids:
         # Ranking for the budget: heard through the zones' own repeaters first, then most
-        # often heard; ID last for a stable order.
+        # often and most recently heard; ID last for a stable order.
         ranked_ids = sorted(
-            source_ids, key=lambda sid: (sid not in local_ids, -heard_counts.get(sid, 0), sid)
+            source_ids, key=lambda sid: (sid not in local_ids, -heard_scores.get(sid, 0.0), sid)
         )
         budget_text = "No limit" if max_contacts is None else f"Budget {max_contacts} contacts"
         print(
@@ -1576,7 +1598,7 @@ def _collect_geo_zone_heard_contacts(
             f"{len(device_callsigns)} own repeaters, the rest via TG-wide queries of the "
             f"{len(queried_talkgroups)} TGs active there - hence so many, mostly far away). "
             f"{budget_text}: those heard via own repeaters are resolved first, then the "
-            f"most frequently heard, until the budget is full."
+            f"most often and most recently heard, until the budget is full."
         )
         if max_contacts is not None and max_contacts <= 0:
             print(f"[{label}] No room for heard contacts in the device's contact memory.")
@@ -1627,22 +1649,55 @@ def _collect_geo_zone_heard_contacts(
     return contacts
 
 
+def _fixed_contact_count(codeplug, talkgroup_sources) -> int:
+    """Contact memory taken before any heard contact: the manual contacts and the talkgroups
+    that are always written (_always_pinned_talkgroups() and `talkgroup_sources`)."""
+    manual = max(len(codeplug.resolved_contacts), len(codeplug.contacts or []))
+    pinned = _always_pinned_talkgroups(codeplug) | {str(number) for number in talkgroup_sources}
+    return manual + len(pinned)
+
+
+def _always_pinned_talkgroups(codeplug) -> set[str]:
+    """Manual talkgroups, 8/9 and the contacts channels bring themselves (DMR calling's 99,
+    business radio; left out once, a GD-88 was refused with 1025 of 1024)."""
+    pinned = {str(entry.get("id") if isinstance(entry, dict) else entry) for entry in codeplug.talkgroups}
+    return pinned | {str(number) for number in (8, 9, *codeplug_module.channel_contact_ids(codeplug.zones))}
+
+
+def drop_rare_talkgroups(
+    codeplug, model, talkgroup_sources: dict[int, set[str]], active_usage: dict[int, float], label: str,
+) -> dict[int, set[str]]:
+    """`talkgroup_sources` without the least used talkgroups when the talkgroups alone would not
+    fit the device's contact memory (owner). Only ones that are static on no repeater
+    (`active_usage`) go; if the static ones do not fit either, _check_device_limits() refuses."""
+    device_max = getattr(model, "max_contacts", None)
+    excess = 0 if device_max is None else _fixed_contact_count(codeplug, talkgroup_sources) - device_max
+    if excess <= 0:
+        return talkgroup_sources
+    always = _always_pinned_talkgroups(codeplug)
+    candidates = sorted(
+        (number for number in active_usage if str(number) not in always),
+        key=lambda number: (active_usage[number], number),
+    )
+    dropped = set(candidates[:excess])
+    print(
+        f"[{label}] The talkgroups alone exceed the device's {device_max} contacts by {excess}: left out the "
+        f"{len(dropped)} least used ones that are static on no repeater: "
+        f"{', '.join(str(number) for number in sorted(dropped)) or 'none available'}.",
+        file=sys.stderr,
+    )
+    return {number: sources for number, sources in talkgroup_sources.items() if number not in dropped}
+
+
 def heard_contact_budget(codeplug, model, static_talkgroup_sources) -> int | None:
     """How many heard contacts fit: the device's contact memory (model.max_contacts, shared
-    by contacts and talkgroups) minus the manual contacts and the talkgroups that are always
-    written (manual, 8/9, the zone repeaters' own, and the contacts channels bring themselves
-    - DMR calling's 99, business radio; left out once, a GD-88 was refused with 1025 of 1024).
-    Owner's shrink order: heard contacts give way first, talkgroups keep their room. None: no
-    device limit."""
+    by contacts and talkgroups) minus _fixed_contact_count(). Owner's shrink order: heard
+    contacts give way first, then rare talkgroups (drop_rare_talkgroups()). None: no device
+    limit."""
     device_max = getattr(model, "max_contacts", None)
     if device_max is None:
         return None
-    manual = max(len(codeplug.resolved_contacts), len(codeplug.contacts or []))
-    pinned = {str(entry.get("id") if isinstance(entry, dict) else entry) for entry in codeplug.talkgroups}
-    pinned |= {str(number) for number in (
-        8, 9, *static_talkgroup_sources, *codeplug_module.channel_contact_ids(codeplug.zones),
-    )}
-    return max(0, device_max - manual - len(pinned))
+    return max(0, device_max - _fixed_contact_count(codeplug, static_talkgroup_sources))
 
 
 def talkgroup_budget(codeplug, model, pinned_names: dict[int, str]) -> int | None:
@@ -2633,10 +2688,13 @@ def assemble_codeplug(
         cluster_roaming_zones = _build_cluster_roaming_zones(codeplug, model, brandmeister_client, label)
         codeplug.add_cluster_roaming_zones(cluster_roaming_zones, model)
         _raise_if_cancelled(cancel_event)
-        static_talkgroup_sources, repeater_device_names = _collect_geo_zone_static_talkgroups(
+        static_talkgroup_sources, repeater_device_names, active_usage = _collect_geo_zone_static_talkgroups(
             codeplug.zones, brandmeister_client, label, cancel_event=cancel_event
         )
         _raise_if_cancelled(cancel_event)
+        static_talkgroup_sources = drop_rare_talkgroups(
+            codeplug, model, static_talkgroup_sources, active_usage, label
+        )
         add_heard_contacts(
             codeplug, model, static_talkgroup_sources, brandmeister_client, radioid_client, label,
             cancel_event=cancel_event,

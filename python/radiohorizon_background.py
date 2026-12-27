@@ -513,7 +513,7 @@ def _warm_last_heard(
     try:
         client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
         report(message=f"{codeplug_label}: Last Heard", zone="")
-        static_talkgroup_sources, _names = cpgen._collect_geo_zone_static_talkgroups(
+        static_talkgroup_sources, _names, active_usage = cpgen._collect_geo_zone_static_talkgroups(
             codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
         if cancel.is_set():
@@ -525,6 +525,9 @@ def _warm_last_heard(
         import radioid
 
         # Same budget as generation, so only the IDs generation would resolve are looked up.
+        static_talkgroup_sources = cpgen.drop_rare_talkgroups(
+            codeplug, model, static_talkgroup_sources, active_usage, label
+        )
         cpgen.add_heard_contacts(
             codeplug, model, static_talkgroup_sources, client,
             radioid.Radioid(cpgen_config.radioid_config()), label,

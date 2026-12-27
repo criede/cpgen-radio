@@ -440,6 +440,15 @@ zone repeater during that period. It keeps at most 90 days and names contacts
 Distrikt zones of a codeplug. Both are on by default. The channel map does not make these
 queries: its contact count leaves these talkgroups and contacts out.
 
+A full contact memory is filled in this order:
+
+1. your own contacts and talkgroups, and those the channels need (such as TG 99 for DMR calling);
+2. the talkgroups of the repeaters. If they alone do not fit, the least used ones go, never one
+   that is static on a repeater; the log names them;
+3. heard stations: those heard on the zones' own repeaters first, then the others. Within each
+   group frequency and recency count together: a transmission counts half after 14 days;
+4. BrandMeister's general talkgroup list, in whole groups, as far as they fit.
+
 Last Heard is fetched at most once per day for each repeater/TG query. Separate daily cache
 snapshots are retained for 90 days and combined during generation, so older contacts do not
 disappear merely because a busy source's newest 200 events displaced them. Cache Management

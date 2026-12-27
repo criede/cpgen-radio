@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Better choice when the contact memory is full.** Heard stations are ranked by how often and
+  how recently they were heard, not by number alone. If the repeaters' talkgroups alone do not
+  fit, the least used ones are left out (never static ones) instead of refusing the codeplug.
 - **Progress and ETA above the channel map.** While a codeplug's channels are calculated, the line
   above the map shows the zone, the step, a bar and the remaining time.
 - **No more refusal with 1025 of 1024 contacts.** Contacts that channels bring themselves (the DMR

@@ -11090,3 +11090,11 @@ entry that says so instead (see #11).
      computes coverage; the remaining time of everything else comes from the duration of this
      codeplug's last calculation, stored beside its result. Background runs do not replace that
      value, since they share the machine with the planner.
+
+702. **Contact memory: frequency with recency, and rare talkgroups give way.** Owner chose this
+     over a fixed share for stations. A record counts half after 14 days
+     (`HEARD_HALF_LIFE_DAYS`), so somebody heard yesterday beats six calls 80 days ago. Stations
+     heard on the zones' own repeaters still come first. Talkgroups that were only active, static
+     on no repeater, are optional extras: when the talkgroups alone exceed the memory, the least
+     used go, named in the log. That is no silent truncation of configured data; manual and static
+     talkgroups are never dropped, and if they do not fit the codeplug is refused as before.
