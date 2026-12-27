@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.44 (2026-12-27)
+
+- **README: how cpgen uses each API, and the load it causes**: per service the request, how
+  often it is made at most, its size, the pauses and what happens after "too many requests",
+  with measured numbers. Corrected on the way: the national lists, HearHam and ircDDB are
+  refreshed after 24 hours, not after `max_cache_age_days`, and the background does fetch
+  Last Heard, talkgroups and contact names ahead.
 - **Countries with alphabetical zones can be shown like a zone.** The channel map lists them under
   "Countries": a tick draws the border and the country's channels. "Zones in the codeplug → table"
   has one row per country with the channels of all its alphabetical zones.

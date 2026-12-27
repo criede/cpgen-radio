@@ -143,26 +143,30 @@ your zones - also from outside the area's border.
 | Coordinates of place names in geo-zones | geoapi.world |
 | Terrain for the reachability calculation | Copernicus DEM GLO-30 elevation model (ESA/Copernicus, ~30 m grid), via AWS Open Data |
 
-Details and API keys: see [Information Sources](#information-sources).
+Details and API keys: see [Information Sources](#information-sources). Number of requests per
+service: see [How cpgen uses the APIs](#how-cpgen-uses-the-apis-and-the-load-it-causes).
 
 **Cache:** every source's data is stored on disk after the first download, so cpgen does not
 download everything again on each run and does not put needless load on the sources - most
-of them are run by volunteers. Nothing is refreshed on a timer in the background. A source
-is only contacted when a run actually needs its data - a generation, the channel preview,
+of them are run by volunteers. A source
+is only contacted when its data is needed - by a generation, the channel preview,
 the source comparison or the background precalculation (never for RepeaterBook: the
-precalculation only reads its fresh cache), and only for the countries that run
-uses - and the cached copy is missing or older than its maximum age:
+precalculation only reads its fresh cache), and only for the countries in use - and the
+cached copy is missing or older than its maximum age. While the program is open, the
+precalculation also fetches Last Heard, static talkgroups and contact names ahead of the
+next generation, slowly and with pauses:
 
 | Data | Maximum age |
 | --- | --- |
-| Repeater lists of a country | `max_cache_age_days` (General tab, default 90 days) |
+| radioid.net, BrandMeister, repeatermap.de, Open Repeater | `max_cache_age_days` (General tab, default 90 days) |
+| National lists, HearHam, ircDDB (one file each) | 24 hours |
 | RepeaterBook (its terms allow no lasting offline copy) | 30 days, then deleted |
 | EchoLink, FM-Funknetz (online state changes quickly) | 4 hours |
 | BrandMeister Last Heard | one query per repeater/talkgroup and day |
 | Copernicus terrain tiles | never expire |
 
 **Note:** with the default of 90 days, a repeater that is new, changed or QRT can take up
-to 90 days to show up in your codeplug. If you know of such a change, refresh or clear that
+to 90 days to show up in your codeplug if only those sources list it. If you know of such a change, refresh or clear that
 country's cache in Tools → Cache Management before generating, or set a shorter
 `max_cache_age_days`.
 
@@ -1200,6 +1204,89 @@ assigned to Germany.
   (<https://registry.opendata.aws/copernicus-dem/>) - plain download, no account, no key.
   A tile is several MB to a few tens of MB and stays in the cache for good, as terrain does
   not change; only the first calculation in a new region downloads.
+
+### How cpgen uses the APIs, and the load it causes
+
+For users who want to know what cpgen does on the network, and for the operators of these
+services. All requests come from the user's own computer; there is no cpgen server in between.
+
+#### Rules for every source
+
+- One download is shared by all codeplugs, the GUI and the command line, through the cache on
+  disk. A second generation on the same day normally asks no repeater source again.
+- A source that is switched off, or that covers none of the configured countries, is not asked.
+- cpgen names itself in the User-Agent, so an operator can recognise it (the "General" tab
+  can override this).
+- After a failed download of a list, the next try comes 6 hours later at the earliest (Open
+  Repeater: a day). Until then the older copy is used.
+- "Refresh" in Tools → Cache Management and the access check in the "General" tab ask at once,
+  whatever the age of the cache, except while a service blocks cpgen (see below).
+
+#### Repeater lists
+
+| Service | Request | How often at most | Load |
+| --- | --- | --- | --- |
+| radioid.net | `/api/dmr/repeater/`, by country | once per country in `max_cache_age_days` (90 days) | one request per result page |
+| BrandMeister | `/v2/device`, the whole register | once in 90 days, for all countries together | 1 request, about 13 MB |
+| repeatermap.de | `/api/v1/repeaters.php` | once in 90 days, for all countries together | 1 request, about 0.4 MB |
+| RepeaterBook | `/api/export.php` (North America) or `/api/exportROW.php`, by country | once per country in 30 days | 1 request, up to about 1.4 MB; only when you start something, never from the background |
+| Open Repeater | `/api/v1/country/…` | once per country in 90 days | 1 request |
+| HearHam | `/api/repeaters/v1` | once a day | 1 request, about 11 MB |
+| ÖVSV | `/api/trx` and `/api/site` | once a day | 2 requests, about 0.4 MB |
+| SRAL | `/api/stations`, `/api/radiomodes`, `/api/networks` | once a day | 3 requests, about 0.2 MB |
+| USKA, DF6AX, ukrepeater.net, przemienniki.net, ircDDB | one file each | once a day | 1 request each, 0.1 to 0.9 MB |
+| EchoLink, FM-Funknetz | one file each | every 4 hours | 1 request each, 0.4 and 0.1 MB |
+
+"Once a day" and "every 4 hours" are upper limits that apply only while cpgen is used: with
+no run there is no request. The sizes are those of the copies in the cache; what goes over
+the network can differ.
+
+#### Talkgroups and contacts
+
+The larger part of the requests, because here each repeater,
+talkgroup and station is a request of its own. Only made when a codeplug uses static
+talkgroups or contacts from Last Heard:
+
+| Service | Request | How often at most | Load |
+| --- | --- | --- | --- |
+| BrandMeister | `/v2/talkgroup`, `/v2/master`, `/v2/cluster` (names and clusters) | once in 90 days | 1 request each, plus 1 per roaming cluster used |
+| BrandMeister | `/v2/device/…/talkgroup` (static talkgroups) | once per repeater in 90 days | 1 small request per repeater in the zones |
+| BrandMeister | Last Heard search (websocket) | once per repeater or talkgroup and calendar day | 1 short connection, up to 200 rows |
+| radioid.net | `/api/dmr/user/` (callsign and name of a heard DMR ID) | once per DMR ID in 90 days, also when the ID is unknown | 1 small request per station |
+| radioid.net | `/api/dmr/user/`, `/api/nxdn/user/` (your own IDs) | once per callsign in 90 days | 1 request each |
+
+These requests run one after another, never in parallel. In the background cpgen also pauses
+between them: 5 seconds between BrandMeister requests (1 second for data the last generation
+used although it was due) and 1 second between radioid.net requests. A generation makes
+missing requests without a pause. The channel preview makes no Last Heard or static
+talkgroup requests at all.
+
+#### When a service says "too many requests" (HTTP 429)
+
+- radioid.net: no request for 2 hours.
+- RepeaterBook: no request for as long as `Retry-After` says, otherwise 4 hours, also after
+  a restart of cpgen. A rejected key is not tried again until it is changed.
+- Open Repeater: next try after a day.
+- BrandMeister background: stops after 3 failures in a row.
+
+#### Maps, terrain and other services
+
+| Service | When | Load |
+| --- | --- | --- |
+| geoapi.world | a new place name in a geo-zone | 1 request per name in 90 days, also when it is not found |
+| Copernicus DEM (AWS Open Data) | first reachability calculation in a region | 1 file per 1° × 1° tile, about 35 MB, once |
+| Natural Earth (GitHub) | country borders on the map | 1 file of about 13 MB, once; a small one for the PDF |
+| Map tiles (OpenStreetMap, OpenTopoMap, CARTO, Esri) | while you look at a map, and for the PDF | the tiles of the visible area, from the map type you chose; the PDF's are cached |
+| AMSAT, SatNOGS | only when you use the satellite functions | orbit data at most every 12 hours (fresh for an installation), status at most once an hour, SatNOGS 2 requests a week |
+| GitHub | cpgen's update check at start | 1 request a day at most; can be switched off |
+| GitHub, [opengd77.com](https://www.opengd77.com) | when you open the firmware dialog | a few requests |
+
+**Example.** The developer's own cache, several codeplugs and about 25 countries, in
+December 2026: 290 repeaters with static talkgroups, 953 Last Heard searches on the busiest
+day (91 on the two quietest), and 16,609 DMR IDs looked up in about four months, at
+most 3,981 on one day. That is a heavy user. A codeplug for one country without Last Heard
+contacts needs roughly one to two dozen requests the first time (estimate), and after that
+only the daily lists.
 
 ### Switching sources off, naming them
 

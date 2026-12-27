@@ -151,27 +151,30 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
 | Gelände für die Erreichbarkeitsberechnung | Höhenmodell Copernicus DEM GLO-30 (ESA/Copernicus, ~30-m-Raster), über AWS Open Data |
 
-Details und API-Schlüssel: siehe [Informationsquellen](#informationsquellen).
+Details und API-Schlüssel: siehe [Informationsquellen](#informationsquellen). Zahl der Abfragen
+je Dienst: siehe [Wie cpgen die APIs nutzt](#wie-cpgen-die-apis-nutzt-und-welche-last-das-erzeugt).
 
 **Cache:** Die Daten jeder Quelle werden nach dem ersten Herunterladen auf der Festplatte
 gespeichert. So lädt cpgen nicht bei jedem Lauf alles neu herunter und belastet die Quellen
-nicht unnötig - die meisten werden von Freiwilligen betrieben. Nichts wird nach Zeitplan im
-Hintergrund aktualisiert. Eine Quelle wird nur abgefragt, wenn ein Lauf ihre Daten wirklich
-braucht - eine Erzeugung, die Kanalvorschau, der Quellenvergleich oder die
-Hintergrund-Vorberechnung (nie bei RepeaterBook: die Vorberechnung liest nur dessen frischen
-Cache), und nur für die Länder, die dieser Lauf nutzt - und die
-gespeicherte Kopie fehlt oder älter als ihr Höchstalter ist:
+nicht unnötig - die meisten werden von Freiwilligen betrieben. Eine Quelle wird nur
+abgefragt, wenn ihre Daten gebraucht werden - von einer Erzeugung, der Kanalvorschau, dem
+Quellenvergleich oder der Hintergrund-Vorberechnung (nie bei RepeaterBook: die Vorberechnung
+liest nur dessen frischen Cache), und nur für die genutzten Länder - und die gespeicherte
+Kopie fehlt oder älter als ihr Höchstalter ist. Solange das Programm offen ist, holt die
+Vorberechnung auch Last Heard, statische Talkgroups und Kontaktnamen für die nächste
+Erzeugung voraus, langsam und mit Pausen:
 
 | Daten | Höchstalter |
 | --- | --- |
-| Relaislisten eines Landes | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
+| radioid.net, BrandMeister, repeatermap.de, Open Repeater | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
+| Nationale Listen, HearHam, ircDDB (je eine Datei) | 24 Stunden |
 | RepeaterBook (seine Regeln erlauben keine dauerhafte Offline-Kopie) | 30 Tage, dann gelöscht |
 | EchoLink, FM-Funknetz (Online-Status ändert sich schnell) | 4 Stunden |
 | BrandMeister Last Heard | eine Abfrage je Relais/Talkgroup und Tag |
 | Copernicus-Geländekacheln | laufen nie ab |
 
 **Hinweis:** Mit dem Standard von 90 Tagen kann es bis zu 90 Tage dauern, bis ein neues,
-geändertes oder QRT gegangenes Relais im Codeplug ankommt. Weiß man von so einer Änderung,
+geändertes oder QRT gegangenes Relais im Codeplug ankommt, wenn nur diese Quellen es führen. Weiß man von so einer Änderung,
 vor dem Erzeugen den Cache dieses Landes unter „Tools → Cache-Management“ erneuern oder
 löschen - oder ein kürzeres `max_cache_age_days` einstellen.
 
@@ -1270,6 +1273,93 @@ statt Deutschland zugeordnet.
   Schlüssel. Eine Kachel ist einige MB bis einige zehn MB groß und bleibt dauerhaft im Cache,
   weil sich Gelände nicht ändert; nur die erste Berechnung in einer neuen Gegend lädt
   herunter.
+
+### Wie cpgen die APIs nutzt und welche Last das erzeugt
+
+Für alle, die wissen wollen, was cpgen im Netz tut, und für die Betreiber dieser Dienste. Alle
+Abfragen kommen vom Rechner des Nutzers; ein cpgen-Server steht nicht dazwischen.
+
+#### Regeln für jede Quelle
+
+- Ein Download gilt für alle Codeplugs, die Oberfläche und die Kommandozeile gemeinsam, über
+  den Cache auf der Festplatte. Eine zweite Erzeugung am selben Tag fragt normalerweise keine
+  Relaisquelle erneut ab.
+- Eine abgeschaltete Quelle oder eine, die keines der eingestellten Länder abdeckt, wird nicht
+  abgefragt.
+- cpgen nennt sich im User-Agent, damit ein Betreiber es erkennen kann (im Tab „Allgemein“
+  überschreibbar).
+- Nach einem fehlgeschlagenen Download einer Liste folgt der nächste Versuch frühestens nach
+  6 Stunden (Open Repeater: nach einem Tag). Bis dahin gilt die ältere Kopie.
+- Das Erneuern unter „Tools → Cache-Management“ und „Zugänge prüfen“ im Tab „Allgemein“
+  fragen sofort ab, egal wie alt der Cache ist - außer ein Dienst sperrt cpgen gerade (siehe
+  unten).
+
+#### Relaislisten
+
+| Dienst | Abfrage | Höchstens wie oft | Last |
+| --- | --- | --- | --- |
+| radioid.net | `/api/dmr/repeater/`, je Land | einmal je Land in `max_cache_age_days` (90 Tage) | eine Abfrage je Ergebnisseite |
+| BrandMeister | `/v2/device`, das ganze Verzeichnis | einmal in 90 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 13 MB |
+| repeatermap.de | `/api/v1/repeaters.php` | einmal in 90 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 0,4 MB |
+| RepeaterBook | `/api/export.php` (Nordamerika) oder `/api/exportROW.php`, je Land | einmal je Land in 30 Tagen | 1 Abfrage, bis etwa 1,4 MB; nur wenn man selbst etwas startet, nie aus dem Hintergrund |
+| Open Repeater | `/api/v1/country/…` | einmal je Land in 90 Tagen | 1 Abfrage |
+| HearHam | `/api/repeaters/v1` | einmal am Tag | 1 Abfrage, etwa 11 MB |
+| ÖVSV | `/api/trx` und `/api/site` | einmal am Tag | 2 Abfragen, etwa 0,4 MB |
+| SRAL | `/api/stations`, `/api/radiomodes`, `/api/networks` | einmal am Tag | 3 Abfragen, etwa 0,2 MB |
+| USKA, DF6AX, ukrepeater.net, przemienniki.net, ircDDB | je eine Datei | einmal am Tag | je 1 Abfrage, 0,1 bis 0,9 MB |
+| EchoLink, FM-Funknetz | je eine Datei | alle 4 Stunden | je 1 Abfrage, 0,4 und 0,1 MB |
+
+„Einmal am Tag“ und „alle 4 Stunden“ sind Obergrenzen und gelten nur, solange cpgen benutzt
+wird: ohne Lauf keine Abfrage. Die Größen sind die der Kopien im Cache; über das Netz kann es
+mehr oder weniger sein.
+
+#### Talkgroups und Kontakte
+
+Der größere Teil der Abfragen, denn hier ist jedes Relais, jede
+Talkgroup und jede Station eine eigene Abfrage. Nur wenn ein Codeplug statische Talkgroups
+oder Kontakte aus Last Heard nutzt:
+
+| Dienst | Abfrage | Höchstens wie oft | Last |
+| --- | --- | --- | --- |
+| BrandMeister | `/v2/talkgroup`, `/v2/master`, `/v2/cluster` (Namen und Cluster) | einmal in 90 Tagen | je 1 Abfrage, dazu 1 je genutztem Roaming-Cluster |
+| BrandMeister | `/v2/device/…/talkgroup` (statische Talkgroups) | einmal je Relais in 90 Tagen | 1 kleine Abfrage je Relais in den Zonen |
+| BrandMeister | Last-Heard-Suche (Websocket) | einmal je Relais oder Talkgroup und Kalendertag | 1 kurze Verbindung, bis 200 Zeilen |
+| radioid.net | `/api/dmr/user/` (Rufzeichen und Name einer gehörten DMR-ID) | einmal je DMR-ID in 90 Tagen, auch wenn die ID unbekannt ist | 1 kleine Abfrage je Station |
+| radioid.net | `/api/dmr/user/`, `/api/nxdn/user/` (eigene IDs) | einmal je Rufzeichen in 90 Tagen | je 1 Abfrage |
+
+Diese Abfragen laufen nacheinander, nie parallel. Im Hintergrund macht cpgen dazwischen
+Pausen: 5 Sekunden zwischen BrandMeister-Abfragen (1 Sekunde bei Daten, die die letzte
+Erzeugung trotz Fälligkeit benutzt hat) und 1 Sekunde zwischen radioid.net-Abfragen. Eine
+Erzeugung holt Fehlendes ohne Pause. Die Kanalvorschau fragt weder Last Heard noch statische
+Talkgroups ab.
+
+#### Wenn ein Dienst „zu viele Anfragen“ meldet (HTTP 429)
+
+- radioid.net: 2 Stunden keine Abfrage.
+- RepeaterBook: keine Abfrage, solange `Retry-After` es verlangt, sonst 4 Stunden, auch über
+  einen Neustart von cpgen hinweg. Ein abgelehnter Schlüssel wird erst nach einer Änderung
+  wieder benutzt.
+- Open Repeater: nächster Versuch nach einem Tag.
+- BrandMeister im Hintergrund: Schluss nach 3 Fehlern in Folge.
+
+#### Karten, Gelände und weitere Dienste
+
+| Dienst | Wann | Last |
+| --- | --- | --- |
+| geoapi.world | neuer Ortsname in einer Geo-Zone | 1 Abfrage je Name in 90 Tagen, auch wenn er nicht gefunden wird |
+| Copernicus DEM (AWS Open Data) | erste Erreichbarkeitsberechnung in einer Gegend | 1 Datei je 1° × 1°-Kachel, etwa 35 MB, einmalig |
+| Natural Earth (GitHub) | Ländergrenzen auf der Karte | 1 Datei mit etwa 13 MB, einmalig; eine kleine für das PDF |
+| Kartenkacheln (OpenStreetMap, OpenTopoMap, CARTO, Esri) | beim Ansehen einer Karte und für das PDF | die Kacheln des sichtbaren Ausschnitts vom gewählten Kartentyp; die des PDF bleiben im Cache |
+| AMSAT, SatNOGS | nur bei Nutzung der Satellitenfunktionen | Bahndaten höchstens alle 12 Stunden (für eine Installation frisch), Status höchstens einmal pro Stunde, SatNOGS 2 Abfragen pro Woche |
+| GitHub | Update-Prüfung von cpgen beim Start | höchstens 1 Abfrage am Tag; abschaltbar |
+| GitHub, [opengd77.com](https://www.opengd77.com) | beim Öffnen des Firmware-Dialogs | wenige Abfragen |
+
+**Beispiel.** Der Cache des Entwicklers, mehrere Codeplugs und etwa 25 Länder, im Dezember
+2026: 290 Relais mit statischen Talkgroups, 953 Last-Heard-Suchen am stärksten Tag (91 an
+den zwei ruhigsten) und 16.609 abgefragte DMR-IDs in rund vier Monaten, höchstens 3.981
+an einem Tag. Das ist ein Vielnutzer. Ein Codeplug für ein Land ohne Last-Heard-Kontakte
+braucht beim ersten Mal rund ein bis zwei Dutzend Abfragen (Schätzung), danach nur noch die täglichen
+Listen.
 
 ### Quellen abschalten und nennen
 
