@@ -445,7 +445,9 @@ class _SingleFileSource(RepeaterSource):
     as JSON (source_cache.JsonFileCache). Subclasses give `module`: a module with
     `download(SourceConfig)` (JSON-able raw data) and `to_repeaters(data)`."""
 
-    max_cache_age_hours: ClassVar[float] = 24.0
+    # None: the user's max_cache_age_days, like every other list. A fixed age only where the
+    # content needs it (online state, ircDDB's seen history), DECISIONS #704.
+    max_cache_age_hours: ClassVar[float | None] = None
     # Cache subdirectory and file name; two sources share one file by naming the same one.
     cache_name: ClassVar[str] = ""
     # The module function turning the cached data into Repeaters.
@@ -453,7 +455,10 @@ class _SingleFileSource(RepeaterSource):
 
     @classmethod
     def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
-        return getattr(cpgen_config, config_method)(cls.max_cache_age_hours)
+        hours = cls.max_cache_age_hours
+        if hours is None:
+            hours = cpgen_config.max_cache_age_days * 24.0
+        return getattr(cpgen_config, config_method)(hours)
 
     def module(self) -> Any:
         raise NotImplementedError
@@ -848,6 +853,9 @@ class IrcddbSource(_SingleFileSource):
     label = "ircDDB"
     attribution = "ircDDB (status.ircddb.net, DL5DI)"
     url = "status.ircddb.net"
+    # The list holds only what is active right now; the D-Star hint needs many samples within
+    # ircddb.STALE_AFTER (30 days), else one absence would flag a repeater.
+    max_cache_age_hours = 24.0
     # After HearHam: only what the gateway sysop registered, no review - but its
     # frequencies come from the live gateway configuration, so ahead of Open Repeater.
     priority = {"frequency": 38, "ctcss": 38, "color_code": 38, "location": 38, "status": 38}

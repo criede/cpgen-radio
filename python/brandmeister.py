@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
+from config import DEFAULT_CACHE_DIR, DEFAULT_MAX_CACHE_AGE_DAYS, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 from source_cache import is_cache_fresh, note_overdue, read_response, refresh_grace_days, write_atomic
 from radioid import Radioid, RadioidConfig
@@ -71,7 +71,7 @@ HOTSPOT_LINKNAME = "MMDVM Host"
 # own, so this window matches its own apparent definition rather than being arbitrary. The
 # actual bug this whole `as_of` mechanism guards against isn't BrandMeister returning stale
 # entries - it's THIS PROJECT's own devices.json cache being reused for up to
-# max_cache_age_days (90): comparing "last_seen" against real wall-clock "now" instead of the
+# max_cache_age_days: comparing "last_seen" against real wall-clock "now" instead of the
 # cache's own fetch time made a real 9-day-old cache show 0 of 33124 devices as "connected",
 # just from the cache itself having aged past this window.
 DEVICE_ACTIVE_WINDOW = timedelta(hours=24)
@@ -83,7 +83,7 @@ def device_actively_connected(device: dict[str, Any] | None, as_of: datetime) ->
     `as_of`, not merely a device that's ever been registered - see DEVICE_ACTIVE_WINDOW's own
     docstring. `as_of` MUST be when that registry snapshot was actually fetched (see
     Brandmeister._devices_as_of()), never real wall-clock "now" - devices.json is itself
-    cached for up to max_cache_age_days (90 by default), so comparing against true "now"
+    cached for up to max_cache_age_days, so comparing against true "now"
     would make every device in an otherwise still-fresh-by-policy cache look "disconnected"
     the instant the CACHE FILE ITSELF turns older than DEVICE_ACTIVE_WINDOW, conflating this
     project's own caching policy with the device's real connection state (confirmed live: a
@@ -130,7 +130,7 @@ class BrandmeisterConfig:
     callsign: str = ""
     user_agent_override: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR / "brandmeister"
-    max_cache_age_days: int = 90
+    max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = 30.0
 
     @classmethod

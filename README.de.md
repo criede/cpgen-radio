@@ -166,15 +166,15 @@ Erzeugung voraus, langsam und mit Pausen:
 
 | Daten | Höchstalter |
 | --- | --- |
-| radioid.net, BrandMeister, repeatermap.de, Open Repeater | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
-| Nationale Listen, HearHam, ircDDB (je eine Datei) | 24 Stunden |
+| Relaislisten, statische Talkgroups, DMR-IDs, Ortsnamen | `max_cache_age_days` (Tab „Allgemein“, Standard 30 Tage, mindestens 14) |
 | RepeaterBook (seine Regeln erlauben keine dauerhafte Offline-Kopie) | 30 Tage, dann gelöscht |
+| ircDDB (führt nur, was gerade aktiv ist) | 24 Stunden |
 | EchoLink, FM-Funknetz (Online-Status ändert sich schnell) | 4 Stunden |
 | BrandMeister Last Heard | eine Abfrage je Relais/Talkgroup und Tag |
 | Copernicus-Geländekacheln | laufen nie ab |
 
-**Hinweis:** Mit dem Standard von 90 Tagen kann es bis zu 90 Tage dauern, bis ein neues,
-geändertes oder QRT gegangenes Relais im Codeplug ankommt, wenn nur diese Quellen es führen. Weiß man von so einer Änderung,
+**Hinweis:** Mit dem Standard von 30 Tagen kann es bis zu 30 Tage dauern, bis ein neues,
+geändertes oder QRT gegangenes Relais im Codeplug ankommt. Weiß man von so einer Änderung,
 vor dem Erzeugen den Cache dieses Landes unter „Tools → Cache-Management“ erneuern oder
 löschen - oder ein kürzeres `max_cache_age_days` einstellen.
 
@@ -1298,18 +1298,20 @@ Abfragen kommen vom Rechner des Nutzers; ein cpgen-Server steht nicht dazwischen
 
 | Dienst | Abfrage | Höchstens wie oft | Last |
 | --- | --- | --- | --- |
-| radioid.net | `/api/dmr/repeater/`, je Land | einmal je Land in `max_cache_age_days` (90 Tage) | eine Abfrage je Ergebnisseite |
-| BrandMeister | `/v2/device`, das ganze Verzeichnis | einmal in 90 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 13 MB |
-| repeatermap.de | `/api/v1/repeaters.php` | einmal in 90 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 0,4 MB |
+| radioid.net | `/api/dmr/repeater/`, je Land | einmal je Land in `max_cache_age_days` (30 Tage) | eine Abfrage je Ergebnisseite |
+| BrandMeister | `/v2/device`, das ganze Verzeichnis | einmal in 30 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 13 MB |
+| repeatermap.de | `/api/v1/repeaters.php` | einmal in 30 Tagen, für alle Länder zusammen | 1 Abfrage, etwa 0,4 MB |
 | RepeaterBook | `/api/export.php` (Nordamerika) oder `/api/exportROW.php`, je Land | einmal je Land in 30 Tagen | 1 Abfrage, bis etwa 1,4 MB; nur wenn man selbst etwas startet, nie aus dem Hintergrund |
-| Open Repeater | `/api/v1/country/…` | einmal je Land in 90 Tagen | 1 Abfrage |
-| HearHam | `/api/repeaters/v1` | einmal am Tag | 1 Abfrage, etwa 11 MB |
-| ÖVSV | `/api/trx` und `/api/site` | einmal am Tag | 2 Abfragen, etwa 0,4 MB |
-| SRAL | `/api/stations`, `/api/radiomodes`, `/api/networks` | einmal am Tag | 3 Abfragen, etwa 0,2 MB |
-| USKA, DF6AX, ukrepeater.net, przemienniki.net, ircDDB | je eine Datei | einmal am Tag | je 1 Abfrage, 0,1 bis 0,9 MB |
+| Open Repeater | `/api/v1/country/…` | einmal je Land in 30 Tagen | 1 Abfrage |
+| HearHam | `/api/repeaters/v1` | einmal in 30 Tagen | 1 Abfrage, etwa 11 MB |
+| ÖVSV | `/api/trx` und `/api/site` | einmal in 30 Tagen | 2 Abfragen, etwa 0,4 MB |
+| SRAL | `/api/stations`, `/api/radiomodes`, `/api/networks` | einmal in 30 Tagen | 3 Abfragen, etwa 0,2 MB |
+| USKA, DF6AX, ukrepeater.net, przemienniki.net | je eine Datei | einmal in 30 Tagen | je 1 Abfrage, 0,1 bis 0,9 MB |
+| ircDDB | eine Datei | einmal am Tag | 1 Abfrage, etwa 0,2 MB |
 | EchoLink, FM-Funknetz | je eine Datei | alle 4 Stunden | je 1 Abfrage, 0,4 und 0,1 MB |
 
-„Einmal am Tag“ und „alle 4 Stunden“ sind Obergrenzen und gelten nur, solange cpgen benutzt
+„30 Tage“ steht für `max_cache_age_days`; der Tab „Allgemein“ erlaubt 14 Tage oder mehr. Alle
+Werte sind Obergrenzen und gelten nur, solange cpgen benutzt
 wird: ohne Lauf keine Abfrage. Die Größen sind die der Kopien im Cache; über das Netz kann es
 mehr oder weniger sein.
 
@@ -1321,11 +1323,11 @@ oder Kontakte aus Last Heard nutzt:
 
 | Dienst | Abfrage | Höchstens wie oft | Last |
 | --- | --- | --- | --- |
-| BrandMeister | `/v2/talkgroup`, `/v2/master`, `/v2/cluster` (Namen und Cluster) | einmal in 90 Tagen | je 1 Abfrage, dazu 1 je genutztem Roaming-Cluster |
-| BrandMeister | `/v2/device/…/talkgroup` (statische Talkgroups) | einmal je Relais in 90 Tagen | 1 kleine Abfrage je Relais in den Zonen |
+| BrandMeister | `/v2/talkgroup`, `/v2/master`, `/v2/cluster` (Namen und Cluster) | einmal in 30 Tagen | je 1 Abfrage, dazu 1 je genutztem Roaming-Cluster |
+| BrandMeister | `/v2/device/…/talkgroup` (statische Talkgroups) | einmal je Relais in 30 Tagen | 1 kleine Abfrage je Relais in den Zonen |
 | BrandMeister | Last-Heard-Suche (Websocket) | einmal je Relais oder Talkgroup und Kalendertag | 1 kurze Verbindung, bis 200 Zeilen |
-| radioid.net | `/api/dmr/user/` (Rufzeichen und Name einer gehörten DMR-ID) | einmal je DMR-ID in 90 Tagen, auch wenn die ID unbekannt ist | 1 kleine Abfrage je Station |
-| radioid.net | `/api/dmr/user/`, `/api/nxdn/user/` (eigene IDs) | einmal je Rufzeichen in 90 Tagen | je 1 Abfrage |
+| radioid.net | `/api/dmr/user/` (Rufzeichen und Name einer gehörten DMR-ID) | einmal je DMR-ID in 30 Tagen, auch wenn die ID unbekannt ist | 1 kleine Abfrage je Station |
+| radioid.net | `/api/dmr/user/`, `/api/nxdn/user/` (eigene IDs) | einmal je Rufzeichen in 30 Tagen | je 1 Abfrage |
 
 Diese Abfragen laufen nacheinander, nie parallel. Im Hintergrund macht cpgen dazwischen
 Pausen: 5 Sekunden zwischen BrandMeister-Abfragen (1 Sekunde bei Daten, die die letzte
@@ -1346,7 +1348,7 @@ Talkgroups ab.
 
 | Dienst | Wann | Last |
 | --- | --- | --- |
-| geoapi.world | neuer Ortsname in einer Geo-Zone | 1 Abfrage je Name in 90 Tagen, auch wenn er nicht gefunden wird |
+| geoapi.world | neuer Ortsname in einer Geo-Zone | 1 Abfrage je Name in 30 Tagen, auch wenn er nicht gefunden wird |
 | Copernicus DEM (AWS Open Data) | erste Erreichbarkeitsberechnung in einer Gegend | 1 Datei je 1° × 1°-Kachel, etwa 35 MB, einmalig |
 | Natural Earth (GitHub) | Ländergrenzen auf der Karte | 1 Datei mit etwa 13 MB, einmalig; eine kleine für das PDF |
 | Kartenkacheln (OpenStreetMap, OpenTopoMap, CARTO, Esri) | beim Ansehen einer Karte und für das PDF | die Kacheln des sichtbaren Ausschnitts vom gewählten Kartentyp; die des PDF bleiben im Cache |
@@ -1358,8 +1360,10 @@ Talkgroups ab.
 2026: 290 Relais mit statischen Talkgroups, 953 Last-Heard-Suchen am stärksten Tag (91 an
 den zwei ruhigsten) und 16.609 abgefragte DMR-IDs in rund vier Monaten, höchstens 3.981
 an einem Tag. Das ist ein Vielnutzer. Ein Codeplug für ein Land ohne Last-Heard-Kontakte
-braucht beim ersten Mal rund ein bis zwei Dutzend Abfragen (Schätzung), danach nur noch die täglichen
-Listen.
+braucht beim ersten Mal rund ein bis zwei Dutzend Abfragen (Schätzung), danach bis zum
+Ablauf der 30 Tage nur noch ircDDB, EchoLink und FM-Funknetz. Die Zahlen oben sind mit dem
+früheren Standard von 90 Tagen gemessen; mit 30 Tagen werden die DMR-IDs etwa dreimal so oft
+abgefragt.
 
 ### Quellen abschalten und nennen
 

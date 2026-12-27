@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
+from config import DEFAULT_CACHE_DIR, DEFAULT_MAX_CACHE_AGE_DAYS, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 from source_cache import is_cache_fresh, read_response, error_text, write_atomic
 import i18n
@@ -101,7 +101,7 @@ class RepeaterBookConfig:
     api_token: str = ""
     user_agent_override: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR / "repeaterbook"
-    max_cache_age_days: int = 90
+    max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = 30.0
     # False for work no user asked for (repeater_sources.unattended_sources()): only a
     # fresh cache is read, nothing is downloaded.

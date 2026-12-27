@@ -49,8 +49,16 @@ def _default_cache_dir() -> Path:
 
 DEFAULT_CACHE_DIR = _default_cache_dir()
 DEFAULT_OUTPUT_DIR = Path.home() / "Documents" / "cpgen-Radio"
-DEFAULT_MAX_CACHE_AGE_DAYS = 90
+DEFAULT_MAX_CACHE_AGE_DAYS = 30
+# Owner: not adjustable below two weeks, to spare the sources (DECISIONS #704).
+MIN_MAX_CACHE_AGE_DAYS = 14
 DEFAULT_REQUEST_TIMEOUT = 30.0
+
+
+def cache_age_days(value: Any) -> int:
+    """"max_cache_age_days" as configured: the default when missing, never below the minimum."""
+    return DEFAULT_MAX_CACHE_AGE_DAYS if value is None else max(MIN_MAX_CACHE_AGE_DAYS, int(value))
+
 
 # The one file build_portable.py's own --add-data bundles next to the frozen executable,
 # holding just the GitHub release tag (e.g. "v0.0.9") that CI built this exact package
@@ -292,7 +300,7 @@ class CpgenConfig:
             operator_email=str(data.get("operator_email") or ""),
             cache_dir=cache_dir,
             output_dir=output_dir,
-            max_cache_age_days=data.get("max_cache_age_days", DEFAULT_MAX_CACHE_AGE_DAYS),
+            max_cache_age_days=cache_age_days(data.get("max_cache_age_days")),
             request_timeout=data.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
             # "repeaterbook: user_agent:" was this field's own old, repeaterbook-only

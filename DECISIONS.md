@@ -11107,3 +11107,13 @@ entry that says so instead (see #11).
      simplified once to a 2 MB file, because parsing the 13 MB original holds the GIL for half a
      second. Parts outside the box around the country's channels are left out (France's
      overseas departments zoomed the map out to the Atlantic).
+
+704. **Maximum cache age: default 30 days, never below 14, and one setting for all lists.**
+     Owner. `DEFAULT_MAX_CACHE_AGE_DAYS` is the only place with the default (the clients had
+     their own 90). `cache_age_days()` lifts a smaller value on load, so a hand-edited file
+     cannot go below what the GUI allows. The single-file lists had a fixed 24 hours (HearHam:
+     11 MB a day) although the GUI's hint promised the setting for them; they now follow it.
+     Exceptions: EchoLink and FM-Funknetz (4 h, online state) and ircDDB (24 h): its list holds
+     only what is active at that moment, and `ircddb.STALE_AFTER` (30 days) is judged from these
+     samples - with one sample a month a single absence would flag a repeater. A 90 stored in an
+     existing file is not migrated, since it cannot be told from a deliberate choice.

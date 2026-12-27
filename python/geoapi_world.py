@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, headers_for_log
+from config import DEFAULT_CACHE_DIR, DEFAULT_MAX_CACHE_AGE_DAYS, headers_for_log
 import i18n
 from source_cache import is_cache_fresh, read_response, error_text, write_atomic
 
@@ -45,7 +45,7 @@ class GeoApiWorldConfig:
     callsign: str = ""
     user_agent_override: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR / "geoapiworld"
-    max_cache_age_days: int = 90
+    max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = 30.0
 
     def user_agent(self) -> str:

@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Downloaded lists are kept 30 days by default (was 90), at least 14.** "Max. Cache Age" no
+  longer accepts less than 14 days; a smaller value in the configuration file counts as 14. The
+  national lists and HearHam now follow this setting too, instead of being downloaded daily.
+  ircDDB (24 hours), EchoLink and FM-Funknetz (4 hours) stay as they were. A configuration
+  that already contains 90 keeps it.
+
 ## v0.0.44 (2026-12-27)
 
 - **README: how cpgen uses each API, and the load it causes**: per service the request, how

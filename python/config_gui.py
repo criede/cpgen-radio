@@ -179,10 +179,12 @@ from config import (
     DEFAULT_CACHE_DIR,
     DEFAULT_OUTPUT_DIR,
     DEFAULT_USER_AGENT,
+    MIN_MAX_CACHE_AGE_DAYS,
     USER_CONFIG_PATH,
     USER_SETTINGS_PATH,
     _migrate_dok_zone_keys,
     _normalize_aprs_talkgroups,
+    cache_age_days,
     decrypt_secret_fields,
 )
 # DE/EN localization (see i18n.py's own docstring) - "tr" is the conventional short name
@@ -18446,7 +18448,7 @@ class GeneralTab(QWidget):
         cache_dir_row.addWidget(cache_reset_btn)
 
         self.max_cache_age_spin = QSpinBox()
-        self.max_cache_age_spin.setRange(0, 3650)
+        self.max_cache_age_spin.setRange(MIN_MAX_CACHE_AGE_DAYS, 3650)
         self.max_cache_age_spin.setSuffix(tr(" Tage"))
 
         self.request_timeout_spin = QDoubleSpinBox()
@@ -18859,7 +18861,7 @@ class GeneralTab(QWidget):
             "gespeichert. Abgerufen wird sie erst wieder, wenn ein Lauf (Erzeugen, Vorschau, "
             "Quellenvergleich, Hintergrundberechnung) ihre Daten braucht und die gespeicherte Kopie "
             "älter ist als: Relaislisten {days} Tage („Max. Cache-Alter“, im Expert-Modus "
-            "einstellbar), EchoLink und FM-Funknetz 4 Stunden. Neue, geänderte oder abgeschaltete "
+            "einstellbar), ircDDB 24 Stunden, EchoLink und FM-Funknetz 4 Stunden. Neue, geänderte oder abgeschaltete "
             "Relais erscheinen deshalb bis zu {days} Tage später - vorher von Hand aktualisieren: "
             "Tools → 🗄️ Cache-Management. Schlägt ein Abruf fehl, nutzt cpgen die ältere Kopie."
         ).format(days=self.max_cache_age_spin.value()))
@@ -19096,7 +19098,7 @@ class GeneralTab(QWidget):
         self.operator_email_edit.setText(str(data.get("operator_email") or ""))
         self.output_dir_edit.setText(str(data.get("output_dir", DEFAULT_OUTPUT_DIR)))
         self.cache_dir_edit.setText(str(data.get("cache_dir", DEFAULT_CACHE_DIR)))
-        self.max_cache_age_spin.setValue(int(data.get("max_cache_age_days", 90) or 0))
+        self.max_cache_age_spin.setValue(cache_age_days(data.get("max_cache_age_days")))
         provider_index = self.map_provider_combo.findData(str(data.get("map_provider") or map_tiles.DEFAULT_PROVIDER))
         self.map_provider_combo.setCurrentIndex(max(provider_index, 0))
         _MAP_STYLE.set(str(self.map_provider_combo.currentData()))

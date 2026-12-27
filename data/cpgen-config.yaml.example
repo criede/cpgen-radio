@@ -28,8 +28,9 @@ memory_cache: auto
 # generieren" action and a plain "python cpgen.py" run both use this value.
 output_dir: ~/Documents/cpgen-Radio
 
-# How many days a cached country's data stays valid before being re-fetched.
-max_cache_age_days: 90
+# How many days a downloaded repeater list stays valid before being re-fetched. At least 14;
+# a smaller value counts as 14.
+max_cache_age_days: 30
 
 # HTTP request timeout in seconds.
 request_timeout: 30

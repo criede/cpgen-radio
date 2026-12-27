@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
+from config import DEFAULT_CACHE_DIR, DEFAULT_MAX_CACHE_AGE_DAYS, api_request, headers_for_log
 import i18n
 from source_cache import is_cache_fresh, note_overdue, read_response, refresh_grace_days, write_atomic
 
@@ -84,7 +84,7 @@ class RadioidConfig:
     api_token: str = ""
     user_agent_override: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR / "radioid"
-    max_cache_age_days: int = 90
+    max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = 30.0
 
     @classmethod
