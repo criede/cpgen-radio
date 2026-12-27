@@ -11027,3 +11027,18 @@ entry that says so instead (see #11).
      pause. The normal warm-up waits for this thread, so the rates do not add up. The list is
      neither stored nor older than today: stored, it would keep asking for repeaters no codeplug
      uses. Whoever closes the program at once still gets the live queries in the build after 7 days.
+
+694. **BrandMeister's talkgroup list is cut to whole groups, not dropped (supersedes #6).** Owner:
+     a GD-88 with 11 DOK zones had seven contacts ("viel zu wenige"). #6 kept only the pinned
+     talkgroups when the list does not fit, because a cut by ID order is arbitrary. Whole groups
+     are not: up to 99, each country's MCC (the callsign's country, then the codeplug's repeaters'
+     countries by number), then the other 3-digit ones; a group that does not fit completely is
+     left out. MCCs come from the repeaters' DMR ids (`country_mccs()`, shared with the APRS
+     talkgroup). Heard contacts keep their priority: the list only fills what they leave.
+
+695. **DOK and Distrikt zones have the geo-zones' BrandMeister options, once per codeplug.** Same
+     request. `dok_read_static_talkgroups` and `dok_collect_heard_contacts` mark the built zones;
+     the collectors now follow the zone's flag, not its "+" name. One pair per codeplug, since DOK
+     zones are a list of names without settings of their own. Off by default like the geo-zones':
+     a codeplug with 28 DOKs and their neighbours has several hundred BrandMeister repeaters, one
+     daily query each plus one per talkgroup.

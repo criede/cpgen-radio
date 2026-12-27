@@ -435,6 +435,10 @@ zone's repeaters and users heard on talkgroups statically configured on those re
 plus users who spoke through any other repeater on a TG that was dynamically active on a
 zone repeater during that period. It keeps at most 90 days and names contacts
 `CALLSIGN Firstname`.
+
+`dok_read_static_talkgroups` and `dok_collect_heard_contacts` do the same for all DOK and
+Distrikt zones of a codeplug.
+
 Last Heard is fetched at most once per day for each repeater/TG query. Separate daily cache
 snapshots are retained for 90 days and combined during generation, so older contacts do not
 disappear merely because a busy source's newest 200 events displaced them. Cache Management

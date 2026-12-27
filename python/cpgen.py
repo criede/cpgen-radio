@@ -34,6 +34,7 @@ import time
 import traceback
 import warnings
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -286,9 +287,10 @@ def _limit_violation_message(row: "codeplug_analysis.LimitUsage", codeplug, mode
     if row.key == "contacts":
         return (
             f"{name} supports at most {maximum} contacts/talkgroups, but {used} were "
-            f"generated (pinned 'talkgroups:' + 'contacts:' + BrandMeister's own global list + any geo-"
-            f"zone static talkgroups read live). Affects: the whole codeplug. Fix: shrink 'talkgroups:'/"
-            f"'contacts:', or disable 'read_static_talkgroups' on the geo_zones entries that set it."
+            f"generated (pinned 'talkgroups:' + 'contacts:' + BrandMeister's own global list + any "
+            f"zone repeaters' static talkgroups read live). Affects: the whole codeplug. Fix: shrink 'talkgroups:'/"
+            f"'contacts:', or disable 'read_static_talkgroups' on the geo_zones entries that set it / "
+            f"'dok_read_static_talkgroups' for the DOK and Distrikt zones."
         )
     if row.key == "radio_alias":
         return (
@@ -935,28 +937,39 @@ def _resolve_own_nxdn_ids(radioid_client: "radioid.Radioid", callsign: str) -> l
 def default_brandmeister_aprs_talkgroup(callsign: str, repeaters) -> int | None:
     """BrandMeister's APRS gateway of the callsign's country: the private call MCC + "999"
     (262999 Germany, 234999 UK - <https://wiki.brandmeister.network/index.php/APRS>). The
-    MCC is read from the country's own repeaters' 6-digit DMR ids (MCC + 3,
-    brandmeister.is_repeater_device_id()), not from the operator's id: German personal ids
-    start 262, 263 or 264, only 262 is the MCC. None when the country is unknown or no
-    repeater of it is in the codeplug."""
+    MCC comes from country_mccs(), not from the operator's id: German personal ids start 262,
+    263 or 264, only 262 is the MCC. None when the country is unknown or no repeater of it is
+    in the codeplug."""
     import bandplan
+
+    mcc = country_mccs(repeaters).get(bandplan.country_for_callsign(callsign) or "")
+    return None if mcc is None else int(mcc) * 1000 + 999
+
+
+def country_mccs(repeaters) -> dict[str, str]:
+    """Country -> MCC ("262"), the country with the most repeaters first, read from the
+    repeaters' own 6-digit DMR ids (MCC + 3, brandmeister.is_repeater_device_id())."""
     from collections import Counter
 
-    country = bandplan.country_for_callsign(callsign)
-    if country is None:
-        return None
-    prefixes: Counter[str] = Counter()
+    prefixes: dict[str, Counter[str]] = {}
     for repeater in repeaters:
-        if repeater.country != country:
-            continue
         for key in ("brandmeister", "radioid"):
             device_id = str(repeater.sources.get(key) or "")
-            if device_id.isdigit() and len(device_id) == 6:
-                prefixes[device_id[:3]] += 1
+            if repeater.country and device_id.isdigit() and len(device_id) == 6:
+                prefixes.setdefault(repeater.country, Counter())[device_id[:3]] += 1
                 break
-    if not prefixes:
-        return None
-    return int(prefixes.most_common(1)[0][0]) * 1000 + 999
+    ordered = sorted(prefixes.items(), key=lambda item: (-item[1].total(), item[0]))
+    return {country: counts.most_common(1)[0][0] for country, counts in ordered}
+
+
+def talkgroup_mccs(codeplug) -> list[str]:
+    """MCCs whose talkgroups matter most to this codeplug: the callsign's country, then the
+    countries of its repeaters by their number - for _resolve_talkgroups(catalog_mccs=...)."""
+    import bandplan
+
+    mccs = country_mccs({id(c.repeater): c.repeater for c in codeplug.channels}.values())
+    home = mccs.get(bandplan.country_for_callsign(codeplug.callsign or "") or "")
+    return list(dict.fromkeys(([home] if home else []) + list(mccs.values())))
 
 
 def _apply_default_aprs_talkgroup(codeplug, label: str) -> None:
@@ -1096,6 +1109,7 @@ def _resolve_talkgroups(
     label: str,
     max_total: int | None = None,
     *,
+    catalog_mccs: Sequence[str] = (),
     resolved_names: dict[int, str] | None = None,
     numeric_fallback_sources: dict[int, set[str]] | None = None,
     fallback_names: dict[int, str] | None = None,
@@ -1105,11 +1119,11 @@ def _resolve_talkgroups(
     then every remaining `catalog` entry (also ascending) - unless that combined list would
     exceed `max_total` (the device's own remaining contact/talkgroup budget for this
     codeplug - model.max_contacts minus its own resolved "contacts:" count; None means no
-    limit to check against), in which case only the pinned entries are kept and the rest of
-    BrandMeister's own global catalog is dropped entirely, rather than silently filling only
-    part of it (which would depend on the catalog's own, largely arbitrary ID order and
-    change unpredictably as BrandMeister's own list grows). A print()'d note either way this
-    happens; if even the pinned entries alone still exceed `max_total`, they're kept anyway
+    limit to check against), in which case the catalog is taken in whole groups, each only if
+    it fits completely: IDs up to 99 (worldwide, continents), then the talkgroups of each
+    country in `catalog_mccs` (talkgroup_mccs()), then the other 3-digit national ones. Whole
+    groups because an arbitrary cut by ID order would change as BrandMeister's list grows.
+    A print()'d note either way this happens; if even the pinned entries alone still exceed `max_total`, they're kept anyway
     (nothing left to drop automatically here) - cpgen.py's own _check_device_limits() then
     refuses generation over that."""
     names = resolved_names if resolved_names is not None else _talkgroup_names(
@@ -1122,6 +1136,7 @@ def _resolve_talkgroups(
     remaining_ids = sorted(set(catalog) - set(names))
     pinned_ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
     if max_total is not None and len(pinned_ordered) + len(remaining_ids) > max_total:
+        fitting: list[int] = []
         if len(pinned_ordered) > max_total:
             print(
                 f"[{label}] even the {len(pinned_ordered)} pinned talkgroups alone exceed the device's "
@@ -1129,13 +1144,28 @@ def _resolve_talkgroups(
                 file=sys.stderr,
             )
         else:
+            groups = [("up to 99", [tid for tid in remaining_ids if tid <= 99])]
+            groups += [
+                (mcc, [tid for tid in remaining_ids if tid > 99 and str(tid).startswith(mcc)])
+                for mcc in catalog_mccs
+            ]
+            groups.append(("national", [tid for tid in remaining_ids if 99 < tid <= 999]))
+            chosen: dict[int, None] = {}
+            taken: list[str] = []
+            for group_name, members in groups:
+                new = [tid for tid in members if tid not in chosen]
+                if new and len(pinned_ordered) + len(chosen) + len(new) <= max_total:
+                    chosen.update(dict.fromkeys(new))
+                    taken.append(group_name)
             print(
                 f"[{label}] BrandMeister's full talkgroup list ({len(pinned_ordered) + len(remaining_ids)}) "
-                f"exceeds the device's own {max_total}-talkgroup budget; keeping only the "
-                f"{len(pinned_ordered)} pinned talkgroups.",
+                f"exceeds the device's own {max_total}-talkgroup budget; keeping the "
+                f"{len(pinned_ordered)} pinned talkgroups and {len(chosen)} from the list "
+                f"(groups: {', '.join(taken) or 'none'}).",
                 file=sys.stderr,
             )
-        ordered = pinned_ordered
+            fitting = list(chosen)
+        ordered = pinned_ordered + [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in fitting]
     else:
         ordered = pinned_ordered + [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in remaining_ids]
     return [(talkgroup_id, f"{talkgroup_id}/{name}") for talkgroup_id, name in ordered]
@@ -1239,8 +1269,8 @@ def _collect_geo_zone_static_talkgroups(
 
     Static assignments come from Brandmeister.get_static_talkgroups(); DestinationIDs heard
     directly through that repeater during the available Last Heard window are added when
-    their Start timestamp is no older than 90 days. Only geo-zones flagged
-    ``read_static_talkgroups`` participate. Auto-generated country/prefix zones do not.
+    their Start timestamp is no older than 90 days. Only zones flagged
+    ``read_static_talkgroups`` participate (geo-, DOK and Distrikt zones). Auto-generated country/prefix zones do not.
     A repeater with no live BrandMeister device (Repeater.sources["brandmeister"] is None -
     not every repeater in a geo-zone is BrandMeister-networked) is silently skipped; a
     device the API lookup fails for is skipped with a warning, not fatal - one broken
@@ -1256,7 +1286,7 @@ def _collect_geo_zone_static_talkgroups(
     registered-user-ID heuristic."""
     device_repeaters: dict[int, set[str]] = {}
     for zone in zones:
-        if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
+        if not zone.read_static_talkgroups:
             continue
         for channel in zone.channels:
             device_id = channel.repeater.sources.get("brandmeister")
@@ -1389,7 +1419,7 @@ def _collect_geo_zone_heard_contacts(
     """
     device_callsigns: dict[int, set[str]] = {}
     for zone in zones:
-        if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.collect_heard_contacts:
+        if not zone.collect_heard_contacts:
             continue
         for channel in zone.channels:
             device_id = channel.repeater.sources.get("brandmeister")
@@ -2629,6 +2659,7 @@ def assemble_codeplug(
         talkgroup_catalog,
         label,
         max_talkgroups,
+        catalog_mccs=talkgroup_mccs(codeplug),
         resolved_names=pinned_talkgroup_names,
     )
     codeplug_module.attach_channel_contacts(codeplug)

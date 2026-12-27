@@ -348,7 +348,7 @@ def _completed_units_today(cache_dir: Path, data_stamp: str) -> set[tuple[str, s
 
 def _last_heard_key(codeplug: Any, model: Any, codeplug_label: str) -> str | None:
     """What one codeplug's Last Heard/RadioID warm-up depends on, or None when it has none to
-    do (no enabled geo-zone with static TGs or heard contacts, or an FM-only device - the
+    do (no geo-, DOK or Distrikt zone with static TGs or heard contacts, or an FM-only device - the
     build strips both there). Lets the warmer skip a codeplug it already did today without
     building it - the build alone printed every zone warning again on each replan (owner:
     "Hintergrund 100 % fertig, aber trotzdem Aktivität im Log")."""
@@ -358,6 +358,11 @@ def _last_heard_key(codeplug: Any, model: Any, codeplug_label: str) -> str | Non
         entry for entry in enabled_geo_zone_entries(codeplug.zone_filters)
         if (entry.get("read_static_talkgroups") or entry.get("collect_heard_contacts"))
     ]
+    filters = codeplug.zone_filters
+    dok_options = [bool(filters.get(key)) for key in ("dok_read_static_talkgroups", "dok_collect_heard_contacts")]
+    dok_selection = [filters.get(key) or [] for key in ("dok_zones", "dok_distrikt_zones")]
+    if any(dok_options) and any(dok_selection):
+        entries.append({"dok": [dok_options, dok_selection, filters.get("dok_neighbor_degree")]})
     if not entries or "DMR" not in getattr(model, "modes", {"DMR"}):
         return None
     digest = hashlib.sha256(

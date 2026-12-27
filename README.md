@@ -927,12 +927,13 @@ replaces the global list for that codeplug; it is not added to it.
 **Talkgroups** (tab "Talkgroups") - automatically you get:
 
 - 8 (Regional) and 9 (Local), always pinned;
-- with "Pin static and recently active TGs of the BrandMeister repeaters" (per geo-zone):
+- with "Pin static and recently active TGs of the BrandMeister repeaters" (per geo-zone,
+  or for all DOK and Distrikt zones together):
   the talkgroups static on the zone's repeaters plus every talkgroup used through them in
   the last 90 days;
-- BrandMeister's whole talkgroup list behind that - but only if it fits the radio
-  (AnyTone yes; [OpenGD77](https://www.opengd77.com) and Hytera with 1024 contacts usually not, then only the pinned
-  ones remain).
+- BrandMeister's whole talkgroup list behind that, if it fits the radio (AnyTone yes).
+  Radios with 1024 contacts ([OpenGD77](https://www.opengd77.com), [RadioFoundry](https://radiofoundry.org), Hytera) get the part that matters:
+  worldwide, your own country, then the countries of the codeplug's repeaters.
 
 Pin a talkgroup by hand when you want it for sure and it is static on none of your
 repeaters - e.g. **91 World-wide**, **92 Europe** or a talkgroup of your interest group: you
@@ -943,7 +944,7 @@ TG 99 alone), your own ones also "BM manual". Also needed for IDs BrandMeister's
 does not know, e.g. 7 for an XLX reflector module (enter them with a name).
 
 **Contacts** (tab "Contacts") - automatically you get, with "Collect contacts from the
-last 90 days of the repeaters and their static TGs" (per geo-zone), everyone heard there,
+last 90 days of the repeaters and their static TGs" (per geo-zone, or for all DOK and Distrikt zones), everyone heard there,
 named `CALLSIGN Firstname`. That can be thousands of DMR IDs (whole talkgroups are
 queried); cpgen keeps the ones heard on your zones' repeaters first, then the most
 frequent, up to the radio's free contact memory. Add by hand:

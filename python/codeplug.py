@@ -630,9 +630,10 @@ class GeneratedZone:
     gps_roaming_circle: tuple[float, float, float] | None = None
     # True if cpgen.py should read this zone's own BrandMeister repeaters' statically-
     # subscribed talkgroups live (Brandmeister.get_static_talkgroups()) and pin them in
-    # DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(). Only ever
-    # set for geo-zones (via GeoZoneSpec.read_static_talkgroups below); opt-in, since it
-    # costs one live API call per BrandMeister repeater in the zone.
+    # DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(). Set for
+    # geo-zones (GeoZoneSpec.read_static_talkgroups below) and DOK/Distrikt zones
+    # (generate_zones(dok_read_static_talkgroups=...)); opt-in, since it costs one live API
+    # call per BrandMeister repeater in the zone.
     read_static_talkgroups: bool = False
     collect_heard_contacts: bool = False
     # The originating geo-zone's own "waypoints" route points (GeoZoneSpec.points), ONLY
@@ -1375,6 +1376,10 @@ class Codeplug:
         dok_zones: list[str] | None = None,
         dok_distrikt_zones: list[str] | None = None,
         dok_neighbor_degree: int = DEFAULT_DOK_NEIGHBOR_DEGREE,
+        # The geo-zones' read_static_talkgroups/collect_heard_contacts for every DOK and
+        # Distrikt zone of the codeplug.
+        dok_read_static_talkgroups: bool = False,
+        dok_collect_heard_contacts: bool = False,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
@@ -1856,6 +1861,11 @@ class Codeplug:
             gps_roaming_distrikte=frozenset(gps_roaming_distrikt_zones or ()),
             scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
+        if model_has_dmr(model):
+            for zone in dok_voronoi_zone_list + dok_distrikt_zone_list:
+                if not zone.calls_part:
+                    zone.read_static_talkgroups = dok_read_static_talkgroups
+                    zone.collect_heard_contacts = dok_collect_heard_contacts
         protected_ids = (frozenset(ov_channel_ids) | {id(channel) for channel in call_channels}
                          | pinned_channel_ids)
         for area_zones, cells_by_id, anchors_by_id, kind in (

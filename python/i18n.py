@@ -300,6 +300,8 @@ _CATALOG_EN: dict[str, str] = {
         "Geo-zone \"{zone}\" (Germany and abroad): cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: for the German part use a zone for a local club (DOK) and its neighbours, for the part abroad a smaller geo-zone.",
     "Geo-Zone „{zone}“ (Ausland): cpgen muss erst ausrechnen, welche Relais in diesem Gebiet erreichbar sind. Das kann beim ersten Mal lange dauern, danach ist das Ergebnis gespeichert. Schneller geht es mit einer kleineren Zone oder ohne Funkabdeckung für diese Zone.":
         "Geo-zone \"{zone}\" (abroad): cpgen first has to work out which repeaters can be reached in this area. This can take a long time the first time; after that the result is saved. Faster: a smaller zone, or no radio coverage for this zone.",
+    "Beides gilt für alle DOK- und Distrikt-Zonen. Viele Zonen bedeuten viele Abfragen: Die erste dauert dann lange, danach holt sie der Hintergrund.":
+        "Both apply to all DOK and Distrikt zones. Many zones mean many queries: the first run then takes long, later ones are fetched in the background.",
     "Keine Codeplugs vorhanden": "No codeplugs",
     "📄 Codeplugs anzeigen": "📄 View Codeplugs",
     "📂 Codeplug-Ordner öffnen": "📂 Open Codeplug Folder",

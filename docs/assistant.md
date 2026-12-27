@@ -82,7 +82,9 @@ write a zone change where generation will read it.
 
 Important zone keys: `countries` (positive list), `bands`, `modes`, `networks` (filters for
 all zones), `geo_zones` (list of {name, mode, radius_km, points}), `dok_zones`,
-`dok_distrikt_zones`, `dok_neighbor_degree`, `generate_country_zones`,
+`dok_distrikt_zones`, `dok_neighbor_degree`, `dok_read_static_talkgroups` (pin the talkgroups
+of the DOK/Distrikt zones' BrandMeister repeaters), `dok_collect_heard_contacts` (add the
+stations heard there as contacts), `generate_country_zones`,
 `restrict_country_zones_to_other_zones`, `exclude_repeaters` (pin: callsigns never included),
 `coverage_for_geo_zones`/`coverage_for_dok_zones` and `coverage_min_quality_percent` (Radio
 Horizon coverage).

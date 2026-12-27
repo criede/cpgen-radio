@@ -979,12 +979,13 @@ Kanäle“) ersetzt für diesen Codeplug die globale Liste; sie kommt nicht hinz
 **Talkgroups** (Tab „Talkgroups“) - automatisch bekommt man:
 
 - 8 (Regional) und 9 (Local), immer angepinnt;
-- mit „Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen“ (je Geo-Zone):
+- mit „Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen“ (je Geo-Zone
+  oder für alle DOK- und Distrikt-Zonen zusammen):
   die auf den Relais der Zone statisch geschalteten Talkgroups plus alle, die dort in den
   letzten 90 Tagen benutzt wurden;
-- dahinter die ganze Talkgroup-Liste von BrandMeister - aber nur, wenn sie ins Gerät passt
-  (AnyTone ja; [OpenGD77](https://www.opengd77.com) und Hytera mit 1024 Kontakten meist nicht, dann bleiben nur die
-  angepinnten).
+- dahinter die ganze Talkgroup-Liste von BrandMeister, wenn sie ins Gerät passt (AnyTone
+  ja). Geräte mit 1024 Kontakten ([OpenGD77](https://www.opengd77.com), [RadioFoundry](https://radiofoundry.org), Hytera) bekommen den
+  wichtigen Teil: weltweit, das eigene Land, dann die Länder der Relais im Codeplug.
 
 Von Hand anpinnen, wenn man eine Talkgroup sicher haben will und sie auf keinem der eigenen
 Relais statisch ist - z. B. **91 World-wide**, **92 Europe** oder die Talkgroup der eigenen
@@ -996,7 +997,7 @@ für IDs, die die BrandMeister-Liste nicht kennt, z. B. 7 für ein XLX-Reflektor
 Namen eintragen).
 
 **Kontakte** (Tab „Kontakte“) - automatisch bekommt man mit „Kontakte aus den letzten 90
-Tagen der Relais und ihrer statischen TGs sammeln“ (je Geo-Zone) alle, die dort gehört
+Tagen der Relais und ihrer statischen TGs sammeln“ (je Geo-Zone oder für alle DOK- und Distrikt-Zonen) alle, die dort gehört
 wurden, benannt `RUFZEICHEN Vorname`. Das können Tausende DMR-IDs sein (ganze Talkgroups werden
 abgefragt); cpgen behält zuerst die über die Relais der eigenen Zonen gehörten, dann die
 häufigsten, bis der freie Kontaktspeicher des Geräts voll ist. Von Hand ergänzen:

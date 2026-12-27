@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Talkgroups and contacts from DOK and Distrikt zones.** The talkgroups of the BrandMeister
+  repeaters and the stations heard there were read for geo-zones only, so a codeplug made of DOK
+  zones had almost no contacts. Two new options in "DOK zones (Voronoi)" do it for all DOK and
+  Distrikt zones of a codeplug (off by default, many zones mean many queries).
+- **Radios with 1024 contacts get the talkgroups that matter.** BrandMeister's list (over 1800)
+  does not fit, so OpenGD77, RadioFoundry and Hytera codeplugs got none of it. They now get the
+  worldwide ones, those of your own country and of the countries of the codeplug's repeaters.
 - **Building a codeplug no longer waits for the daily Last Heard queries.** The background
   computation already fetched Last Heard and DMR IDs once a day, but only while the program was
   open; the first build of the morning then queried everything itself, several minutes. A build

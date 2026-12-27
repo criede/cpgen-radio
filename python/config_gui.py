@@ -4787,23 +4787,7 @@ class GeoZoneDialog(QDialog):
         # "Roamingzonen" section at the bottom of the enclosing ZonesEditor (explicitly
         # requested: "die Konfigurationseigenschaft einer GEO-Zone, eine Roamingzone zu
         # erstellen, hierher verlagern") - see RoamingZonesEditor's own docstring.
-        self.read_static_talkgroups_check = QCheckBox(
-            tr("Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen")
-        )
-        self.read_static_talkgroups_check.setToolTip(tr(
-            "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
-            "BrandMeister-Relais dieser Zone aus und ergänzt alle DestinationIDs, die dort "
-            "innerhalb der letzten 90 Tage in der verfügbaren Last-Heard-Historie aktiv "
-            "waren. Alle werden zusätzlich in DMRTalkGroups.CSV angepinnt."
-        ))
-        self.collect_heard_contacts_check = QCheckBox(
-            tr("Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln")
-        )
-        self.collect_heard_contacts_check.setToolTip(tr(
-            "Lädt je BrandMeister-Relais und je dort statisch geschalteter Talkgroup die "
-            "letzten 200 verfügbaren Durchgänge. Nur bei radioid.net bekannte Nutzer "
-            "werden als 'RUFZEICHEN Vorname' in den Codeplug aufgenommen."
-        ))
+        self.read_static_talkgroups_check, self.collect_heard_contacts_check = _brandmeister_zone_checks()
         # Only meaningful (and only ever enabled) for a zone with exactly one point - see
         # _update_sort_by_distance_availability(), wired to points_editor.changed below -
         # "distance to which point" has no one obvious answer for a multi-point route.
@@ -7545,6 +7529,25 @@ def _add_roaming_bulk_buttons(
     layout.addLayout(row)
 
 
+def _brandmeister_zone_checks() -> tuple[QCheckBox, QCheckBox]:
+    """The two BrandMeister options of a geo-zone, and of all DOK/Distrikt zones together:
+    pin the repeaters' talkgroups, collect the contacts heard there."""
+    talkgroups = QCheckBox(tr("Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen"))
+    talkgroups.setToolTip(tr(
+        "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
+        "BrandMeister-Relais dieser Zone aus und ergänzt alle DestinationIDs, die dort "
+        "innerhalb der letzten 90 Tage in der verfügbaren Last-Heard-Historie aktiv "
+        "waren. Alle werden zusätzlich in DMRTalkGroups.CSV angepinnt."
+    ))
+    contacts = QCheckBox(tr("Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln"))
+    contacts.setToolTip(tr(
+        "Lädt je BrandMeister-Relais und je dort statisch geschalteter Talkgroup die "
+        "letzten 200 verfügbaren Durchgänge. Nur bei radioid.net bekannte Nutzer "
+        "werden als 'RUFZEICHEN Vorname' in den Codeplug aufgenommen."
+    ))
+    return talkgroups, contacts
+
+
 def _dok_neighbor_degree_spin() -> QSpinBox:
     """Neighbour degree of every DOK zone ("dok_neighbor_degree"): 0 = the DOK alone, n = the
     DOK and every DOK up to n borders away (dok_neighbors.py)."""
@@ -8294,6 +8297,17 @@ class DokZonesEditor(QWidget):
         neighbor_row.addStretch(1)
         layout.addLayout(neighbor_row)
 
+        self.brandmeister_checks = _brandmeister_zone_checks()
+        self.brandmeister_note = QLabel(tr(
+            "Beides gilt für alle DOK- und Distrikt-Zonen. Viele Zonen bedeuten viele Abfragen: "
+            "Die erste dauert dann lange, danach holt sie der Hintergrund."
+        ))
+        self.brandmeister_note.setWordWrap(True)
+        for check in self.brandmeister_checks:
+            check.toggled.connect(lambda _checked: self.changed.emit())
+            layout.addWidget(check)
+        layout.addWidget(self.brandmeister_note)
+
         # One QWidget per Distrikt row (QHBoxLayout inside, stacked in this outer
         # QVBoxLayout) rather than a single QGridLayout across all 24 Distrikte - a
         # QGridLayout row's height does not reliably reserve space for a height-for-width
@@ -8580,6 +8594,23 @@ class DokZonesEditor(QWidget):
 
     def selected_distrikte(self) -> list[str]:
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
+
+    #: Config keys of `brandmeister_checks`, in their order.
+    BRANDMEISTER_KEYS = ("dok_read_static_talkgroups", "dok_collect_heard_contacts")
+
+    def brandmeister_options(self) -> dict[str, bool]:
+        checks = getattr(self, "brandmeister_checks", ())
+        return {key: check.isChecked() for key, check in zip(self.BRANDMEISTER_KEYS, checks)}
+
+    def set_brandmeister_options(self, data: dict[str, Any]) -> None:
+        for key, check in zip(self.BRANDMEISTER_KEYS, getattr(self, "brandmeister_checks", ())):
+            check.setChecked(bool(data.get(key, False)))
+
+    def set_dmr_supported(self, supported: bool) -> None:
+        """See GeoZonesEditor.set_dmr_supported() - hidden, values kept."""
+        if hasattr(self, "brandmeister_checks"):
+            for widget in (*self.brandmeister_checks, self.brandmeister_note):
+                widget.setVisible(supported)
 
     def neighbor_degree(self) -> int:
         spin = getattr(self, "neighbor_degree_spin", None)
@@ -10608,12 +10639,13 @@ class ZonesEditor(QWidget):
         self._update_split_box_visibility()
 
     def set_dmr_supported(self, supported: bool) -> None:
-        """Hides the DMR-only parts for a model without DMR: "Hotspot-Zonen" and the geo
+        """Hides the DMR-only parts for a model without DMR: "Hotspot-Zonen" and the geo/DOK
         zones' BrandMeister talkgroup/contact options. Hidden, not cleared: the values stay
         saved and come back on switching to a DMR model. cpgen.build_codeplug_channels() is
         the authoritative gate; the global zones tab never calls this."""
         self._hotspot_zones_box.setVisible(supported)
         self.geo_zones_editor.set_dmr_supported(supported)
+        self.dok_zones_editor.set_dmr_supported(supported)
 
     def _update_split_box_visibility(self) -> None:
         self._split_box.setVisible(self._expert_mode and self._country_zones_supported)
@@ -10788,6 +10820,9 @@ class ZonesEditor(QWidget):
         import codeplug as codeplug_module
         if self.dok_zones_editor.neighbor_degree() != codeplug_module.DEFAULT_DOK_NEIGHBOR_DEGREE or include_empty_lists:
             result["dok_neighbor_degree"] = self.dok_zones_editor.neighbor_degree()
+        for key, checked in self.dok_zones_editor.brandmeister_options().items():
+            if checked or include_false_booleans:
+                result[key] = checked
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values() or include_empty_lists:
@@ -10897,6 +10932,7 @@ class ZonesEditor(QWidget):
         self.dok_zones_editor.set_selected(data.get("dok_zones") or [], data.get("dok_distrikt_zones") or [])
         import codeplug as codeplug_module
         self.dok_zones_editor.set_neighbor_degree(codeplug_module.dok_neighbor_degree(data))
+        self.dok_zones_editor.set_brandmeister_options(data)
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
         if self.roaming_zones_editor is not None:
@@ -11877,6 +11913,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 talkgroup_catalog,
                 self.label,
                 max_talkgroups,
+                catalog_mccs=cpgen_module.talkgroup_mccs(self.codeplug),
                 numeric_fallback_sources=static_talkgroup_sources,
                 fallback_names={**radioid_talkgroup_names, **repeater_device_names},
             )
