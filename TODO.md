@@ -728,9 +728,9 @@ Flow in the "Actions" tab, one button "Install codeplug" with a confirmation fir
 4. Start the CPS, or refuse if one is already open (it may hold unsaved work). Set the port
    through "Set > COM" and read it back.
 5. Read the radio, wait for "completed", save this state at once as
-   `<codeplug>-<date>-<time>-before.rdt`. No backup file, no further step.
+   `anytone-cps/<codeplug>-<date>-<time>-before.rdt`. No backup file, no further step.
 6. Import `Anytone.LST`. Any conflict or error window stops the run before the write.
-7. Save as `<codeplug>-<date>.rdt` **before** writing, so the file exists even if the write
+7. Save as `anytone-cps/<codeplug>-<date>.rdt` **before** writing, so the file exists even if the write
    fails. An existing file of the same day is never overwritten (time appended).
 8. Last question (model, port, CPS version, files), then write and wait for "completed".
 9. Optional: read again, "Export All" and compare with cpgen's CSV files.
@@ -745,7 +745,7 @@ Structure: `anytone_automation.py` (CPS windows), shared Win32 helpers taken out
 testable without Windows), `AnytoneCpsWidget` in the GUI. Windows only; elsewhere the present
 instructions stay.
 
-- [ ] Phase 0, live look with the owner at the radio (ask first): record windows and control
+- [ ] Phase 0, live look with the owner at the AT-D578UV III Pro (ask first, no write): record windows and control
   classes; does the version in the identification equal the firmware version; which USB id has
   each radio; does the import replace the lists or add to them (old zones and channels left
   over?); does the empty digital contact list delete the radio's contact database; does the
@@ -753,13 +753,14 @@ instructions stay.
   the flow above.
 - [ ] Phase 1: `radio_serial.py`, identification, finding the CPS, port and model check.
 - [ ] Phase 2: start, port, read, backup, import, save - ends before the write.
-- [ ] Phase 3: write, comparison, one model at a time, each released only after a live test.
+- [ ] Phase 3: write, comparison, one model at a time (AT-D578UV III Pro first), each released
+  only after a live test.
 - [ ] Firmware-to-CPS table: only from AnyTone's release notes, with source; no entry, no
   automatic choice.
-- [ ] Owner decisions: (1) which radio first (suggestion: the D578UV III Pro or the D890UV, both
-  have a generated codeplug); (2) where the `.rdt` files go (suggestion: a folder
-  `anytone-cps` in the output directory, outside the regenerated codeplug folders);
-  (3) always ask before the write (suggestion: yes).
+- [x] Owner decisions (2026-12-27): (1) the AT-D578UV III Pro first, its identification is
+  documented in qdmr; the D890UV later; (2) the `.rdt` files go to a folder `anytone-cps` in
+  the output directory, outside the regenerated codeplug folders; (3) cpgen always asks
+  before the write, with no setting to turn that off.
 
 ## RadioFoundry firmware update from cpgen - plan
 
