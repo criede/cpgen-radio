@@ -11055,3 +11055,16 @@ entry that says so instead (see #11).
      settings" and "Device defaults" mostly describe one radio, so copying them by accident
      changed more than wanted. No target is ticked at first, and "Overwrite" needs at least one
      target and one section.
+
+698. **The channel map is never empty without need (amends #108, #499, #503).** Owner: compute the
+     channels of all codeplugs in the background, at the latest when a codeplug's tab opens; keep
+     the result over restarts; and say when a configuration change needs a new calculation.
+     #503 emptied the map after a change; now the old result stays under a notice, and only the
+     values used elsewhere (zone fill, channel counts, the pickers) treat it as missing. #499's
+     exact key includes source mtimes and the program stamp, so nearly every morning and every
+     update missed it: a pointer per codeplug now names its newest result, and the button shows
+     that result's date. Edits still start no build (#503's reason holds); the background
+     computes from the saved configuration only. It waits until the planner's data is fetched,
+     so both never query the same service twice, and leaves codeplugs to the generation once the
+     planner is done, whose snapshot is the same result. An automatic build that failed is not
+     repeated for the same configuration.

@@ -980,6 +980,11 @@ row of the toolbar, "Start/Pause"):
 - It goes through all codeplugs of the current configuration, including unsaved edits, and
   computes the coverage of every geo-, DOK- and Distrikt zone into the cache. A later
   generation or map preview then finds the result ready.
+- It then computes the channel map of every codeplug, so a codeplug's tab shows its channels at
+  once. If there is no result yet, opening the tab computes it right away. The last result
+  survives a restart of cpgen (as long as the "max. cache age" allows). After a change to the
+  configuration the map keeps the old result and says so; "Recalculate" renews it, or the
+  background does after saving.
 - The switch in the bottom toolbar row sets how much: "Precompute all DOKs" (default)
   then computes every DARC OV cell as well. It takes the shipped DOK list and adds the
   repeaters that only your sources with an API key know (RepeaterBook, repeatermap.de), so

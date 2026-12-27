@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **The channel map is filled when you open a codeplug.** The background computes the channels of
+  every codeplug ahead; without a result, opening the tab computes it at once. The last result is
+  kept over a restart, also after a night or an update of cpgen (the button then shows its date).
+- **Notice instead of an empty map.** After a configuration change the map keeps the old result
+  and says that a new calculation is needed, with a "Recalculate" button.
 - **cpgen says when it can be closed.** The status bar shows whether the background still
   fetches data or generates codeplugs, and when everything is there.
 - **Close now, finish anyway.** Closing cpgen while the background still works offers to finish

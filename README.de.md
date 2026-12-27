@@ -1034,6 +1034,11 @@ der Werkzeugleiste, „Start/Pause“):
 - Es geht alle Codeplugs der aktuellen Konfiguration durch, auch ungespeicherte Änderungen,
   und berechnet die Abdeckung jeder Geo-, DOK- und Distrikt-Zone in den Cache. Eine spätere
   Erzeugung oder Kartenvorschau findet das Ergebnis dann fertig vor.
+- Danach berechnet es die Kanalkarte jedes Codeplugs, damit sein Tab die Kanäle sofort zeigt.
+  Gibt es noch kein Ergebnis, wird es beim Öffnen des Tabs sofort berechnet. Das letzte
+  Ergebnis übersteht einen Neustart von cpgen (solange das maximale Cache-Alter es erlaubt).
+  Nach einer Änderung der Konfiguration bleibt das alte Ergebnis stehen, mit einem Hinweis;
+  „Neu berechnen“ erneuert es, oder nach dem Speichern der Hintergrund.
 - Der Schalter in der untersten Zeile der Werkzeugleiste legt fest, wie viel: „Alle DOKs vorberechnen“
   (Standard) berechnet danach auch jede DARC-OV-Zelle. Es nimmt die mitgelieferte DOK-Liste
   und ergänzt die Relais, die nur Ihre Quellen mit API-Schlüssel kennen (RepeaterBook,

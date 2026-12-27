@@ -1000,10 +1000,11 @@ style sheet (DECISIONS #683).
   next save.
 - Every codeplug's own live channel/map preview runs on a background `QThread`
   (`CodeplugChannelsWorker`, subclassing `_LowPriorityThread` - see AGENTS.md) so the UI
-  never blocks on a live BrandMeister/RepeaterBook/geocoding fetch. It starts only from an
-  explicit user request - the "🛰️ Kanäle berechnen" button or a dependent picker that needs
-  its real repeater callsigns - never merely because the application or a codeplug tab opens;
-  an earlier design polled a
+  never blocks on a live BrandMeister/RepeaterBook/geocoding fetch. It starts from the
+  "🛰️ Kanäle berechnen" button, from a dependent picker that needs its real repeater
+  callsigns, or when a codeplug's tab opens without any stored result
+  (`show_or_build()`; opening the next tab stops an automatic build). Unsaved edits never
+  start one: an earlier design polled a
   snapshot comparison every 2&nbsp;s and auto-restarted the fetch on any detected change,
   which made routine editing trigger a live BrandMeister/RepeaterBook/geocoding fetch (the
   same cost as a real generation run) on every relevant keystroke.
@@ -1011,9 +1012,14 @@ style sheet (DECISIONS #683).
   the codeplug's own entry plus global settings (fold state stripped), the source-cache
   mtimes of its countries (`_country_source_fingerprint()`) and the program files' mtime;
   opening a codeplug tab shows a matching result (younger than `max_cache_age_days`)
-  without computing - a file read, no fetch. A shown result whose config part no longer
-  matches the current form (checked on show and when the mouse enters the panel - there is
-  no config-changed signal) is cleared; a new build again needs the button.
+  without computing - a file read, no fetch. `latest-<sha256>.json` beside it names each
+  codeplug's newest result and its config digest: it is shown when the exact key misses
+  (newer source data, program update). A shown result whose config digest no longer matches
+  the current form (checked on show and when the mouse enters the panel - there is no
+  config-changed signal) stays under a notice.
+  `_BackgroundPreviews` fills this cache for every codeplug of the saved configuration, one
+  at a time, once the planner reports its data as fetched. Its `BackgroundChannelsWorker` uses
+  cached coverage only (`cached_only()`) and stops for any foreground work.
 - The Codeplugs tab bar has a context menu for cloning or deleting an entry. A clone is
   inserted directly after its source, copies its complete current in-memory settings, and
   receives the first free `device_id` of the form `<old-id>-2`, `<old-id>-3`, ... so its
@@ -1025,8 +1031,8 @@ style sheet (DECISIONS #683).
 - Right-clicking a geo-zone's point, radius, route, or hull opens the existing
   `GeoZoneDialog` through its owning `GeoZonesEditor`. Codeplug maps resolve the
   active local override or global editor at click time; split map payloads retain
-  their source geo-zone name. Saved-artifact maps remain read-only. Channel results
-  still require explicit recalculation after editing.
+  their source geo-zone name. Saved-artifact maps remain read-only. After editing, the
+  map keeps the old channels until "Neu berechnen" or the background after saving.
 - The map itself is a self-contained Leaflet.js HTML page (`_build_map_html()`) rendered in
   a `QWebEngineView` - no external Leaflet plugins, just plain markers/circles/polygons, since
   `QWebEngineView` doesn't reliably resolve `L.marker()`'s own default icon image.
