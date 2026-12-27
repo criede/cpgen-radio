@@ -35,6 +35,16 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Contacts
 
+- [ ] Receive groups lose talkgroups (all DMR radios, noticed with [RadioFoundry](https://radiofoundry.org)).
+  Every DMR repeater channel uses the one list "BM Pinned": the codeplug's own talkgroups, 8, 9
+  and the static ones of all repeaters. `codeplug.build_receive_group_lists()` sorts by ID and
+  cuts at 32 members (Hytera 64) without a message, so long regional IDs (262xxx) go first, even
+  ones the user entered by hand. Calls on them are not heard on a channel whose own contact is
+  another talkgroup. First step: put the user's own talkgroups first and name what is left out in
+  the log. Better: one list per repeater with 8, 9, the user's own and exactly that
+  repeater's static talkgroups; equal lists shared. Where the radio has too few lists
+  ([RadioFoundry](https://radiofoundry.org) and [OpenGD77](https://www.opengd77.com): 76), one list per zone, else "BM Pinned" as now. Open: the list
+  limits of the other radios (vendor source, never guessed).
 - [x] Fix Hytera duplicate talkgroup aliases and share ID-based references across contact,
   RX-group and TX-channel import; verify CPS contact import by exporting it back.
 - [x] Reconcile Hytera roaming aliases without order-dependent full deletion and wait for
