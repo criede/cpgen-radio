@@ -37,6 +37,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 import platform
 import re
@@ -47,7 +48,7 @@ import threading
 import datetime
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Iterable, Sequence, cast
 
@@ -11678,11 +11679,24 @@ def _latest_channels(cpgen_config, name: str) -> tuple[Path, str] | None:
         return None
 
 
-def _save_latest_channels_pointer(cpgen_config, name: str, path: Path, cache_config: dict[str, Any]) -> None:
+def _last_build_seconds(cpgen_config, name: str) -> float | None:
+    """How long codeplug `name`'s last calculation took without the coverage part, whose own
+    progress is known while it runs - the ETA of the next one."""
+    try:
+        raw = json.loads(_latest_channels_pointer(cpgen_config, name).read_text(encoding="utf-8"))
+        return max(0.0, float(raw["seconds"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _save_latest_channels_pointer(
+    cpgen_config, name: str, path: Path, cache_config: dict[str, Any], seconds: float,
+) -> None:
     import source_cache
 
     payload = {
         "version": _CHANNELS_CACHE_VERSION, "file": path.name, "config": _channels_config_digest(cache_config),
+        "seconds": round(seconds, 1),
     }
     try:
         source_cache.write_atomic(_latest_channels_pointer(cpgen_config, name), json.dumps(payload).encode("utf-8"))
@@ -11839,6 +11853,14 @@ class CodeplugChannelsWorker(_LowPriorityThread):
 
     def run(self) -> None:
         self.thread_ident = threading.get_ident()
+        started = time.monotonic()
+        coverage_seconds = 0.0
+
+        def on_progress(event) -> None:
+            nonlocal coverage_seconds
+            coverage_seconds = max(coverage_seconds, event.zone_calculation_seconds)
+            self.zone_progress.emit(event.to_json())
+
         import cpgen as cpgen_module
         # Imported here, before the try below, not inside it: the except clause there
         # references radiohorizon_zones.ZoneCheckCancelled, which must be resolvable even
@@ -11893,7 +11915,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
                 cancel_event=self._cancel_event,
-                zone_progress=lambda event: self.zone_progress.emit(event.to_json()),
+                zone_progress=on_progress,
                 failure_messages=failure_messages,
             )
             if total_repeaters is None:
@@ -12018,17 +12040,16 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 for option in ("read_static_talkgroups", "collect_heard_contacts")
             )
             pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9]
-            max_contacts = getattr(self.model, "max_contacts", None)
-            max_talkgroups = (
-                None if max_contacts is None else max(0, max_contacts - len(self.codeplug.resolved_contacts))
-            )
+            pinned_names = cpgen_module._talkgroup_names(pinned_talkgroups, talkgroup_catalog, self.label)
             self.codeplug.resolved_talkgroups = cpgen_module._resolve_talkgroups(
                 pinned_talkgroups,
                 talkgroup_catalog,
                 self.label,
-                max_talkgroups,
+                cpgen_module.talkgroup_budget(self.codeplug, self.model, pinned_names),
                 catalog_mccs=cpgen_module.talkgroup_mccs(self.codeplug),
+                resolved_names=pinned_names,
             )
+            codeplug_module.attach_channel_contacts(self.codeplug)
             stats = {**_codeplug_stats(self.codeplug, self.model), "contacts_missing": contacts_missing}
 
             # {raw geo_zones entry name -> channel count actually generated for it, for
@@ -12060,7 +12081,13 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 # Keyed after the build: a source it just re-fetched has its new mtime.
                 path = _channels_cache_path(self.cpgen_config, self.cache_config, self.cache_countries)
                 _save_cached_channels(path, built, _channels_cache_max_age_days(self.cpgen_config))
-                _save_latest_channels_pointer(self.cpgen_config, self.codeplug.name, path, self.cache_config)
+                seconds = time.monotonic() - started - coverage_seconds
+                if not self.HALTS_BACKGROUND:
+                    # Slower beside the planner: no measure for a run that has the machine.
+                    seconds = _last_build_seconds(self.cpgen_config, self.codeplug.name) or seconds
+                _save_latest_channels_pointer(
+                    self.cpgen_config, self.codeplug.name, path, self.cache_config, seconds,
+                )
             self.finished_build.emit(*built)
         except radiohorizon_zones.ZoneCheckCancelled:
             # An intentional stop (see cancel()'s own docstring), not a failure - no
@@ -12349,6 +12376,66 @@ class _ErrorLogDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(text_edit)
         layout.addLayout(button_row)
+
+
+class _ChannelBuildProgress(QObject):
+    """Text, percentage and ETA of one channel calculation, for the line above the map. Zones
+    whose coverage is computed give their own rate; the rest (cached zones, building the
+    channels) reports no amount, so the last calculation's duration estimates it."""
+
+    def __init__(self, last_seconds: float | None) -> None:
+        super().__init__()
+        self._last_seconds = last_seconds
+        self._started = time.monotonic()
+        self._event: Any = None  # the last ZoneProgress
+        self._percent = 0
+
+    def on_event(self, text: str) -> None:
+        from generation_progress import STEP_PHASES, ZoneProgress
+
+        event = ZoneProgress(**json.loads(text))
+        if event.phase in STEP_PHASES and self._event is not None:
+            # Step events carry no zone numbers: all zones are done then.
+            event = replace(
+                event, zones_done=self._event.zones_total, zones_total=self._event.zones_total,
+                zones_calculated=self._event.zones_calculated,
+                zone_calculation_seconds=self._event.zone_calculation_seconds,
+            )
+        self._event = event
+
+    def state(self) -> tuple[str, int | None]:
+        """(text, percent); None while neither zones nor an earlier run tell the amount."""
+        from generation_progress import PHASE_LABELS, STEP_PHASES, overall_eta_seconds
+
+        elapsed = time.monotonic() - self._started
+        event = self._event
+        parts = [tr("Kanäle werden berechnet …")]
+        zone_eta = None
+        rest = self._last_seconds
+        if event is not None:
+            if event.zones_total and event.zones_done < event.zones_total:
+                parts.append(tr("Zone {done} von {total}").format(done=event.zones_done + 1, total=event.zones_total))
+                zone_eta = overall_eta_seconds(event)
+            phase = PHASE_LABELS.get(event.phase) or STEP_PHASES.get(event.phase)
+            if phase and event.status == "running":
+                share = f" {100 * event.done // event.total} %" if event.total else ""
+                parts.append(tr(phase) + share)
+            if rest is not None:
+                rest = max(0.0, rest - max(0.0, elapsed - event.zone_calculation_seconds))
+        elif rest is not None:
+            rest = max(0.0, rest - elapsed)
+        percent = None
+        if zone_eta is not None or rest is not None:
+            remaining = (zone_eta or 0.0) + (rest or 0.0)
+            parts.append(
+                tr("ETA {eta}").format(eta=format_eta_duration(math.ceil(remaining))) if remaining > 0
+                else tr("gleich fertig")
+            )
+            # Never backwards, and not 100 % before it is done.
+            self._percent = max(self._percent, min(99, int(100 * elapsed / max(0.1, elapsed + remaining))))
+            percent = self._percent
+        parts.append(tr("läuft seit {time}").format(time=format_eta_duration(int(elapsed))))
+        return " · ".join(parts), percent
 
 
 class CodeplugChannelsMapPanel(QWidget):
@@ -12660,6 +12747,15 @@ class CodeplugChannelsMapPanel(QWidget):
         self.notice_label = QLabel()
         self.notice_label.setWordWrap(True)
         notice_layout.addWidget(self.notice_label, 1)
+        self.build_bar = QProgressBar()
+        self.build_bar.setTextVisible(False)
+        self.build_bar.setFixedSize(260, 14)
+        self.build_bar.setStyleSheet(bar_style(COMPUTING_COLOR))
+        notice_layout.addWidget(self.build_bar)
+        self._build_progress = _ChannelBuildProgress(None)
+        self._build_timer = QTimer(self)
+        self._build_timer.setInterval(1000)
+        self._build_timer.timeout.connect(self._show_build_progress)
         self.notice_build_btn = QPushButton(tr("Neu berechnen"))
         self.notice_build_btn.clicked.connect(self._build)
         notice_layout.addWidget(self.notice_build_btn)
@@ -12833,8 +12929,9 @@ class CodeplugChannelsMapPanel(QWidget):
     def _update_notice(self) -> None:
         """The line above the map: a build running, or a result that no longer fits."""
         building = not self.build_btn.isEnabled()
+        self.build_bar.setVisible(building)
         if building:
-            self.notice_label.setText(tr("Kanäle werden berechnet …"))
+            self._show_build_progress()
         elif self._outdated:
             self.notice_label.setText(tr(
                 "⚠️ Die Konfiguration wurde geändert. Die Karte zeigt noch das Ergebnis davor."
@@ -12842,6 +12939,24 @@ class CodeplugChannelsMapPanel(QWidget):
         style_notice(self.notice_label, "info" if building else "warning")
         self.notice_build_btn.setVisible(not building)
         self.notice_row.setVisible(building or self._outdated)
+
+    def _show_build_progress(self) -> None:
+        if self.build_btn.isEnabled():
+            self._build_timer.stop()
+            return
+        text, percent = self._build_progress.state()
+        self.notice_label.setText(text)
+        self.build_bar.setRange(0, 0 if percent is None else 100)
+        if percent is not None:
+            self.build_bar.setValue(percent)
+
+    def _watch_build(self, worker: CodeplugChannelsWorker) -> None:
+        """Progress and ETA of `worker` in the line above the map."""
+        progress = _ChannelBuildProgress(_last_build_seconds(worker.cpgen_config, worker.codeplug.name))
+        self._build_progress = progress
+        worker.zone_progress.connect(progress.on_event)
+        self._build_timer.start()
+        self._update_notice()
 
     def _restore_cached_build(self, replace: bool = False) -> None:
         """Shows a stored result without computing: the generation's own, else the preview
@@ -13001,8 +13116,8 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
         self.error_row.setVisible(False)
-        self._update_notice()
         self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self, cache_config)
+        self._watch_build(self._worker)
         self.build_started.emit()
         self._worker.finished_build.connect(
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
@@ -13530,8 +13645,8 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
         self.error_row.setVisible(False)
-        self._update_notice()
         worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self, cache_config)
+        self._watch_build(worker)
         self._worker = worker
         loop = QEventLoop()
         worker.finished_build.connect(lambda *args, gen=generation: self._on_built_if_current(gen, *args))

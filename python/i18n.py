@@ -1219,6 +1219,9 @@ _CATALOG_EN: dict[str, str] = {
     "Ergebnis einer früheren Berechnung. Der Hintergrund erneuert es mit den heutigen Relaisdaten; ein Klick berechnet es sofort.":
         "Result of an earlier calculation. The background renews it with today's repeater data; a click calculates it now.",
     "Kanäle werden berechnet …": "Calculating channels …",
+    "Zone {done} von {total}": "zone {done} of {total}",
+    "gleich fertig": "almost done",
+    "läuft seit {time}": "running for {time}",
     "⚠️ Die Konfiguration wurde geändert. Die Karte zeigt noch das Ergebnis davor.":
         "⚠️ The configuration was changed. The map still shows the result from before.",
     "Neu berechnen": "Recalculate",

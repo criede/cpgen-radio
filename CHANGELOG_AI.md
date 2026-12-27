@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Progress and ETA above the channel map.** While a codeplug's channels are calculated, the line
+  above the map shows the zone, the step, a bar and the remaining time.
+- **No more refusal with 1025 of 1024 contacts.** Contacts that channels bring themselves (the DMR
+  calling channel's TG 99, business radio) were not counted when the heard contacts were cut to fit.
 - **"Install codeplug…" in the context menu of a codeplug's tab.** It generates the codeplug (unless
   its files are current) and opens it directly on the "Actions" tab.
 - **"Calculate Channels" is much faster for codeplugs with BrandMeister zones.** It no longer asks

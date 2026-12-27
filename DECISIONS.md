@@ -11082,3 +11082,11 @@ entry that says so instead (see #11).
 700. **"Install codeplug…" generates only when needed.** Owner: a context menu entry that starts
      the calculation and jumps to the "Aktionen" tab. Files already generated from the saved
      configuration today are opened directly; a refused codeplug opens on its recommendations.
+
+701. **Contacts of channels count in both contact budgets; the map's ETA uses the last run.** A
+     GD-88 with 803 heard contacts was refused with 1025 of 1024 entries: `heard_contact_budget()`
+     did not know `channel_contact_ids()`, while the talkgroup budget kept room for them. Both
+     budgets now count them, once. The channel calculation knows its amount of work only while it
+     computes coverage; the remaining time of everything else comes from the duration of this
+     codeplug's last calculation, stored beside its result. Background runs do not replace that
+     value, since they share the machine with the planner.

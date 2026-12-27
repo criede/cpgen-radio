@@ -1630,14 +1630,29 @@ def _collect_geo_zone_heard_contacts(
 def heard_contact_budget(codeplug, model, static_talkgroup_sources) -> int | None:
     """How many heard contacts fit: the device's contact memory (model.max_contacts, shared
     by contacts and talkgroups) minus the manual contacts and the talkgroups that are always
-    written (manual, 8/9, the geo-zone repeaters' static ones). Owner's shrink order: heard
-    contacts give way first, talkgroups keep their room. None: no device limit."""
+    written (manual, 8/9, the zone repeaters' own, and the contacts channels bring themselves
+    - DMR calling's 99, business radio; left out once, a GD-88 was refused with 1025 of 1024).
+    Owner's shrink order: heard contacts give way first, talkgroups keep their room. None: no
+    device limit."""
     device_max = getattr(model, "max_contacts", None)
     if device_max is None:
         return None
     manual = max(len(codeplug.resolved_contacts), len(codeplug.contacts or []))
-    talkgroups = len(set(codeplug.talkgroups) | {8, 9} | set(static_talkgroup_sources))
-    return max(0, device_max - manual - talkgroups)
+    pinned = {str(entry.get("id") if isinstance(entry, dict) else entry) for entry in codeplug.talkgroups}
+    pinned |= {str(number) for number in (
+        8, 9, *static_talkgroup_sources, *codeplug_module.channel_contact_ids(codeplug.zones),
+    )}
+    return max(0, device_max - manual - len(pinned))
+
+
+def talkgroup_budget(codeplug, model, pinned_names: dict[int, str]) -> int | None:
+    """How many talkgroups fit beside the resolved contacts, with room kept for the contacts
+    channels bring themselves (attach_channel_contacts()) unless they are pinned anyway."""
+    device_max = getattr(model, "max_contacts", None)
+    if device_max is None:
+        return None
+    own = set(codeplug_module.channel_contact_ids(codeplug.zones)) - set(pinned_names)
+    return max(0, device_max - len(codeplug.resolved_contacts) - len(own))
 
 
 def add_heard_contacts(
@@ -2629,7 +2644,6 @@ def assemble_codeplug(
         _raise_if_cancelled(cancel_event)
     else:
         static_talkgroup_sources, repeater_device_names = {}, {}
-    device_max_contacts = getattr(model, "max_contacts", None)
     # A catalog-less static TG that's actually a known repeater's own device ID
     # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
     # a wasted network call and a worse name than the repeater's own real callsign.
@@ -2648,17 +2662,11 @@ def assemble_codeplug(
         numeric_fallback_sources=static_talkgroup_sources,
         fallback_names={**radioid_talkgroup_names, **repeater_device_names},
     )
-    # Channels with their own contact (business radio) keep room in the contact list.
-    own_contact_ids = codeplug_module.channel_contact_ids(codeplug.zones)
-    max_talkgroups = (
-        None if device_max_contacts is None
-        else max(0, device_max_contacts - len(codeplug.resolved_contacts) - len(own_contact_ids))
-    )
     codeplug.resolved_talkgroups = _resolve_talkgroups(
         pinned_talkgroups,
         talkgroup_catalog,
         label,
-        max_talkgroups,
+        talkgroup_budget(codeplug, model, pinned_talkgroup_names),
         catalog_mccs=talkgroup_mccs(codeplug),
         resolved_names=pinned_talkgroup_names,
     )
