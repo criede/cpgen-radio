@@ -988,7 +988,8 @@ row of the toolbar, "Start/Pause"):
   zone with the same settings in two codeplugs is computed once. Codeplugs finished today are
   skipped on the next run.
 - In parallel it fetches the BrandMeister Last Heard history and resolves DMR IDs at
-  radioid.net, slowly enough to respect the services' limits.
+  radioid.net, slowly enough to respect the services' limits. A build in the meantime uses
+  the data of the last days instead of waiting.
 - When the coverage is done, it generates the codeplugs themselves, one after another, from
   the saved configuration (unsaved edits wait for Save). A codeplug is generated again only
   when its own settings, a global setting or the day (live data) changed; one refused for

@@ -1043,7 +1043,8 @@ der Werkzeugleiste, „Start/Pause“):
   Dieselbe Zone mit denselben Einstellungen in zwei Codeplugs wird einmal berechnet. Heute
   schon fertige Codeplugs werden beim nächsten Durchlauf übersprungen.
 - Parallel holt es den BrandMeister-Last-Heard-Verlauf und löst DMR-IDs bei radioid.net auf,
-  langsam genug, um die Grenzen der Dienste einzuhalten.
+  langsam genug, um die Grenzen der Dienste einzuhalten. Ein Codeplug, der währenddessen
+  erzeugt wird, nimmt die Daten der letzten Tage, statt zu warten.
 - Ist die Abdeckung fertig, erzeugt es die Codeplugs selbst, einen nach dem anderen, aus der
   gespeicherten Konfiguration (ungespeicherte Änderungen warten aufs Speichern). Ein
   Codeplug wird nur neu erzeugt, wenn sich seine eigenen Einstellungen, eine globale

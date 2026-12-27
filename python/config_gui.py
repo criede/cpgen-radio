@@ -25448,6 +25448,11 @@ class CacheManagerDialog(QDialog):
         return _load_active_config().brandmeister_config()
 
     def _show_last_heard_deleted(self, deleted: int) -> None:
+        import radiohorizon_background
+
+        if deleted:
+            radiohorizon_background.forget_last_heard_done(_load_active_config().cache_dir)
+            self._repeater_data_changed()
         self._refresh_status()
         QMessageBox.information(
             self, tr("Gelöscht"),

@@ -11006,3 +11006,15 @@ entry that says so instead (see #11).
      computed zones (Rust, elevation data) gave the same verdicts, shares and path-loss files.
      Only the order inside `accepted_outside_repeaters` of a freshly computed zone varies, as it did
      before (worker threads).
+
+692. **A build does not wait for Last Heard the background fetches anyway.** Owner: "Können wir das
+     vorab automatisch im Hintergrund tun". The warm-up (#465, #475) already ran at each change of
+     day, but only with the window open. Opened in the morning, a build started at once stopped
+     the planner (foreground work) and made 91 Last Heard queries and over 200 radioid.net
+     lookups itself. Now the GUI process accepts data up to 7 days overdue while the planner is
+     on, and the planner, a process of its own, refreshes it by the strict rule. Seven days: the
+     90-day union of the snapshots hardly changes in that time; after a longer break the build
+     queries live again. Not for repeater lists: a build should have current repeaters, and they
+     are a few downloads. A codeplug built with yesterday's snapshots counts as built today, so
+     heard contacts may lag a day. No scheduled system task: cpgen installs nothing that runs
+     while it is closed.

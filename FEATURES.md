@@ -440,6 +440,12 @@ snapshots are retained for 90 days and combined during generation, so older cont
 disappear merely because a busy source's newest 200 events displaced them. Cache Management
 can remove snapshots for one day, one repeater, or the complete Last Heard history.
 
+With the background computation on, it makes these queries, after midnight or once the program
+is open. A build does not wait for them: it uses snapshots up to 7 days old, and static
+talkgroups and DMR IDs up to 7 days past their cache age. Only what was never fetched is
+queried during the build. Without the background computation, and on the command line, a build
+makes the day's queries itself.
+
 ## Legal frame: license-free channels
 
 Not legal advice; the current texts of the Bundesnetzagentur count. Researched 2026-12-25.

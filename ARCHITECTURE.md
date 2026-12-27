@@ -596,6 +596,12 @@ day. Snapshots older than 90 days are pruned, and generation consumes the dedupl
 of all retained snapshots instead of only the latest finite 200-row response. Cache
 Management can delete one day's snapshots, all snapshots for one repeater, or all Last Heard
 snapshots; deleting today's snapshot explicitly permits another live query that day.
+In the GUI process, while the background planner is enabled and not paused
+(`source_cache.set_background_refresh()`), a snapshot up to 7 days old counts as current, as do
+static talkgroups and DMR IDs up to 7 days past their cache age (`refresh_grace_days()`). The
+planner's own process, the CLI and the MCP server have no such grace, so the planner fetches
+what is due. Deleting snapshots also clears its "done today" list
+(`forget_last_heard_done()`) and replans.
 
 ## Roaming zones
 

@@ -122,6 +122,27 @@ class SourceFetchError(RuntimeError):
 REFRESH_SPREAD_MAX_DAYS = 7.0
 
 
+# Owner: a build must not wait minutes for Last Heard and RadioID when the background fetches
+# them anyway (window opened in the morning, first build before the background was through).
+# A week: heard stations change slowly, and 90 days of snapshots are merged regardless.
+BACKGROUND_REFRESH_GRACE_DAYS = 7
+_background_refreshes = False
+
+
+def set_background_refresh(active: bool) -> None:
+    """Whether a background planner keeps this process's BrandMeister/radioid.net caches
+    current. Set only by radiohorizon_background in the GUI process: the planner's own process,
+    the command line and the MCP server keep the default and query what is due themselves."""
+    global _background_refreshes
+    _background_refreshes = active
+
+
+def refresh_grace_days() -> int:
+    """How many days past its due date Last Heard, static talkgroup and DMR ID data is still
+    used instead of queried live."""
+    return BACKGROUND_REFRESH_GRACE_DAYS if _background_refreshes else 0
+
+
 def refresh_age_days(path: Path, mtime: float, max_age_days: float) -> float:
     """Age at which this download of `path` is refreshed: `max_age_days` minus a random part
     of the spread window. Random per download but derived from the file name and mtime, so

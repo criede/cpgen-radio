@@ -16,7 +16,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, api_request, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
-from source_cache import is_cache_fresh, read_response, write_atomic
+from source_cache import is_cache_fresh, read_response, refresh_grace_days, write_atomic
 from radioid import Radioid, RadioidConfig
 import i18n
 
@@ -325,7 +325,7 @@ class Brandmeister:
         "still nothing configured" on every call would be exactly the waste this exists to
         avoid."""
         cache_path = self.config.cache_dir / f"static_talkgroups_{device_id}.json"
-        if not force_refresh and self._is_cache_fresh(cache_path):
+        if not force_refresh and not self.static_talkgroups_need_live_query(device_id):
             raw = self._read_cache(cache_path)
         else:
             raw = self._download_static_talkgroups(device_id)
@@ -348,6 +348,9 @@ class Brandmeister:
         result remains a separate snapshot; the returned records are the deduplicated
         union of the last 90 calendar days. This preserves users/TGs that disappear from
         BrandMeister's limited 200-row response on busier days.
+
+        While the background planner refreshes the snapshots, one from the last few days is
+        enough (last_heard_needs_live_query()).
         """
         if field not in {"ContextID", "DestinationID"}:
             raise ValueError(f"Unsupported Last Heard field: {field}")
@@ -362,20 +365,28 @@ class Brandmeister:
             today_path = self._last_heard_snapshot_path(field, value, today)
             # force_refresh deliberately does not bypass this guard: deleting today's run
             # in Cache Management is the explicit way to permit another live run today.
-            if not today_path.exists():
+            if self.last_heard_needs_live_query(field, value):
                 rows = self._download_last_heard(field, value, amount)
                 self._write_cache(today_path, rows)
             return self._merged_last_heard_snapshots(field, value, today)
 
     def last_heard_needs_live_query(self, field: str, value: int) -> bool:
         """True if get_last_heard() would have to make its one live search for today (no snapshot
-        of today's run exists yet) - lets a background caller pace/skip without triggering it."""
+        of today's run exists yet, nor a recent one while the background fetches today's -
+        source_cache.refresh_grace_days()) - lets a background caller pace/skip without
+        triggering it."""
         today = datetime.now().astimezone().date()
-        return not self._last_heard_snapshot_path(field, int(value), today).exists()
+        return not any(
+            self._last_heard_snapshot_path(field, int(value), today - timedelta(days=age)).exists()
+            for age in range(refresh_grace_days() + 1)
+        )
 
     def static_talkgroups_need_live_query(self, device_id: int) -> bool:
         """True if get_static_talkgroups() would fetch live (no fresh cache entry)."""
-        return not self._is_cache_fresh(self.config.cache_dir / f"static_talkgroups_{device_id}.json")
+        return not is_cache_fresh(
+            self.config.cache_dir / f"static_talkgroups_{device_id}.json",
+            self.config.max_cache_age_days + refresh_grace_days(),
+        )
 
     def last_heard_snapshot_days(self) -> list[str]:
         """Dates for which at least one retained Last Heard snapshot exists."""

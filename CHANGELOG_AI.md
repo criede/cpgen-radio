@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Building a codeplug no longer waits for the daily Last Heard queries.** The background
+  computation already fetched Last Heard and DMR IDs once a day, but only while the program was
+  open; the first build of the morning then queried everything itself, several minutes. A build
+  now uses the last known data (at most a week past its due date) and the background fetches
+  today's afterwards. Repeaters, talkgroups and DMR IDs never fetched before are still queried
+  at once. The command line and the MCP server work as before.
 - **Plainer note about zones that take long to calculate.** It now says what cpgen works out,
   that this is slow only the first time, and what is faster, without technical terms.
 - **Codeplugs with many zones are built about ten times faster.** Zones and channels of a

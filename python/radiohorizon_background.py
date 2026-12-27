@@ -23,6 +23,7 @@ from typing import Any, Callable
 
 import i18n
 import generation_progress
+import source_cache
 from generation_progress import PHASE_LABELS
 
 _lock = threading.Lock()
@@ -175,6 +176,7 @@ def set_enabled(enabled: bool) -> None:
     with _lock:
         _enabled = enabled
         _paused = False if not enabled else _paused
+        source_cache.set_background_refresh(_enabled and not _paused)
         cancel = _cancel
         if not enabled:
             _tick_run_clock_locked()
@@ -195,6 +197,7 @@ def set_paused(paused: bool) -> None:
         if not _enabled:
             return
         _paused = paused
+        source_cache.set_background_refresh(not paused)
         cancel = _cancel
         # Unpausing during foreground work: say that it waits, not "idle" (Start looked dead).
         _tick_run_clock_locked()
@@ -377,6 +380,12 @@ def _last_heard_done_today(cache_dir: Path) -> set[str]:
 def _mark_last_heard_done(cache_dir: Path, key: str) -> None:
     done = _last_heard_done_today(cache_dir) | {key}
     _save_state(cache_dir, {"last_heard_day": time.strftime("%Y-%m-%d"), "last_heard_done": sorted(done)})
+
+
+def forget_last_heard_done(cache_dir: Path) -> None:
+    """After snapshots were deleted in Cache Management: today's warm-up runs again. Builds
+    use recent older snapshots meanwhile, so nothing else would fetch today's."""
+    _save_state(cache_dir, {"last_heard_done": []})
 
 
 # The main pass and the Last Heard warmer thread both write the state file.

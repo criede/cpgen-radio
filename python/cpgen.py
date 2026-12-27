@@ -66,6 +66,7 @@ import repeaterbook
 import repeatermapde
 import repeater_sources as repeater_source_registry
 import repeaters
+import source_cache
 import vgc
 from repeaters import normalize_country
 from brandmeister import ascii_safe_name
@@ -1460,6 +1461,11 @@ def _collect_geo_zone_heard_contacts(
         f"[{label}] Last Heard contact collection starting for {len(device_callsigns)} repeaters; "
         f"history and RadioID resolution can take several minutes on the first run."
     )
+    if source_cache.refresh_grace_days():
+        print(
+            f"[{label}] Last Heard and RadioID data up to {source_cache.refresh_grace_days()} days "
+            f"overdue is used as it is; the background computation fetches the current one."
+        )
     for device_index, device_id in enumerate(sorted(device_callsigns), start=1):
         row_count, user_count, repeater_talkgroups, was_live = collect(
             "ContextID", device_id, f"repeater {device_id}"
