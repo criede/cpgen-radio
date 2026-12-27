@@ -12996,7 +12996,7 @@ class CodeplugChannelsMapPanel(QWidget):
             self._outdated = True
             self._update_notice()
         if data_old:
-            day = datetime.date.fromtimestamp(path.stat().st_mtime).strftime("%d.%m.%Y")
+            day = i18n.date_text(datetime.date.fromtimestamp(path.stat().st_mtime))
             self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count}, Stand {day})").format(
                 count=len(cached[0]), day=day
             ))
@@ -21984,7 +21984,7 @@ class OpenFirmwareCableWidget(QWidget):
             self._remember_port()
             self._append_log(tr("Verbunden: {firmware} {git} vom {build}, Gerätetyp {kind}.").format(
                 firmware=self._firmware,
-                git=info.git or "?", build=info.build or "?", kind=info.label))
+                git=info.git or "?", build=_firmware_build_text(info.build), kind=info.label))
             types = getattr(self._model, "cps_radio_types", ())
             if (info.radio_type in radiofoundry_cps.MK22_RADIO_TYPES) != mk22 or (
                     types and info.radio_type not in types):
@@ -21992,7 +21992,7 @@ class OpenFirmwareCableWidget(QWidget):
             self.info_read.emit(info)
 
         self._run(lambda _progress, _cancelled: radiofoundry_cps.radio_info(port, offset, mk22), done,
-                  tr("Verbinde…"))
+                  tr("Verbinde mit {port}…").format(port=port))
 
     def _type_checked(self, port: str, job):
         """`job`, after the radio on `port` reported one of the model's radio types
@@ -22401,6 +22401,8 @@ class OpenFirmwareCableWidget(QWidget):
         async def coroutine(progress, cancelled):
             try:
                 return job(progress, cancelled)
+            except radiofoundry_cps.NoRadio as exc:
+                raise RuntimeError(_no_radio_text(exc)) from exc
             except radiofoundry_cps.StorageNotOurs as exc:
                 raise RuntimeError(_storage_not_ours_text(exc.region)) from exc
             except radiofoundry_cps.WrongRadio as exc:
@@ -22946,6 +22948,23 @@ def _format_position(latitude: float, longitude: float) -> str:
             f"{abs(longitude):.4f}° {tr('O') if longitude >= 0 else tr('W')}")
 
 
+def _no_radio_text(error) -> str:
+    """radiofoundry_cps.NoRadio for the user: the port and what to check."""
+    if error.echo:
+        return tr("An {port} antwortet kein Funkgerät, der Anschluss schickt nur die Anfrage zurück. Funkgerät "
+                  "eingeschaltet, Kabel fest, richtiger Anschluss? „Anschluss suchen…“ hilft.").format(port=error.device)
+    return tr("An {port} antwortet kein Funkgerät ({reason}). Funkgerät eingeschaltet, Kabel fest, richtiger "
+              "Anschluss? „Anschluss suchen…“ hilft.").format(port=error.device, reason=error.__cause__ or error)
+
+
+def _firmware_build_text(build: str) -> str:
+    """A radio's build string in the form of every other date; unknown forms as they are."""
+    import firmware_update
+
+    when = firmware_update.build_time(build) or firmware_update.build_date(build)
+    return i18n.date_text(when) if when is not None else build or "?"
+
+
 def _wrong_radio_text(radio: str, model: str) -> str:
     """A radio of the other open-firmware family on the port (radiofoundry_cps.WrongRadio):
     owner's GD-77 got its MD-UV380RT/RT3S codeplug."""
@@ -23475,6 +23494,47 @@ class SatelliteInstallDialog(QDialog):
         super().reject()
 
 
+class FirmwareChangesDialog(QDialog):
+    """The upstream changes the radio's firmware does not have yet (owner: "Knopf, um
+    requester zu öffnen, der die 33 änderungen zeigt"): the titles, and the selected one's
+    description below. GitHub's texts are untrusted: plain text only."""
+
+    def __init__(self, state, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Änderungen der Firmware"))
+        self.resize(900, 640)
+        self._changes = state.changes
+        layout = QVBoxLayout(self)
+        intro = tr("Neueste zuerst. Die Texte stammen von RadioFoundry und sind englisch.")
+        if len(state.changes) < state.behind:
+            intro += "\n" + tr("GitHub liefert nur {shown} der {count} Änderungen; alle stehen auf der Webseite.").format(
+                shown=len(state.changes), count=state.behind)
+        layout.addWidget(_wrapped_label(intro))
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        self.list = QListWidget()
+        for change in state.changes:
+            when = i18n.date_text(change.when) if change.when is not None else "?"
+            self.list.addItem(f"{when}   {change.title}")
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
+        splitter.addWidget(self.list)
+        splitter.addWidget(self.text)
+        splitter.setSizes([380, 220])
+        layout.addWidget(splitter, 1)
+        self.list.currentRowChanged.connect(self._show_change)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        web = buttons.addButton(tr("🌐 Auf GitHub ansehen"), QDialogButtonBox.ButtonRole.ActionRole)
+        web.clicked.connect(lambda: _open_external_url(state.compare_url))
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.list.setCurrentRow(0)
+
+    def _show_change(self, row: int) -> None:
+        if 0 <= row < len(self._changes):
+            change = self._changes[row]
+            self.text.setPlainText(f"{change.title}\n\n{change.text or tr('Keine weitere Beschreibung.')}")
+
+
 class FirmwareUpdateDialog(QDialog):
     """Firmware update check for RadioFoundry and OpenGD77 (firmware_update.py, DECISIONS #612).
     Owner's choice: cpgen reads the radio's version and compares it with upstream, then hands
@@ -23530,6 +23590,10 @@ class FirmwareUpdateDialog(QDialog):
         self.state_label = _wrapped_label(tr("Prüfe den neuesten Stand…"))
         self.state_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         state_layout.addWidget(self.state_label)
+        self.changes_btn = QPushButton(tr("📋 Änderungen anzeigen…"))
+        self.changes_btn.setVisible(False)
+        self.changes_btn.clicked.connect(self._show_changes)
+        state_layout.addWidget(self.changes_btn, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(state_box)
         action_box = CardGroupBox(tr("Neue Firmware einspielen"))
         action_layout = QVBoxLayout(action_box)
@@ -23661,18 +23725,26 @@ class FirmwareUpdateDialog(QDialog):
                             "und vertragen OpenGD77 nicht."))
         self.file_hint.setText("\n".join(lines))
 
+    def _show_changes(self) -> None:
+        if self._radiofoundry is not None and self._radiofoundry.changes:
+            FirmwareChangesDialog(self._radiofoundry, self).exec()
+
     def _show_state(self) -> None:
         import firmware_update
 
         info = self._info
-        radio = (tr("Im Funkgerät: {git} vom {build}.").format(git=info.git or "?", build=info.build or "?")
+        self.changes_btn.setVisible(
+            info is not None and self._radiofoundry is not None and bool(self._radiofoundry.changes))
+        radio = (tr("Im Funkgerät: {git} vom {build}.").format(
+                     git=info.git or "?", build=_firmware_build_text(info.build))
                  if info is not None else tr("Im Funkgerät: noch nicht gelesen.") if self.cable is not None
                  else tr("Der Stand dieses Funkgeräts lässt sich nicht lesen (keine Kabelverbindung in cpgen)."))
         lines = [radio]
         if self._kind == "radiofoundry" and self._radiofoundry is not None:
             state = self._radiofoundry
             lines.append(tr("Neuester Stand (RadioFoundry main): {git} vom {date}.").format(
-                git=state.latest_git[:8], date=state.latest_date.replace("T", " ").rstrip("Z")))
+                git=state.latest_git[:8],
+                date=i18n.date_text(state.latest_date) if state.latest_date is not None else "?"))
             if info is not None:
                 lines.append(
                     tr("Aktuell - nichts zu tun.") if state.behind == 0
@@ -23682,7 +23754,7 @@ class FirmwareUpdateDialog(QDialog):
         elif self._release is not None:
             release = self._release
             lines.append(tr("Neueste Version (opengd77.com): {name} vom {date}.").format(
-                name=release.name, date=release.released.isoformat()))
+                name=release.name, date=i18n.date_text(release.released)))
             if info is not None:
                 current = firmware_update.opengd77_up_to_date(firmware_update.build_date(info.build), release)
                 lines.append(

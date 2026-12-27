@@ -230,9 +230,12 @@ radios that have a release build. cpgen flashes no firmware itself. It only chec
 over to the project's own tool:
 
 - "Read firmware version" reads what the radio runs over its CPS port; nothing on the radio
-  changes. The newest version and the download work without the radio too.
+  changes. The newest version and the download work without the radio too. Without an answer
+  cpgen tries three times by itself, then names the port and what to check. A port that only
+  sends the request back (cable without a switched-on radio, or another device) is told apart.
 - [RadioFoundry](https://radiofoundry.org): the radio's commit is compared with the project's `main` branch on GitHub
-  ("n changes since the radio's version"). "🌐 Open the web flasher (Update)" opens
+  ("n changes since the radio's version"); "📋 Show changes…" lists them with their
+  descriptions. "🌐 Open the web flasher (Update)" opens
   <https://radiofoundry.org/flash/index.html#update> (Chrome or Edge). The flasher builds the
   image for the radio's variant and languages; pick the same port there.
 - [OpenGD77](https://www.opengd77.com): the radio's build date is compared with the newest release folder on

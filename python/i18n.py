@@ -37,6 +37,7 @@ needed after changing it, rather than promising a live update this module can't 
 
 from __future__ import annotations
 
+import datetime
 import locale as _locale
 from pathlib import Path
 from collections.abc import Callable
@@ -149,6 +150,15 @@ def current_preference() -> str:
 def current_language() -> str:
     """The RESOLVED, currently-active language ("de" or "en") - what tr() actually uses."""
     return _active
+
+
+def date_text(value: datetime.date) -> str:
+    """A date, or a time as local time to the minute, in the active language's usual form.
+    A datetime without a time zone counts as local."""
+    form = "%d.%m.%Y" if _active == "de" else "%Y-%m-%d"
+    if isinstance(value, datetime.datetime):
+        return value.astimezone().strftime(form + " %H:%M")
+    return value.strftime(form)
 
 
 def tr(text: str) -> str:
@@ -2437,6 +2447,17 @@ _CATALOG_EN: dict[str, str] = {
         'Paired: {name} ({address}). Pairing on the radio can be switched off again.',
     'Verbunden über {via}: Firmware {fw}, {zones} Zonen x {slots} Plätze.':
         'Connected via {via}: firmware {fw}, {zones} zones x {slots} slots.',
+    'Verbinde mit {port}…': 'Connecting to {port}…',
+    'An {port} antwortet kein Funkgerät, der Anschluss schickt nur die Anfrage zurück. Funkgerät eingeschaltet, Kabel fest, richtiger Anschluss? „Anschluss suchen…“ hilft.':
+        'No radio answers on {port}, the port only sends the request back. Is the radio on, the cable plugged in firmly, the port the right one? "Find port…" helps.',
+    'An {port} antwortet kein Funkgerät ({reason}). Funkgerät eingeschaltet, Kabel fest, richtiger Anschluss? „Anschluss suchen…“ hilft.':
+        'No radio answers on {port} ({reason}). Is the radio on, the cable plugged in firmly, the port the right one? "Find port…" helps.',
+    '📋 Änderungen anzeigen…': '📋 Show changes…',
+    'Änderungen der Firmware': 'Firmware changes',
+    'Neueste zuerst. Die Texte stammen von RadioFoundry und sind englisch.': 'Newest first. The texts are RadioFoundry\'s own.',
+    'GitHub liefert nur {shown} der {count} Änderungen; alle stehen auf der Webseite.': 'GitHub lists only {shown} of the {count} changes; the web page has all of them.',
+    'Keine weitere Beschreibung.': 'No further description.',
+    '🌐 Auf GitHub ansehen': '🌐 View on GitHub',
     'Verbinde…':
         'Connecting…',
     'Funkgerät sichern':

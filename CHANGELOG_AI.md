@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Firmware dialog: the changes behind "33 changes", and one date format.** "Show changes…" lists
+  what the newest RadioFoundry version has over the radio's, with descriptions. The radio's
+  version and the newest one show their dates alike, in local time.
+- **Clear message when no radio answers on a port.** Instead of "read 0x0: short reply" cpgen names
+  the port and says when it only sends the request back (radio off, or the wrong port).
 - **Better choice when the contact memory is full.** Heard stations are ranked by how often and
   how recently they were heard, not by number alone. If the repeaters' talkgroups alone do not
   fit, the least used ones are left out (never static ones) instead of refusing the codeplug.

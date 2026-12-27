@@ -181,6 +181,22 @@ class WrongBoard(RadioFoundryCpsError):
         self.board = board
 
 
+class NoRadio(RadioFoundryCpsError):
+    """Nothing on `device` answered as a radio when asked for its version. `echo`: the port
+    only sent the request back - a programming cable without a switched-on radio, or another
+    device. Its bytes `R` 09 00 ... read as a reply of 2304 bytes, so the owner's first try
+    ended in "read 0x0: short reply", which names neither the port nor the cause."""
+
+    def __init__(self, device: str, reason: str, echo: bool):
+        super().__init__(f"no radio answered on {device}: {reason}")
+        self.device = device
+        self.echo = echo
+
+
+class _Echo(RadioFoundryCpsError):
+    """The port sent the request itself back instead of a reply."""
+
+
 class TransferCancelled(RuntimeError):
     """The user stopped a read (writes are never stopped half-way)."""
 
@@ -346,14 +362,18 @@ class CpsLink:
         raise error
 
     def _read_once(self, area: int, address: int, count: int) -> bytes:
-        self._send(bytes([0x52, area]) + address.to_bytes(4, "big") + count.to_bytes(2, "big"))
+        request = bytes([0x52, area]) + address.to_bytes(4, "big") + count.to_bytes(2, "big")
+        self._send(request)
         if self._receive(1) != b"R":
             raise RadioFoundryCpsError(f"read {address:#x}: refused or no reply")
-        length = int.from_bytes(self._receive(2), "big")
+        header = self._receive(2)
+        length = int.from_bytes(header, "big")
         if area in (1, 2) and length != count:
             raise RadioFoundryCpsError(f"read {address:#x}: {length} of {count} bytes")
         data = self._receive(length)
         if len(data) != length:
+            if b"R" + header + data == request:
+                raise _Echo(f"read {address:#x}: the port only echoes the request")
             raise RadioFoundryCpsError(f"read {address:#x}: short reply")
         return data
 
@@ -390,7 +410,10 @@ class CpsLink:
         return info
 
     def info(self) -> RadioInfo:
-        data = self.read(9, 0, 0x20)
+        try:
+            data = self.read(9, 0, 0x20)
+        except RadioFoundryCpsError as exc:
+            raise NoRadio(str(self._port.port), str(exc), isinstance(exc, _Echo)) from exc
         if len(data) < 40:
             raise RadioFoundryCpsError("radio info too short - is this a RadioFoundry radio in normal mode?")
 

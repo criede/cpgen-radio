@@ -22,7 +22,7 @@ import json
 import re
 import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -67,14 +67,31 @@ class FirmwareUpdateError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class FirmwareChange:
+    """One upstream commit the radio's firmware does not have yet. Texts are GitHub's, so
+    untrusted: show them as plain text only."""
+
+    git: str
+    when: datetime | None
+    title: str
+    text: str
+
+
+@dataclass(frozen=True)
 class RadioFoundryState:
     """The radio's build against RadioFoundry's main branch. `behind` is None when GitHub
-    does not know the radio's commit (a local build)."""
+    does not know the radio's commit (a local build). `changes`: newest first; GitHub lists
+    at most 250 commits per comparison, so there can be fewer than `behind`."""
 
     radio_git: str
     latest_git: str
-    latest_date: str
+    latest_date: datetime | None
     behind: int | None
+    changes: tuple[FirmwareChange, ...] = ()
+
+    @property
+    def compare_url(self) -> str:
+        return f"https://github.com/{RADIOFOUNDRY_REPOSITORY}/compare/{self.radio_git}...main"
 
 
 @dataclass(frozen=True)
@@ -101,12 +118,25 @@ def _github(path: str) -> dict:
         raise FirmwareUpdateError(f"GitHub answer for {path} is not JSON") from exc
 
 
+def _commit_time(commit: dict) -> datetime | None:
+    text = str(((commit.get("commit") or {}).get("committer") or {}).get("date") or "")
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _change(commit: dict) -> FirmwareChange:
+    title, _, text = str((commit.get("commit") or {}).get("message") or "").replace("\r\n", "\n").partition("\n")
+    return FirmwareChange(str(commit.get("sha") or ""), _commit_time(commit), title.strip(), text.strip())
+
+
 def radiofoundry_state(radio_git: str) -> RadioFoundryState:
     head = _github("commits/main")
     latest_git = str(head.get("sha") or "")
-    latest_date = str(((head.get("commit") or {}).get("committer") or {}).get("date") or "")
     git = radio_git.strip().lower()
     behind = None
+    changes: tuple[FirmwareChange, ...] = ()
     if re.fullmatch(r"[0-9a-f]{7,40}", git):
         if latest_git.startswith(git):
             behind = 0
@@ -114,9 +144,20 @@ def radiofoundry_state(radio_git: str) -> RadioFoundryState:
             try:
                 comparison = _github(f"compare/{git}...main")
                 behind = int(comparison.get("ahead_by", 0))
+                changes = tuple(_change(commit) for commit in reversed(comparison.get("commits") or []))
             except FirmwareUpdateError:
                 behind = None  # GitHub does not know this commit
-    return RadioFoundryState(git, latest_git, latest_date, behind)
+    return RadioFoundryState(git, latest_git, _commit_time(head), behind, changes)
+
+
+def build_time(build: str) -> datetime | None:
+    """RadioFoundry's build string (area 9): the commit's UTC time as YYYYMMDDhhmmss (its
+    Makefile, RFOUNDRY_GIT_STAMP) - the same clock as GitHub's commit dates. OpenGD77's has no
+    documented time zone: use build_date() there."""
+    try:
+        return datetime.strptime(build.strip(), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def build_date(build: str) -> date | None:
