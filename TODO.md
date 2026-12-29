@@ -105,6 +105,39 @@ new ones under the appropriate category, or create a new category when necessary
   talkgroup (a cross-link/patch reference or data artifact) - skips the radioid.net lookup
   for that number entirely, since the repeater's own callsign is already a better name.
 
+## GPS roaming circles (AnyTone) - plan
+
+Planned 2026-12-29 at the owner's request (planning only); build on the owner's go. Case: the
+AT-D890UV in Schwetzingen switched to the Karlsruhe zone (A07) instead of Mannheim (A10).
+
+Cause: `codeplug._cell_circle()` encloses the zone's whole area, with neighbour degree 3 radii of
+57-152 km. Schwetzingen lies in five circles. `GPSRoaming.CSV` is sorted by radius, A07 (76 km) is
+row 7, A10 (83 km) row 13, and the radio seems to take the first match from the top (one user's
+observation on an 878, <https://theblackmoor.net/anytone-878-gets-firmware-upgrade/>). By the same
+rule the middle of Mannheim gets Dreieich (F29, row 1).
+
+- [ ] Check in the AnyTone CPS what arrives after the import (owner): number of active GPS roaming
+  rows on the 890, radius of A07 and A10. An open pull request
+  (<https://github.com/mycodeplug/dzcb/pull/99>) says the 890 and the 578 (CPS 1.22) hold 16 points
+  and the 878 holds 32, and that the radius has 16 bits (80467 m is imported as 14931 m). cpgen
+  assumes 32 and writes 28 rows for the owner's 890, 26 of them above 65535 m. If the radius wraps,
+  Schwetzingen is in no circle and Karlsruhe was only left over from before.
+- [ ] New circle for DOK zones: center = the OV's own position, radius = 0.6 x the distance to the
+  nearest other selected GPS zone, at most 65 km. The zone's channels stay as they are. Open: the
+  same for Distrikt and geo-zones, whose center and radius the user partly sets.
+- [ ] `max_gps_roaming_zones` per model and a radius limit, once confirmed. More zones than the
+  radio holds: refuse with a clear message, never cut silently (proposed: the user picks the zones).
+- [ ] Map preview: show the new circles and warn about overlaps.
+- [ ] Coordinates: the pull request found whole minutes and hundredths of a minute in the two minute
+  columns; `_to_degrees_minutes_seconds()` writes seconds (error below 1 km). Check with a
+  point entered by hand in the CPS.
+- [ ] Test on the radio: which circle wins on overlap, and does the zone stay outside all circles?
+
+Rough simulation, 6000 random points around German OVs, 25 of the owner's 28 zones (no position
+found for C11, S05, S54), first match wins: nearest zone / wrong zone / no zone is 35/29/35 % today
+and 36/1/63 % with factor 0.6 (0.75: 41/4/56 %). With 0.6 Schwetzingen, Mannheim and Heidelberg get
+A10 and Karlsruhe A07; Bruchsal gets none.
+
 ## Radio Horizon precomputation
 
 - [x] Phase 1 of the persistent Rust worker: retain file handoffs and add a versioned JSONL
