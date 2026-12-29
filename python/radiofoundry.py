@@ -150,6 +150,10 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # HR_C7000 board and the MD-UV380 alike, so it can't tell a GD-88 from an RT3S. The
     # GD-88's "GD-88 B" is its second SoC, never on the USB port. Empty: no board yet.
     board_names: tuple[str, ...] = ()
+    # The standard key assignment (owner, DECISIONS #706) of the board's first side_keys, in
+    # their order: (name on the radio, press, long press), radiofoundry_image.KEY_FUNCTIONS.
+    # Empty: a mobile (its PTT is on the microphone), no dual watch (RT10) or no board yet.
+    default_keys: tuple[tuple[str, str, str], ...] = ()
 
     @property
     def firmware_update(self) -> str:
@@ -172,22 +176,37 @@ STATUS_PLANNED = "planned, no firmware yet"
 # reaches only 16 channels of a zone with its 16-position knob, as does the display-less RT10.
 # TX ranges of the boards (RadioFoundryModel.tx_ranges_mhz): VHF 136-174 and UHF 400-480 on
 # most, 400-470 on the DM-1801 Pro (boards/dm1801pro/bands.h), one band per MD-380 image.
+# Standard keys (RadioFoundryModel.default_keys). The key below PTT: A/B, long dual watch. The
+# firmware has no function for "PTT plus key", so the other side key is the 1750 Hz burst
+# (held or tapped, it keys the transmitter by itself). The top key: monitor on/off, long scan.
+# Key positions: docs/user/23-radios.md, boards/dm32/board_keys.h, hardware-mduv380.md 5.
+_KEY_AB = ("ab", "dual_watch")
+_KEY_BURST = ("tone_burst", "none")
+_KEY_MONITOR = ("monitor_toggle", "scan")
+_KEYS_SK1_BELOW_PTT = (("SK1", *_KEY_AB), ("SK2", *_KEY_BURST))  # DM-32UV, DM-36
+_KEYS_SK2_BELOW_PTT = (("SK1", *_KEY_BURST), ("SK2", *_KEY_AB))
+# The MD-380's transmit tone path isn't written (boards/md380/config.mk): no burst there.
+_KEYS_MD380 = (("SK1", *_KEY_MONITOR), ("SK2", *_KEY_AB))
 _TX_VU = ((136.0, 174.0), (400.0, 480.0))
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
         RadioFoundryModel("DM-32UV", supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
-                          board_names=("DM-32UV",)),
-        RadioFoundryModel("DM-1701/RT84", tx_ranges_mhz=_TX_VU, board_names=("DM-1701",)),
+                          board_names=("DM-32UV",), default_keys=_KEYS_SK1_BELOW_PTT),
+        # No top key: the lowest side key takes its functions.
+        RadioFoundryModel("DM-1701/RT84", tx_ranges_mhz=_TX_VU, board_names=("DM-1701",),
+                          default_keys=(*_KEYS_SK2_BELOW_PTT, ("SK3", *_KEY_MONITOR))),
         RadioFoundryModel("DM-1801 Pro", cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0)),
-                          board_names=("DM-1801 Pro",)),
+                          board_names=("DM-1801 Pro",),
+                          default_keys=(*_KEYS_SK2_BELOW_PTT, ("SOS", *_KEY_MONITOR))),
         RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True, tx_ranges_mhz=_TX_VU, board_names=("DB25-D",)),
         # "No APRS RX" on this radio, and APRS sending is not confirmed either.
         RadioFoundryModel("MD-380 UHF/MD-390/RT3", bands=("70cm",), analog_aprs=False,
-                          tx_ranges_mhz=((400.0, 480.0),), board_names=("MD-380",)),
+                          tx_ranges_mhz=((400.0, 480.0),), board_names=("MD-380",), default_keys=_KEYS_MD380),
         RadioFoundryModel("MD-380 VHF/MD-390/RT3", bands=("2m",), analog_aprs=False,
-                          tx_ranges_mhz=((136.0, 174.0),), board_names=("MD-380 VHF",)),
-        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", tx_ranges_mhz=_TX_VU, board_names=("MD-UV380", "MD-UV380 10W")),
+                          tx_ranges_mhz=((136.0, 174.0),), board_names=("MD-380 VHF",), default_keys=_KEYS_MD380),
+        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", tx_ranges_mhz=_TX_VU, board_names=("MD-UV380", "MD-UV380 10W"),
+                          default_keys=_KEYS_SK2_BELOW_PTT),
         RadioFoundryModel("MD-9600/RT90", tx_ranges_mhz=_TX_VU, board_names=("MD-9600",)),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
         # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
@@ -197,9 +216,10 @@ RADIOFOUNDRY_MODELS = {
                           satellite_capacity=0, tx_ranges_mhz=((902.0, 928.0),), board_names=("RT10",)),
         # GD88_TX=1 in boards/gd88/config.mk (a GD88_TX=0 build is receive only).
         RadioFoundryModel("GD-88/DR-880UV", supports_gps=True, status=STATUS_DEVELOPMENT, tx_ranges_mhz=_TX_VU,
-                          board_names=("GD-88",)),
+                          board_names=("GD-88",),
+                          default_keys=(*_KEYS_SK2_BELOW_PTT, ("SOS", *_KEY_MONITOR))),
         RadioFoundryModel("DM-36", status=STATUS_BRINGUP, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
-                          board_names=("Baofeng DM-36",)),
+                          board_names=("Baofeng DM-36",), default_keys=_KEYS_SK1_BELOW_PTT),
         RadioFoundryModel("AT-D878UV/878UV Plus/878UVII Plus", supports_gps=True, status=STATUS_IN_PROGRESS,
                           cps_offset=None, satellite_capacity=0),
         RadioFoundryModel("GD-77/MD-760/DM-1801/RD-5R", status=STATUS_IN_PROGRESS,
@@ -222,9 +242,11 @@ RADIOFOUNDRY_MODELS = {
 @dataclass
 class RadioFoundryConfig(opengd77.OpenGD77Config):
     """OpenGD77Config's fields ("radiofoundry:" block, "generic:" layered first) plus the
-    APRS send-via (APRS_VIAS), which only cpgen's transfer sets (TRANSFER_FILENAME)."""
+    APRS send-via (APRS_VIAS) and the standard key assignment (RadioFoundryModel.default_keys),
+    which only cpgen's transfer sets (TRANSFER_FILENAME)."""
 
     aprs_via: str = "rf"
+    default_keys: bool = True
 
     def resolved_model(self) -> RadioFoundryModel:
         model = RADIOFOUNDRY_MODELS.get(self.model)
@@ -265,8 +287,8 @@ def _notes(codeplug: Codeplug) -> str:
         "Included: FM/DMR channels, tones, RX-only flags, contacts, radio IDs, RX group lists, "
         "zones and the FM APRS configuration. Not included: scan lists - RadioFoundry scans a "
         "zone itself. Only cpgen's own transfer (Actions tab) writes, from "
-        f"`{TRANSFER_FILENAME}`: the roaming zones and the APRS send-via (the radio keeps both in "
-        "its settings). The C4FM, P25 and NXDN channels come with the editor's own block, so the "
+        f"`{TRANSFER_FILENAME}`: the standard key assignment, the roaming zones and the APRS send-via "
+        "(the radio keeps these two in its settings). The C4FM, P25 and NXDN channels come with the editor's own block, so the "
         "editor imports them with their mode. After an editor import, switch roaming on per zone "
         "on the radio (Tools > Roaming) and set APRS Send via there (Tools > APRS).\n"
     )
@@ -280,13 +302,15 @@ def ysf_callsign(callsign: str) -> str:
     return text[:YSF_CALLSIGN_LENGTH]
 
 
-def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str, aprs_via: str = "rf") -> dict:
+def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str, aprs_via: str = "rf",
+                  keys: tuple[tuple[str, str, str], ...] = ()) -> dict:
     """TRANSFER_FILENAME's content: every zone in image order (the flags follow the zone
     index) with its roaming flag; the channel names that get the Roaming flag (a zone is a
     roaming zone only with a roaming channel among the members the radio keeps); the
     channels of a kind (C4FM, P25, NXDN) with the kind and whether they may transmit; the YSF
     callsign; the APRS send-via with the
-    BrandMeister APRS talkgroup as DMR destination (None: the radio keeps its own)."""
+    BrandMeister APRS talkgroup as DMR destination (None: the radio keeps its own); the
+    standard keys' (press, long press), empty: the radio keeps its own."""
     zones, sites = [], []
     for zone in codeplug.zones:
         members = [channel for channel in zone.channels[:max_channels_per_zone] if is_roaming_channel(channel)]
@@ -298,7 +322,8 @@ def transfer_plan(codeplug: Codeplug, max_channels_per_zone: int, callsign: str,
              for channel in codeplug.channels if channel.mode in KIND_NAMES]
     aprs = {"via": aprs_via, "dmr_destination": codeplug.aprs_network_talkgroups.get(APRS_DMR_NETWORK)}
     return {"zones": zones, "sites": sites, "kinds": kinds, "ysf_callsign": ysf_callsign(callsign),
-            "nxdn_unit_id": nxdn_unit_id(codeplug, kinds, callsign), "aprs": aprs}
+            "nxdn_unit_id": nxdn_unit_id(codeplug, kinds, callsign), "aprs": aprs,
+            "keys": [[press, hold] for _name, press, hold in keys]}
 
 
 def nxdn_unit_id(codeplug: Codeplug, kinds: list[dict], callsign: str) -> int | None:
@@ -377,7 +402,7 @@ class RadioFoundry:
             _drop_aprs_configuration(document)
         _cut_aprs_texts(document)
         plan = transfer_plan(codeplug, model.max_channels_per_zone, self.config.resolved_callsign(),
-                             self.config.resolved_aprs_via())
+                             self.config.resolved_aprs_via(), model.default_keys if self.config.default_keys else ())
         _add_mode_blocks(document, plan)
         codeplug.files = {
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),

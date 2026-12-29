@@ -295,6 +295,8 @@ class CpsLink:
         self.offset = offset
         self.mk22 = mk22
         self._write_command = 0x57 if mk22 else 0x58
+        # RadioFoundry with a key assignment from cpgen: the read-back checks the key slots too.
+        self.compare_quick_keys = False
         try:
             self._port = serial.Serial(device, BAUD, timeout=0.05)
         except serial.SerialException as exc:
@@ -433,10 +435,11 @@ class CpsLink:
             try:
                 self._write_sector_once(image, sector, start, end)
                 got = self.read_range(start, end)
-                if rfimage.same_but_vfo(got, image[start:end], start):
+                if rfimage.same_but_vfo(got, image[start:end], start, self.compare_quick_keys):
                     return
                 where = ", ".join(f"{low:#x}-{high - 1:#x}"
-                                  for low, high in rfimage.differing_ranges(got, image[start:end], start))
+                                  for low, high in rfimage.differing_ranges(
+                                      got, image[start:end], start, quick_keys=self.compare_quick_keys))
                 error = RadioFoundryCpsError(f"sector {sector:#x}: read back differs at {where}")
             except RadioFoundryCpsError as exc:
                 error = exc
@@ -1183,6 +1186,8 @@ class TransferResult:
     # again after it; None when it couldn't be read. position_error: why it wasn't set again.
     position: dict | None = None
     position_error: str | None = None
+    # Whether the standard key assignment (plan "keys") changed the radio's own.
+    keys_changed: bool = False
     # OpenGD77: each zone's and All Channels' channel before the transfer (rfimage.last_used()),
     # carried into the new codeplug by name; all_channels: the channel list was rewritten, so
     # the firmware switched the radio to All Channels (usb_com.c C 6 0, channelsRewritten).
@@ -1224,16 +1229,20 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
             raw_position = None
     settings_error = _save_radio_settings(device, backup, progress) if radiofoundry else None
     kinds = plan_kinds(plan)
+    keys = (plan or {}).get("keys") or [] if radiofoundry else []
 
     def encode(base: bytearray) -> bytearray:
         image = rfimage.encode(document, base, aprs_frequency_hz, (plan or {}).get("sites") or (), kinds,
                                str((plan or {}).get("ysf_callsign") or ""), (plan or {}).get("nxdn_unit_id"))
+        if keys:
+            rfimage.put_keys(image, keys)
         if boot_melody:
             start, end = OPENGD77_CUSTOM_DATA
             image[start:end] = opengd77_set_custom_block(base[start:end], OPENGD77_MELODY_BLOCK, boot_melody)
         return image
 
     link = CpsLink(device, offset, mk22)
+    link.compare_quick_keys = bool(keys)
     try:
         link.check_family()
         base = _read_regions(link, progress, cancelled, areas)
@@ -1252,14 +1261,16 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         return TransferResult(backup, sectors, last_used=rfimage.last_used(base) if mk22 else None,
                               all_channels=any(start < bank[1] and bank[0] < end for _, start, end in jobs))
     position = named_position(raw_position, base) if raw_position is not None else None
+    low, high = rfimage.QUICK_KEYS
+    keys_changed = bytes(image[low:high]) != bytes(base[low:high])
     try:
         switched, radio_aprs_hz, via_changed = _after_write(device, len(document.get("zones") or []), plan,
                                                             progress)
     except (RadioFoundryCpsError, OSError) as exc:
         return TransferResult(backup, sectors, link_error=str(exc), settings_error=settings_error,
-                              position=position, position_error=_set_position(device, position, image, progress))
+                              keys_changed=keys_changed, position=position, position_error=_set_position(device, position, image, progress))
     return TransferResult(backup, sectors, switched, radio_aprs_hz, settings_error=settings_error,
-                          aprs_via_changed=via_changed, position=position,
+                          aprs_via_changed=via_changed, keys_changed=keys_changed, position=position,
                           position_error=_set_position(device, position, image, progress))
 
 

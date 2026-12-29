@@ -645,7 +645,9 @@ manual_channels:
 #   open RadioFoundry firmware, https://radiofoundry.org - e.g. "DM-32UV",
 #   "MD-UV380/MD-UV390/RT3S", "RT10"). Same fields as OpenGD77 ("radiofoundry:" block),
 #   plus "aprs_via: rf | dmr | both" (how the radio sends APRS, default rf = analog FM; DMR
-#   goes to BrandMeister's APRS talkgroup), a radio setting cpgen's cable transfer sets.
+#   goes to BrandMeister's APRS talkgroup), a radio setting cpgen's cable transfer sets,
+#   and "default_keys: false" to keep the radio's own key assignment (default true: the
+#   transfer sets the standard keys, see README).
 #   Output: radiofoundry-codeplug.yaml (qdmr YAML), opened with "Open File" in the
 #   RadioFoundry Codeplug Editor, and radiofoundry-transfer.json for cpgen's transfer
 #   (roaming zones, C4FM, APRS send-via). No scan lists.

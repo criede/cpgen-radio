@@ -11127,3 +11127,17 @@ entry that says so instead (see #11).
      so they stay and are reported as before. The merge tolerance was not widened instead: that would let
      an invalid 118.0 win and be written into a channel. The source gets no correction report,
      since it means the same tone. Hand-entered channels are not touched.
+
+706. **The transfer sets a standard key assignment, on RadioFoundry only.** Owner: key below PTT
+     A/B, long dual watch; PTT plus that key the 1750 Hz burst, or else the other side key while
+     held; top key DMR monitor, long scan; "wenn möglich auf dem Gerät beim installieren".
+     RadioFoundry keeps the assignment in the codeplug's quick-key slots (`keyassign.h` layout 2),
+     so it goes in with the same write (`radiofoundry_image.put_keys()`). It has no function for
+     PTT plus a key, so the burst is on the other side key; its monitor has two states, not
+     three. Which key lies below PTT differs per radio (`RadioFoundryModel.default_keys`, from the
+     firmware's docs); for the DM-1801 Pro they only say upper and lower. The assignment
+     overwrites the radio's own, because the owner wants it there after an install; the backup
+     holds the old one and `default_keys: false` turns it off. Emergency on SOS or SK3 goes with
+     it. OpenGD77's keys are fixed in its source (PTT plus SK2 already sends 1750 Hz) and it
+     refuses writes to these slots; AnyTone's `OptionalSetting.CSV` has no key fields (#250).
+     The read-back compares the slots only when cpgen wrote them, since OpenGD77 changes them.

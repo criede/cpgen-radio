@@ -14265,6 +14265,10 @@ class CodeplugWidget(QScrollArea):
         self._aprs_via_label = identity_form.labelForField(self.aprs_via_combo)
         # A value loaded for a model this GUI does not know (kept, never dropped).
         self._loaded_aprs_via: str | None = None
+        # Only for a model whose keys cpgen's transfer can set (RadioFoundryModel.default_keys).
+        self.default_keys_check = QCheckBox(tr("Standard-Tastenbelegung beim Übertragen setzen"))
+        self.default_keys_check.setChecked(True)
+        identity_form.addRow(self.default_keys_check)
         # Owner: SAT for RadioFoundry/OpenGD77, selectable within the radio's capacity
         # (satellites.py). Owner: its own tab, shown for an installable model only
         # (_refresh_model_capabilities()).
@@ -14687,6 +14691,9 @@ class CodeplugWidget(QScrollArea):
         if self._aprs_via_label is not None:
             self._aprs_via_label.setVisible(send_via)
         self.aprs_via_combo.setVisible(send_via)
+        keys = getattr(device_model, "default_keys", ())
+        self.default_keys_check.setVisible(bool(keys))
+        self.default_keys_check.setToolTip(_wrapped_tooltip(_default_keys_text(keys)) if keys else "")
         nxdn = "NXDN" in getattr(device_model, "modes", ())
         if self._nxdn_id_label is not None:
             self._nxdn_id_label.setVisible(nxdn)
@@ -14825,6 +14832,10 @@ class CodeplugWidget(QScrollArea):
             self._loaded_aprs_via if device_model is None else None)
         if via and via != "rf":
             result["aprs_via"] = via
+        # Written only when off (the default is on), for a model with the setting or an unknown one.
+        if not self.default_keys_check.isChecked() and (
+                device_model is None or getattr(device_model, "default_keys", ())):
+            result["default_keys"] = False
         satellite_ids = self.satellite_editor.values()
         if satellite_ids:
             result["satellites"] = satellite_ids
@@ -14961,6 +14972,7 @@ class CodeplugWidget(QScrollArea):
         self._loaded_aprs_via = str(entry["aprs_via"]) if entry.get("aprs_via") else None
         via_index = self.aprs_via_combo.findData(self._loaded_aprs_via or "rf")
         self.aprs_via_combo.setCurrentIndex(max(via_index, 0))
+        self.default_keys_check.setChecked(bool(entry.get("default_keys", True)))
         import satellites
 
         self.satellite_editor.set_values(satellites.configured_ids(entry))
@@ -22251,6 +22263,8 @@ class OpenFirmwareCableWidget(QWidget):
         boot_melody = None if self._firmware == "RadioFoundry" else radiofoundry_cps.opengd77_boot_melody(document)
         if boot_melody is not None:
             question += "\n\n" + tr("Startmelodie: das Rufzeichen in Morse.")
+        if (plan or {}).get("keys"):
+            question += "\n\n" + _default_keys_text(getattr(self._model, "default_keys", ()))
         if selection is not None:
             question += "\n\n" + tr(
                 "Danach werden die {count} gewählten Satelliten mit frischen Bahndaten (AMSAT) installiert."
@@ -22286,6 +22300,8 @@ class OpenFirmwareCableWidget(QWidget):
                 tr("Sicherung des vorherigen Stands: {path}").format(path=result.backup)]
             if result.aprs_via_changed:
                 lines.append(tr("APRS senden über: im Funkgerät gesetzt."))
+            if result.keys_changed:
+                lines.append(tr("Tasten: Standard-Tastenbelegung gesetzt."))
             if result.link_error:
                 lines.append(tr("Roaming-Zonen und APRS-Frequenz nicht geprüft: {message} - Roaming im Funkgerät "
                                 "je Zone einschalten (Tools > Roaming) und die APRS-Frequenz prüfen "
@@ -23139,6 +23155,25 @@ def _last_used_line(all_channels: bool) -> str:
     CPS command, and after a channel rewrite the firmware is on All Channels."""
     line = tr("Jede Zone steht wieder auf ihrem Kanal von vorher.")
     return line + " " + tr("Die Kanalliste ist neu: das Funkgerät zeigt jetzt „Alle Kanäle“ (so macht es die Firmware) - die Zone von vorher am Funkgerät wählen, ihr Kanal ist schon eingestellt.") if all_channels else line
+
+
+# radiofoundry_image.KEY_FUNCTIONS in the user's words.
+_KEY_FUNCTION_TEXTS = {
+    "ab": "A/B umschalten", "dual_watch": "Dual Watch an/aus",
+    "tone_burst": "Tonruf 1750 Hz, solange gedrückt (sendet, nur FM)",
+    "monitor_toggle": "Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze)", "scan": "Scan starten/stoppen",
+}
+
+
+def _default_keys_text(keys) -> str:
+    """The standard key assignment of a model (RadioFoundryModel.default_keys), a line per key."""
+    lines = [tr("Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):")]
+    for name, press, hold in keys:
+        text = f"{name}: {tr(_KEY_FUNCTION_TEXTS[press])}"
+        if hold in _KEY_FUNCTION_TEXTS:
+            text += "; " + tr("lang: {function}").format(function=tr(_KEY_FUNCTION_TEXTS[hold]))
+        lines.append(text)
+    return "\n".join(lines)
 
 
 def _radio_position_line(position: dict | None, error: str | None) -> str:

@@ -4,8 +4,8 @@ open-firmware codeplug image (RadioFoundry docs/spec/open-firmware-cps.md, secti
 The radio's CPS shim (core/cps/cps_openfw.c) speaks the open-firmware CPS protocol and keeps
 its codeplug in that image, so a transfer is: read the radio's image, write cpgen's records
 into it here, write the changed sectors back (radiofoundry_cps.py). Everything cpgen does not
-own - calibration, the radio's own settings block, VFOs, boot melody, key assignment - stays
-exactly as read. The codeplug settings area at 0xE000 (RadioFoundry codeplug-settings.md, a
+own - calibration, the radio's own settings block, VFOs, boot melody - stays
+exactly as read; the key assignment too, unless the plan carries the standard one (put_keys()). The codeplug settings area at 0xE000 (RadioFoundry codeplug-settings.md, a
 key-value sector) is read and written only for RadioFoundry (SETTINGS_AREA): there cpgen
 replaces the channel tags (they belong to the channels, which cpgen replaces) and kind 103's
 YSF callsign record, and keeps every other key byte for byte.
@@ -96,6 +96,14 @@ VFO_A = (0x7590, 0x7590 + CHANNEL_SIZE)
 # the bytes it had read ("sector 0x7: read back differs at 0x7524-0x7537"), the radio
 # showing "Settings update". Written as read, never compared.
 QUICK_KEYS = (0x7524, 0x7538)
+# RadioFoundry's use of the slots (core/input/keyassign.h, layout 2): slot 0 the marker, slot
+# 1 + k the board's side_keys[k], press in the low byte, long press in the high byte. The
+# keyfn_t numbers are stored values, "append only, never renumbered" there. A function a
+# firmware build lacks reads as Default.
+KEY_MARKER = 0x4B02
+KEY_ROLES = 9
+KEY_FUNCTIONS = {"default": 0, "none": 1, "scan": 7, "dual_watch": 15, "ab": 16, "tone_burst": 18,
+                 "monitor_toggle": 21}
 # Bytes the radio itself may change between the write and the read-back.
 _RADIO_OWNED = (VFO_A, QUICK_KEYS)
 ZONE_BITMAP = 0x8010
@@ -294,6 +302,19 @@ def _aprs_symbol(icon: str) -> tuple[int, int] | None:
     if icon == "None" or icon not in qdmr.APRS_ICONS:
         return None
     return ord("/"), ord("!") + qdmr.APRS_ICONS.index(icon)
+
+
+def put_keys(image: bytearray, keys: Collection[Collection[str]]) -> None:
+    """The first keys' (press, long press) functions, KEY_FUNCTIONS names in the board's
+    side_keys order. Keys after them keep the radio's own assignment; slots without
+    RadioFoundry's marker are another firmware's and start empty, as keyassign_set() does."""
+    start, end = QUICK_KEYS
+    slots = [int.from_bytes(image[at:at + 2], "little") for at in range(start, end, 2)]
+    if slots[0] != KEY_MARKER:
+        slots = [KEY_MARKER] + [0] * KEY_ROLES
+    for role, (press, hold) in enumerate(keys):
+        slots[1 + role] = KEY_FUNCTIONS[press] | KEY_FUNCTIONS[hold] << 8
+    image[start:end] = b"".join(slot.to_bytes(2, "little") for slot in slots)
 
 
 def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz: int = 0,
@@ -577,14 +598,14 @@ def changed_sectors(image: bytes | bytearray, base: bytes | bytearray,
 
 
 def differing_ranges(got: bytes | bytearray, want: bytes | bytearray, at: int,
-                     limit: int = 4) -> list[tuple[int, int]]:
+                     limit: int = 4, quick_keys: bool = False) -> list[tuple[int, int]]:
     """[start, end) image address ranges where `got` differs from `want` (_RADIO_OWNED left
     out, as in same_but_vfo()), at most `limit`: a read-back error names them (owner's GD-77:
     "sector 0x7: read back differs" said nothing about where)."""
     ranges: list[tuple[int, int]] = []
     start = None
     for i in range(len(want) + 1):
-        differs = i < len(want) and got[i:i + 1] != want[i:i + 1] and not _radio_owned(at + i)
+        differs = i < len(want) and got[i:i + 1] != want[i:i + 1] and not _radio_owned(at + i, quick_keys)
         if differs and start is None:
             start = i
         elif not differs and start is not None:
@@ -595,11 +616,13 @@ def differing_ranges(got: bytes | bytearray, want: bytes | bytearray, at: int,
     return ranges
 
 
-def _radio_owned(address: int) -> bool:
-    return any(low <= address < high for low, high in _RADIO_OWNED)
+def _radio_owned(address: int, quick_keys: bool = False) -> bool:
+    """`quick_keys`: cpgen wrote the key slots (put_keys()), so they count as written."""
+    return any(low <= address < high for low, high in _RADIO_OWNED
+               if not (quick_keys and (low, high) == QUICK_KEYS))
 
 
-def same_but_vfo(got: bytes | bytearray, want: bytes | bytearray, at: int) -> bool:
+def same_but_vfo(got: bytes | bytearray, want: bytes | bytearray, at: int, quick_keys: bool = False) -> bool:
     """got == want at image address `at`, except what the radio owns: the VFO A record (a
     read there can show the live VFO, open-firmware-cps.md 2.2) and the quick-key slots."""
-    return all(got[i] == want[i] for i in range(len(want)) if not _radio_owned(at + i))
+    return all(got[i] == want[i] for i in range(len(want)) if not _radio_owned(at + i, quick_keys))

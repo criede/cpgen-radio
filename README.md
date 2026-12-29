@@ -318,6 +318,38 @@ with fresh orbit data.
 - **[RadioFoundry](https://radiofoundry.org) and the time.** [RadioFoundry](https://radiofoundry.org) has no clock command and the GD-88 no clock
   of its own: it takes UTC from its GPS only, so its passes need a GPS fix now and then.
 
+### Standard key assignment
+
+When cpgen transfers a codeplug by cable, it also sets these keys, where the radio allows it:
+
+| Key | Short press | Long press |
+| --- | --- | --- |
+| Key below PTT | Switch A/B | Dual watch on/off |
+| Other side key | 1750 Hz tone burst while held, FM only | – |
+| Top key | Monitor on/off (DMR: all talkgroups, both timeslots) | Start/stop scan |
+
+The tone burst key transmits by itself, without PTT; a tap sends for one second. [RadioFoundry](https://radiofoundry.org)
+has no "PTT plus key" function, so the burst sits on the other side key, and its DMR monitor
+has two states only (off, or both timeslots).
+
+| Radio | Implemented |
+| --- | --- |
+| [RadioFoundry](https://radiofoundry.org): GD-88 | yes: SK2 below PTT, SK1 above it, SOS on top |
+| [RadioFoundry](https://radiofoundry.org): DM-1801 Pro | yes: SK2 (lower side key) as the key below PTT, SK1 (upper) burst, SOS on top |
+| [RadioFoundry](https://radiofoundry.org): DM-1701/RT84 | yes: SK2 below PTT, SK1 above it; no top key, so SK3 (lowest) takes its functions |
+| [RadioFoundry](https://radiofoundry.org): MD-UV380/MD-UV390/RT3S | yes, without a top key: SK2 below PTT, SK1 above it. Monitor: `*`, `5`; scan from the menu |
+| [RadioFoundry](https://radiofoundry.org): DM-32UV, DM-36 | yes, without a top key: SK1 below PTT, SK2 below that. Monitor: `*`, `5`; scan from the menu |
+| [RadioFoundry](https://radiofoundry.org): MD-380/MD-390/RT3 | in part: SK2 A/B and dual watch, SK1 monitor and scan. The firmware can't send a tone burst on this radio |
+| [RadioFoundry](https://radiofoundry.org): mobiles, RT10 | no: PTT is on the microphone; the RT10 has no dual watch |
+| [OpenGD77](https://www.opengd77.com) | no: the firmware's keys are fixed. PTT together with SK2 sends 1750 Hz on FM anyway (MD-9600: PTT with the A/B key) |
+| AnyTone | no: the CPS's CSV files don't contain the keys. Set them in the CPS |
+| Hytera, VGC | no: cpgen has no way to set the keys yet |
+
+The transfer replaces what was set for these keys on the radio; the backup made before holds
+the old assignment. To keep your own keys, clear "Set the standard key assignment on
+transfer" in the codeplug's settings (`default_keys: false`). Setting the keys has not been
+tried on a real radio yet.
+
 ### How zones are built from the data
 
 cpgen builds several independent kinds of zone from the same channel pool. A marker in

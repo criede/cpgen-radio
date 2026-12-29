@@ -499,6 +499,9 @@ numbers are in DECISIONS #691.
   - Tables of all zones, geo-zones, scan lists and and roaming zones/lists  with containing channels, frequencies, color codes/CTCSS, mode, network
   - A table of channels not shown on any map.
 - [ ] Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
+  Done: standard keys on [RadioFoundry](https://radiofoundry.org) (DECISIONS #706), not tried on a radio yet. Open: AnyTone
+  (keys are not in the CPS's CSV files; belongs to the CPS automation plan), Hytera (CPS
+  automation), VGC (needs the Bluetooth command from a source), auto-offset.
 
 ## Additional repeater data sources
 

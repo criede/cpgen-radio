@@ -333,6 +333,38 @@ Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
   das GD-88 keine eigene Uhr: Es nimmt UTC nur vom GPS, seine Überflüge brauchen also ab und
   zu einen GPS-Empfang.
 
+### Standard-Tastenbelegung
+
+Beim Übertragen des Codeplugs per Kabel belegt cpgen auch diese Tasten, wo das Gerät es zulässt:
+
+| Taste | Kurz | Lang |
+| --- | --- | --- |
+| Taste unter der PTT | A/B umschalten | Dual Watch an/aus |
+| Andere Seitentaste | Tonruf 1750 Hz, solange gedrückt, nur FM | – |
+| Taste oben | Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze) | Scan starten/stoppen |
+
+Die Tonruftaste sendet von selbst, ohne PTT; kurz angetippt eine Sekunde lang. [RadioFoundry](https://radiofoundry.org)
+kennt keine Funktion „PTT plus Taste“, darum liegt der Tonruf auf der anderen Seitentaste.
+Der DMR-Monitor hat dort nur zwei Stufen: aus oder beide Zeitschlitze.
+
+| Gerät | Umgesetzt |
+| --- | --- |
+| [RadioFoundry](https://radiofoundry.org): GD-88 | ja: SK2 unter der PTT, SK1 darüber, SOS oben |
+| [RadioFoundry](https://radiofoundry.org): DM-1801 Pro | ja: SK2 (untere Seitentaste) als Taste unter der PTT, SK1 (obere) Tonruf, SOS oben |
+| [RadioFoundry](https://radiofoundry.org): DM-1701/RT84 | ja: SK2 unter der PTT, SK1 darüber; keine Taste oben, deren Funktionen liegen auf SK3 (ganz unten) |
+| [RadioFoundry](https://radiofoundry.org): MD-UV380/MD-UV390/RT3S | ja, ohne Taste oben: SK2 unter der PTT, SK1 darüber. Monitor: `*`, `5`; Scan im Menü |
+| [RadioFoundry](https://radiofoundry.org): DM-32UV, DM-36 | ja, ohne Taste oben: SK1 unter der PTT, SK2 darunter. Monitor: `*`, `5`; Scan im Menü |
+| [RadioFoundry](https://radiofoundry.org): MD-380/MD-390/RT3 | teilweise: SK2 A/B und Dual Watch, SK1 Monitor und Scan. Einen Tonruf kann die Firmware auf diesem Gerät nicht senden |
+| [RadioFoundry](https://radiofoundry.org): Mobilgeräte, RT10 | nein: Die PTT sitzt am Mikrofon; das RT10 hat kein Dual Watch |
+| [OpenGD77](https://www.opengd77.com) | nein: Die Tasten der Firmware sind fest. PTT zusammen mit SK2 sendet bei FM ohnehin 1750 Hz (MD-9600: PTT mit der A/B-Taste) |
+| AnyTone | nein: Die CSV-Dateien der CPS enthalten die Tasten nicht. In der CPS einstellen |
+| Hytera, VGC | nein: cpgen kann die Tasten dort noch nicht setzen |
+
+Die Übertragung ersetzt, was für diese Tasten im Gerät eingestellt war; die Sicherung davor
+enthält die alte Belegung. Wer eigene Tasten behalten will, schaltet in den
+Codeplug-Einstellungen „Standard-Tastenbelegung beim Übertragen setzen“ aus
+(`default_keys: false`). Das Setzen der Tasten ist noch an keinem echten Gerät erprobt.
+
 ### Wie aus den Daten Zonen werden
 
 cpgen bildet aus demselben Kanalbestand mehrere unabhängige Zonenarten. Ein Zeichen vor dem

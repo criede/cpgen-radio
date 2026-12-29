@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Standard key assignment on RadioFoundry radios**, set with every codeplug transfer: the key
+  below PTT switches A/B (long: dual watch), the other side key sends the 1750 Hz tone burst
+  while held, the top key switches the monitor (long: scan). It replaces the assignment on the
+  radio; a checkbox in the codeplug's settings keeps your own. The README lists which radios
+  have it. Not yet tried on a real radio.
 - **CTCSS tones without their decimal are completed.** Some sources write 118 for 118.8 Hz
   (DF6AX: a third of its tones). cpgen now reads such a whole number as the standard tone it
   stands for, so it no longer counts as a contradiction and never reaches a channel as an

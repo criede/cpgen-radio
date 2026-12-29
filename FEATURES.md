@@ -101,10 +101,10 @@ away and came back.
 - cpgen replaces channels, zones, contacts, RX group lists, APRS configurations, the radio
   name (callsign) and the DMR ID; on [RadioFoundry](https://radiofoundry.org) also the channel tags and the YSF callsign
   in the codeplug settings area (other keys there stay; the area is in the backup too, and a
-  backup restores it only if it holds one). Calibration, the radio's settings, VFOs, key assignment and
+  backup restores it only if it holds one). Calibration, the radio's settings, VFOs and
   [RadioFoundry](https://radiofoundry.org)'s own settings area stay as read. The radio's settings block (EEPROM 0x604B
   on) is never written, as in the official CPS and the [RadioFoundry](https://radiofoundry.org) editor; the firmware
-  never writes the quick keys (0x7524-0x7537), so the read-back leaves them out.
+  of [OpenGD77](https://www.opengd77.com) never writes the quick keys (0x7524-0x7537), so its read-back leaves them out.
 - On [OpenGD77](https://www.opengd77.com) the transfer also sets the boot melody to the codeplug's callsign in Morse
   (784 Hz), in the same write. The radio plays a melody on a 27 ms grid, so the asked
   25 WPM (48 ms dot) becomes a 54 ms dot, about 22 WPM. The boot image, satellites and
@@ -140,6 +140,10 @@ away and came back.
   channel you are on). `radiofoundry-transfer.json` next to the YAML holds the plan. After an
   editor import, switch roaming on per zone on the radio (Tools > Roaming). The same step
   sets "Send APRS via" (and its DMR destination) where the radio differs.
+- Keys ([RadioFoundry](https://radiofoundry.org)): the transfer sets the standard key assignment (README, "Standard key
+  assignment") in the codeplug's key slots (0x7524-0x7537) and reads it back. Keys cpgen has
+  no function for keep the radio's own; `default_keys: false` leaves all of them alone. After
+  an editor import, set the keys on the radio (Settings > Keys).
 - Channel and dual watch ([RadioFoundry](https://radiofoundry.org)): before the transfer cpgen notes the zone and channel
   or VFO the radio is on and the dual watch pair, by name. After the transfer it finds them
   in the new codeplug and sets them again: a pair of two channels in one zone, or VFO A and

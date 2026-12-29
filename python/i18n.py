@@ -3399,6 +3399,17 @@ _CATALOG_EN: dict[str, str] = {
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
         "Radio settings (roaming per zone, APRS): {path}",
     "APRS senden über: im Funkgerät gesetzt.": "Send APRS via: set on the radio.",
+    "Standard-Tastenbelegung beim Übertragen setzen": "Set the standard key assignment on transfer",
+    "Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):":
+        "Standard key assignment (replaces the one set on the radio):",
+    "Tasten: Standard-Tastenbelegung gesetzt.": "Keys: standard key assignment set.",
+    "A/B umschalten": "switch A/B",
+    "Dual Watch an/aus": "dual watch on/off",
+    "Tonruf 1750 Hz, solange gedrückt (sendet, nur FM)": "1750 Hz tone burst while held (transmits, FM only)",
+    "Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze)":
+        "monitor on/off (DMR: all talkgroups, both timeslots)",
+    "Scan starten/stoppen": "start/stop scan",
+    "lang: {function}": "long: {function}",
     "Zone '{name}' hatte {total} Kanäle (Limit {limit} pro Zone) - {count} Relais mit dem "
     "geringsten Flächenanteil gestrichen (jetzt {now} Kanäle).":
         "Zone '{name}' had {total} channels (limit {limit} per zone) - dropped {count} repeaters "
