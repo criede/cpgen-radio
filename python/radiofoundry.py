@@ -191,21 +191,21 @@ _KEYS_SK1_BELOW_PTT = (("SK1", *_KEY_AB), ("SK2", *_KEY_BURST))  # DM-32UV, DM-3
 _KEYS_SK2_BELOW_PTT = (("SK1", *_KEY_BURST), ("SK2", *_KEY_AB))
 # The MD-380's transmit tone path isn't written (boards/md380/config.mk): no burst there.
 _KEYS_MD380 = (("SK1", *_KEY_MONITOR), ("SK2", *_KEY_AB))
-_POWER_250_500 = (("P1", 0.25), ("P3", 0.5))
-_POWER_100_500 = (("P1", 0.1), ("P3", 0.5))
+_POWER_250_500 = (("P1", 0.25), ("P3", 0.5), ("P6", 1.0))
+_POWER_100_500 = (("P1", 0.1), ("P3", 0.5), ("P6", 1.0))
 _TX_VU = ((136.0, 174.0), (400.0, 480.0))
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
         # Its "500mW" level reads 0.6-0.75 W (docs/user/23-radios.md).
-        RadioFoundryModel("DM-32UV", low_power_steps=(("P1", 0.75), ("P3", 1.0)),
+        RadioFoundryModel("DM-32UV", low_power_steps=(("P1", 0.75), ("P3", 1.0), ("P6", 2.5)),
                           supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
                           board_names=("DM-32UV",), default_keys=_KEYS_SK1_BELOW_PTT),
         # No top key: the lowest side key takes its functions.
         RadioFoundryModel("DM-1701/RT84", low_power_steps=_POWER_250_500,
                           tx_ranges_mhz=_TX_VU, board_names=("DM-1701",),
                           default_keys=(*_KEYS_SK2_BELOW_PTT, ("SK3", *_KEY_MONITOR))),
-        RadioFoundryModel("DM-1801 Pro", low_power_steps=(("P1", 0.25), ("P3", 1.0)),
+        RadioFoundryModel("DM-1801 Pro", low_power_steps=(("P1", 0.25), ("P3", 1.0), ("P6", 2.5)),
                           cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0)),
                           board_names=("DM-1801 Pro",),
                           default_keys=(*_KEYS_SK2_BELOW_PTT, ("SOS", *_KEY_MONITOR))),
@@ -217,14 +217,14 @@ RADIOFOUNDRY_MODELS = {
         RadioFoundryModel("MD-380 VHF/MD-390/RT3", low_power_steps=_POWER_100_500,
                           bands=("2m",), analog_aprs=False,
                           tx_ranges_mhz=((136.0, 174.0),), board_names=("MD-380 VHF",), default_keys=_KEYS_MD380),
-        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", low_power_steps=_POWER_250_500,
+        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", low_power_steps=(("P1", 0.25), ("P3", 0.5), ("P6", 2.0)),
                           tx_ranges_mhz=_TX_VU, board_names=("MD-UV380", "MD-UV380 10W"),
                           default_keys=_KEYS_SK2_BELOW_PTT),
-        RadioFoundryModel("MD-9600/RT90", low_power_steps=(("P1", 1.0),),
+        RadioFoundryModel("MD-9600/RT90", low_power_steps=(("P1", 1.0), ("P6", 10.0)),
                           tx_ranges_mhz=_TX_VU, board_names=("MD-9600",)),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
         # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
-        RadioFoundryModel("AT-D578UV", low_power_steps=(("P1", 1.0),),
+        RadioFoundryModel("AT-D578UV", low_power_steps=(("P1", 1.0), ("P3", 10.0)),
                           supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0,
                           tx_ranges_mhz=_TX_VU, board_names=("AT-D578UV", "AT-D578UV-AT32")),
         RadioFoundryModel("RT10", bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,

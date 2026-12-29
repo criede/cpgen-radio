@@ -737,8 +737,8 @@ def generate_codeplug_pdf(
                "oder einen unbestimmten Personenkreis bestimmt sind. Den Inhalt anderer Nachrichten und die "
                "Tatsache ihres Empfangs nie weitergeben."),
             tr("Diese Kanäle sind in keiner Scanliste. „nur Empfang“: das Gerät sendet auf dem Kanal nicht. "
-               "„erlaubt“: Senden ist eingestellt - mit der kleinsten Leistung des Geräts; die zulässige "
-               "Strahlungsleistung (ERP) der Zuteilung prüfen."),
+               "„erlaubt“: Senden ist eingestellt - mit der Leistungsstufe, die zur zulässigen Strahlungsleistung "
+               "(ERP) passt, sonst mit der kleinsten; die ERP der Zuteilung prüfen."),
             tr("Keine Rechtsberatung; es gelten die aktuellen Texte der Bundesnetzagentur."),
         ]
         canvas.setFillColor(colors.HexColor("#fff4e5"))

@@ -155,9 +155,9 @@ class OpenGD77Model:
     # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
     satellite_capacity: int = 25
     # The channel power levels cpgen uses for non-amateur channels (codeplug.low_power_step()),
-    # lowest first: (Channels.csv "Power", watts). Only P1 and P3, which the YAML can name
-    # too (qdmr.POWER_NAMES). Watts: POWER_LEVELS in OpenGD77's uiGlobals.c (20260131).
-    low_power_steps: tuple[tuple[str, float | None], ...] = (("P1", 0.05), ("P3", 0.5))
+    # lowest first: (Channels.csv "Power", watts). Only P1, P3 and P6, which the YAML can
+    # name too; not P9, 5 or 10 W by the radio's variant (qdmr.POWER_NAMES). Watts: POWER_LEVELS in OpenGD77's uiGlobals.c (20260131).
+    low_power_steps: tuple[tuple[str, float | None], ...] = (("P1", 0.05), ("P3", 0.5), ("P6", 2.0))
     # codeplug.business_radio_conformity(): open firmware - the manufacturer's DoC covers the
     # radio only with its own firmware (RadioFoundryModel inherits this).
     business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
@@ -193,7 +193,8 @@ OPENGD77_MODELS = {
                       firmware_files=("OpenDM1801", "OpenDM1801A")),
         OpenGD77Model("RD5R", cps_offset=0, cps_mk22=True, cps_radio_types=(3,), firmware_family="MK22",
                       firmware_files=("OpenRD5R",)),
-        OpenGD77Model("MD9600/RT90", low_power_steps=(("P1", 0.1), ("P3", 0.5)), cps_offset=0, cps_radio_types=(5,), firmware_family="MD9600",
+        OpenGD77Model("MD9600/RT90", low_power_steps=(("P1", 0.1), ("P3", 0.5), ("P6", 5.0)), cps_offset=0,
+                      cps_radio_types=(5,), firmware_family="MD9600",
                       firmware_files=("MD9600_firmware",)),
         OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0, cps_radio_types=(6,), firmware_family="MDUV380_DM1701",
                       firmware_files=("OpenMDUV380",)),
@@ -550,7 +551,7 @@ def _mode_stand_in(generated: GeneratedChannel, model: OpenGD77Model) -> dict[st
 def _common_fields(generated: GeneratedChannel, model: OpenGD77Model) -> dict[str, str]:
     return {
         # P1 is the lowest step of every open-firmware radio, also where its watts are unknown.
-        "Power": (low_power_step(model, generated.max_erp_w)[0] or "P1") if generated.non_amateur else "Master",
+        "Power": (low_power_step(model, generated.max_power_w)[0] or "P1") if generated.non_amateur else "Master",
         "Rx Only": "Yes" if generated.listen_only else "No",
         # The radio scans a zone: a business radio channel is skipped (DECISIONS #617).
         "Zone Skip": "Yes" if generated.business_radio else "No",

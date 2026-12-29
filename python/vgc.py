@@ -100,9 +100,9 @@ class VgcModel:
     # vgc_bluetooth.py) - gates the GUI's transfer block in the codeplug view.
     bluetooth_programming: bool = True
 
-    # The standard key assignment (RadioFoundryModel.default_keys, DECISIONS #710): (name, short
+    # The standard key assignment (RadioFoundryModel.default_keys, DECISIONS #712): (name, short
     # press, long press) per button in the radio's own order, benshi_protocol.KEY_EFFECTS.
-    default_keys: tuple[tuple[str, str, str], ...] = (("1", "ab", "dual_watch"), ("2", "monitor_fm", "t_call"))
+    default_keys: tuple[tuple[str, str, str], ...] = (("P1", "ab", "dual_watch"), ("P2", "vfo", "t_call"))
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

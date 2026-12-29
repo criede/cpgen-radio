@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Business radio: power by the allowed limit.** A transmitting channel gets the highest level that
+  keeps the frequency's allowed radiated power with your station's antenna, instead of always the
+  lowest; the log names both. Radios whose levels are not known in watts (AnyTone, Hytera,
+  VR-N76) keep the lowest. APRS is off on business radio, PMR446, Freenet and LPD433 channels.
 - **PMR446 and LPD433 power set by the allowed limit**, assuming a 40 cm rubber whip antenna:
   PMR446 channels now use the 500 mW level where the radio has one. LPD433 allows 10 mW, which no
   radio with known levels reaches: it gets the lowest level, and the log warns. OpenGD77's CSV kept
@@ -18,8 +22,8 @@ before the tag is pushed, not after.
 - **Repeater coordinates in OpenGD77 and RadioFoundry codeplugs**, for distance, direction and
   sorting on the radio. Not for simplex channels, personal hotspots and estimated positions.
 - **VR-N76: the APRS channel is muted.** Not yet tried on a real radio.
-- **VR-N76: the Bluetooth transfer sets the side keys**: key 1 A/B, long dual channel; key 2
-  monitor, long tone call. The checkbox in the codeplug's settings keeps your own; the backup
+- **VR-N76: the Bluetooth transfer sets the side keys**: upper key A/B, long
+  dual channel; lower key channel/VFO, long 1750 Hz tone burst. The checkbox in the codeplug's settings keeps your own; the backup
   holds the old keys. Not yet tried on a real radio.
 - **Standard key assignment on RadioFoundry radios**, set with every codeplug transfer: the key
   below PTT switches A/B (long: dual watch), the other side key sends the 1750 Hz tone burst

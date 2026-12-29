@@ -358,7 +358,7 @@ Der DMR-Monitor hat dort nur zwei Stufen: aus oder beide Zeitschlitze.
 | [RadioFoundry](https://radiofoundry.org): Mobilgeräte, RT10 | nein: Die PTT sitzt am Mikrofon; das RT10 hat kein Dual Watch |
 | [OpenGD77](https://www.opengd77.com) | nein: Die Tasten der Firmware sind fest. PTT zusammen mit SK2 sendet bei FM ohnehin 1750 Hz (MD-9600: PTT mit der A/B-Taste) |
 | AnyTone | nein: Die CSV-Dateien der CPS enthalten die Tasten nicht. In der CPS einstellen |
-| VGC VR-N76 | ja, per Bluetooth: Seitentaste 1 schaltet A/B um, lang Doppelkanal; Seitentaste 2 schaltet den Monitor, lang Tonruf. Kein Scan: Der Doppeldruck behält seine Funktion |
+| VGC VR-N76 | ja, per Bluetooth: Obere Seitentaste (P1) schaltet A/B um, lang Doppelkanal; untere Seitentaste (P2) schaltet Kanal/VFO um, lang Tonruf 1750 Hz. Kein Monitor und kein Scan; der Doppeldruck behält seine Funktion |
 | Hytera | nein: cpgen kann die Tasten dort noch nicht setzen |
 
 Die Übertragung ersetzt, was für diese Tasten im Gerät eingestellt war; die Sicherung davor
@@ -410,8 +410,9 @@ Zuschauer veröffentlicht; das eigene Netz einer Firma oder eines Vereins mit ei
 Zuteilung und zugelassenen Geräten; Helfer einer Veranstaltung mit den Geräten des
 Veranstalters. Senden braucht eine eigene Frequenzzuteilung und ein für Betriebsfunk
 erklärtes Gerät - ein Amateurfunkgerät ist das nicht. „Senden“ ankreuzen warnt, stärker bei
-einem Gerät, von dem cpgen weiß, dass es nicht erklärt ist; cpgen stellt dann die kleinste
-Leistung ein und nennt die zulässige Höchstleistung. Betriebsfunkkanäle kommen nie in eine
+einem Gerät, von dem cpgen weiß, dass es nicht erklärt ist; cpgen stellt dann die
+höchste Leistungsstufe ein, die die zulässige Strahlungsleistung einhält, sonst die kleinste, und
+nennt die zulässige Höchstleistung. Betriebsfunkkanäle kommen nie in eine
 Scanliste. Einzelheiten (englisch): [FEATURES.md](FEATURES.md#business-radio-the-legal-frame).
 Das ist keine Rechtsberatung.
 

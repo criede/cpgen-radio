@@ -69,8 +69,8 @@ APRS_ICONS = (
 
 
 # OpenGD77's "Power" column as qdmr names, which its encoder turns back into the same step
-# (opengd77base_codeplug.cc setPower(): Min 1, Low 3). "Master" stays High, as before.
-POWER_NAMES = {"Master": "High", "P1": "Min", "P3": "Low"}
+# (opengd77base_codeplug.cc setPower(): Min 1, Low 3, Mid 6). "Master" stays High, as before.
+POWER_NAMES = {"Master": "High", "P1": "Min", "P3": "Low", "P6": "Mid"}
 
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:

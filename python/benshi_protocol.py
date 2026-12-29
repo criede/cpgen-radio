@@ -474,10 +474,13 @@ def set_region_request(region: int) -> bytes:
 # slot, button << 4 | press type and the effect; SET_PF takes one effect byte per slot in the
 # same order. The radio stores it late: read back after KEY_SETTLE_SECONDS. A real VR-N76
 # (firmware 150) has two buttons with the slots down, short, double, long each; its button 1
-# had A/B on short and dual channel on long.
+# had A/B on short and dual channel on long, its button 2 effect 27 on short and T_CALL on
+# long. 27 "Toggle Memory/VFO" is newer than both projects: FieldHT Models/PF.swift
+# (github.com/RCGV1/FieldHT, seen on firmware 147). T_CALL sends 1750 Hz (VR-N76 manual,
+# chapter 8). The manual draws P1 above P2, below PTT; that button 1 is P1 is the order's logic.
 
 KEY_SHORT, KEY_LONG = 8, 2  # SHORT_SINGLE, LONG
-KEY_EFFECTS = {"t_call": 9, "monitor_fm": 15, "dual_watch": 17, "ab": 18}
+KEY_EFFECTS = {"t_call": 9, "dual_watch": 17, "ab": 18, "vfo": 27}
 KEY_SETTLE_SECONDS = 0.8
 
 

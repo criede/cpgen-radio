@@ -343,7 +343,7 @@ has two states only (off, or both timeslots).
 | [RadioFoundry](https://radiofoundry.org): mobiles, RT10 | no: PTT is on the microphone; the RT10 has no dual watch |
 | [OpenGD77](https://www.opengd77.com) | no: the firmware's keys are fixed. PTT together with SK2 sends 1750 Hz on FM anyway (MD-9600: PTT with the A/B key) |
 | AnyTone | no: the CPS's CSV files don't contain the keys. Set them in the CPS |
-| VGC VR-N76 | yes, by Bluetooth: side key 1 switches A/B, long dual channel; side key 2 switches the monitor, long tone call. No scan: the double press keeps its function |
+| VGC VR-N76 | yes, by Bluetooth: upper side key (P1) switches A/B, long dual channel; lower side key (P2) switches channel/VFO, long 1750 Hz tone burst. No monitor and no scan; the double press keeps its function |
 | Hytera | no: cpgen has no way to set the keys yet |
 
 The transfer replaces what was set for these keys on the radio; the backup made before holds
@@ -392,8 +392,8 @@ frequencies a rally organizer publishes for spectators; a company's or club's ow
 its own assignment and approved radios; event helpers on the organizer's radios. Transmitting
 needs your own frequency assignment and a radio declared for business radio - an amateur
 radio is not. Ticking "Transmit" warns, more strongly for a radio cpgen knows is not
-declared; cpgen then sets the lowest power and names the maximum allowed power. Business
-radio channels never go into a scan list. Details: [FEATURES.md](FEATURES.md#business-radio-the-legal-frame).
+declared; cpgen then sets the highest power level that keeps the allowed radiated power, else
+the lowest, and names the maximum. Business radio channels never go into a scan list. Details: [FEATURES.md](FEATURES.md#business-radio-the-legal-frame).
 This is not legal advice.
 
 **Marine VHF is not license-free.** Transmitting needs a marine radio operator certificate

@@ -280,7 +280,8 @@ Slot 32 of every zone, the APRS channel, is muted, so the speaker does not play 
 data bursts. Not yet tried on a real radio.
 
 The transfer also sets the two side keys (README, "Standard key assignment"): the short and
-long press of each; the double press stays. "1" and "2" are the radio's own order. The backup
+long press of each; the double press stays. P1 is the upper key, P2 the lower (VR-N76 manual).
+The channel/VFO function was seen on firmware 147 and 150; an older one may not know it. The backup
 holds the old assignment and restoring puts it back; `default_keys: false` leaves the keys alone.
 The key table was read from a real VR-N76 (firmware 150), writing it is not yet tried.
 
@@ -530,7 +531,7 @@ exactly the ERP limit. With a better antenna the limit is lower.
 - LPD433, 10 mW: no radio whose levels are known goes that low, so the channels get the lowest level (50 mW on
   most [OpenGD77](https://www.opengd77.com) radios) and exceed the limit.
 - Every other radio gets its lowest level (AnyTone and Hytera "Low", VR-N76 low power), and so do
-  Freenet and business radio channels everywhere. On the DM-32UV, MD-9600 and AT-D578UV with
+  Freenet channels everywhere. On the DM-32UV, MD-9600 and AT-D578UV with
   [RadioFoundry](https://radiofoundry.org) that is above 500 mW.
 
 The generation log warns when the limit is exceeded or a radio's lowest level is not known in
@@ -569,10 +570,16 @@ How cpgen applies it:
   conformity: strongly for AnyTone and [OpenGD77](https://www.opengd77.com)/[RadioFoundry](https://radiofoundry.org) radios (not declared), milder
   for the VR-N76 (no declaration found); Hytera radios count as declared (owner decision).
   Generation warns again for a transmitting channel on a radio that is not declared.
-- Power: no radio has verified power levels in watts, so a transmitting channel gets the
-  radio's lowest power, and the log names the maximum transmit power at the radio from the
-  frequency's max ERP, the antenna gain and the cable loss of the codeplug's station
-  (`P = ERP x 10^((2.15 - gain + loss) / 10)`).
+- Power: a transmitting channel gets the highest power level that keeps the frequency's max
+  ERP, from the antenna gain and the cable loss of the codeplug's station
+  (`P = ERP x 10^((2.15 - gain + loss) / 10)`; a gain below 2.15 dBi, also the preset 0, counts
+  as 2.15). Example [OpenGD77](https://www.opengd77.com) handheld: 2 W for 2.5 W ERP, 500 mW for 1 W ERP. Radios without
+  known watts (AnyTone, Hytera, VR-N76) and channels without a known ERP get the lowest level.
+  The log names the allowed power and the chosen level per channel, and says when the limit is
+  exceeded or not verified.
+- No APRS: these channels, like PMR446, Freenet and LPD433, get no APRS on any radio. Functions
+  the radio applies to every channel stay the radio's: a VR-N76 set to send its position when
+  PTT is released, and [RadioFoundry](https://radiofoundry.org)'s APRS sent via DMR and DMR GPS info. Switch them off there.
 - The zone is `/BETRIEBSFUNK`. Its channels are never in a scan list - not the zone's own,
   not a combined or automatic one; [OpenGD77](https://www.opengd77.com) marks them "Zone Skip"/"All Skip".
 - A frequency or mode the radio cannot receive is dropped with a warning.

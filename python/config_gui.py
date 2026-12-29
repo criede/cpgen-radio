@@ -23016,7 +23016,8 @@ class BusinessRadioEditor(QWidget):
         common = tr(
             "Senden auf Betriebsfunkfrequenzen ist nur mit einer eigenen Frequenzzuteilung der "
             "Bundesnetzagentur und einem für diesen Einsatz konformen Funkgerät erlaubt. "
-            "cpgen stellt die kleinste Leistung ein und nennt die zulässige Höchstleistung. "
+            "cpgen stellt die höchste Leistungsstufe ein, die die zulässige Strahlungsleistung (ERP) "
+            "einhält, sonst die kleinste, und nennt die zulässige Höchstleistung. "
             "Keine Rechtsberatung.")
         if self._conformity == codeplug_module.BUSINESS_RADIO_NOT_DECLARED:
             icon, text = QMessageBox.Icon.Critical, tr(
@@ -23169,16 +23170,20 @@ _KEY_FUNCTION_TEXTS = {
     "ab": "A/B umschalten", "dual_watch": "Dual Watch an/aus",
     "tone_burst": "Tonruf 1750 Hz, solange gedrückt (sendet, nur FM)",
     "monitor_toggle": "Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze)", "scan": "Scan starten/stoppen",
-    # benshi_protocol.KEY_EFFECTS (VR-N76): the tone and how long it lasts are the radio's.
-    "monitor_fm": "Monitor an/aus", "t_call": "Tonruf",
+    # benshi_protocol.KEY_EFFECTS (VR-N76): how long the tone lasts is the radio's.
+    "vfo": "Kanal/VFO umschalten", "t_call": "Tonruf 1750 Hz (sendet)",
 }
+
+
+# VgcModel.default_keys: the manual names the keys only by number.
+_KEY_NAME_TEXTS = {"P1": "Obere Seitentaste (P1)", "P2": "Untere Seitentaste (P2)"}
 
 
 def _default_keys_text(keys) -> str:
     """The standard key assignment of a model (RadioFoundryModel.default_keys), a line per key."""
     lines = [tr("Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):")]
     for name, press, hold in keys:
-        label = tr("Seitentaste {number}").format(number=name) if name.isdigit() else name
+        label = tr(_KEY_NAME_TEXTS[name]) if name in _KEY_NAME_TEXTS else name
         text = f"{label}: {tr(_KEY_FUNCTION_TEXTS[press])}"
         if hold in _KEY_FUNCTION_TEXTS:
             text += "; " + tr("lang: {function}").format(function=tr(_KEY_FUNCTION_TEXTS[hold]))

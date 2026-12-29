@@ -11174,3 +11174,19 @@ entry that says so instead (see #11).
      double press keeps its function. The radio numbers its keys, no source says which is the
      upper one, so the texts say 1 and 2. A radio that refuses GET_PF is transferred without keys;
      one with other slots is refused before the first write.
+
+711. **Business radio channels get their power by the ERP limit too (overturns #707's last part).**
+     Owner: "auch beim betriebsfunk die erlaubte Leistung berücksichtigen". The channel now carries
+     `max_power_w`, the watts allowed at the radio, computed once where the antenna is known: the
+     whip for PMR446/LPD433, the station's gain and loss for business radio. The gain counts as at
+     least 2.15 dBi, because 0 dBi is the station's untouched default and would allow 1.64 times the
+     ERP. New step P6 ("Mid" in the YAML); not P9, which is 5 or 10 W by the radio's variant.
+     APRS was already off on every channel outside the amateur service in all file formats. What
+     a radio does on all channels (VR-N76 position at PTT release, RadioFoundry APRS via DMR and
+     DMR GPS info) has no channel setting, so FEATURES.md names it.
+
+712. **VR-N76 lower side key: channel/VFO, long 1750 Hz (changes #710).** Owner. The effect 27 that
+     #710 found in no source is "Toggle Memory/VFO" in FieldHT (`Models/PF.swift`, firmware 147), and
+     the owner's radio (firmware 150) had it on that press. The VR-N76 manual says T-CALL sends
+     1750 Hz and draws P1 above P2 below the PTT. That the protocol's first button is P1 is
+     assumed from the order, not stated anywhere. The monitor has no key any more.
