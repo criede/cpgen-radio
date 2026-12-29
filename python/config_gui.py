@@ -21716,7 +21716,7 @@ class VgcBluetoothWidget(QWidget):
         except (OSError, ValueError, KeyError, TypeError, vgc.VgcError) as exc:
             self._append_log(tr("Codeplug-Abbild nicht lesbar: {error}").format(error=exc))
             return
-        zones, aprs = image.zones, image.aprs
+        zones, aprs, keys = image.zones, image.aprs, image.keys
         names = ", ".join(name or "-" for name, _ in zones)
         answer = QMessageBox.question(
             self, tr("Codeplug übertragen"),
@@ -21725,7 +21725,8 @@ class VgcBluetoothWidget(QWidget):
                 "Platz {aprs}):\n{names}\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. "
                 "Funkgerät während der Übertragung nicht bedienen. Fortfahren?"
             ).format(zones=len(zones), channels=self._model.max_channels_per_zone, aprs=self._model.slots_per_zone,
-                     names=names + "\n\n" + self._aprs_text(aprs), backup_dir=self._backup_dir),
+                     names=names + "\n\n" + self._aprs_text(aprs)
+                     + ("\n\n" + _default_keys_text(self._model.default_keys) if keys else ""), backup_dir=self._backup_dir),
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -21733,7 +21734,7 @@ class VgcBluetoothWidget(QWidget):
         backup_dir = self._backup_dir
 
         async def job(progress, cancelled):
-            return await vgc_bluetooth.transfer_image(radio, zones, aprs, backup_dir, progress, cancelled)
+            return await vgc_bluetooth.transfer_image(radio, zones, aprs, keys, backup_dir, progress, cancelled)
 
         self._run(job, lambda result: self._report_done(
             tr("FERTIG - Codeplug ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden."),
@@ -21763,6 +21764,7 @@ class VgcBluetoothWidget(QWidget):
             self, tr("Sicherung zurückspielen"),
             tr("Alle Zonen des Funkgeräts mit der Sicherung vom {created} überschreiben?").format(created=backup.created)
             + ("" if backup.aprs is None else " " + tr("Die APRS-Einstellungen gehen ebenfalls auf diesen Stand zurück."))
+            + ("" if backup.keys is None else " " + tr("Die Tastenbelegung auch."))
             + warning,
         )
         if answer != QMessageBox.StandardButton.Yes:
@@ -21823,11 +21825,14 @@ class VgcBluetoothWidget(QWidget):
 
     @staticmethod
     def _written_text(written) -> str:
-        if not written.slots and not written.aprs:
-            return tr("Funkgerät war schon auf diesem Stand - nichts geschrieben.")
-        parts = [tr("{written} geänderte Kanalplätze geschrieben.").format(written=written.slots)] if written.slots else []
+        parts = [tr("Tastenbelegung nicht gesetzt: Das Funkgerät gibt sie nicht aus.")] if written.keys_unknown else []
+        if not written.slots and not written.aprs and not written.keys:
+            return " ".join([tr("Funkgerät war schon auf diesem Stand - nichts geschrieben."), *parts])
+        parts += [tr("{written} geänderte Kanalplätze geschrieben.").format(written=written.slots)] if written.slots else []
         if written.aprs:
             parts.append(tr("APRS-Einstellungen geschrieben."))
+        if written.keys:
+            parts.append(tr("Tastenbelegung geschrieben."))
         return " ".join(parts)
 
     @staticmethod
@@ -23159,11 +23164,13 @@ def _last_used_line(all_channels: bool) -> str:
     return line + " " + tr("Die Kanalliste ist neu: das Funkgerät zeigt jetzt „Alle Kanäle“ (so macht es die Firmware) - die Zone von vorher am Funkgerät wählen, ihr Kanal ist schon eingestellt.") if all_channels else line
 
 
-# radiofoundry_image.KEY_FUNCTIONS in the user's words.
+# radiofoundry_image.KEY_FUNCTIONS and benshi_protocol.KEY_EFFECTS in the user's words.
 _KEY_FUNCTION_TEXTS = {
     "ab": "A/B umschalten", "dual_watch": "Dual Watch an/aus",
     "tone_burst": "Tonruf 1750 Hz, solange gedrückt (sendet, nur FM)",
     "monitor_toggle": "Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze)", "scan": "Scan starten/stoppen",
+    # benshi_protocol.KEY_EFFECTS (VR-N76): the tone and how long it lasts are the radio's.
+    "monitor_fm": "Monitor an/aus", "t_call": "Tonruf",
 }
 
 
@@ -23171,7 +23178,8 @@ def _default_keys_text(keys) -> str:
     """The standard key assignment of a model (RadioFoundryModel.default_keys), a line per key."""
     lines = [tr("Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):")]
     for name, press, hold in keys:
-        text = f"{name}: {tr(_KEY_FUNCTION_TEXTS[press])}"
+        label = tr("Seitentaste {number}").format(number=name) if name.isdigit() else name
+        text = f"{label}: {tr(_KEY_FUNCTION_TEXTS[press])}"
         if hold in _KEY_FUNCTION_TEXTS:
             text += "; " + tr("lang: {function}").format(function=tr(_KEY_FUNCTION_TEXTS[hold]))
         lines.append(text)

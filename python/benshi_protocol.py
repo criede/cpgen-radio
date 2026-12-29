@@ -38,6 +38,8 @@ WRITE_RF_CH = 14
 GET_HT_STATUS = 20
 READ_BSS_SETTINGS = 33
 WRITE_BSS_SETTINGS = 34
+GET_PF = 55
+SET_PF = 56
 WRITE_REGION_NAME = 59
 SET_REGION = 60
 SET_APRS_PATH = 71
@@ -462,6 +464,50 @@ def set_region_request(region: int) -> bytes:
     """Switch the active region (zone); READ_RF_CH/WRITE_RF_CH act on the active region only.
     Body: the region index as one byte (verified on a real VR-N76 via the HT status)."""
     return encode_message(SET_REGION, bytes([region]))
+
+
+# --------------------------------------------------------------------------------------
+# Programmable keys (GET_PF/SET_PF)
+# --------------------------------------------------------------------------------------
+# HTCommander docs/blogs/radio-command-protocol.md and buttons_settings_panel.dart ("verified
+# against hardware"), numbers from benlink protocol/command/pf.py: GET_PF answers two bytes per
+# slot, button << 4 | press type and the effect; SET_PF takes one effect byte per slot in the
+# same order. The radio stores it late: read back after KEY_SETTLE_SECONDS. A real VR-N76
+# (firmware 150) has two buttons with the slots down, short, double, long each; its button 1
+# had A/B on short and dual channel on long.
+
+KEY_SHORT, KEY_LONG = 8, 2  # SHORT_SINGLE, LONG
+KEY_EFFECTS = {"t_call": 9, "monitor_fm": 15, "dual_watch": 17, "ab": 18}
+KEY_SETTLE_SECONDS = 0.8
+
+
+def read_keys_request() -> bytes:
+    return encode_message(GET_PF)
+
+
+def parse_keys_reply(data: bytes) -> bytes:
+    """The raw key table, two bytes per slot."""
+    table = reply_body(data, GET_PF)
+    if not table or len(table) % 2:
+        raise BenshiProtocolError(f"unknown key table ({table.hex()})")
+    return table
+
+
+def write_keys_request(table: bytes) -> bytes:
+    """SET_PF from a table as read: its effect bytes only."""
+    return encode_message(SET_PF, table[1::2])
+
+
+def apply_keys(table: bytes, keys: list[tuple[int, int, int]]) -> bytes:
+    """`table` with (button, press type, effect) set; every other slot stays. A radio without
+    such a slot is refused."""
+    result = bytearray(table)
+    for button, press, effect in keys:
+        slots = [index for index in range(0, len(table), 2) if table[index] == button << 4 | press]
+        if len(slots) != 1:
+            raise BenshiProtocolError(f"unknown key table ({table.hex()}): no slot for key {button + 1}")
+        result[slots[0] + 1] = effect
+    return bytes(result)
 
 
 # --------------------------------------------------------------------------------------

@@ -279,6 +279,11 @@ then uses the serial (SPP) connection and keeps BLE as fallback.
 Slot 32 of every zone, the APRS channel, is muted, so the speaker does not play the
 data bursts. Not yet tried on a real radio.
 
+The transfer also sets the two side keys (README, "Standard key assignment"): the short and
+long press of each; the double press stays. "1" and "2" are the radio's own order. The backup
+holds the old assignment and restoring puts it back; `default_keys: false` leaves the keys alone.
+The key table was read from a real VR-N76 (firmware 150), writing it is not yet tried.
+
 The transfer also sets APRS: callsign, SSID and symbol of the codeplug, the comment and
 digipeater path from "APRS comment"/"APRS digipeater path" (the shared generic settings),
 slot 32 as the APRS channel, and the packet format APRS (not the radio's own BSS format,

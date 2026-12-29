@@ -501,11 +501,8 @@ numbers are in DECISIONS #691.
 - [ ] Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
   Done: standard keys on [RadioFoundry](https://radiofoundry.org) (DECISIONS #706), not tried on a radio yet. Open: AnyTone
   (keys are not in the CPS's CSV files; belongs to the CPS automation plan), Hytera (CPS
-  automation), auto-offset. VGC VR-N76: the command is documented (benlink `protocol/command/pf.py`,
-  HTCommander `docs/blogs/radio-command-protocol.md`): GET_PF (55) returns two bytes per slot
-  (button id and press type, effect), SET_PF (56) takes one effect byte per slot in the same
-  order, read back after 800 ms. Missing: which button id is which key on the VR-N76 - read the
-  table from a real radio first, then agree on an assignment and include it in the backup.
+  automation), auto-offset. VGC VR-N76: done (DECISIONS #710), writing not tried on a radio yet; open:
+  which of its two keys is number 1, and scan on a key (cpgen sets no channel's scan flag there).
 
 ## Additional repeater data sources
 

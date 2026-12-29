@@ -1763,7 +1763,8 @@ Three layers, so the byte format can be tested without a radio:
   (SET_REGION, zone name, records, each read back), switch back to the previously active zone. Cancel is
   cooperative between two channels. Details from live tests: DECISIONS.md #398. APRS
   (settings, BSS settings, path; `benshi_protocol.apply_aprs()`) is read and backed up with
-  the zones, checked before the first write, and written last on a fresh read (#524).
+  the zones, checked before the first write, and written last on a fresh read (#524). The key
+  table (GET_PF/SET_PF, image block `"keys"`, version 3) goes the same way, after APRS (#710).
 - GUI: `VgcBluetoothWidget` in the codeplug's "Actions" tab (`CodeplugActionsWidget`'s device
   block, gated by the model's `bluetooth_programming`); jobs run in `_BluetoothWorker`, a
   `_LowPriorityThread` with its own asyncio loop. Closing the viewer cancels and waits.

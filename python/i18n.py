@@ -3404,6 +3404,12 @@ _CATALOG_EN: dict[str, str] = {
         "Standard key assignment (replaces the one set on the radio):",
     "Tasten: Standard-Tastenbelegung gesetzt.": "Keys: standard key assignment set.",
     "A/B umschalten": "switch A/B",
+    "Monitor an/aus": "monitor on/off",
+    "Tonruf": "tone call",
+    "Seitentaste {number}": "Side key {number}",
+    "Die Tastenbelegung auch.": "So does the key assignment.",
+    "Tastenbelegung geschrieben.": "Key assignment written.",
+    "Tastenbelegung nicht gesetzt: Das Funkgerät gibt sie nicht aus.": "Key assignment not set: the radio does not report it.",
     "Dual Watch an/aus": "dual watch on/off",
     "Tonruf 1750 Hz, solange gedrückt (sendet, nur FM)": "1750 Hz tone burst while held (transmits, FM only)",
     "Monitor an/aus (DMR: alle Talkgroups, beide Zeitschlitze)":

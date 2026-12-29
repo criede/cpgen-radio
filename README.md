@@ -320,7 +320,7 @@ with fresh orbit data.
 
 ### Standard key assignment
 
-When cpgen transfers a codeplug by cable, it also sets these keys, where the radio allows it:
+When cpgen transfers a codeplug by cable or Bluetooth, it also sets these keys, where the radio allows it:
 
 | Key | Short press | Long press |
 | --- | --- | --- |
@@ -343,7 +343,8 @@ has two states only (off, or both timeslots).
 | [RadioFoundry](https://radiofoundry.org): mobiles, RT10 | no: PTT is on the microphone; the RT10 has no dual watch |
 | [OpenGD77](https://www.opengd77.com) | no: the firmware's keys are fixed. PTT together with SK2 sends 1750 Hz on FM anyway (MD-9600: PTT with the A/B key) |
 | AnyTone | no: the CPS's CSV files don't contain the keys. Set them in the CPS |
-| Hytera, VGC | no: cpgen has no way to set the keys yet |
+| VGC VR-N76 | yes, by Bluetooth: side key 1 switches A/B, long dual channel; side key 2 switches the monitor, long tone call. No scan: the double press keeps its function |
+| Hytera | no: cpgen has no way to set the keys yet |
 
 The transfer replaces what was set for these keys on the radio; the backup made before holds
 the old assignment. To keep your own keys, clear "Set the standard key assignment on

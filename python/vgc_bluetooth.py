@@ -17,10 +17,14 @@ Safety, in this order (all verified against a real VR-N76):
   on firmware 150 (bp.check_aprs_layout()) abort before the first write too. It is written last, on a fresh
   read (the zone switches above may have changed other settings), only the blocks that
   differ, each read back.
+- The key table (bp.apply_keys()) is read and backed up the same way and written last of all.
+  A radio that refuses to tell it keeps its keys (backup without them); one with other slots
+  than expected aborts before the first write.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Callable
@@ -31,7 +35,7 @@ import benshi_protocol as bp
 from benshi_transport import BenshiLink as Link, RadioDevice, open_link
 
 BACKUP_FORMAT = "cpgen-benshi-backup"
-BACKUP_VERSION = 2  # 2 added the APRS blocks; 1 is still read (restores no APRS)
+BACKUP_VERSION = 3  # 2 added the APRS blocks, 3 the keys; older ones are still read (not restored)
 
 # (done, total, text) - called for every step; cheap, the GUI only moves its progress bar.
 Progress = Callable[[int, int, str], None]
@@ -56,6 +60,7 @@ class RadioBackup:
     active_region: int
     zones: list[tuple[str, list[bytes]]]
     aprs: tuple[bytes, bytes, bytes] | None = None
+    keys: bytes | None = None  # the raw key table; None: older backup, or the radio refused it
 
     def to_json(self) -> bytes:
         return json.dumps({
@@ -64,12 +69,13 @@ class RadioBackup:
             "active_region": self.active_region,
             "zones": [{"name": name, "channels": [record.hex() for record in records]} for name, records in self.zones],
             "aprs": None if self.aprs is None else [block.hex() for block in self.aprs],
+            "keys": None if self.keys is None else self.keys.hex(),
         }, indent=1).encode("utf-8")
 
     @classmethod
     def from_json(cls, data: bytes) -> "RadioBackup":
         raw = json.loads(data)
-        if raw.get("format") != BACKUP_FORMAT or raw.get("version") not in (1, BACKUP_VERSION):
+        if raw.get("format") != BACKUP_FORMAT or raw.get("version") not in (1, 2, BACKUP_VERSION):
             raise VgcBluetoothError("Not a cpgen radio backup in a supported format")
         aprs = raw.get("aprs")
         if aprs is not None and len(aprs) != 3:
@@ -79,6 +85,7 @@ class RadioBackup:
             address=raw["address"], created=raw["created"], device=bp.DeviceInfo(**raw["device"]),
             active_region=raw["active_region"],
             zones=[(zone["name"], [bytes.fromhex(h) for h in zone["channels"]]) for zone in raw["zones"]],
+            keys=bytes.fromhex(raw["keys"]) if raw.get("keys") else None,
         )
 
 
@@ -124,6 +131,34 @@ async def _read_aprs(link: Link) -> tuple[bytes, bytes, bytes]:
     )
 
 
+async def _read_keys(link: Link) -> bytes | None:
+    """The key table, or None if this radio refuses the command."""
+    try:
+        return bp.parse_keys_reply(await link.request(bp.read_keys_request()))
+    except bp.BenshiProtocolError:
+        return None
+
+
+# The key table to write, from the one the radio holds.
+KeysTarget = Callable[[bytes], bytes]
+
+
+def _keys_target(target: KeysTarget, current: bytes) -> bytes:
+    try:
+        return target(current)
+    except bp.BenshiProtocolError as exc:
+        raise VgcBluetoothError(f"Keys: {exc}") from exc
+
+
+async def _write_keys(link: Link, wanted: bytes, steps: _Steps) -> None:
+    steps.step("Keys")
+    await _command(link, bp.write_keys_request(wanted), lambda data: bp.reply_body(data, bp.SET_PF))
+    await asyncio.sleep(bp.KEY_SETTLE_SECONDS)
+    back = await _command(link, bp.read_keys_request(), bp.parse_keys_reply)
+    if back != wanted:
+        raise VgcBluetoothError(f"Keys: read-back differs ({back.hex()} instead of {wanted.hex()})")
+
+
 # What to write for APRS, from what the radio holds right now: (settings, BSS, path).
 AprsTarget = Callable[[tuple[bytes, bytes, bytes]], tuple[bytes, bytes, bytes]]
 
@@ -162,6 +197,7 @@ async def _write_aprs(link: Link, target: AprsTarget, steps: _Steps) -> int:
 async def read_radio(link: Link, zones: int, slots: int, steps: _Steps) -> RadioBackup:
     info = await check_radio(link, zones, slots)
     aprs = await _read_aprs(link)
+    keys = await _read_keys(link)
     active = await _command(link, bp.ht_status_request(), bp.parse_current_region)
     result: list[tuple[str, list[bytes]]] = []
     try:
@@ -182,7 +218,7 @@ async def read_radio(link: Link, zones: int, slots: int, steps: _Steps) -> Radio
             result.append((name, records))
     finally:
         await _set_region(link, active)
-    return RadioBackup(link.address, time.strftime("%Y-%m-%d %H:%M:%S"), info, active, result, aprs)
+    return RadioBackup(link.address, time.strftime("%Y-%m-%d %H:%M:%S"), info, active, result, aprs, keys)
 
 
 def _read_steps(zones: int, slots: int) -> int:
@@ -239,18 +275,21 @@ async def _write_changes(
 class Written:
     slots: int  # channel slots written
     aprs: int  # APRS blocks written (0-3)
+    keys: bool = False  # key table written
+    keys_unknown: bool = False  # keys wanted, but the radio does not tell its table
 
 
 async def _overwrite(
     radio: RadioDevice,
     target: list[tuple[str, list[bytes]]],
     aprs: AprsTarget | None,
+    keys: KeysTarget | None,
     backup_path: Path | None,
     progress: Progress,
     cancelled: Callable[[], bool],
 ) -> Written:
     """Read the radio (saved to `backup_path` before the first write, if given), then write
-    what differs from `target`, then APRS (`aprs`, None = leave it)."""
+    what differs from `target`, then APRS and the keys (`aprs`, `keys`, None = leave them)."""
     slots = len(target[0][1])
     steps = _Steps(_read_steps(len(target), slots), progress, cancelled)
     async with open_link(radio, lambda text: progress(0, 0, text)) as link:
@@ -260,12 +299,16 @@ async def _overwrite(
             backup_path.write_bytes(current.to_json())
         if aprs is not None and current.aprs is not None:
             _aprs_target(aprs, current.aprs)  # refuses an unknown layout before the first write
+        new_keys = None if keys is None or current.keys is None else _keys_target(keys, current.keys)
+        keys_changed = new_keys is not None and new_keys != current.keys
         changes = _changes(target, current)
         writes = sum(len(records) for _, _, records in changes)
-        steps.total += writes + sum(name is not None for _, name, _ in changes) + (3 if aprs else 0)
+        steps.total += writes + sum(name is not None for _, name, _ in changes) + (3 if aprs else 0) + keys_changed
         await _write_changes(link, changes, current.active_region, steps)
         aprs_written = 0 if aprs is None else await _write_aprs(link, aprs, steps)
-    return Written(writes, aprs_written)
+        if new_keys is not None and keys_changed:
+            await _write_keys(link, new_keys, steps)
+    return Written(writes, aprs_written, keys_changed, keys is not None and current.keys is None)
 
 
 def backup_filename(address: str) -> str:
@@ -276,17 +319,19 @@ async def transfer_image(
     radio: RadioDevice,
     zones: list[tuple[str, list[bp.BenshiChannel]]],
     aprs: bp.AprsSettings | None,
+    keys: list[tuple[int, int, int]],
     backup_dir: Path,
     progress: Progress,
     cancelled: Callable[[], bool],
 ) -> tuple[Path, Written]:
-    """Back up the radio into `backup_dir`, then write `zones` and `aprs`
+    """Back up the radio into `backup_dir`, then write `zones`, `aprs` and `keys`
     (vgc.load_radio_image()). The backup is written before the first write, so it exists
     even if the transfer fails or is cancelled."""
     path = backup_dir / backup_filename(radio.address)
     records = [(name, [bp.encode_channel(channel) for channel in channels]) for name, channels in zones]
     target = None if aprs is None else (lambda current: bp.apply_aprs(current[0], current[1], current[2], aprs))
-    return path, await _overwrite(radio, records, target, path, progress, cancelled)
+    return path, await _overwrite(
+        radio, records, target, (lambda table: bp.apply_keys(table, keys)) if keys else None, path, progress, cancelled)
 
 
 async def backup_radio(radio: RadioDevice, zones: int, slots: int, path: Path, progress: Progress,
@@ -301,7 +346,7 @@ async def backup_radio(radio: RadioDevice, zones: int, slots: int, path: Path, p
 
 async def restore_radio(radio: RadioDevice, backup: RadioBackup, progress: Progress,
                         cancelled: Callable[[], bool]) -> Written:
-    """Write `backup` back (only what differs, see _changes()); the APRS blocks go back
+    """Write `backup` back (only what differs, see _changes()); the APRS blocks and keys go back
     byte-exact, as they were read."""
     for name, records in backup.zones:
         for record in records:
@@ -314,7 +359,17 @@ async def restore_radio(radio: RadioDevice, backup: RadioBackup, progress: Progr
         except bp.BenshiProtocolError as exc:
             raise VgcBluetoothError(f"Backup: {exc}") from exc
     target = None if saved is None else (lambda _current: saved)
-    return await _overwrite(radio, backup.zones, target, None, progress, cancelled)
+    keys = backup.keys
+    return await _overwrite(
+        radio, backup.zones, target, None if keys is None else (lambda current: _saved_keys(keys, current)),
+        None, progress, cancelled)
+
+
+def _saved_keys(saved: bytes, current: bytes) -> bytes:
+    """SET_PF goes by slot order, so a backup fits only a radio with the same slots."""
+    if saved[0::2] != current[0::2]:
+        raise bp.BenshiProtocolError(f"the backup's key table does not fit this radio ({saved.hex()} / {current.hex()})")
+    return saved
 
 
 async def radio_info(radio: RadioDevice) -> tuple[bp.DeviceInfo, str]:

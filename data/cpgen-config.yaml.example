@@ -641,6 +641,8 @@ manual_channels:
 # - VGC: model must be one of vgc.VGC_MODELS (currently "VR-N76", FM-only, 6 zones x 31
 #   channels - slot 32 of every zone is the radio's fixed APRS channel). Output works like
 #   Hytera: CPSProgrammer's CSV set at the top level - see vgc.py's own module docstring.
+#   "default_keys: false" keeps the radio's own key assignment (default true: the Bluetooth
+#   transfer sets the standard keys, see README).
 # - RadioFoundry: model must be one of radiofoundry.RADIOFOUNDRY_MODELS (radios running the
 #   open RadioFoundry firmware, https://radiofoundry.org - e.g. "DM-32UV",
 #   "MD-UV380/MD-UV390/RT3S", "RT10"). Same fields as OpenGD77 ("radiofoundry:" block),

@@ -11164,3 +11164,13 @@ entry that says so instead (see #11).
 
 709. **The VR-N76's APRS slot is muted.** Owner. The channel record's own `mute` flag; the factory
      slot has it off, so a transfer changes that slot in every zone once.
+
+710. **The VR-N76 transfer sets its two side keys, after RadioFoundry's assignment (#706).** Owner.
+     Commands from HTCommander and benlink; the slots were read from the owner's radio (firmware
+     150). Key 1 already had A/B and, long, dual channel. Key 2 gets the monitor (short; its
+     effect 27 there is in no source) and the tone call on the long press, where the radio had it
+     already. The sources do not say how long that call lasts, so nothing promises "while held".
+     No scan: the radio scans only channels with the scan flag, which cpgen does not set, and the
+     double press keeps its function. The radio numbers its keys, no source says which is the
+     upper one, so the texts say 1 and 2. A radio that refuses GET_PF is transferred without keys;
+     one with other slots is refused before the first write.

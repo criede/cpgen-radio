@@ -335,7 +335,7 @@ Satelliten-Bildschirm leer, auch mit frischen Bahndaten.
 
 ### Standard-Tastenbelegung
 
-Beim Übertragen des Codeplugs per Kabel belegt cpgen auch diese Tasten, wo das Gerät es zulässt:
+Beim Übertragen des Codeplugs per Kabel oder Bluetooth belegt cpgen auch diese Tasten, wo das Gerät es zulässt:
 
 | Taste | Kurz | Lang |
 | --- | --- | --- |
@@ -358,7 +358,8 @@ Der DMR-Monitor hat dort nur zwei Stufen: aus oder beide Zeitschlitze.
 | [RadioFoundry](https://radiofoundry.org): Mobilgeräte, RT10 | nein: Die PTT sitzt am Mikrofon; das RT10 hat kein Dual Watch |
 | [OpenGD77](https://www.opengd77.com) | nein: Die Tasten der Firmware sind fest. PTT zusammen mit SK2 sendet bei FM ohnehin 1750 Hz (MD-9600: PTT mit der A/B-Taste) |
 | AnyTone | nein: Die CSV-Dateien der CPS enthalten die Tasten nicht. In der CPS einstellen |
-| Hytera, VGC | nein: cpgen kann die Tasten dort noch nicht setzen |
+| VGC VR-N76 | ja, per Bluetooth: Seitentaste 1 schaltet A/B um, lang Doppelkanal; Seitentaste 2 schaltet den Monitor, lang Tonruf. Kein Scan: Der Doppeldruck behält seine Funktion |
+| Hytera | nein: cpgen kann die Tasten dort noch nicht setzen |
 
 Die Übertragung ersetzt, was für diese Tasten im Gerät eingestellt war; die Sicherung davor
 enthält die alte Belegung. Wer eigene Tasten behalten will, schaltet in den

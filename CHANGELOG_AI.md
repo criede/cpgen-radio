@@ -18,6 +18,9 @@ before the tag is pushed, not after.
 - **Repeater coordinates in OpenGD77 and RadioFoundry codeplugs**, for distance, direction and
   sorting on the radio. Not for simplex channels, personal hotspots and estimated positions.
 - **VR-N76: the APRS channel is muted.** Not yet tried on a real radio.
+- **VR-N76: the Bluetooth transfer sets the side keys**: key 1 A/B, long dual channel; key 2
+  monitor, long tone call. The checkbox in the codeplug's settings keeps your own; the backup
+  holds the old keys. Not yet tried on a real radio.
 - **Standard key assignment on RadioFoundry radios**, set with every codeplug transfer: the key
   below PTT switches A/B (long: dual watch), the other side key sends the 1750 Hz tone burst
   while held, the top key switches the monitor (long: scan). It replaces the assignment on the
