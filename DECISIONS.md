@@ -11141,3 +11141,26 @@ entry that says so instead (see #11).
      it. OpenGD77's keys are fixed in its source (PTT plus SK2 already sends 1750 Hz) and it
      refuses writes to these slots; AnyTone's `OptionalSetting.CSV` has no key fields (#250).
      The read-back compares the slots only when cpgen wrote them, since OpenGD77 changes them.
+
+707. **PMR446 and LPD433 power follows the ERP limit with a 40 cm whip.** Owner: "Leistung korrekt
+     setzen unter Annahme von 40cm-gummiwurst als antenne". `low_power_step()` takes the highest
+     level of the model's `low_power_steps` within `business_radio.max_tx_power_w()`, else the lowest,
+     and warns. The whip counts as 2.15 dBi, the sellers' figure; at 3 dBi (the top of BTECH's range)
+     500 mW would be slightly too much, but a whip on a handheld hardly reaches a dipole. Only P1
+     and P3 are used, since the YAML has no name for P2. The watts are the firmwares' own level
+     names; for the DM-32UV RadioFoundry's measured 0.75 W counts instead of the label 500 mW. A
+     model without sourced watts gets its lowest level and a "not verified" warning. Freenet
+     was not asked for and keeps the lowest level, as does business radio. OpenGD77's rows now
+     carry the level (`P1`), so the CSV no longer sends these channels at master power.
+
+708. **Repeater channels carry the repeater's position, other channels none.** Owner, for OpenGD77
+     and RadioFoundry. `channel_position()` leaves out simplex channels, personal hotspots (the
+     owner's home) and positions estimated from a town. The firmware uses the position only for
+     distance, bearing and sorting, so the earlier "0" had no purpose. The CPS (2025-03-23) writes
+     and reads a last column "Use Location", without which it would ignore the coordinates, and
+     swaps the dot for the system's decimal separator itself. The YAML only takes a locator; the
+     cable transfer is built from the YAML, so it has 8 characters (about 500 m), enough for this
+     use and without a second data path.
+
+709. **The VR-N76's APRS slot is muted.** Owner. The channel record's own `mute` flag; the factory
+     slot has it off, so a transfer changes that slot in every zone once.

@@ -6,17 +6,18 @@ official "CSV Export and Import Features" documentation by G4EML
 (opengd77.com/downloads/PC_CPS/Latest/OpenGD77_CPS_CSV Features.pdf), which also documents
 Zones.csv directly: a "Zone Name" column followed by "Channel 1" .. "Channel 80", one
 column per member, blank if unused - ZONES_CSV_HEADER below is taken verbatim from that.
-Some newer CPS builds additionally expect three more Channels.csv columns - "APRS",
-"Latitude", "Longitude" - as seen in the working community generator
+Some newer CPS builds additionally expect four more Channels.csv columns - "APRS",
+"Latitude", "Longitude" and "Use Location" (the CPS of 2025-03-23 writes and reads them in this
+order: OpenGD77CPS.exe, SaveChannelsCSV/OpenChannelsCSV) - the first three as seen in the working community generator
 umbertoragone/qdmr-yaml-to-opengd77-csv; this isn't covered by the official PDF, so it's not
 in the base CHANNELS_CSV_HEADER, but always appended anyway (CHANNELS_CSV_GPS_COLUMNS -
 explicitly requested, "nimm die lat/lng Informationen immer im OpenGD77 Codeplug auf" - no
 config option controls this any more). Header text for both the base and GPS columns is
 taken verbatim from that generator's source, since it's a real, working generator - safer
 than the PDF's prose, which appears to have at least one column name mangled in extraction
-("TS2_TA+Tx"). Every channel's own "Latitude"/"Longitude" stay "0" (GPS-tracked, not a
-fixed position - see build_aprs_rows() for the same convention on APRS.csv's own single
-config row); "APRS" defaults every channel to the codeplug's own "APRS 2M" channel (see
+("TS2_TA+Tx"). A repeater channel carries the repeater's position (channel_position(), owner),
+which the radio uses for distance, bearing and sorting by distance (uiChannelMode.c), never
+for its own APRS beacon; every other channel stays "0"/"No"; "APRS" defaults every channel to the codeplug's own "APRS 2M" channel (see
 _default_aprs_channel_name()) - explicitly requested, "setze jeden Channel per default auf
 APRS im ersten Kanal, den wir in der APRS-Tabelle auf 144.800 konfiguriert haben" - rather
 than the community generator's own "None" default, so a fresh cpgen-generated codeplug
@@ -68,6 +69,7 @@ from codeplug import (
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     default_channel_name,
+    low_power_step,
     GeneratedChannel,
     GeneratedZone,
     _assign_timeslot,
@@ -152,6 +154,10 @@ class OpenGD77Model:
     # SatelliteBankElement: 25), 0 without the screen (GD-77S: no display). Installed only
     # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
     satellite_capacity: int = 25
+    # The channel power levels cpgen uses for non-amateur channels (codeplug.low_power_step()),
+    # lowest first: (Channels.csv "Power", watts). Only P1 and P3, which the YAML can name
+    # too (qdmr.POWER_NAMES). Watts: POWER_LEVELS in OpenGD77's uiGlobals.c (20260131).
+    low_power_steps: tuple[tuple[str, float | None], ...] = (("P1", 0.05), ("P3", 0.5))
     # codeplug.business_radio_conformity(): open firmware - the manufacturer's DoC covers the
     # radio only with its own firmware (RadioFoundryModel inherits this).
     business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
@@ -187,7 +193,7 @@ OPENGD77_MODELS = {
                       firmware_files=("OpenDM1801", "OpenDM1801A")),
         OpenGD77Model("RD5R", cps_offset=0, cps_mk22=True, cps_radio_types=(3,), firmware_family="MK22",
                       firmware_files=("OpenRD5R",)),
-        OpenGD77Model("MD9600/RT90", cps_offset=0, cps_radio_types=(5,), firmware_family="MD9600",
+        OpenGD77Model("MD9600/RT90", low_power_steps=(("P1", 0.1), ("P3", 0.5)), cps_offset=0, cps_radio_types=(5,), firmware_family="MD9600",
                       firmware_files=("MD9600_firmware",)),
         OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0, cps_radio_types=(6,), firmware_family="MDUV380_DM1701",
                       firmware_files=("OpenMDUV380",)),
@@ -207,7 +213,7 @@ CHANNELS_CSV_HEADER = [
     "Zone Skip", "All Skip", "TOT", "VOX", "No Beep", "No Eco",
 ]
 # Always appended to CHANNELS_CSV_HEADER - see the module docstring.
-CHANNELS_CSV_GPS_COLUMNS = ["APRS", "Latitude", "Longitude"]
+CHANNELS_CSV_GPS_COLUMNS = ["APRS", "Latitude", "Longitude", "Use Location"]
 
 ZONES_CSV_HEADER = ["Zone Name"] + [f"Channel {n}" for n in range(1, 81)]
 
@@ -396,22 +402,25 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
 
 def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
-    aprs_channel_name = _default_aprs_channel_name(codeplug)
+    model = config.resolved_model()
+    default_aprs_name = _default_aprs_channel_name(codeplug)
     # Each digital channel's "TG List": codeplug.receive_group_chooser() (shared with
     # AnyTone/CPSProgrammer); "None" leaves the channel receiving only its own contact.
     tg_list = receive_group_chooser(codeplug, "None")
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
+        # Never an APRS beacon outside the amateur service (GeneratedChannel.non_amateur).
+        aprs_channel_name = "None" if generated.non_amateur else default_aprs_name
         if generated.mode == "FM":
-            channels.append(_analog_channel(generated, config, aprs_channel_name))
+            channels.append(_analog_channel(generated, model, aprs_channel_name))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, codeplug, aprs_channel_name, tg_list(generated)))
+            channels.append(_digital_channel(generated, codeplug, model, aprs_channel_name, tg_list(generated)))
         elif generated.mode in STAND_IN_MODES:
             # Only a model with the mode in `modes` generates one (RadioFoundry): the
             # open-firmware record knows FM and DMR only, so the row is the firmware's own safe
             # stand-in (receive-only DMR, RadioFoundry channel-modes.md 2.3); radiofoundry.py
             # adds the channel tag that gives it its mode.
-            channels.append(_mode_stand_in(generated))
+            channels.append(_mode_stand_in(generated, model))
     for index, channel in enumerate(channels, start=1):
         channel["Channel Number"] = str(index)
     return channels
@@ -454,7 +463,7 @@ class OpenGD77:
         return codeplug
 
 
-def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config, aprs_channel_name: str) -> dict[str, str]:
+def _analog_channel(generated: GeneratedChannel, model: OpenGD77Model, aprs_channel_name: str) -> dict[str, str]:
     repeater = generated.repeater
     row = {
         "Channel Name": generated.name,
@@ -472,8 +481,8 @@ def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config, aprs_ch
         "RX Tone": _tone(repeater.ctcss_downlink, repeater.dcs_downlink),
         "TX Tone": _tone(repeater.ctcss_uplink, repeater.dcs_uplink),
         "Squelch": "Disabled",
-        **_common_fields(generated),
-        **_gps_fields(aprs_channel_name),
+        **_common_fields(generated, model),
+        **_gps_fields(aprs_channel_name, repeater),
     }
     return row
 
@@ -481,6 +490,7 @@ def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config, aprs_ch
 def _digital_channel(
     generated: GeneratedChannel,
     codeplug: Codeplug,
+    model: OpenGD77Model,
     aprs_channel_name: str,
     tg_list_name: str,
 ) -> dict[str, str]:
@@ -503,8 +513,8 @@ def _digital_channel(
         "RX Tone": "",
         "TX Tone": "",
         "Squelch": "",
-        **_common_fields(generated),
-        **_gps_fields(aprs_channel_name),
+        **_common_fields(generated, model),
+        **_gps_fields(aprs_channel_name, repeater),
     }
     return row
 
@@ -513,7 +523,7 @@ def _digital_channel(
 STAND_IN_MODES = frozenset({"C4FM", "P25", "NXDN"})
 
 
-def _mode_stand_in(generated: GeneratedChannel) -> dict[str, str]:
+def _mode_stand_in(generated: GeneratedChannel, model: OpenGD77Model) -> dict[str, str]:
     repeater = generated.repeater
     return {
         "Channel Name": generated.name,
@@ -531,15 +541,16 @@ def _mode_stand_in(generated: GeneratedChannel) -> dict[str, str]:
         "RX Tone": "",
         "TX Tone": "",
         "Squelch": "",
-        **_common_fields(generated),
+        **_common_fields(generated, model),
         "Rx Only": "Yes",
-        **_gps_fields("None"),  # no FM APRS beacon from a digital channel
+        **_gps_fields("None", repeater),  # no FM APRS beacon from a digital channel
     }
 
 
-def _common_fields(generated: GeneratedChannel) -> dict[str, str]:
+def _common_fields(generated: GeneratedChannel, model: OpenGD77Model) -> dict[str, str]:
     return {
-        "Power": "Master",
+        # P1 is the lowest step of every open-firmware radio, also where its watts are unknown.
+        "Power": (low_power_step(model, generated.max_erp_w)[0] or "P1") if generated.non_amateur else "Master",
         "Rx Only": "Yes" if generated.listen_only else "No",
         # The radio scans a zone: a business radio channel is skipped (DECISIONS #617).
         "Zone Skip": "Yes" if generated.business_radio else "No",
@@ -551,8 +562,22 @@ def _common_fields(generated: GeneratedChannel) -> dict[str, str]:
     }
 
 
-def _gps_fields(aprs_channel_name: str) -> dict[str, str]:
-    return {"APRS": aprs_channel_name, "Latitude": "0", "Longitude": "0"}
+def channel_position(repeater: Repeater) -> tuple[float, float] | None:
+    """The repeater's position for its channel, or None: simplex (nobody's position), a
+    personal hotspot (its owner's home) and a position cpgen only estimated from the town."""
+    if (repeater.latitude is None or repeater.longitude is None or repeater.is_hotspot
+            or repeater.location_estimated or repeater.rx_frequency == repeater.tx_frequency):
+        return None
+    return repeater.latitude, repeater.longitude
+
+
+def _gps_fields(aprs_channel_name: str, repeater: Repeater) -> dict[str, str]:
+    # The CPS swaps the dot for the system's decimal separator itself (LatLonStringToBin24)
+    # and stores 1/10000 degree.
+    position = channel_position(repeater)
+    latitude, longitude = (f"{value:.4f}" for value in position) if position else ("0", "0")
+    return {"APRS": aprs_channel_name, "Latitude": latitude, "Longitude": longitude,
+            "Use Location": "Yes" if position else "No"}
 
 
 def _tone(value: float | None, dcs: str | None = None) -> str:

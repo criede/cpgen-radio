@@ -114,14 +114,15 @@ def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
     letters, A-R, case-insensitive) is 20°lon x 10°lat; square (next 2 digits, 0-9) divides
     a field into 2°lon x 1°lat cells; subsquare (last 2 letters, A-X, case-insensitive, only
     for a 6-character locator) further divides a square into 24x24 cells of 5'lon x 2.5'lat
-    each. Returns None for anything that isn't a well-formed 4- or 6-character locator
+    each, and an 8-character locator's last 2 digits (qdmr's channel location) divide that into
+    10x10. Returns None for anything that isn't a well-formed 4-, 6- or 8-character locator
     (wrong length, a field/subsquare letter out of range, a square character that isn't a
     digit) - "can't place it, don't guess" beats trusting a malformed value blindly; a
     caller (load() below) leaves the matching OvSite/OvChannelSpec's own latitude/longitude
     at None in that case, which every downstream Voronoi/geo computation already treats as
     "no site here" (see e.g. codeplug._build_dok_voronoi_zones()'s own `sites` dict, built
     only from entries with a resolved coordinate)."""
-    if len(locator) not in (4, 6):
+    if len(locator) not in (4, 6, 8):
         return None
     locator = locator.upper()
     try:
@@ -135,7 +136,7 @@ def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
         return None
     lon = -180.0 + field_lon * 20 + square_lon * 2
     lat = -90.0 + field_lat * 10 + square_lat * 1
-    if len(locator) == 6:
+    if len(locator) >= 6:
         try:
             subsquare_lon = ord(locator[4]) - ord("A")
             subsquare_lat = ord(locator[5]) - ord("A")
@@ -144,15 +145,36 @@ def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
         if not (0 <= subsquare_lon < 24 and 0 <= subsquare_lat < 24):
             return None
         # Center of the 5'lon x 2.5'lat subsquare cell (a square's own 2°lon x 1°lat span
-        # divided into 24 parts each way): the subsquare's own lower-left corner plus half
-        # a subsquare cell's width/height.
-        lon += subsquare_lon * (2 / 24) + (1 / 24)
-        lat += subsquare_lat * (1 / 24) + (1 / 48)
+        # divided into 24 parts each way), or of its 1/10 x 1/10 cell with 8 characters: the
+        # lower-left corner plus half the cell's width/height.
+        lon += subsquare_lon * (2 / 24)
+        lat += subsquare_lat * (1 / 24)
+        if len(locator) == 8:
+            if not (locator[6:].isascii() and locator[6:].isdigit()):
+                return None
+            lon += int(locator[6]) * (2 / 240) + (1 / 240)
+            lat += int(locator[7]) * (1 / 240) + (1 / 480)
+        else:
+            lon += 1 / 24
+            lat += 1 / 48
     else:
         # No subsquare at all - center of the whole 2°lon x 1°lat square instead.
         lon += 1.0
         lat += 0.5
     return lat, lon
+
+
+def latlon_to_maidenhead(latitude: float, longitude: float) -> str:
+    """The 8-character locator of a position (qdmr's deg2loc(), opengd77_extension.cc)."""
+    # In 1/240 degree of latitude and 1/120 of longitude: the 8-character cell. The epsilon
+    # keeps a value on a cell's edge from falling into the cell before it.
+    x = min(max(int((longitude + 180) * 120 + 1e-6), 0), 360 * 120 - 1)
+    y = min(max(int((latitude + 90) * 240 + 1e-6), 0), 180 * 240 - 1)
+    letter = "ABCDEFGHIJKLMNOPQRSTUVWX".__getitem__
+    return (
+        letter(x // 2400) + letter(y // 2400) + str(x // 240 % 10) + str(y // 240 % 10)
+        + letter(x // 10 % 24).lower() + letter(y // 10 % 24).lower() + str(x % 10) + str(y % 10)
+    )
 
 
 def _entry_position(entry: dict) -> tuple[float, float] | None:

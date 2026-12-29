@@ -33,6 +33,8 @@ import zlib
 from collections.abc import Collection, Mapping
 from typing import Any
 
+from ov_frequenzen import maidenhead_to_latlon
+
 IMAGE_SIZE = 0x120000
 SECTOR = 0x1000
 FLASH = 0x20000  # the flash image's start in the image file (the STM32 "128 KB offset")
@@ -184,6 +186,19 @@ def _blank_channel() -> bytearray:
     record[0x28] = 0x16  # the vendor default of the per-channel DMR ID bytes (00 16 00)
     record[0x2A] = 0x00  # SFR byte B: no tone burst, CRC check on - never 0xFF (7.3.3)
     return record
+
+
+def _coordinate(degrees: float) -> bytes:
+    """Little-endian 24 bit: sign (bit 23), whole degrees (22-15), 1/10000 degree (14-0)."""
+    whole, fraction = divmod(round(abs(degrees) * 10000), 10000)
+    return ((0x800000 if degrees < 0 else 0) | whole << 15 | fraction).to_bytes(3, "little")
+
+
+def _put_position(record: bytearray, latitude: float, longitude: float) -> None:
+    """The repeater's position (open-firmware-cps.md 7.3.3) and its flag, 0x26 bit 3."""
+    record[0x1A], record[0x1C], record[0x1D] = _coordinate(latitude)
+    record[0x1E], record[0x1F], record[0x24] = _coordinate(longitude)
+    record[0x26] |= 0x08
 
 
 def name_check(stored: bytes) -> int:
@@ -376,6 +391,9 @@ def encode(document: dict[str, Any], base: bytes | bytearray, aprs_frequency_hz:
             record[0x22:0x24] = _tone_word(body.get("txTone")).to_bytes(2, "little")
         record[0x33] = flag4
         record[0x26] |= 0x01 if body.get("name") in roaming_sites else 0
+        position = maidenhead_to_latlon(str((body.get("openGD77") or {}).get("location") or ""))
+        if position:
+            _put_position(record, *position)
         if kinds is not None and body.get("name") in kinds:
             # The safe stand-in (channel-modes.md 2.3): receive-only DMR, then the live tag.
             mode, transmit = kinds[body["name"]]

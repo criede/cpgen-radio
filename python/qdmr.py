@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from anytone import ANYTONE_MODELS, _csv_safe_value, build_radio_id_rows
+from ov_frequenzen import latlon_to_maidenhead
 from codeplug import (
     Codeplug, DEFAULT_CONTACT_TALKGROUP_ID, DEFAULT_CONTACT_TALKGROUP_NAME,
     aprs_path_hops, build_receive_group_lists,
@@ -65,6 +66,11 @@ APRS_ICONS = (
     "Glider Hospital IOTA Jeep SmallTruck Laptop MicE Node EOC Rover Grid Antenna PowerBoat "
     "TruckStop TruckLarge Van Water XAPRS Yagi Shelter"
 ).split()
+
+
+# OpenGD77's "Power" column as qdmr names, which its encoder turns back into the same step
+# (opengd77base_codeplug.cc setPower(): Min 1, Low 3). "Master" stays High, as before.
+POWER_NAMES = {"Master": "High", "P1": "Min", "P3": "Low"}
 
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:
@@ -191,8 +197,8 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             + ", ".join(repr(name) for name in duplicates[:10])
         )
     positioning, digital_aprs_ids = _positioning(codeplug, anytone, rows, contact)
-    # Lowest power for license-free channels (GeneratedChannel.non_amateur): the native
-    # OpenGD77 table has no power level cpgen sets, so this goes by name like the rows do.
+    # Lowest power for license-free channels (GeneratedChannel.non_amateur) on AnyTone, by
+    # name like the rows; OpenGD77's rows carry the level themselves (POWER_NAMES).
     non_amateur_names = {channel.name for channel in codeplug.channels if channel.non_amateur}
 
     def member_id(name: str) -> str:
@@ -216,7 +222,8 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             "rxFrequency": row["Receive Frequency" if anytone else "Rx Frequency"] + " MHz",
             "txFrequency": row["Transmit Frequency" if anytone else "Tx Frequency"] + " MHz",
             "rxOnly": row["PTT Prohibit" if anytone else "Rx Only"] in ("On", "Yes"),
-            "power": "Min" if row["Channel Name"] in non_amateur_names else ("Max" if anytone else "High"),
+            "power": ("Min" if row["Channel Name"] in non_amateur_names else "Max") if anytone
+            else POWER_NAMES[row["Power"]],
             "admit": "Always",
         }
         if digital:
@@ -251,10 +258,16 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
                     channel[field] = {"ctcss": float(tone)}
         if anytone and row["Scan List"] in scan_ids:
             channel["scanListRef"] = scan_ids[row["Scan List"]]
+        # qdmr's OpenGD77ChannelExtension, which RadioFoundry's editor reads too.
+        extension: dict[str, Any] = {}
         if not anytone and row.get("Zone Skip") == "Yes":
-            # qdmr's OpenGD77ChannelExtension (scanZoneSkip/scanAllSkip): a business radio
-            # channel is skipped by the radio's zone scan (DECISIONS #617).
-            channel["openGD77"] = {"scanZoneSkip": True, "scanAllSkip": True}
+            # A business radio channel is skipped by the radio's zone scan (DECISIONS #617).
+            extension.update({"scanZoneSkip": True, "scanAllSkip": True})
+        if not anytone and row.get("Use Location") == "Yes":
+            # A locator is all the format takes: 8 characters, a square of about 500 m.
+            extension["location"] = latlon_to_maidenhead(float(row["Latitude"]), float(row["Longitude"]))
+        if extension:
+            channel["openGD77"] = extension
         if anytone:
             report_type = row.get("APRS Report Type", "Off")
             if report_type == "Analog":

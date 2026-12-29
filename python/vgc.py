@@ -21,7 +21,7 @@ memory as vgc_bluetooth.py writes it over Bluetooth - the CSVs lack the channel 
 the receive tone, so they cannot be the transfer source. The image always has all 6 zones x
 32 slots, fixed by the owner: slots 1-31 hold the zone's channels and unused slots are
 cleared; slot 32 of EVERY zone, also of an otherwise unused trailing zone, is actively
-written as the APRS channel (the band plan's 2m APRS frequency, FM narrow) so the radio's APRS
+written as the APRS channel (the band plan's 2m APRS frequency, FM narrow, muted) so the radio's APRS
 function always finds it.
 """
 
@@ -144,7 +144,7 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: VgcM
 
 
 def _flags_template() -> benshi_protocol.BenshiChannel:
-    """Flags every cpgen-written channel shares: high power and the `sign` bit the radio
+    """Flags every cpgen-written channel shares: high power (radio_channel() lowers it) and the `sign` bit the radio
     itself sets on every channel it stores (seen on all real channels read back)."""
     return replace(benshi_protocol.empty_channel(0), tx_at_max_power=True, sign=True)
 
@@ -170,17 +170,20 @@ def radio_channel(generated: GeneratedChannel, slot: int) -> benshi_protocol.Ben
         rx_sub_audio=_sub_audio(repeater.ctcss_downlink, generated.name),
         bandwidth_wide=generated.wide_band,
         tx_disable=generated.listen_only,
+        # Neither power flag set is low power (HTCommander's docs/blogs/channel-share-string.md).
+        tx_at_max_power=not generated.non_amateur,
         name=generated.name,
     )
 
 
 def aprs_channel(slot: int, frequency_mhz: float) -> benshi_protocol.BenshiChannel:
     """The fixed slot-32 APRS channel at the band plan's 2m APRS frequency, FM narrow - same
-    flags as the radio's own factory APRS slot (high power, emphasis bypass for AFSK, `sign`)."""
+    flags as the radio's own factory APRS slot (high power, emphasis bypass for AFSK, `sign`),
+    plus `mute` (owner): the speaker stays silent instead of playing the data bursts."""
     hz = round(frequency_mhz * 1_000_000)
     return replace(
         _flags_template(), channel_id=slot, rx_freq_hz=hz, tx_freq_hz=hz,
-        bandwidth_wide=False, pre_de_emph_bypass=True, name="APRS",
+        bandwidth_wide=False, pre_de_emph_bypass=True, mute=True, name="APRS",
     )
 
 

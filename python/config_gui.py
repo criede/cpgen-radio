@@ -944,8 +944,9 @@ def _confirm_license_free_transmit(parent: QWidget | None, band: str) -> bool:
     text = tr(
         "Du erlaubst das Senden auf {band}. In Deutschland ist das mit einem "
         "Amateurfunkgerät verboten: Die Allgemeinzuteilung gilt nur für Geräte, die für "
-        "diesen Funkdienst zugelassen sind. cpgen stellt die Kanäle auf die kleinste "
-        "Sendeleistung des Geräts; die erlaubte Leistung kann trotzdem überschritten sein. "
+        "diesen Funkdienst zugelassen sind. cpgen wählt die höchste "
+        "Leistungsstufe, die mit einer 40-cm-Gummiantenne erlaubt bleibt, sonst die kleinste des "
+        "Geräts; die erlaubte Leistung kann trotzdem überschritten sein (LPD433: 10 mW). "
         "Du allein bist verantwortlich."
     ).format(band=label) + "\n\n" + _license_free_legal_text(band)
     return _legal_notes_box(
@@ -10464,8 +10465,9 @@ class ZonesEditor(QWidget):
         for band in ("pmr", "freenet", "lpd"):
             tx_check = QCheckBox(tr("Senden erlauben (in DL verboten)"))
             tx_check.setToolTip(tr(
-                "Aus: nur Empfang (Standard). An: die Kanäle dürfen senden, mit der "
-                "kleinsten Sendeleistung des Geräts. In Deutschland mit einem "
+                "Aus: nur Empfang (Standard). An: die Kanäle dürfen senden. cpgen wählt die "
+                "höchste Leistungsstufe, die mit einer 40-cm-Gummiantenne erlaubt bleibt, sonst "
+                "die kleinste des Geräts. In Deutschland mit einem "
                 "Amateurfunkgerät verboten. Keine Rechtsberatung."
             ))
             tx_check.clicked.connect(lambda checked, band=band: self._confirm_license_free_tx(band, checked))

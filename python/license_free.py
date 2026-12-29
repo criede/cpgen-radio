@@ -14,6 +14,16 @@ GENERAL_ASSIGNMENTS_URL = (
     "Allgemeinzuteilungen/start.html"
 )
 
+# Radiated power (W ERP) the assignments above allow, for the bands whose channels get a power
+# level chosen by it (codeplug.low_power_step()); every other one gets the radio's lowest.
+MAX_ERP_W: dict[str, float] = {"pmr": 0.5, "lpd": 0.01}
+
+# Antenna assumed for these channels: a 40 cm rubber whip (owner). 2.15 dBi, the gain sellers
+# state for the usual one (Nagoya NA-771, 39 cm, bridgecomsystems.com, read 2026-12-29; BTECH
+# writes "2.15 - 3 dBi"). No independent measurement found; it makes the whip a half-wave
+# dipole, so ERP equals the power at the radio.
+WHIP_GAIN_DBI = 2.15
+
 # International Marine VHF channels 1-28/60-88 (ITU Appendix 18, 25 kHz spacing), each using
 # its ship-transmit frequency - the one to tune to hear ship/coast traffic on that channel,
 # regardless of whether it's simplex or ship/shore duplex. Source: US Coast Guard Navigation

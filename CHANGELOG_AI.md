@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **PMR446 and LPD433 power set by the allowed limit**, assuming a 40 cm rubber whip antenna:
+  PMR446 channels now use the 500 mW level where the radio has one. LPD433 allows 10 mW, which no
+  radio with known levels reaches: it gets the lowest level, and the log warns. OpenGD77's CSV kept
+  license-free and business radio channels at master power and gave them an APRS channel; both
+  are fixed. The VR-N76 sent on them at high power; now low.
+- **Repeater coordinates in OpenGD77 and RadioFoundry codeplugs**, for distance, direction and
+  sorting on the radio. Not for simplex channels, personal hotspots and estimated positions.
+- **VR-N76: the APRS channel is muted.** Not yet tried on a real radio.
 - **Standard key assignment on RadioFoundry radios**, set with every codeplug transfer: the key
   below PTT switches A/B (long: dual watch), the other side key sends the 1750 Hz tone burst
   while held, the top key switches the monitor (long: scan). It replaces the assignment on the

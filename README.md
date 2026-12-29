@@ -376,7 +376,9 @@ Two more markers do not stand for a zone of their own; they change the name of a
 **License-free channels are listen only by default.** Each of PMR446, Freenet and LPD433
 has "ⓘ" with the key points of its general assignment and a link to the Bundesnetzagentur,
 and a box "Allow transmitting (forbidden in Germany)". It asks before it switches on, and the
-channels then transmit at the radio's lowest power. In Germany the general assignments cover
+channels then transmit at the highest level that stays allowed with a 40 cm rubber whip antenna
+(PMR446 500 mW, LPD433 10 mW), else at the radio's lowest - for LPD433 that is still too much on
+every radio whose levels are known ([details](FEATURES.md)). In Germany the general assignments cover
 only radios approved for that service - an amateur radio is not - so transmitting with it is
 forbidden there. This is not legal advice.
 

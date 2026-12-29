@@ -391,7 +391,10 @@ Zwei weitere Zeichen stehen für keine eigene Zone, sie ändern den Namen einer 
 **Jedermannfunk-Kanäle sind standardmäßig nur zum Empfang.** PMR446, Freenet und LPD433
 haben je ein „ⓘ“ mit den wichtigsten Punkten der Allgemeinzuteilung und einem Link zur
 Bundesnetzagentur sowie ein Kästchen „Senden erlauben (in DL verboten)“. Es fragt vor dem
-Einschalten nach; die Kanäle senden dann mit der kleinsten Leistung des Geräts. In
+Einschalten nach; die Kanäle senden dann mit der höchsten Stufe, die mit einer
+40-cm-Gummiantenne erlaubt bleibt (PMR446 500 mW, LPD433 10 mW), sonst mit der kleinsten des
+Geräts - für LPD433 ist auch die bei jedem Gerät mit bekannten Stufen zu viel
+([Details, englisch](FEATURES.md)). In
 Deutschland gelten die Allgemeinzuteilungen nur für Geräte, die für diesen Funkdienst
 zugelassen sind - ein Amateurfunkgerät ist das nicht -, Senden damit ist dort also verboten.
 Das ist keine Rechtsberatung.

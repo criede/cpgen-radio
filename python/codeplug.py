@@ -121,6 +121,7 @@ from typing import Any
 import germany_border
 import i18n
 import license_free
+from business_radio import max_tx_power_w
 import manual_channels as manual_channels_module
 
 # Imported for its own module-level side effect (installing the shared warnings.warn()
@@ -483,8 +484,11 @@ class GeneratedChannel:
     # True for a channel outside the amateur service (license-free PMR446/Freenet/LPD433,
     # Marine). Every backend then sends no APRS from it, keeps it out of roaming and, where
     # the user allowed transmitting (`<band>_tx`, owner: "Senden erlauben (in DL verboten)"),
-    # uses the radio's lowest power level - those plans allow 10 mW to 1 W ERP.
+    # uses the level low_power_step() picks: by max_erp_w, else the radio's lowest.
     non_amateur: bool = False
+    # The radiated power (W ERP) this channel may use, for low_power_step(); None: not
+    # chosen by it, the radio's lowest level.
+    max_erp_w: float | None = None
     # True for a business radio channel (_build_business_radio_zone()): never in a scan list
     # (DECISIONS #617); a zone-scan radio skips it where its format can (OpenGD77 "Zone
     # Skip"/"All Skip").
@@ -4878,6 +4882,36 @@ def _combined_license_free_scan_list_name(zones: list[GeneratedZone], model) -> 
     return sanitize_zone_name(name, model)
 
 
+def low_power_step(model, max_erp_w: float | None) -> tuple[str, float | None]:
+    """(level, its watts) for a non_amateur channel: the highest of the model's
+    `low_power_steps` that keeps `max_erp_w` with the assumed whip (license_free.WHIP_GAIN_DBI),
+    else the lowest. Without `low_power_steps` ("", None): the backend's own lowest level,
+    watts not known."""
+    steps = getattr(model, "low_power_steps", ())
+    if not steps:
+        return "", None
+    if max_erp_w is not None:
+        allowed = max_tx_power_w(max_erp_w, license_free.WHIP_GAIN_DBI) + 1e-9
+        fitting = [step for step in steps if step[1] is not None and step[1] <= allowed]
+        if fitting:
+            return max(fitting, key=lambda step: step[1])
+    return steps[0]
+
+
+def _warn_license_free_power(model, zone_label: str, max_erp_w: float) -> None:
+    """Say so when a transmitting license-free zone is not known to keep its ERP limit."""
+    watts = low_power_step(model, max_erp_w)[1]
+    allowed = max_tx_power_w(max_erp_w, license_free.WHIP_GAIN_DBI)
+    if watts is not None and watts <= allowed + 1e-9:
+        return
+    level = "whose watts cpgen does not know" if watts is None else f"{watts:g} W"
+    warnings.warn(
+        f"{zone_label} transmits: at most {allowed:g} W allowed with a 40 cm whip antenna, but "
+        f"{getattr(model, 'name', 'the radio')} gets its lowest level, {level}. The limit is "
+        f"{'not verified' if watts is None else 'exceeded'}."
+    )
+
+
 def _build_license_free_zones(
     flags: dict[str, bool], model
 ) -> tuple[list[GeneratedZone], list[GeneratedZone]]:
@@ -4918,10 +4952,13 @@ def _build_license_free_zones(
             )
             channels.append(GeneratedChannel(
                 name=name, repeater=repeater, mode="FM", non_amateur=True,
+                max_erp_w=license_free.MAX_ERP_W.get(flag_name),
                 listen_only=not (transmit and transmit_supported_by_model(model, frequency)),
             ))
         if not channels:
             continue
+        if flag_name in license_free.MAX_ERP_W and any(not channel.listen_only for channel in channels):
+            _warn_license_free_power(model, zone_label, license_free.MAX_ERP_W[flag_name])
         zone_name = sanitize_zone_name(LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model)
         zone = GeneratedZone(
             name=zone_name,

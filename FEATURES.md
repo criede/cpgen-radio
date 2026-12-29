@@ -256,6 +256,16 @@ over to the project's own tool:
   Drive, Windows only, and there is no portable version, so cpgen neither downloads nor
   installs it; the forum asks other sites to link that section rather than the file.
 
+## Repeater positions in the codeplug
+
+On [OpenGD77](https://www.opengd77.com) and [RadioFoundry](https://radiofoundry.org) radios each repeater channel carries the repeater's
+coordinates. A radio that knows its own position can then show distance and direction and sort a
+zone by distance ([OpenGD77](https://www.opengd77.com)). The position is never sent by APRS. The CSV
+("Latitude", "Longitude", "Use Location") holds it to about 10 m; `qdmr/codeplug.yaml`, the
+[RadioFoundry](https://radiofoundry.org) YAML and the cable transfer hold an 8-character locator, a square of about 500 m.
+Without a position: simplex channels, personal hotspots (it would be the owner's home) and
+repeaters whose position cpgen only estimated from the town.
+
 ## VGC VR-N76: Bluetooth programming
 
 VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: open the
@@ -265,6 +275,9 @@ Bluetooth off), then "📡 Transfer codeplug". cpgen first saves a backup of the
 to `funkgeraet-sicherungen/` in the output folder. On Windows, pairing the radio also in the
 Windows Bluetooth settings (classic Bluetooth) makes the transfer several times faster: cpgen
 then uses the serial (SPP) connection and keeps BLE as fallback.
+
+Slot 32 of every zone, the APRS channel, is muted, so the speaker does not play the
+data bursts. Not yet tried on a real radio.
 
 The transfer also sets APRS: callsign, SSID and symbol of the codeplug, the comment and
 digipeater path from "APRS comment"/"APRS digipeater path" (the shared generic settings),
@@ -499,9 +512,24 @@ Not legal advice; the current texts of the Bundesnetzagentur count. Researched 2
 In the codeplug editor ("Lizenzfreie Zonen", expert mode) each plan has "ⓘ" with these points
 and a link to the Bundesnetzagentur's list of general assignments, and "Senden erlauben (in DL
 verboten)". Off (default) the channels are receive only. On - after a warning - they may
-transmit, at the radio's lowest power where cpgen sets one (AnyTone "Low", Hytera "Low",
-qdmr and [RadioFoundry](https://radiofoundry.org) "Min"; [OpenGD77](https://www.opengd77.com)'s CSV keeps its master power), never with APRS and never
-in roaming. Marine VHF is in the business radio list, receive only.
+transmit, never with APRS and never in roaming. Marine VHF is in the business radio list,
+receive only.
+
+**Transmit power.** For PMR446 and LPD433 cpgen picks the highest power level that keeps the
+allowed radiated power with a 40 cm rubber whip antenna. It counts the whip as a dipole
+(2.15 dBi, the sellers' figure; no independent measurement found), so the radio may send
+exactly the ERP limit. With a better antenna the limit is lower.
+
+- PMR446, 500 mW: the 500 mW level on [OpenGD77](https://www.opengd77.com) radios and, with
+  [RadioFoundry](https://radiofoundry.org), on the GD-88, DM-1701, MD-380 and MD-UV380; 250 mW on the DM-1801 Pro.
+- LPD433, 10 mW: no radio whose levels are known goes that low, so the channels get the lowest level (50 mW on
+  most [OpenGD77](https://www.opengd77.com) radios) and exceed the limit.
+- Every other radio gets its lowest level (AnyTone and Hytera "Low", VR-N76 low power), and so do
+  Freenet and business radio channels everywhere. On the DM-32UV, MD-9600 and AT-D578UV with
+  [RadioFoundry](https://radiofoundry.org) that is above 500 mW.
+
+The generation log warns when the limit is exceeded or a radio's lowest level is not known in
+watts.
 
 ## Business radio: the legal frame
 
