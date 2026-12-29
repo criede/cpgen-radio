@@ -501,12 +501,9 @@ are independent axes and can combine) goes through one more, uniform step in
   actually illegal from a merged zone's own selection, the default is a single merged zone;
   a user sets `final_country_split: true` per zone to opt back into the old, always-split
   shape instead.
-  Never affects `_build_roaming()`'s or `anytone._split_scan_list_zone_by_country()`'s own,
-  separate, still-always-unconditional per-country splits of a zone's derived
-  `RoamingZone.CSV`/`ScanList.CSV` entries - both already split by country regardless of a
-  geo-zone's own `split_by_country`, and now also regardless of `final_country_split`, same
-  "different countries permit different frequencies" reasoning applied at that later stage
-  too. See DECISIONS.md for why this reuses the same repeater-derived "which countries does
+  Never affects how `_build_roaming()` and `anytone._split_scan_list_zone_by_country()` split a
+  zone's derived `RoamingZone.CSV`/`ScanList.CSV` entries: both ask `country_suffixes()`, which
+  splits only where an input is not allowed in all the countries (DECISIONS #713). See DECISIONS.md for why this reuses the same repeater-derived "which countries does
   this piece cover" notion the split itself already used, rather than a real country-border
   geometry check, and why the option defaults to keeping the split on.
 
@@ -623,20 +620,19 @@ Hytera's normal-channel RoamList renderer both call it. Thus DMR+, other digital
 and FM remain available in ordinary zones but cannot enter roaming output merely because a
 merged multi-network repeater record also mentions BrandMeister.
 
-`codeplug._build_roaming()` splits every `roaming_zone: true` geo-zone's own repeaters by
-country *first* - always, regardless of that geo-zone's own `split_by_country` setting
+`codeplug._build_roaming()` splits a `roaming_zone: true` zone's repeaters by country *first*
 (unlike the geo-zone-level split above, which normally goes size-then-country instead - see
-"Geo-zone capacity handling") - since a roaming zone spanning several countries could offer a
-frequency AnyTone auto-selects that isn't actually licensed for use in whichever country the
-radio is currently in. Each resulting per-country `GeneratedRoamingZone` gets that country's
-own amateur-radio prefix suffixed onto its name (e.g. `"+ALPINE DL"`/`"+ALPINE OE"`), same as
-a multi-country geo-zone's own per-country pieces. In practice this second step rarely needs
+"Geo-zone capacity handling"), but only where needed: `country_suffixes()` keeps countries
+together when every input is CEPT-allowed in each of them and the list fits the radio, because
+AnyTone could otherwise select a frequency not licensed where the radio is. A country without
+CEPT data stays apart. Each resulting `GeneratedRoamingZone` gets its countries' prefixes
+suffixed onto its name (`"~ALPINE DL"`, `"~ALPINE DL+F"`, three or more `"~ALPINE DL+"`). In practice this second step rarely needs
 to go any further - there are far fewer BrandMeister-networked repeaters than the total, so a
 country's own roaming-eligible share is usually already well under
 `max_roaming_channels_per_zone` even for a geo-zone whose full (all-mode) channel count
 needed splitting.
 
-A (zone, country) group still over `model.max_roaming_channels_per_zone` afterward is further
+A group still over `model.max_roaming_channels_per_zone` afterward is further
 split into contiguous route segments, same `_project_distance_along_route()`/
 `_split_sorted_into_chunks()` machinery as the geo-zone-level `split_by_country` path - but
 only if the originating geo-zone was a real multi-point `"waypoints"` route

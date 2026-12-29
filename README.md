@@ -783,8 +783,12 @@ order: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
   one still makes it when it fits.
 - The log lists every repeater left out, with the country it would be illegal in.
 
-Roaming zones and AnyTone scan lists are always split per country - the radio switches
-repeaters by itself there, so it must never roam into one it may not use.
+In roaming zones and scan lists the radio switches repeaters by itself, so it must never pick
+one you may not use. AnyTone roaming zones and scan lists are therefore split by country, but
+only where needed: if every repeater's input frequency is allowed in all the countries, they stay
+one list (Germany with France, Austria or the Czech Republic). Otherwise the country that does
+not fit gets its own (`~FLENSBURG DL`, `~FLENSBURG OZ`), and the log says why. Countries that fit
+together share one: `DL+F`, three or more `DL+`.
 
 **What the country/prefix zones do:** one set of zones per country in "Countries (allowlist …)" (tab
 "Zones (global)"). A repeater belongs to the country its source data gives; the zones hold only

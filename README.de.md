@@ -825,8 +825,12 @@ Zone, in Routenreihenfolge: `+TOUR DL-1`, `+TOUR OE`, `+TOUR DL-2`.
   kleines Land hinter einem großen trotzdem rein, wenn es passt.
 - Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
 
-Roamingzonen und AnyTone-Scanlisten werden immer nach Land getrennt - dort wechselt das Gerät
-selbst das Relais und darf nie in eines roamen, das man nicht benutzen darf.
+In Roamingzonen und Scanlisten wechselt das Gerät selbst das Relais und darf nie eines wählen,
+das man nicht benutzen darf. AnyTone-Roamingzonen und -Scanlisten werden deshalb nach Ländern
+getrennt, aber nur, wo es nötig ist: Ist jede Eingabefrequenz in allen beteiligten Ländern erlaubt,
+bleibt es eine Liste (Deutschland mit Frankreich, Österreich oder Tschechien). Sonst bekommt das
+Land, das nicht passt, eine eigene (`~FLENSBURG DL`, `~FLENSBURG OZ`), und das Log nennt den Grund.
+Länder, die zueinander passen, teilen sich eine: `DL+F`, ab drei Ländern `DL+`.
 
 **Was die Länder-/Präfixzonen machen:** ein Satz Zonen je Land unter „Länder (Positivliste …)“ (Tab
 „Zonen (global)“). Ein Relais gehört zu dem Land, das seine Quelldaten angeben; die Zonen enthalten

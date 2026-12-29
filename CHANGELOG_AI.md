@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Roaming zones and scan lists are no longer split by country without need** (AnyTone). cpgen
+  checks every repeater's input frequency against all the countries involved: if all are allowed
+  everywhere (Germany with France, Austria, the Czech Republic, ...), it stays one list, and the
+  radio also roams across the border. Denmark, with its smaller 70 cm band, still gets its own. The
+  log names the reason for each split.
 - **Business radio: power by the allowed limit.** A transmitting channel gets the highest level that
   keeps the frequency's allowed radiated power with your station's antenna, instead of always the
   lowest; the log names both. Radios whose levels are not known in watts (AnyTone, Hytera,

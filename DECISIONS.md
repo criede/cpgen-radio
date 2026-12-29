@@ -11190,3 +11190,14 @@ entry that says so instead (see #11).
      the owner's radio (firmware 150) had it on that press. The VR-N76 manual says T-CALL sends
      1750 Hz and draws P1 above P2 below the PTT. That the protocol's first button is P1 is
      assumed from the order, not stated anywhere. The monitor has no key any more.
+
+713. **Roaming zones and scan lists are split by country only where a frequency requires it.**
+     Owner: "Braucht's das im Fall von DL-Frankreich? Können wir dynamisch erkennen ob das notwendig
+     ist". The split protects against the radio picking an input that is not allowed where it is;
+     with equal ranges it only forced a manual zone change at the border and used up roaming zones.
+     In the owner's AT-D890UV codeplug 17 of 18 split zones did not need it (55 zones become 30);
+     Schleswig does, Denmark has 432-438 MHz. `country_suffixes()` serves both lists and checks
+     every input against every country of the group. A country without CEPT data stays apart:
+     `frequency_allowed()` says yes there only for want of information. Countries whose lists
+     together exceed the radio's limit stay apart too, so a merge never causes a refusal. The table
+     covers frequencies only, not power or licence class.

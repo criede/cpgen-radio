@@ -2013,7 +2013,7 @@ _CATALOG_EN: dict[str, str] = {
     "pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"); jede wird nur nach "
     "den Regeln ihres eigenen Landes geprüft und verliert so keine Kanäle wegen des "
     "Nachbarlandes. Betrifft nur diese Zone selbst - abgeleitete Roaming- und Scanlisten "
-    "werden weiterhin immer pro Land getrennt.":
+    "trennt cpgen nur dann nach Ländern, wenn eine Sendefrequenz nicht in allen erlaubt ist.":
         "Off by default: a zone whose repeaters cover several countries stays "
         "one single, combined zone across every country it covers - individual "
         "repeaters whose transmit frequency (the repeater's own receive "
@@ -2023,7 +2023,8 @@ _CATALOG_EN: dict[str, str] = {
         "split into one zone per country (e.g. \"+ALPINE DL\"/\"+ALPINE OE\"); each "
         "is checked against its own country's rules only, so it loses no channels "
         "because of the neighbouring country. Only affects this zone itself - derived "
-        "roaming and scan lists are still always split by country.",
+        "roaming and scan lists are split by country only where a transmit frequency "
+        "isn't permitted in all of them.",
     "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
     "Ob eine Zone mit Relais aus mehreren Ländern abschließend pro Land "
     "getrennt wird, steuert stattdessen die Option \"Automatisch nach Ländern "

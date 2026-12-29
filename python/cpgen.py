@@ -1909,9 +1909,7 @@ def _load_cept_frequencies() -> cept_frequencies.CeptFrequencyData:
     """Load cept-frequencies.yaml (see cept_frequencies.load()) - present, i.e. not behind
     any config flag, whenever cept_frequencies.DEFAULT_PATH exists next to cpgen.py, same
     "quietly does nothing without its data file" pattern as _load_ov_data() above."""
-    if not cept_frequencies.DEFAULT_PATH.exists():
-        return {}
-    return cept_frequencies.load()
+    return cept_frequencies.default_data()
 
 
 # Set by country_repeater_memo(): (country, sources) -> merged source repeaters.

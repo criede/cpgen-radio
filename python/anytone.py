@@ -53,6 +53,7 @@ from codeplug import (
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     channel_contact,
+    country_suffixes,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     default_channel_name,
@@ -68,7 +69,7 @@ from codeplug import (
     resolve_aprs_via,
     sanitize_zone_name,
 )
-from repeaters import Repeater, country_prefix, plain_text
+from repeaters import Repeater, plain_text
 
 
 
@@ -733,8 +734,9 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     all other lists keep the zone name. codeplug.extra_scan_lists is appended after
     codeplug.zones - currently just the combined "license_free_scan_list" entry, if enabled
     (see codeplug._build_license_free_zones()), which unlike every other scan list here has
-    no zone of its own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country
-    becomes several rows instead, one per country - see _split_scan_list_zone_by_country().
+    no zone of its own in codeplug.zones/DMRZone.CSV. A zone with
+    channels not allowed in all its countries becomes several rows - see
+    _split_scan_list_zone_by_country().
     Scan lists are explicitly allowed to overlap - the same channel can be a genuine member
     of several ScanList.CSV rows at once (a geo-zone and a DOK Voronoi zone both covering the
     same repeater, both individually selected, say); Channel.CSV's own single "Scan List"
@@ -836,32 +838,27 @@ def _resolve_channel_scan_lists(channels: list[dict[str, str]], built_scan_lists
 
 
 def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -> list[GeneratedZone]:
-    """Split `zone`'s members into one synthetic GeneratedZone per repeater.country, if more
-    than one is actually present among them - different countries permit different
-    frequency ranges on the same band (70cm notably differs between e.g. Sweden and
-    Germany), so a single scan list spanning several countries could list a channel outside
-    what's actually licensed for use in some of them. A member with no country of its own
-    (e.g. a CALL/APRS calling channel, appended to every geo-zone regardless of geography -
-    see codeplug._build_geo_zones()) isn't tied to any particular country and joins every
-    split. A zone with at most one real country present is returned unchanged, as a
-    single-element list - so an ordinary, single-country geo-zone's scan list keeps its
-    plain name."""
-    by_country: dict[str, list[GeneratedChannel]] = {}
-    borderless: list[GeneratedChannel] = []
-    for channel in zone.channels:
-        country = channel.repeater.country
-        if country:
-            by_country.setdefault(country, []).append(channel)
-        else:
-            borderless.append(channel)
-    if len(by_country) <= 1:
+    """`zone` unchanged as a single-element list, or one synthetic GeneratedZone per group of
+    countries where codeplug.country_suffixes() finds a member not allowed in all of them -
+    the same rule as for roaming zones. A member with no country of its own (e.g. a CALL/APRS
+    calling channel, appended to every geo-zone regardless of geography - see
+    codeplug._build_geo_zones()) isn't tied to any particular country and joins every split."""
+    tied = [channel for channel in zone.channels if channel.repeater.country]
+    borderless = [channel for channel in zone.channels if not channel.repeater.country]
+    suffixes = country_suffixes(
+        f"Scan list {zone.scan_list_name or zone.name!r}", [channel.repeater for channel in tied],
+        model.max_scan_list_channels - len(borderless),
+    )
+    if not any(suffixes.values()):
         return [zone]
-
-    split_zones = []
-    for country, members in by_country.items():
-        name = sanitize_zone_name(f"{zone.scan_list_name or zone.name} {country_prefix(country)}", model)
-        split_zones.append(GeneratedZone(name=name, channels=members + borderless, scan_list=True))
-    return split_zones
+    return [
+        GeneratedZone(
+            name=sanitize_zone_name(f"{zone.scan_list_name or zone.name} {suffix}", model),
+            channels=[channel for channel in tied if suffixes[channel.repeater.country] == suffix] + borderless,
+            scan_list=True,
+        )
+        for suffix in dict.fromkeys(suffixes[channel.repeater.country] for channel in tied)
+    ]
 
 
 _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regional scale a scan list covers

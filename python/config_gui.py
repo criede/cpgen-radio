@@ -4906,7 +4906,8 @@ class GeoZoneDialog(QDialog):
             "wird stattdessen in je eine Zone pro Land aufgeteilt (z. B. \"+ALPEN DL\"/"
             "\"+ALPEN OE\"); jede wird nur nach den Regeln ihres eigenen Landes geprüft "
             "und verliert so keine Kanäle wegen des Nachbarlandes. Betrifft nur diese Zone selbst - abgeleitete "
-            "Roaming- und Scanlisten werden weiterhin immer pro Land getrennt."
+            "Roaming- und Scanlisten trennt cpgen nur dann nach Ländern, wenn eine "
+            "Sendefrequenz nicht in allen erlaubt ist."
         ))
 
         # Same three filter editors as the global/Codeplug "Zonen"-Filter (ZonesEditor) -

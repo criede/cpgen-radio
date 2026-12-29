@@ -45,7 +45,8 @@ entry for each distinct frequency/color-code combination among its BrandMeister 
 (regular or hotspot) - see _build_roaming(). Since the geo-zone itself is already split by
 country by the time either of these runs, its derived scan list/roaming zone naturally
 comes out single-country too; anytone._split_scan_list_zone_by_country()/_build_roaming()
-still carry their own equivalent split logic, as a no-op safety net. A geo-zone entry's
+split the lists themselves only where country_suffixes() finds an input that is not allowed
+in every country. A geo-zone entry's
 optional "read_static_talkgroups" flag (default false) additionally pins every one of its
 BrandMeister repeaters' own statically-subscribed talkgroups (read live from BrandMeister)
 into DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(); opt-in
@@ -767,8 +768,8 @@ class GeoZoneSpec:
     # per-country split (e.g. "+ALPINE DL"/"+ALPINE OE") for a user who wants that shape
     # explicitly; each country's zone is then checked against that country's rules only
     # (DECISIONS #474). Never affects _build_roaming()'s or
-    # anytone._split_scan_list_zone_by_country()'s own, separate, unconditional per-country
-    # splits of a zone's derived RoamingZone.CSV/ScanList.CSV entries - see DECISIONS.md.
+    # anytone._split_scan_list_zone_by_country()'s own, separate country_suffixes()
+    # split of a zone's derived RoamingZone.CSV/ScanList.CSV entries (DECISIONS #713).
     final_country_split: bool = False
     # This zone's own band/mode/network filter, applied on top of (never instead of) the
     # codeplug-wide zones:bands/modes/networks filter (see generate_zones()) - a repeater
@@ -4586,7 +4587,7 @@ def _build_geo_zones(
         # GeoZoneSpec.final_country_split's own docstring. This also naturally keeps a
         # scan-list/roaming_zone flagged entry's derived ScanList.CSV/RoamingZone.CSV
         # single-country too when the split IS active; anytone._split_scan_list_zone_by_country()/
-        # _build_roaming() keep their own equivalent split unconditionally regardless of this
+        # _build_roaming() split on their own where needed (country_suffixes()) regardless of this
         # option - see DECISIONS.md. An unset country (e.g. missing source data) falls back
         # to "Unknown", same as _group_by_country() uses for the auto-generated
         # country/prefix zones.
@@ -4662,6 +4663,63 @@ def _build_geo_zones(
     return zones, adjustments, scan_list_by_piece, channels_by_piece, geo_zone_dropped_repeater_ids
 
 
+def _country_merge_obstacle(
+    group: dict[str, list[Repeater]], country: str, repeaters: list[Repeater], max_size: int | None,
+) -> str | None:
+    """Why `country`'s repeaters cannot share one list with `group`'s, None if they can: every
+    input (tx_frequency - what the radio transmits on) must be CEPT-allowed in every country."""
+    data = cept_frequencies.default_data()
+    for name in (country, *group):
+        if not name or not cept_frequencies.has_data(name, data):
+            return f"no CEPT frequency data for {name or 'an unknown country'}"
+    for other, members in group.items():
+        for target, candidates in ((other, repeaters), (country, members)):
+            for repeater in candidates:
+                if not cept_frequencies.frequency_allowed(target, repeater.tx_frequency, data):
+                    return f"{repeater.callsign}'s input {repeater.tx_frequency:.4f} MHz is not allowed in {target}"
+    if max_size is not None and len(repeaters) + sum(map(len, group.values())) > max_size:
+        return f"together more than {max_size} channels"
+    return None
+
+
+def country_suffixes(
+    label: str, repeaters: Sequence[Repeater], max_size: int | None = None,
+) -> dict[str, str]:
+    """country -> name suffix of the roaming zone or scan list its repeaters go into, "" for
+    all of them when one list is enough (DECISIONS #713). The radio picks the channel by
+    itself there, so a list holds several countries only where every member may be used in
+    each of them. Shared by _build_roaming() and anytone's scan lists. `repeaters`: one entry
+    per member, as counted against `max_size`; `label` names the list in the log."""
+    by_country: dict[str, list[Repeater]] = {}
+    for repeater in repeaters:
+        by_country.setdefault(repeater.country, []).append(repeater)
+    groups: list[dict[str, list[Repeater]]] = []
+    reasons: list[str] = []
+    # The largest country first: a small one with other rules is the one that stays apart.
+    for country, members in sorted(by_country.items(), key=lambda item: -len(item[1])):
+        obstacle = None
+        for group in groups:
+            reason = _country_merge_obstacle(group, country, members, max_size)
+            if reason is None:
+                group[country] = members
+                break
+            obstacle = obstacle or reason
+        else:
+            groups.append({country: members})
+            if obstacle:
+                reasons.append(f"{country or 'unknown country'}: {obstacle}")
+    if len(groups) <= 1:
+        return dict.fromkeys(by_country, "")
+    warnings.warn(f"{label} split by country - {'; '.join(reasons)}.")
+    suffixes: dict[str, str] = {}
+    for group in groups:
+        prefixes = [country_prefix(country) for country in group]
+        # Names are short: three countries and more are "DL+".
+        suffix = "+".join(prefixes) if len(prefixes) <= 2 else f"{prefixes[0]}+"
+        suffixes.update(dict.fromkeys(group, suffix))
+    return suffixes
+
+
 def _build_roaming(
     zones: list[GeneratedZone], model
 ) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone], dict[str, list[tuple[float, float]]]]:
@@ -4675,26 +4733,20 @@ def _build_roaming(
       repeaters._from_hotspot_device()) behind any roaming zone's channels. Two repeaters
       that agree on all three values collapse into the same RoamingChannel, wherever they
       appear - order follows first appearance, zones considered in `zones`' own order.
-    - one GeneratedRoamingZone per (roaming zone, country) combination among its own
-      repeaters (one entry per distinct repeater, in the zone's own channel order - a
-      repeater with e.g. both FM and DMR channels in the zone still only contributes once),
-      referencing the RoamingChannel list above by index - hence a zone can reference the
-      same index more than once, whenever two of its repeaters share a roaming channel. A
-      zone whose repeaters span more than one country is split into one GeneratedRoamingZone
-      per country instead of one mixed zone, name suffixed with that country's
-      amateur-radio prefix (e.g. "+ALPINE DL"/"+ALPINE OE") - different countries permit
-      different frequency ranges on the same band (70cm notably differs between e.g. Sweden
-      and Germany), so a single roaming zone spanning several could have AnyTone
-      auto-select a repeater whose frequency isn't actually licensed for use in the country
-      the radio is currently in. A zone with at most one country among its repeaters keeps
-      its plain, unsuffixed name.
-    - if a (zone, country) group is still over model.max_roaming_channels_per_zone, it's
+    - one GeneratedRoamingZone per roaming zone (one entry per distinct repeater, in the
+      zone's own channel order - a repeater with e.g. both FM and DMR channels in the zone
+      still only contributes once), referencing the RoamingChannel list above by index -
+      hence a zone can reference the same index more than once, whenever two of its repeaters
+      share a roaming channel. Repeaters of several countries stay together only where every
+      input is allowed in all of them, else country_suffixes() splits them (e.g. "+ALPINE
+      DL"/"+ALPINE OZ"): AnyTone could auto-select a repeater whose frequency isn't licensed
+      in the country the radio is currently in (70cm: Germany 430-440, Denmark 432-438 MHz).
+    - if such a group is still over model.max_roaming_channels_per_zone, it's
       further split into contiguous segments (_split_sorted_into_chunks()), each its own
       GeneratedRoamingZone (name suffixed " a", " b", ... via _letter_suffix() - deliberately
       NOT the geo-zone-level split's "1"/"2"/... scheme, since the two splits cut at
       different boundaries and aren't piece-for-piece congruent, even along the same
-      underlying route - a roaming zone is always already single-country by the time size
-      matters here, this split only ever runs after that). The members are ordered along
+      underlying route; the country split has always run before). The members are ordered along
       whichever geographic axis is available first: the originating zone's own route
       (GeneratedZone.route_points, for a real >=2-point "waypoints" geo-zone - see
       _build_geo_zones()'s Phase 2) via _project_distance_along_route(), or - the common
@@ -4707,8 +4759,8 @@ def _build_roaming(
 
     A repeater with no color code can't produce a roaming channel and is skipped with a
     warning before any size check (so the check only ever counts repeaters that will
-    actually end up as members); a (zone, country) combination left with no members that
-    way is dropped, also with a warning.
+    actually end up as members); a zone left with no members that way is dropped, also with
+    a warning.
     """
     key_to_index: dict[tuple[float, float, int], int] = {}
     roaming_channels: list[RoamingChannel] = []
@@ -4757,32 +4809,25 @@ def _build_roaming(
             warnings.warn(f"Roaming zone {zone.name!r} matched no BrandMeister repeaters.")
             continue
 
-        by_country: dict[str, list[Repeater]] = {}
+        colored_repeaters = []
         for repeater in brandmeister_repeaters:
-            by_country.setdefault(repeater.country, []).append(repeater)
-        multi_country = len(by_country) > 1
-
-        for country, country_repeaters in by_country.items():
-            zone_label = f"{zone.name!r} in {country!r}" if multi_country else repr(zone.name)
-            with_color_code = []
-            for repeater in country_repeaters:
-                if repeater.color_code is None:
-                    warnings.warn(f"Roaming zone {zone_label}: repeater {repeater.callsign!r} has no color code, skipping.")
-                    continue
-                with_color_code.append(repeater)
-
-            if not with_color_code:
-                warnings.warn(f"Roaming zone {zone_label} matched no repeaters with a color code.")
+            if repeater.color_code is None:
+                warnings.warn(f"Roaming zone {zone.name!r}: repeater {repeater.callsign!r} has no color code, skipping.")
                 continue
+            colored_repeaters.append(repeater)
+        if not colored_repeaters:
+            warnings.warn(f"Roaming zone {zone.name!r} matched no repeaters with a color code.")
+            continue
 
-            # Prefer roaming_list_name over `name` - see its own docstring on why a zone
-            # flagged both roaming_zone and scan_list needs a genuinely different rendered
-            # name here than its ScanList.CSV entry gets, instead of both falling back to
-            # the same zone.name.
-            base_name = zone.roaming_list_name or zone.name
-            name = base_name
-            if multi_country:
-                name = sanitize_zone_name(f"{base_name} {country_prefix(country)}", model)
+        # Prefer roaming_list_name over `name` - see its own docstring on why a zone
+        # flagged both roaming_zone and scan_list needs a genuinely different rendered
+        # name here than its ScanList.CSV entry gets, instead of both falling back to
+        # the same zone.name.
+        base_name = zone.roaming_list_name or zone.name
+        suffixes = country_suffixes(f"Roaming zone {zone.name!r}", colored_repeaters, max_per_zone)
+        for suffix in dict.fromkeys(suffixes[repeater.country] for repeater in colored_repeaters):
+            with_color_code = [r for r in colored_repeaters if suffixes[r.country] == suffix]
+            name = sanitize_zone_name(f"{base_name} {suffix}", model) if suffix else base_name
 
             chunks = None
             route_points = zone.route_points

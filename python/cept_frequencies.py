@@ -30,6 +30,7 @@ frequency_allowed() returns False for every frequency in that case, not "no data
 
 from __future__ import annotations
 
+import functools
 import sys
 from pathlib import Path
 
@@ -60,6 +61,17 @@ def load(path: Path = DEFAULT_PATH) -> CeptFrequencyData:
         country: [(float(lo), float(hi)) for lo, hi in ranges]
         for country, ranges in (raw.get("countries") or {}).items()
     }
+
+
+@functools.lru_cache(maxsize=1)
+def default_data() -> CeptFrequencyData:
+    """load() of the bundled file, read once per process; callers must not change it."""
+    return load()
+
+
+def has_data(country: str, data: CeptFrequencyData) -> bool:
+    """False where frequency_allowed() answers True only for want of information."""
+    return normalize_country(country) in data
 
 
 def frequency_allowed(country: str, frequency_mhz: float, data: CeptFrequencyData) -> bool:
