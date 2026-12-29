@@ -1335,7 +1335,8 @@ file derives from `_SingleFileSource`: its module only has `download(SourceConfi
 `to_repeaters(data)`, the class does caching (one JSON file under `cache_dir/<key>/`,
 `CpgenConfig.source_config()`), country filter and connectivity check. Parser modules never
 import the registry, so there is no import cycle. Free-text tones go through the shared
-`repeaters.parse_ctcss()` (67.0-254.1 Hz; a 1750 Hz burst is no tone).
+`repeaters.parse_ctcss()` (67.0-254.1 Hz; a 1750 Hz burst is no tone); `complete_whole_tones()`
+then turns a whole number (118) into its standard tone (118.8) for every source.
 
 Enable flags: `repeater_sources: {key: bool}` in the config (`CpgenConfig.
 repeater_source_enabled`, missing key = on), edited by the General tab's "Repeater-Datenquellen"

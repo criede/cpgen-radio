@@ -11117,3 +11117,13 @@ entry that says so instead (see #11).
      only what is active at that moment, and `ircddb.STALE_AFTER` (30 days) is judged from these
      samples - with one sample a month a single absence would flag a repeater. A 90 stored in an
      existing file is not migrated, since it cannot be told from a deliberate choice.
+
+705. **A whole-number CTCSS tone is completed to the standard tone, without a conflict.**
+     Owner, on DB0IO: FM-Funknetz and DF6AX list 118.0, the others 118.8. In the owner's cache
+     137 of 387 DF6AX tones and 24 of 395 FM-Funknetz tones had lost or rounded their decimal.
+     `complete_whole_tones()` runs for every source in `_fetch_sources()`, before the vote.
+     No two standard tones share a whole number, cut off or rounded, so the match is
+     unambiguous. Only whole numbers: 103.8 or 130 could mean several tones or a typing error,
+     so they stay and are reported as before. The merge tolerance was not widened instead: that would let
+     an invalid 118.0 win and be written into a channel. The source gets no correction report,
+     since it means the same tone. Hand-entered channels are not touched.

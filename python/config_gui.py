@@ -4521,7 +4521,7 @@ def _country_source_fingerprint(country: str, repeater_sources, borders_dir: Pat
     # Bumped whenever the comparison logic changes what a cached result would contain.
     # A result computed before the border file existed (offline) lacks the location check.
     fingerprint["country_borders"] = country_borders.border_file_mtime(borders_dir)
-    fingerprint["comparison_version"] = 29  # 29: FM vote only from FM-only network records, 28: FM vote from FM networks, stale BM DMR dropped, 27: FM-Funknetz FM vs. radioid DMR tag, 26: location outside the country, 25: conflict texts as i18n.message() templates, 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 30  # 30: whole-number CTCSS completed, 29: FM vote only from FM-only network records, 28: FM vote from FM networks, stale BM DMR dropped, 27: FM-Funknetz FM vs. radioid DMR tag, 26: location outside the country, 25: conflict texts as i18n.message() templates, 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -19616,7 +19616,7 @@ class _ChannelComparisonDetailDialog(QDialog):
             for col, record in enumerate(records):
                 raw = source_corrections.listed_text(label, record) if merged is not None and col > 0 else None
                 value = raw or str(getter(record) or "")
-                item = QTableWidgetItem(value or "–")
+                item = QTableWidgetItem((value or "–") + source_corrections.whole_tone_note(label, record))
                 if not value and column_keys[col] and not source_corrections.delivers(comparison, column_keys[col], label):
                     # The source never delivers this field - not a gap in this record.
                     item.setText(tr("n. v."))

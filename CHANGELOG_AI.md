@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **CTCSS tones without their decimal are completed.** Some sources write 118 for 118.8 Hz
+  (DF6AX: a third of its tones). cpgen now reads such a whole number as the standard tone it
+  stands for, so it no longer counts as a contradiction and never reaches a channel as an
+  invalid tone. The detail window shows the source's own value: "118.8 (source: 118)".
 - **Downloaded lists are kept 30 days by default (was 90), at least 14.** "Max. Cache Age" no
   longer accepts less than 14 days; a smaller value in the configuration file counts as 14. The
   national lists and HearHam now follow this setting too, instead of being downloaded daily.

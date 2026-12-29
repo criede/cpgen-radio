@@ -198,7 +198,22 @@ def listed_text(field_label: str, record: Any) -> str | None:
     (DECISIONS #443)."""
     name, form = _LISTED_FIELDS.get(field_label, ("", ""))
     value = (getattr(record, "listed", None) or {}).get(name)
-    return None if value is None else form.format(value)
+    if value is None or whole_tone_note(field_label, record):
+        return None
+    return form.format(value)
+
+
+def whole_tone_note(field_label: str, record: Any, translate: Callable[[str], str] = tr) -> str:
+    """" (Quelle: 118)" behind a tone completed from a whole number
+    (repeaters.complete_whole_tones()), else "". Not listed_text(): the source agrees with
+    the tone, so it must be neither marked as deviating nor sent a correction."""
+    if not field_label.startswith("CTCSS"):
+        return ""
+    name = _LISTED_FIELDS[field_label][0]
+    value = (getattr(record, "listed", None) or {}).get(name)
+    if value is None or getattr(record, name) is None or repeaters.complete_ctcss(value) != getattr(record, name):
+        return ""
+    return " " + translate("(Quelle: {value})").format(value=f"{value:g}")
 
 
 def agrees(
@@ -540,7 +555,7 @@ def _field_value(label: str, getter: Callable[[Any], str], record: Any, translat
     value = listed_text(label, record) or str(getter(record) or "")
     if value in (tr("ja"), tr("nein")):  # the getters speak the GUI language
         value = translate("ja" if value == tr("ja") else "nein")
-    return value
+    return value + whole_tone_note(label, record, translate)
 
 
 @dataclass

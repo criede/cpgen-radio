@@ -1266,6 +1266,7 @@ def _fetch_sources(
             for import_conflict in import_conflicts:
                 if import_conflict is not None:
                     conflicts.setdefault(repeater.callsign, []).append(import_conflict)
+            complete_whole_tones(repeater)
         per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
         if conflicts:
             source_conflicts[source.key] = conflicts
@@ -2167,6 +2168,20 @@ def split_tone_burst(repeater: Repeater, source_name: str) -> ChannelConflict | 
     )
 
 
+def complete_whole_tones(repeater: Repeater) -> None:
+    """A tone written without its decimal ("118", "118.0") becomes the standard tone it can
+    only mean (118.8), before any source votes: DF6AX lists a third of its tones like that,
+    and each one counted as a different tone and could end up in a channel, where it opens
+    no repeater. No conflict - the source is imprecise, not wrong; its own value stays in
+    Repeater.listed for the comparison (DECISIONS #705)."""
+    for name in ("ctcss_uplink", "ctcss_downlink"):
+        value = getattr(repeater, name)
+        completed = complete_ctcss(value)
+        if completed != value:
+            repeater.listed[name] = value
+            setattr(repeater, name, completed)
+
+
 def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | None:
     """Fixes a reversed offset sign in place - TX out of every band, but inside it with the
     offset reversed (rx_tx_fixing_offset_sign()) - for every source alike (_fetch_sources());
@@ -2645,8 +2660,28 @@ def _to_float(value: Any) -> float | None:
 CTCSS_MIN_HZ = 67.0
 CTCSS_MAX_HZ = 254.1
 TONE_BURST_HZ = 1750.0
+# The 50 standard CTCSS tones, as in OpenGD77's firmware (functions/trx.c, TRX_CTCSSTones).
+CTCSS_TONES_HZ = (
+    67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8,
+    118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8,
+    177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6, 241.8,
+    250.3, 254.1,
+)
+# Whole number -> the one standard tone it is cut off or rounded from (no two tones share one).
+_WHOLE_CTCSS = {
+    whole: tone for tone in CTCSS_TONES_HZ for whole in (int(tone), int(tone + 0.5))
+}
 _CTCSS_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 _DCS_CODE = re.compile(r"\s*D(?:CS)?\s*\d", re.IGNORECASE)
+
+
+def complete_ctcss(tone: float | None) -> float | None:
+    """The standard tone a whole number stands for (118 or 119 -> 118.8). Anything else is
+    returned unchanged: a value with a decimal (103.8) or a whole number next to no tone
+    (130) is a mistake whose intended tone cannot be known."""
+    if tone is None or tone != int(tone):
+        return tone
+    return _WHOLE_CTCSS.get(int(tone), tone)
 
 
 def parse_ctcss(value: Any) -> float | None:

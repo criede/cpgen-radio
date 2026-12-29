@@ -1384,6 +1384,7 @@ _CATALOG_EN: dict[str, str] = {
     "ohne Farbe = kein Konflikt": "no color = no conflict",
     "Konflikt in den Quellen: {severity} - Klick zeigt die Quellen und den Konflikt.": "Conflict in the sources: {severity} - click shows the sources and the conflict.",
     "(geraten)": "(guessed)",
+    "(Quelle: {value})": "(source: {value})",
     "(geraten, {source} ohne Eingabe)": "(guessed, {source} has no input)",
     'Frequenz (RX / TX)': 'Frequency (RX / TX)',
     'Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz': 'Examples:\n438.45 - RX or TX 438.45 MHz occurs\n438.* - a frequency in the 438 MHz range\n145.6* / 145.0* - RX 145.6xxx and TX 145.0xxx\n* / 430.85* - TX 430.85 MHz',

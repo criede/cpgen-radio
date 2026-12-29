@@ -293,6 +293,8 @@ All available sources are used. API keys might be necessary, see above. Accessib
   RepeaterBook's values are left out and the result is merged again without them; its entry
   is only linked, with a request to check it there too (also in per-source correction mails).
 - Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code a channel is generated.
+- CTCSS tones: a source writing a tone without its decimal (118 for 118.8 Hz) counts as agreeing;
+  cpgen uses the standard tone and shows the source's own number behind it.
 - Only channels for bands and modes are generated that are supported by the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 
 ## Generation progress and log
