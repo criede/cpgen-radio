@@ -27,6 +27,7 @@ import struct
 import threading
 import time
 import weakref
+from collections.abc import Iterator
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -2319,6 +2320,24 @@ def prewarm_repeater_cells_via_rust(
     )
 
 
+def link_budget_db(repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation) -> float:
+    """The path loss at which the weaker direction is down to receiver sensitivity (0 % quality)."""
+    return min(
+        repeater_station.eirp_dbm() + radio_station.receive_system_gain_db() - radio_station.receiver_sensitivity_dbm,
+        radio_station.eirp_dbm() + repeater_station.receive_system_gain_db() - repeater_station.receiver_sensitivity_dbm,
+    )
+
+
+def maximum_link_loss_db(
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    minimum_quality_percent: float,
+) -> float:
+    """The highest path loss that still gives the quality both ways. The stations decide a
+    verdict through this one number only, so "reached" holds for every higher value too and
+    "not reached" for every lower one (DECISIONS #723)."""
+    return link_budget_db(repeater_station, radio_station) - minimum_quality_percent / 5.0
+
+
 @dataclass
 class _ZoneLinkGrid:
     """A zone's fixed H3 support cells with their terrain heights, the link budget and the
@@ -2374,12 +2393,7 @@ class _ZoneLinkGrid:
         repeater_rx_sensitivity_dbm = repeater_station.receiver_sensitivity_dbm
         # The link-budget-vs-free-space-loss "conservative upper bound" of gate 2
         # (_plan_candidate_cells()).
-        maximum_path_loss_db = min(
-            repeater_tx_eirp_dbm + radio_rx_gain_db - radio_rx_sensitivity_dbm
-            - minimum_quality_percent / 5.0,
-            radio_tx_eirp_dbm + repeater_rx_gain_db - repeater_rx_sensitivity_dbm
-            - minimum_quality_percent / 5.0,
-        )
+        maximum_path_loss_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
         return cls(
             support_cells, lats, lons, elevation_array, min(available), max(available),
             repeater_height_mm, radio_height_mm, repeater_tx_eirp_dbm, radio_rx_gain_db,
@@ -2397,6 +2411,46 @@ class _ZoneLinkGrid:
             _direction_quality_percent_batch(path_losses, self.radio_tx_eirp_dbm, self.repeater_rx_gain_db,
                                              self.repeater_rx_sensitivity_dbm),
         )
+
+
+# Percent of a zone's cells a LossProfile holds the loss of, closer together at the low end: a
+# full zone is cut by its least covering repeaters.
+_PROFILE_PERCENTS = (2, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100)
+
+
+@dataclass(frozen=True)
+class LossProfile:
+    """How the path losses from one repeater spread over a zone's cells, up to a limit: enough to
+    tell for any transmit power, antenna or quality whether the zone is reached, and how much
+    of it (the shipped DOK list, DECISIONS #723)."""
+
+    # Share of all the zone's cells within the limit.
+    share: float
+    # The lowest loss, then the loss that _PROFILE_PERCENTS of all cells stay within, as far as the
+    # limit; 0.1 dB, far finer than the model. Empty: no cell within the limit.
+    losses_db: tuple[float, ...]
+    limit_db: float
+
+    @classmethod
+    def of(cls, losses: np.ndarray, cell_count: int, limit_db: float) -> LossProfile:
+        within = np.sort(losses[losses <= limit_db + 1e-9])
+        ranks = [0, *(math.ceil(cell_count * percent / 100) - 1 for percent in _PROFILE_PERCENTS)]
+        return cls(len(within) / cell_count,
+                   tuple(round(float(within[rank]), 1) for rank in ranks if rank < len(within)), limit_db)
+
+    def coverage(self, maximum_loss_db: float, budget_db: float) -> tuple[float, float]:
+        """coverage_shares()' (share of cells within `maximum_loss_db`, their mean quality %),
+        between the stored shares by interpolation - it only ranks repeaters against each other."""
+        if not self.losses_db or self.losses_db[0] > maximum_loss_db:
+            return 0.0, 0.0
+        shares = [0.0, *(percent / 100 for percent in _PROFILE_PERCENTS[:len(self.losses_db) - 1])]
+        losses = list(self.losses_db)
+        if self.share > shares[-1]:
+            shares.append(self.share)
+            losses.append(max(self.limit_db, losses[-1]))
+        reached = float(np.interp(maximum_loss_db, losses, shares))
+        sample = np.interp(np.linspace(0.0, reached, 41), shares, losses)
+        return reached, float(np.clip(5.0 * (budget_db - sample), 0.0, 100.0).mean())
 
 
 # Bump when coverage_shares()' result changes meaning for the same inputs. 3: one file per zone
@@ -2485,34 +2539,62 @@ def coverage_shares(
         support_cells = _support_cells_of(polygons)
     known_shares = {key: stored_shares[key] for key in wanted if key in stored_shares}
     usable = [repeater for repeater in usable if _repeater_key(repeater) not in known_shares]
+    report(f"Coverage share: {len(usable)} repeaters over {len(support_cells)} cells.")
+    shares: dict[str, tuple[float, float]] = {}
+    # Only a share from every link of the plan (or none needed) is stored.
+    complete_keys: set[str] = set()
+    for key, losses, complete, grid in _all_zone_losses(
+        support_cells, usable, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        elevations, cache_dir, minimum_quality_percent, report, cancel_event,
+    ):
+        quality = grid.quality(losses)
+        reaching = quality[quality >= minimum_quality_percent]
+        # Cells outside the plan (gate 2) cannot reach the quality: they count as not reached.
+        shares[key] = (
+            float(len(reaching)) / len(support_cells), float(reaching.mean()) if len(reaching) else 0.0)
+        if complete:
+            complete_keys.add(key)
+    if complete_keys:
+        # Read again before the write: another worker may have added its repeaters meanwhile.
+        merged = _read_zone_shares(path) | {key: shares[key] for key in complete_keys}
+        source_cache.write_atomic(path, json.dumps({
+            "cache_version": COVERAGE_SHARE_CACHE_VERSION, "shares": {k: list(v) for k, v in merged.items()},
+        }).encode("utf-8"))
+    return known_shares | shares
+
+
+def _all_zone_losses(
+    support_cells: list[_SupportCell], repeaters: Sequence[Any],
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, elevations: radiohorizon.ElevationSource,
+    cache_dir: Path, minimum_quality_percent: float, report: Callable[[str], None],
+    cancel_event: threading.Event | None,
+) -> Iterator[tuple[str, np.ndarray, bool, _ZoneLinkGrid]]:
+    """(_repeater_key(), known path losses, all of the plan known, grid) per repeater over every
+    cell of the zone its plan holds; no losses where gate 1 or 2 proved that no cell can reach
+    the quality. Nothing for a repeater without terrain or with most links unknown."""
     grid = _ZoneLinkGrid.build(
         support_cells, elevations, repeater_station, radio_station, repeater_height_m,
         radio_height_m, minimum_quality_percent, cache_dir, keep_unused_plans=True,
     )
-    report(f"Coverage share: {len(usable)} repeaters over {len(support_cells)} cells.")
     # Plans and missing links in one Rust run, exactly as the selection does it - for the
     # zone's repeaters outside, these are the selection's own plans and path losses.
     _prewarm_via_rust(
-        "coverage share", usable, grid.cells, grid.lats, grid.lons, grid.elevations,
+        "coverage share", repeaters, grid.cells, grid.lats, grid.lons, grid.elevations,
         grid.lowest_elevation_m, grid.highest_elevation_m, repeater_height_m, radio_height_m,
         grid.repeater_height_mm, grid.radio_height_mm, grid.maximum_path_loss_db,
         elevations, Path(cache_dir), report, cancel_event, None, None, grid.plan_cache,
     )
     if cancel_event is not None and cancel_event.is_set():
         raise ZoneCheckCancelled("cancelled")
-    shares: dict[str, tuple[float, float]] = {}
-    # Only a share from every link of the plan (or none needed) is stored.
-    complete_keys: set[str] = set()
-    for repeater in usable:
+    for repeater in repeaters:
         key = _repeater_key(repeater)
         stored = grid.plan_cache.get(repeater)
         if stored is None:
             continue  # no terrain at the repeater or a failed plan: unranked
         plan = stored[4]
         if plan.kind != "full":
-            # Gate 1 or 2 proved that no cell can reach the quality.
-            shares[key] = (0.0, 0.0)
-            complete_keys.add(key)
+            yield key, np.array([]), True, grid
             continue
         try:
             evaluator = RepeaterPathLossEvaluator(
@@ -2523,21 +2605,29 @@ def coverage_shares(
         known = losses[~np.isnan(losses)]
         if len(known) * 2 < len(plan.fine_cells):
             continue  # most links unknown: unranked rather than ranked on a corner
-        quality = grid.quality(known)
-        reaching = quality[quality >= minimum_quality_percent]
-        # Cells outside the plan (gate 2) cannot reach the quality: they count as not reached.
-        shares[key] = (
-            float(len(reaching)) / len(support_cells), float(reaching.mean()) if len(reaching) else 0.0)
-        if len(known) == len(plan.fine_cells):
-            complete_keys.add(key)
+        yield key, known, len(known) == len(plan.fine_cells), grid
     grid.plan_cache.flush()
-    if complete_keys:
-        # Read again before the write: another worker may have added its repeaters meanwhile.
-        merged = _read_zone_shares(path) | {key: shares[key] for key in complete_keys}
-        source_cache.write_atomic(path, json.dumps({
-            "cache_version": COVERAGE_SHARE_CACHE_VERSION, "shares": {k: list(v) for k, v in merged.items()},
-        }).encode("utf-8"))
-    return known_shares | shares
+
+
+def zone_loss_profiles(
+    polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Sequence[Any],
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, elevations: radiohorizon.ElevationSource,
+    cache_dir: Path, minimum_quality_percent: float,
+) -> tuple[int, dict[str, LossProfile]]:
+    """(support cell count, {_repeater_key(): profile}) of a zone, for the shipped DOK list. A
+    repeater some of whose links stay missing has no entry."""
+    support_cells = _support_cells_of(_normalized_polygons([list(polygon) for polygon in polygons]))
+    limit_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
+    if not repeaters:
+        return len(support_cells), {}
+    return len(support_cells), {
+        key: LossProfile.of(losses, len(support_cells), limit_db)
+        for key, losses, complete, _grid in _all_zone_losses(
+            support_cells, repeaters, repeater_station, radio_station, repeater_height_m, radio_height_m,
+            elevations, cache_dir, minimum_quality_percent, lambda _message: None, None)
+        if complete
+    }
 
 
 def _support_cells_of(polygons: Sequence[Sequence[tuple[float, float]]]) -> list[_SupportCell]:
@@ -2801,6 +2891,20 @@ def _zone_verdict_cache_path(
         minimum_quality_percent,
     )
     return Path(cache_dir) / "radiohorizon-zone-result" / f"verdicts-{digest}.json"
+
+
+def zone_loss_digest(
+    polygons: Sequence[Sequence[tuple[float, float]]], repeater_height_m: float, radio_height_m: float,
+) -> str:
+    """Identity of everything the path losses into a zone depend on: outline, antenna heights,
+    algorithm. Stations and quality are not in it (maximum_link_loss_db())."""
+    payload = {
+        "algorithm_version": ALGORITHM_VERSION, "max_candidate_distance_km": MAX_CANDIDATE_DISTANCE_KM,
+        "h3_resolution": H3_RESOLUTION, "polygons": _normalized_polygons([list(polygon) for polygon in polygons]),
+        "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
+        "radio_height_mm": radiohorizon.meters_to_mm(radio_height_m),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def zone_verdict_digest(

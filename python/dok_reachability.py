@@ -30,8 +30,10 @@ slowest region running alone for hours):
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import functools
+import itertools
 import json
 import sys
 import time
@@ -42,6 +44,11 @@ from typing import Any, Iterable
 # Bundled at the bundle root like dok-neighbors.json (build_portable.py).
 DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", None) or (Path(__file__).resolve().parent.parent / "data")) / "dok-reachable.json"
 FORMAT = 1
+# Path losses per repeater instead of verdicts for one transmit power.
+LOSS_FORMAT = 2
+# The list holds every repeater this transmit power reaches with the default stations. More adds
+# nothing: from 24.6 W on, the assumed repeater (15 W ERP) is the weaker side (DECISIONS #723).
+BUILD_POWER_W = 25.0
 # Countries whose territory comes this close (km) to a German OV site deliver candidates:
 # the 350 km candidate radius (radiohorizon_zones.MAX_CANDIDATE_DISTANCE_KM) counts from the
 # cell's edge, and the largest cells reach about 30 km beyond their site.
@@ -115,26 +122,31 @@ def shipped_built(path: Path = DEFAULT_PATH) -> str:
 
 
 def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], known: Iterable[str]) -> None:
-    """`cells`: {digest: {"doks": [...], "reachable": [band keys], optional "cell_count" and
-    "counts": {band key: [reached cells, mean quality]}}}. Keys are stored as indexes into
-    the sorted `known` list (a few hundred KB instead of several MB). The counts are an
-    addition to FORMAT 1: an older reader ignores them."""
+    """`cells`: {digest: {"doks": [...], "cell_count": n, "losses": {band key: LossProfile},
+    "undecided": [band keys]}}. Keys are stored as indexes into the sorted `known` list; an
+    entry is [index, share in per mille, lowest loss in 0.1 dB, then the steps from one loss to
+    the next] - a few small numbers instead of several MB."""
     import source_cache
 
-    known_list = sorted(set(known) | {key for cell in cells.values() for key in cell["reachable"]})
+    known_list = sorted(set(known) | {key for cell in cells.values() for key in cell["losses"]})
     index = {key: position for position, key in enumerate(known_list)}
+
+    def entry(key: str, profile: Any) -> list[int]:
+        tenths = [round(loss * 10) for loss in profile.losses_db]
+        return [index[key], round(profile.share * 1000), tenths[0],
+                *(later - earlier for earlier, later in zip(tenths, tenths[1:]))]
+
     data = {
-        "format": FORMAT,
+        "format": LOSS_FORMAT,
         "meta": meta,
         "known": known_list,
         "cells": {
             digest: {
                 "doks": sorted(cell["doks"]),
-                "reachable": sorted(index[key] for key in set(cell["reachable"])),
-                **({"cell_count": int(cell["cell_count"]),
-                    "counts": sorted([index[key], int(value[0]), round(float(value[1]), 1)]
-                                     for key, value in cell["counts"].items() if key in index)}
-                   if cell.get("counts") is not None else {}),
+                "cell_count": int(cell["cell_count"]),
+                "losses": sorted(entry(key, profile) for key, profile in cell["losses"].items()),
+                **({"undecided": sorted(index[key] for key in cell["undecided"] if key in index)}
+                   if cell.get("undecided") else {}),
             }
             for digest, cell in sorted(cells.items())
         },
@@ -143,20 +155,31 @@ def write(path: Path, meta: dict[str, Any], cells: dict[str, dict[str, Any]], kn
     _load.cache_clear()
 
 
-def read_expanded(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[str]]:
-    """(meta, cells with key lists, known) of a written file - for --merge and resuming."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    known = [str(key) for key in data["known"]]
-    cells = {
-        str(digest): {
-            "doks": list(entry["doks"]), "reachable": [known[int(i)] for i in entry["reachable"]],
-            **({"cell_count": int(entry["cell_count"]),
-                "counts": {known[int(i)]: [int(n), float(m)] for i, n, m in entry["counts"]}}
-               if "counts" in entry else {}),
-        }
-        for digest, entry in dict(data["cells"]).items()
+def _expand(entry: dict[str, Any], known: list[str], limit_db: float) -> dict[str, Any]:
+    """One cell as write() takes it."""
+    import radiohorizon_zones
+
+    return {
+        "doks": list(entry["doks"]),
+        "cell_count": int(entry["cell_count"]),
+        "losses": {
+            known[position]: radiohorizon_zones.LossProfile(
+                share / 1000, tuple(tenths / 10 for tenths in itertools.accumulate(steps)), limit_db)
+            for position, share, *steps in entry["losses"]
+        },
+        "undecided": [known[position] for position in entry.get("undecided") or []],
     }
-    return dict(data.get("meta") or {}), cells, known
+
+
+def read_expanded(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[str]]:
+    """(meta, cells as write() takes them, known) of a written file - for --merge and resuming."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if int(data.get("format", 0)) != LOSS_FORMAT:
+        raise ValueError(f"{path}: not a format {LOSS_FORMAT} list")
+    known = [str(key) for key in data["known"]]
+    meta = dict(data["meta"])
+    limit_db = float(meta["limit_db"])
+    return meta, {digest: _expand(entry, known, limit_db) for digest, entry in data["cells"].items()}, known
 
 
 # --- build ------------------------------------------------------------------------------
@@ -176,14 +199,11 @@ def host_cells(ov_sites: list[Any]) -> list[tuple[list[str], list[tuple[float, f
     return list(by_identity.values())
 
 
-def cell_digest(cell: list[tuple[float, float]], assumptions: Any, quality: float) -> str:
-    """The key a cell's entry is stored under (radiohorizon_zones.zone_verdict_digest())."""
+def cell_digest(cell: list[tuple[float, float]], assumptions: Any) -> str:
+    """The key a cell's entry is stored under (radiohorizon_zones.zone_loss_digest())."""
     import radiohorizon_zones
 
-    return radiohorizon_zones.zone_verdict_digest(
-        [cell], assumptions.repeater_station, assumptions.radio_station,
-        assumptions.repeater_height_m, assumptions.radio_height_m, quality,
-    )
+    return radiohorizon_zones.zone_loss_digest([cell], assumptions.repeater_height_m, assumptions.radio_height_m)
 
 
 def compute_cell(
@@ -205,27 +225,31 @@ def compute_cell(
     )
 
 
-def cell_coverage_counts(
+def cell_loss_profiles(
     cell: list[tuple[float, float]], reachable: list[Any], assumptions: Any, quality: float,
     elevations: Any, cache_dir: Path,
-) -> tuple[int, dict[str, list[float]]]:
-    """(support cell count, {band key: [cells reaching it, mean quality]}) of one OV cell,
-    from radiohorizon_zones.coverage_shares() - what a DOK zone's coverage share sums up at
-    runtime instead of computing it (radiohorizon_zones._shipped_coverage_shares())."""
+) -> tuple[int, dict[str, Any], list[str]]:
+    """(support cell count, {band key: LossProfile}, band keys without a complete one) of one OV
+    cell. Several records under one band key: the lowest loss of all of them, and the spread of
+    the one covering most."""
     import radiohorizon_zones
 
-    shares = radiohorizon_zones.coverage_shares(
-        [[cell]], reachable, assumptions.repeater_station, assumptions.radio_station,
-        assumptions.repeater_height_m, assumptions.radio_height_m, elevations, cache_dir,
-        minimum_quality_percent=quality, use_shipped=False,
-    ) or {}
-    cell_count = radiohorizon_zones.zone_support_cell_count([cell])
-    counts: dict[str, list[float]] = {}
+    cell_count, by_repeater = radiohorizon_zones.zone_loss_profiles(
+        [cell], reachable, assumptions.repeater_station, assumptions.radio_station,
+        assumptions.repeater_height_m, assumptions.radio_height_m, elevations, cache_dir, quality,
+    )
+    profiles: dict[str, Any] = {}
+    undecided: set[str] = set()
     for repeater in reachable:
-        share = shares.get(radiohorizon_zones.coverage_share_key(repeater))
-        if share is not None:
-            counts[repeater_band_key(repeater)] = [round(share[0] * cell_count), share[1]]
-    return cell_count, counts
+        key = repeater_band_key(repeater)
+        profile = by_repeater.get(radiohorizon_zones.coverage_share_key(repeater))
+        if profile is None:
+            undecided.add(key)
+        elif profile.losses_db:
+            widest = max(profile, profiles.get(key, profile), key=lambda entry: entry.share)
+            lowest = min(profile.losses_db[0], profiles.get(key, profile).losses_db[0])
+            profiles[key] = dataclasses.replace(widest, losses_db=(lowest, *widest.losses_db[1:]))
+    return cell_count, profiles, sorted(undecided - profiles.keys())
 
 
 def countries_in_reach(ov_sites: list[Any], cache_dir: Path) -> list[str]:
@@ -270,7 +294,11 @@ def build(
 
     cfg = config.CpgenConfig.from_dict({"cache_dir": str(cache_dir)} if cache_dir else {})
     # A new user's settings (owner: "erst nur die Standard-Einstellungen eines neuen Nutzers").
-    assumptions = radiohorizon_zones.coverage_assumptions(cfg, None)
+    defaults = radiohorizon_zones.coverage_assumptions(cfg, None)
+    assumptions = radiohorizon_zones.ZoneCoverageAssumptions(
+        defaults.repeater_station, dataclasses.replace(defaults.radio_station, power_w=BUILD_POWER_W),
+        defaults.repeater_height_m, defaults.radio_height_m,
+    )
     quality = radiohorizon_zones.DEFAULT_MIN_DIRECTION_QUALITY_PERCENT
     sources = [
         source.unattended() for source in repeater_sources.build_sources(cfg) if not source.needs_token
@@ -293,9 +321,8 @@ def build(
     meta = {
         "built": datetime.date.today().isoformat(),
         "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
-        # Lists without coverage counts are rebuilt, not resumed (DECISIONS #605).
-        "coverage_counts": 1,
-        "minimum_quality_percent": quality,
+        "limit_db": radiohorizon_zones.maximum_link_loss_db(
+            assumptions.repeater_station, assumptions.radio_station, quality),
         "repeater_height_m": assumptions.repeater_height_m,
         "radio_height_m": assumptions.radio_height_m,
         "sources": sorted(source.key for source in sources),
@@ -321,7 +348,7 @@ def build(
     due = radiohorizon_zones._time_gated()
     started = time.monotonic()
     for position, (members, cell) in enumerate(cells, start=1):
-        digest = cell_digest(cell, assumptions, quality)
+        digest = cell_digest(cell, assumptions)
         if digest in done or digest in finished_elsewhere:
             continue
         if queue is not None and not _claim(Path(queue) / "claims" / digest):
@@ -331,12 +358,12 @@ def build(
             use_shipped=False, progress=lambda message: print(message, flush=True),
         )
         reachable = [*result.inside_repeaters, *result.accepted_outside_repeaters]
-        cell_count, counts = cell_coverage_counts(cell, reachable, assumptions, quality, elevations, cfg.cache_dir)
+        cell_count, losses, undecided = cell_loss_profiles(cell, reachable, assumptions, quality, elevations, cfg.cache_dir)
         done[digest] = {
             "doks": members,
-            "reachable": [repeater_band_key(r) for r in reachable],
             "cell_count": cell_count,
-            "counts": counts,
+            "losses": losses,
+            "undecided": undecided,
         }
         write(Path(out), meta, done, known)
         if due() or position == len(cells):
