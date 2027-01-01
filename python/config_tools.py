@@ -401,7 +401,11 @@ def set_geo_zone_enabled(data, codeplug, zone_name: str, on: bool) -> ConfigChan
 # talkgroups, contacts, business radio) have their own operations or none.
 CODEPLUG_FIELDS: dict[str, type] = {
     "dmr_id": int, "nxdn_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
+    "p25_channels": bool, "nxdn_channels": bool,
 }
+# Those of CODEPLUG_FIELDS that belong to a manufacturer's own config class: any other class
+# refuses the whole file for them.
+_BACKEND_FIELDS = frozenset({"aprs_via", "p25_channels", "nxdn_channels"})
 APRS_VIAS = ("rf", "dmr", "both")
 
 
@@ -410,7 +414,14 @@ def set_codeplug_field(data, codeplug, key: str, value: Any) -> ConfigChange:
     kind = CODEPLUG_FIELDS.get(key)
     if kind is None:
         raise KeyError(f"unknown codeplug setting {key!r}; known: {', '.join(CODEPLUG_FIELDS)}")
-    if value is not None and kind is int:
+    if value is not None and key in _BACKEND_FIELDS:
+        manufacturer = data["codeplugs"][find_codeplug(data, codeplug)].get("manufacturer") or "Anytone"
+        if key not in device_models.config_fields(manufacturer):
+            raise ValueError(f"{key} is no setting of a {manufacturer} radio")
+    if value is not None and kind is bool:
+        if not isinstance(value, bool):
+            raise ValueError(f"{key} takes true or false")
+    elif value is not None and kind is int:
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 16_777_215:
             raise ValueError(f"{key} takes a DMR ID (1-16777215)")
     elif value is not None:

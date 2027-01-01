@@ -11201,3 +11201,13 @@ entry that says so instead (see #11).
      `frequency_allowed()` says yes there only for want of information. Countries whose lists
      together exceed the radio's limit stay apart too, so a merge never causes a refusal. The table
      covers frequencies only, not power or licence class.
+
+714. **RadioFoundry's P25 and NXDN channels are off until switched on (changes #675 and #679).**
+     Owner: "NXDN ist nicht zwingend in die radiofoundry firmware einkompiliert", a check box per
+     mode in the codeplug's settings, the same for P25. `CONFIG_P25` and `CONFIG_NXDN` are build
+     options (`config/features.mk`); a channel of a missing mode only shows as "not in this build".
+     Existing codeplugs are not migrated: nobody but the operator knows the firmware.
+     `RadioFoundryModel.optional_modes` names mode and config key, and `resolved_model()` takes the
+     modes that are off out of `modes`, so every later step (channels, calling channels, NXDN ID
+     lookup, diagnosis) follows without a check of its own. C4FM has a build option too
+     (`CONFIG_YSF`), but stays on: the owner named only these two.

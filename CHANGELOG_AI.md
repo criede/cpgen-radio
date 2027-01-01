@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **P25 and NXDN channels must be switched on** (RadioFoundry). Not every firmware build contains the
+  two modes, so the codeplug's settings have two new check boxes, "Generate P25 channels" and "Generate
+  NXDN channels", both off. An existing codeplug loses these channels with the next generation until
+  you tick them.
 - **Roaming zones and scan lists are no longer split by country without need** (AnyTone). cpgen
   checks every repeater's input frequency against all the countries involved: if all are allowed
   everywhere (Germany with France, Austria, the Czech Republic, ...), it stays one list, and the

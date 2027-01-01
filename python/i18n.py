@@ -3400,6 +3400,9 @@ _CATALOG_EN: dict[str, str] = {
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
         "Radio settings (roaming per zone, APRS): {path}",
     "APRS senden über: im Funkgerät gesetzt.": "Send APRS via: set on the radio.",
+    "P25-Kanäle erzeugen": "Generate P25 channels",
+    "NXDN-Kanäle erzeugen": "Generate NXDN channels",
+    "Nicht jede RadioFoundry-Firmware enthält P25 und NXDN: Beides lässt sich beim Bauen der Firmware weglassen. Nur einschalten, wenn die Firmware auf dem Funkgerät die Betriebsart hat. Ausgeschaltet erzeugt cpgen dafür keine Kanäle; die anderen Betriebsarten eines Relais bleiben.": "Not every RadioFoundry firmware contains P25 and NXDN: both can be left out when the firmware is built. Switch this on only if the firmware on the radio has the mode. When off, cpgen generates no channels for it; a repeater's other modes stay.",
     "Standard-Tastenbelegung beim Übertragen setzen": "Set the standard key assignment on transfer",
     "Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):":
         "Standard key assignment (replaces the one set on the radio):",

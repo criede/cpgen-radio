@@ -58,7 +58,12 @@ codeplug first, then "Open File" with the YAML, check and write.
   import keeps C4FM too. Both carry the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
   repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
   geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
-- P25 and NXDN: the same way, a channel for every repeater a source lists with the mode
+- P25 and NXDN are off by default: both are build options, so the firmware on the radio may
+  come without them. Switch them on with "Generate P25 channels" and "Generate NXDN channels"
+  in the codeplug's settings (`p25_channels: true`, `nxdn_channels: true`), if the firmware has
+  the mode. When off, cpgen writes no channel of that mode, the calling channels included; a
+  repeater's other modes stay.
+- P25 and NXDN, when switched on: the same way, a channel for every repeater a source lists with the mode
   (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), with `mode: P25` or
   `mode: NXDN` in the YAML and the matching channel tag in cpgen's transfer. No source
   gives a NAC, RAN or NXDN rate, so the channel gets what the
@@ -68,8 +73,8 @@ codeplug first, then "Open File" with the YAML, check and write.
   4800 bit/s only. The talk target is talk group 1. Change them in the radio's channel
   editor where a repeater uses others. The NXDN unit ID is the callsign's NXDN ID from
   radioid.net (its NXDN database, separate from the DMR one). With several, the "NXDN ID"
-  dropdown on the codeplug's page picks one like the DMR ID (shown only for a radio with
-  NXDN; config key `nxdn_id`), else the smallest is used. Without one the radio sends unit ID 1 and the generation warns: hotspots,
+  dropdown on the codeplug's page picks one like the DMR ID (shown only with
+  NXDN switched on; config key `nxdn_id`), else the smallest is used. Without one the radio sends unit ID 1 and the generation warns: hotspots,
   repeaters and the reflector network then show no callsign, and one that admits only
   registered IDs ignores the radio. Request an NXDN ID at radioid.net and generate again.
   The DMR ID is no fallback: a 7-digit one does not fit the 16-bit NXDN unit ID.

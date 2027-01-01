@@ -115,7 +115,7 @@ import re
 import warnings
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -186,6 +186,13 @@ def default_channel_name(repeater: Repeater, mode: str, network: str | None, mod
             return cleaned
     # Still too long: cut the hyphen-less form, which keeps the label's first letters.
     return sanitize_channel_name(candidates[2], model.channel_name_allowed_chars, model.channel_name_max_length)
+
+
+def with_enabled_modes(model: Any, enabled: Iterable[str]) -> Any:
+    """`model` without those of its `optional_modes` (radiofoundry.RadioFoundryModel) that are
+    not in `enabled`; unchanged for a model without optional modes."""
+    off = {mode for mode, _key in getattr(model, "optional_modes", ())} - set(enabled)
+    return replace(model, modes=frozenset(model.modes) - off) if off else model
 
 
 def normalize_device_modes(model) -> None:

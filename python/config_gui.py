@@ -14211,9 +14211,24 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow(tr("Gerätename:"), self.device_id_edit)
         identity_form.addRow(tr("Hersteller:"), self.manufacturer_combo)
         identity_form.addRow(tr("Modell:"), self.model_combo)
+        # Only for a model with such modes (RadioFoundryModel.optional_modes), which one
+        # firmware build has and another has not. By config key.
+        self.optional_mode_checks = {
+            "p25_channels": QCheckBox(tr("P25-Kanäle erzeugen")),
+            "nxdn_channels": QCheckBox(tr("NXDN-Kanäle erzeugen")),
+        }
+        for check in self.optional_mode_checks.values():
+            check.setToolTip(_wrapped_tooltip(tr(
+                "Nicht jede RadioFoundry-Firmware enthält P25 und NXDN: Beides lässt sich beim Bauen der "
+                "Firmware weglassen. Nur einschalten, wenn die Firmware auf dem Funkgerät die Betriebsart "
+                "hat. Ausgeschaltet erzeugt cpgen dafür keine Kanäle; die anderen Betriebsarten eines "
+                "Relais bleiben."
+            )))
+            check.toggled.connect(lambda _on: self._refresh_optional_modes())
+            identity_form.addRow(check)
         identity_form.addRow(tr("DMR-ID:"), self.dmr_id_combo)
         identity_form.addRow(tr("NXDN-ID:"), self.nxdn_id_combo)
-        # Only a model with NXDN channels uses it (_refresh_model_capabilities()).
+        # Only a codeplug with NXDN channels uses it (_refresh_optional_modes()).
         self._nxdn_id_label = identity_form.labelForField(self.nxdn_id_combo)
         self.aprs_ssid_edit.setToolTip(
             tr(
@@ -14679,6 +14694,23 @@ class CodeplugWidget(QScrollArea):
             self.device_properties_form.addRow(label, value)
         self.device_properties_box.setVisible(bool(rows))
 
+    def _refresh_optional_modes(self) -> None:
+        """Everything that follows the modes the codeplug uses: the model's, without the
+        optional ones that are not ticked."""
+        from codeplug import with_enabled_modes
+
+        device_model = _device_model(self.manufacturer_combo.currentText(), self.model_combo.currentText())
+        keys = {key: mode for mode, key in getattr(device_model, "optional_modes", ())}
+        for key, check in self.optional_mode_checks.items():
+            check.setVisible(key in keys)
+        model = with_enabled_modes(
+            device_model, {mode for key, mode in keys.items() if self.optional_mode_checks[key].isChecked()})
+        nxdn = "NXDN" in getattr(model, "modes", ())
+        if self._nxdn_id_label is not None:
+            self._nxdn_id_label.setVisible(nxdn)
+        self.nxdn_id_combo.setVisible(nxdn)
+        self.business_radio_override.defer(lambda editor, m=model: editor.set_model(m))
+
     def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
         self._show_device_properties(device_model, self.manufacturer_combo.currentText(), model_name)
@@ -14690,17 +14722,13 @@ class CodeplugWidget(QScrollArea):
             self.satellite_editor,
             self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText()),
         )
-        self.business_radio_override.defer(lambda editor, m=device_model: editor.set_model(m))
         if self._aprs_via_label is not None:
             self._aprs_via_label.setVisible(send_via)
         self.aprs_via_combo.setVisible(send_via)
         keys = getattr(device_model, "default_keys", ())
         self.default_keys_check.setVisible(bool(keys))
         self.default_keys_check.setToolTip(_wrapped_tooltip(_default_keys_text(keys)) if keys else "")
-        nxdn = "NXDN" in getattr(device_model, "modes", ())
-        if self._nxdn_id_label is not None:
-            self._nxdn_id_label.setVisible(nxdn)
-        self.nxdn_id_combo.setVisible(nxdn)
+        self._refresh_optional_modes()
         # "APRS-Talkgroups" only for a model with APRS over DMR (model.dmr_aprs). Hidden
         # rather than cleared: switching back to such a model brings a previously-entered
         # override straight back.
@@ -14839,6 +14867,11 @@ class CodeplugWidget(QScrollArea):
         if not self.default_keys_check.isChecked() and (
                 device_model is None or getattr(device_model, "default_keys", ())):
             result["default_keys"] = False
+        # Written only when on, for a model with the setting or an unknown one.
+        optional_keys = {key for _mode, key in getattr(device_model, "optional_modes", ())}
+        for key, check in self.optional_mode_checks.items():
+            if check.isChecked() and (device_model is None or key in optional_keys):
+                result[key] = True
         satellite_ids = self.satellite_editor.values()
         if satellite_ids:
             result["satellites"] = satellite_ids
@@ -14976,6 +15009,8 @@ class CodeplugWidget(QScrollArea):
         via_index = self.aprs_via_combo.findData(self._loaded_aprs_via or "rf")
         self.aprs_via_combo.setCurrentIndex(max(via_index, 0))
         self.default_keys_check.setChecked(bool(entry.get("default_keys", True)))
+        for key, check in self.optional_mode_checks.items():
+            check.setChecked(bool(entry.get(key, False)))
         import satellites
 
         self.satellite_editor.set_values(satellites.configured_ids(entry))

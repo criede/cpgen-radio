@@ -99,6 +99,8 @@ def device_info(manufacturer: str, model: Any) -> dict[str, Any]:
         "country_zones": getattr(model, "country_zones", True),
         "analog_aprs": getattr(model, "analog_aprs", True), "dmr_aprs": getattr(model, "dmr_aprs", True),
     }
+    if optional := getattr(model, "optional_modes", ()):  # off unless the codeplug sets the key
+        info["modes_off_by_default"] = {mode: key for mode, key in optional}
     if status := getattr(model, "status", None):  # RadioFoundry: state of the firmware port
         info["firmware_status"] = status
     return info

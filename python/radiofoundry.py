@@ -131,6 +131,10 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # C4FM (YSF), P25 and NXDN on top of OpenGD77's FM/DMR (module docstring); C4FM by
     # default since full DOK zones are cut instead of refused (DECISIONS #603).
     modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM", "P25", "NXDN"})
+    # (mode, RadioFoundryConfig field) of the modes a codeplug must switch on: CONFIG_P25 and
+    # CONFIG_NXDN are build options (config/features.mk), so a firmware may come without them
+    # (owner, DECISIONS #714).
+    optional_modes: tuple[tuple[str, str], ...] = (("P25", "p25_channels"), ("NXDN", "nxdn_channels"))
     # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
     aprs_send_via: bool = True
     # TLE records the radio's satellite store holds (docs/spec/satellite.md 6: capacity 10),
@@ -259,17 +263,22 @@ RADIOFOUNDRY_MODELS = {
 class RadioFoundryConfig(opengd77.OpenGD77Config):
     """OpenGD77Config's fields ("radiofoundry:" block, "generic:" layered first) plus the
     APRS send-via (APRS_VIAS) and the standard key assignment (RadioFoundryModel.default_keys),
-    which only cpgen's transfer sets (TRANSFER_FILENAME)."""
+    which only cpgen's transfer sets (TRANSFER_FILENAME), and the switches of
+    RadioFoundryModel.optional_modes."""
 
     aprs_via: str = "rf"
     default_keys: bool = True
+    p25_channels: bool = False
+    nxdn_channels: bool = False
 
     def resolved_model(self) -> RadioFoundryModel:
+        """The model with only the modes this codeplug uses (codeplug.with_enabled_modes())."""
         model = RADIOFOUNDRY_MODELS.get(self.model)
         if model is None:
             available = ", ".join(sorted(RADIOFOUNDRY_MODELS))
             raise RadioFoundryError(f"Unknown RadioFoundry model {self.model!r}. Supported models: {available}")
-        return model
+        return codeplug_module.with_enabled_modes(
+            model, {mode for mode, key in model.optional_modes if getattr(self, key)})
 
     def resolved_aprs_comment(self) -> str:
         return (self.aprs_comment or "cpgen " + self.callsign)[:APRS_COMMENT_MAX_LENGTH]
