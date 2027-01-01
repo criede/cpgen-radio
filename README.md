@@ -290,7 +290,7 @@ ports included (marked).
 | Scan lists | 250 × 50 channels (868: 32, 890: 100; 890 currently off) | – | 32 × 31 channels | – | – (the radio scans a zone) |
 | DMR roaming | separate roaming zones: 64 zones × 64 channels, 250 roaming channels | – | roaming on normal zones (Roam List), 31 channels each, no simplex repeaters | – | roaming on normal zones, up to 16 sites (BrandMeister channels) each; set by cpgen's own transfer |
 | GPS roaming | 32 zones | – | – | – | – |
-| Transmit power levels (one per codeplug, default the highest) | Low, Mid, High, Turbo | P1, P3, P6, P9 | Low, High | Low, Medium, High | P1, P3, P6, P9 (MD-9600 without P3; RT10: P1, P9) |
+| Transmit power levels (one per codeplug, default the highest; automatic per repeater for a fixed station, not on the VR-N76) | Low, Mid, High, Turbo | P1, P3, P6, P9 | Low, High | Low, Medium, High | P1, P3, P6, P9 (MD-9600 without P3; RT10: P1, P9) |
 | APRS | analog and DMR | analog | DMR | analog (identity, path, channel set over Bluetooth) | analog (not MD-380) |
 | Satellites | AT-D890UV, AT-D168UV: 25 (not installed by cpgen yet); others – | 25 (GD77s –), installed by cpgen on the STM32 radios | – | – | 10 (AT-D578UV, RT10 –), installed by cpgen |
 | Transmit ranges of the radio | – | – | – | – | yes, from the board source (e.g. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX outside becomes RX only |

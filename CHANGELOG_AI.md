@@ -15,6 +15,12 @@ before the tag is pushed, not after.
   channels therefore change: until now they followed the level set on the radio ("Master"), now they
   transmit at the highest level (P9) unless you choose another. PMR446, Freenet, LPD433 and business
   radio keep their allowed power.
+- **Automatic transmit power for fixed stations.** "Transmit power:" can be set to "Automatic (fixed
+  station: by reachability)": each repeater of the fixed-station zone gets the lowest level that still
+  reaches it with 10 dB in reserve, all other channels the highest. Check the antenna height, gain and
+  cable loss in the codeplug's Radio Horizon settings first. Not available on the VR-N76.
+- **Watts per power level in the device properties**, separately for VHF and UHF. PMR446, LPD433 and
+  business radio now also pick their level by watts on AnyTone and Hytera radios.
 - **Wizard: fixed station or mobile/handheld radio.** The New Codeplug Wizard now asks how the radio is
   used. For a fixed station it asks for the coordinates or locator, typed or picked on the map, and
   builds one geo zone there with the nearest repeaters, nearest first, until the radio's zone is full.

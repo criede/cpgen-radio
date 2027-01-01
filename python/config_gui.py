@@ -152,6 +152,7 @@ import memory_store
 import secret_store
 import source_cache
 import source_corrections
+import tx_power
 import license_free
 import ov_frequenzen
 from codeplug import (
@@ -2421,6 +2422,11 @@ def _device_property_rows(model: Any) -> list[tuple[str, str]]:
     ranges = value("tx_ranges_mhz") or value("frequency_ranges_mhz")
     if ranges:
         rows.append((tr("Sendebereiche:"), ", ".join(f"{low:g}–{high:g} MHz" for low, high in ranges)))
+    if value("power_levels"):
+        rows.append((tr("Sendeleistung je Stufe:"), "\n".join(
+            f"{level.key}: {level.text(value('bands') or ()) or tr('Watt nicht bekannt')}"
+            for level in reversed(value("power_levels"))
+        )))
     if value("max_channels"):
         rows.append((tr("Kanäle:"), str(value("max_channels"))))
     zones = by("max_zones", "max_channels_per_zone")
@@ -14257,7 +14263,11 @@ class CodeplugWidget(QScrollArea):
         self.tx_power_combo = NoWheelComboBox()
         self.tx_power_combo.setToolTip(_wrapped_tooltip(tr(
             "Die Leistungsstufe, mit der alle Kanäle dieses Codeplugs senden. Zur Auswahl stehen die Stufen "
-            "des gewählten Funkgeräts; Standard ist die höchste. PMR446, Freenet, LPD433 und Betriebsfunk "
+            "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für eine "
+            "Feststation: Jedes Relais ihrer Zone bekommt die kleinste Stufe, mit der es noch so gut "
+            "erreichbar ist wie mit voller Leistung, mit 10 dB Reserve. Gerechnet wird mit den "
+            "Radiohorizont-Werten des Funkgeräts (Antenne, Kabel, Höhe). Alle anderen Kanäle behalten "
+            "die höchste Stufe. PMR446, Freenet, LPD433 und Betriebsfunk "
             "bleiben bei ihrer erlaubten Leistung und senden nie mit mehr als der hier gewählten Stufe. "
             "Nach dem Wechsel auf ein Funkgerät ohne diese Stufe gilt wieder die höchste."
         )))
@@ -14735,12 +14745,15 @@ class CodeplugWidget(QScrollArea):
     def _refresh_tx_power(self, device_model, level: str | None) -> None:
         """Offer the radio's own power levels, highest first, and select `level`. A radio
         without that level falls back to its highest; an unknown radio keeps it, unshown."""
-        levels: tuple[tuple[str, float | None], ...] = getattr(device_model, "power_levels", None) or ()
+        levels: tuple[tx_power.PowerLevel, ...] = getattr(device_model, "power_levels", None) or ()
         self.tx_power_combo.clear()
-        for index, (key, watts) in enumerate(reversed(levels)):
-            text = key if watts is None else f"{key} ({watts:g} W)"
+        for index, power_level in enumerate(reversed(levels)):
+            key, watts = power_level.key, power_level.text(getattr(device_model, "bands", ()))
+            text = f"{key} ({watts})" if watts else key
             if index == 0:
                 self.tx_power_combo.addItem(tr("Maximum: {level}").format(level=text), None)
+                if tx_power.supports_automatic(device_model):
+                    self.tx_power_combo.addItem(tr("Automatisch (Feststation: nach Erreichbarkeit)"), tx_power.AUTOMATIC)
             else:
                 self.tx_power_combo.addItem(text, key)
         if not levels and level:

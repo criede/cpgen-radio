@@ -443,6 +443,10 @@ def digital_quality_label(link_margin_db: float) -> str:
     return "rechnerisch nutzbar" if link_margin_db >= 0 else "nicht nutzbar"
 
 
+def free_space_loss_db(distance_km: float, frequency_mhz: float) -> float:
+    return 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
+
+
 def calculate(
     point_a: GeoPoint,
     point_b: GeoPoint,
@@ -467,7 +471,7 @@ def calculate(
     if total_distance < 1.0:
         raise ValueError("The two points must be at least one meter apart")
     distance_km = total_distance / 1000.0
-    free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
+    free_space_loss = free_space_loss_db(distance_km, frequency_mhz)
     ground_a = ground_a_m if ground_a_m is not None else elevations.elevation(point_a.lat, point_a.lon)
     ground_b = ground_b_m if ground_b_m is not None else elevations.elevation(point_b.lat, point_b.lon)
     if ground_a is None or ground_b is None:

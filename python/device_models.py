@@ -10,6 +10,8 @@ import dataclasses
 import importlib
 from typing import Any
 
+import tx_power
+
 MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC", "RadioFoundry"]
 # No scan-list concept in the generated codeplug.
 NO_SCAN_LIST_MANUFACTURERS = frozenset({"OpenGD77", "VGC", "RadioFoundry"})
@@ -73,9 +75,11 @@ def find_device(manufacturer: str, model_name: str) -> tuple[str, str]:
     return maker, model
 
 
-def power_level_keys(manufacturer: str, model_name: str) -> list[str]:
-    """The radio's transmit power levels, lowest first; none for an unknown radio."""
-    return [key for key, _watts in getattr(device_model(manufacturer, model_name), "power_levels", ())]
+def tx_power_values(manufacturer: str, model_name: str) -> list[str]:
+    """What a codeplug's "tx_power" may be on this radio: its levels, lowest first, and "auto"
+    where their watts are known; none for an unknown radio."""
+    model = device_model(manufacturer, model_name)
+    return tx_power.level_keys(model) + ([tx_power.AUTOMATIC] if tx_power.supports_automatic(model) else [])
 
 
 def config_fields(manufacturer: str) -> frozenset[str]:
@@ -102,7 +106,8 @@ def device_info(manufacturer: str, model: Any) -> dict[str, Any]:
         "roaming": manufacturer not in NO_ROAMING_MANUFACTURERS,
         "gps_roaming": manufacturer not in NO_ROAMING_MANUFACTURERS | NO_GPS_ROAMING_MANUFACTURERS,
         # Lowest first; a codeplug's "tx_power" takes one of them, without it the last applies.
-        "power_levels": [{"level": key, "watts": watts} for key, watts in model.power_levels],
+        "power_levels": [{"level": level.key, "watts": level.text(model.bands) or None} for level in model.power_levels],
+        "automatic_power": tx_power.supports_automatic(model),  # may tx_power be "auto"
         "country_zones": getattr(model, "country_zones", True),
         "analog_aprs": getattr(model, "analog_aprs", True), "dmr_aprs": getattr(model, "dmr_aprs", True),
     }

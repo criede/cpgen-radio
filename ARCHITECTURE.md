@@ -251,6 +251,10 @@ repeater-data fetch or channel build.
   picks the channel's level in `low_power_step()`, as for PMR446/LPD433 (#707, #711). GUI: `BusinessRadioEditor`.
   Every writer asks `channel_power_level()` for a channel's level: the codeplug's `tx_power`
   out of the model's `power_levels` (default the highest), capped for non-amateur channels (#719).
+  `tx_power.py` holds this, the `PowerLevel` type (watts per band) and the automatic choice:
+  with `tx_power: auto`, `cpgen.assemble_codeplug()` calls `assign_automatic_levels()` after the
+  zones are final; it writes `GeneratedChannel.automatic_power_level` (#720). The live preview
+  does not calculate it.
 - **License-free zones** (`_`) - fixed, non-amateur channel plans (PMR446/
   Freenet/LPD433; marine moved into business radio), not derived from any repeater data at all. Their individual PMR446,
   Freenet and LPD433 scan lists can additionally be summarized in one named-after-sources

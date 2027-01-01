@@ -539,9 +539,10 @@ exactly the ERP limit. With a better antenna the limit is lower.
   [RadioFoundry](https://radiofoundry.org), on the GD-88, DM-1701, MD-380 and MD-UV380; 250 mW on the DM-1801 Pro.
 - LPD433, 10 mW: no radio whose levels are known goes that low, so the channels get the lowest level (50 mW on
   most [OpenGD77](https://www.opengd77.com) radios) and exceed the limit.
-- Every other radio gets its lowest level (AnyTone and Hytera "Low", VR-N76 low power), and so do
-  Freenet channels everywhere. On the DM-32UV, MD-9600 and AT-D578UV with
-  [RadioFoundry](https://radiofoundry.org) that is above 500 mW.
+- Every other radio gets its lowest level, and so do Freenet channels everywhere. That keeps
+  500 mW on the AT-D890UV, AT-D878UV II Plus and AT-D168UV (200 mW). It exceeds 500 mW on the
+  other AnyTones and on Hytera radios (1 W), and with [RadioFoundry](https://radiofoundry.org) on
+  the DM-32UV, MD-9600 and AT-D578UV. The watts of the VR-N76's lowest level are not known.
 
 The generation log warns when the limit is exceeded or a radio's lowest level is not known in
 watts. The level chosen for the codeplug (below) caps these channels too.
@@ -582,8 +583,9 @@ How cpgen applies it:
 - Power: a transmitting channel gets the highest power level that keeps the frequency's max
   ERP, from the antenna gain and the cable loss of the codeplug's station
   (`P = ERP x 10^((2.15 - gain + loss) / 10)`; a gain below 2.15 dBi, also the preset 0, counts
-  as 2.15). Example [OpenGD77](https://www.opengd77.com) handheld: 2 W for 2.5 W ERP, 500 mW for 1 W ERP. Radios without
-  known watts (AnyTone, Hytera, VR-N76) and channels without a known ERP get the lowest level.
+  as 2.15). Example [OpenGD77](https://www.opengd77.com) handheld: 2 W for 2.5 W ERP, 500 mW for 1 W ERP. Where sources
+  disagree about a radio's watts, the higher figure counts. Radios without
+  known watts (VR-N76) and channels without a known ERP get the lowest level.
   The log names the allowed power and the chosen level per channel, and says when the limit is
   exceeded or not verified.
 - No APRS: these channels, like PMR446, Freenet and LPD433, get no APRS on any radio. Functions
@@ -797,6 +799,33 @@ the selected radio, with watts where they are known; the default is the highest:
 CPSProgrammer's CSV knows only L and H: it says L for the lower half of the levels. PMR446,
 Freenet, LPD433 and business radio channels keep their allowed power and never get more than
 the chosen level. After a change to a radio without that level, the highest applies again.
+
+The watts of each level are in the codeplug's "Geräteeigenschaften" box ("Sendeleistung je
+Stufe"), for VHF and UHF where they differ. They are the makers' or the firmware's nominal
+figures. A range means that a measurement or a hardware variant differs. "Watt nicht bekannt":
+no source found.
+
+**"Automatisch (Feststation: nach Erreichbarkeit)"** (`tx_power: auto`) chooses the level per
+repeater for a fixed station, that is for a geo-zone marked as fixed station:
+
+- cpgen calculates the path from the station to each repeater with the Radio Horizon model and
+  takes the lowest level that still has 10 dB in reserve above full quality. Where no lower
+  level does, the channel gets the highest.
+- It uses the codeplug's Radio Horizon values: antenna height, gain and cable loss of the radio.
+  Set them to your station first. With the preset for a handheld radio (1.5 m, no gain) most
+  repeaters need full power. The transmit power entered there is not used for this, the watts
+  of the levels are.
+- These channels always get the highest level: simplex, APRS, repeaters without a position or
+  with one only estimated from the town, and repeaters that are also in a zone for another
+  place (route, area, OV, Distrikt), because you use them from there too. Country zones do not
+  count.
+- The generation log says how many channels got which level.
+- Only for radios with known watts on every level. Not for the VR-N76, and with
+  [RadioFoundry](https://radiofoundry.org) not for the DB25-D, DM-36, RT10 and the boards still
+  in development.
+
+The calculation does not know buildings, trees or the repeater's real receiver. If a repeater
+does not hear you, choose a fixed level.
 
 **APRS senden über** ("Send APRS via", codeplug settings, `aprs_via`) sets every channel's
 "APRS Report Type": Analog (FM), the default, makes every channel, FM and DMR, beacon analog

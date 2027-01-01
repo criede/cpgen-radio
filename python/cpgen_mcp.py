@@ -492,7 +492,8 @@ def build_server(state: CpgenMcp):
         scan_list, kind: geo|dok|distrikt, zone, on}, set_geo_zone{zone: a geo_zones entry, replaces the one with its
         name}, remove_geo_zone{zone_name}, set_geo_zone_enabled{zone_name, on}, set_codeplug_field{key: dmr_id|
         nxdn_id|aprs_ssid|aprs_symbol_table|aprs_symbol_code|aprs_via (rf|dmr|both)|tx_power (a level of the
-        radio's power_levels, for all channels; without it the highest)|dmr_channels|
+        radio's power_levels for all channels, or auto: the lowest that reaches each repeater of a fixed-station zone,
+        where the radio has automatic_power; without it the highest)|dmr_channels|
         c4fm_channels|p25_channels|nxdn_channels (true|false, RadioFoundry; the others need DMR), value; null removes it},
         set_device{manufacturer, model} (another radio for this codeplug, names as list_devices gives them),
         add_codeplug{callsign, device_id, manufacturer, model} (codeplug ignored), copy_codeplug{device_id} (a copy

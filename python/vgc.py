@@ -37,7 +37,6 @@ import benshi_protocol
 import cpsprogrammer
 from codeplug import (
     aprs_path_hops,
-    channel_power_level,
     is_swl_callsign,
     DEFAULT_NAME_CHARS,
     Codeplug,
@@ -49,6 +48,7 @@ from codeplug import (
     sanitize_channel_name,
 )
 from repeaters import Repeater, plain_text
+from tx_power import PowerLevel, channel_power_level
 
 RADIO_IMAGE_FILENAME = "vgc-radio-image.json"
 RADIO_IMAGE_FORMAT = "cpgen-benshi-radio-image"
@@ -75,8 +75,9 @@ class VgcModel:
     slots_per_zone: int = 32
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: frozenset[str] = frozenset({"FM"})
-    # Channel transmit power levels, lowest first (watts: not documented for the protocol).
-    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("Medium", None), ("High", None))
+    # Channel transmit power levels, lowest first. The manual gives 5 W for the transmitter,
+    # dealers 7 W; for the lower levels no source was found.
+    power_levels: tuple[PowerLevel, ...] = (PowerLevel("Low"), PowerLevel("Medium"), PowerLevel("High", 5, 5, 7, 7))
     bands: tuple[str, ...] = ("2m", "70cm")
     # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
     # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.

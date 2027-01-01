@@ -304,7 +304,7 @@ Portierungen eingeschlossen (gekennzeichnet).
 | Scanlisten | 250 × 50 Kanäle (868: 32, 890: 100; 890 derzeit aus) | – | 32 × 31 Kanäle | – | – (das Gerät scannt eine Zone) |
 | DMR-Roaming | eigene Roamingzonen: 64 Zonen × 64 Kanäle, 250 Roamingkanäle | – | Roaming an normalen Zonen (Roam List), je 31 Kanäle, keine Simplex-Relais | – | Roaming an normalen Zonen, je bis zu 16 Standorte (BrandMeister-Kanäle); gesetzt von cpgens eigener Übertragung |
 | GPS-Roaming | 32 Zonen | – | – | – | – |
-| Sendeleistungsstufen (eine je Codeplug, Standard: die höchste) | Low, Mid, High, Turbo | P1, P3, P6, P9 | Low, High | Low, Medium, High | P1, P3, P6, P9 (MD-9600 ohne P3; RT10: P1, P9) |
+| Sendeleistungsstufen (eine je Codeplug, Standard: die höchste; für Feststationen automatisch je Relais, nicht beim VR-N76) | Low, Mid, High, Turbo | P1, P3, P6, P9 | Low, High | Low, Medium, High | P1, P3, P6, P9 (MD-9600 ohne P3; RT10: P1, P9) |
 | APRS | analog und DMR | analog | DMR | analog (Kennung, Pfad, Kanal per Bluetooth gesetzt) | analog (nicht MD-380) |
 | Satelliten | AT-D890UV, AT-D168UV: 25 (installiert cpgen noch nicht); sonst – | 25 (GD77s –), installiert cpgen auf den STM32-Geräten | – | – | 10 (AT-D578UV, RT10 –), installiert cpgen |
 | Senderbereiche des Geräts | – | – | – | – | ja, aus dem Board-Quelltext (z. B. 136-174/400-480 MHz, DM-1801 Pro 400-470): TX außerhalb wird nur Empfang |

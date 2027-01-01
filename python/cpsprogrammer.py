@@ -104,13 +104,13 @@ from codeplug import (
     Codeplug,
     GeneratedChannel,
     channel_contact,
-    channel_power_level,
     GeneratedZone,
     build_receive_group_lists,
     receive_group_chooser,
     is_roaming_channel,
     is_synthetic_aprs_channel,
 )
+from tx_power import channel_power_level, level_keys
 
 CHANNELS_CSV_HEADER = [
     "0", "num", "type", "callsign", "dmrid", "qrg", "shift", "cc", "mix", "ctcss", "net",
@@ -181,9 +181,8 @@ def build_channel_rows(
     True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own
     equivalent bonus cpsprogrammer.py export (which always passes False) keeps its existing
     output unchanged."""
-    levels = [key for key, _watts in model.power_levels]
-    upper_half = levels.index(channel_power_level(codeplug, model)) >= len(levels) / 2
-    amateur_power = "H" if upper_half else "L"
+    levels = level_keys(model)
+    upper_levels = [key for index, key in enumerate(levels) if index >= len(levels) / 2]
     display_names: dict[int, str] = {}
     rows: list[dict[str, str]] = []
     channels = (
@@ -214,7 +213,8 @@ def build_channel_rows(
             "rxgroup1": "",
             # Lowest power for a license-free channel the user allowed to transmit
             # (GeneratedChannel.non_amateur); hytera_automation maps "L" to "Low".
-            "pwr": "L" if generated.non_amateur else amateur_power,
+            "pwr": "L" if generated.non_amateur
+            or channel_power_level(codeplug, model, generated) not in upper_levels else "H",
         }
         if generated.mode == "DMR":
             row["type"] = "d"

@@ -53,7 +53,6 @@ from codeplug import (
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     channel_contact,
-    channel_power_level,
     contact_list,
     country_suffixes,
     DEFAULT_DEVICE_MODES,
@@ -72,6 +71,7 @@ from codeplug import (
     sanitize_zone_name,
 )
 from repeaters import Repeater, plain_text
+from tx_power import PowerLevel, channel_power_level, level_keys
 
 
 
@@ -168,9 +168,10 @@ class AnytoneModel:
     separate_roaming_zones: bool = True
     # Channel transmit power levels, lowest first: (Channel.CSV "Transmit Power", watts).
     # Names 10057-10060 of the CPS's language/english.ini (D878UV 3.04, D878UVII 4.00, D890UV
-    # 1.05); APRS.CSV takes the same list as numbers 0-3. Watts differ per model and band and
-    # are not known here.
-    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("Mid", None), ("High", None), ("Turbo", None))
+    # 1.05); APRS.CSV takes the same list as numbers 0-3. Watts: the vendor manuals'
+    # "Power Output" ("VHF: 7/5/2.5/1W, UHF: 6/5/2.5/1W" - AT-D868UV and AT-D878UV series).
+    power_levels: tuple[PowerLevel, ...] = (
+        PowerLevel("Low", 1, 1), PowerLevel("Mid", 2.5, 2.5), PowerLevel("High", 5, 5), PowerLevel("Turbo", 7, 6))
     contact_column_name: str = "Contact"
     max_scan_list_channels: int = 50
     max_scan_lists: int = 250
@@ -272,22 +273,34 @@ HANDHELD_MODELS = [
     AnytoneModel("AT-D878UV", "handheld", 4000),
     AnytoneModel("AT-D878UV Plus", "handheld", 4000),
     AnytoneModel("AT-D878UV II", "handheld", 4000),
-    AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
+    # Its leaflet says 0.2 W for Low, the series manual 1 W; ARRL measured the leaflet's figures
+    # and more on VHF (QST October 2023: 8.7/6.0/2.6/0.23 W, UHF 6.8/4.9/2.5/0.25 W).
+    AnytoneModel("AT-D878UV II Plus", "handheld", 4000, power_levels=(
+        PowerLevel("Low", 0.2, 0.2, 0.23, 0.25), PowerLevel("Mid", 2.5, 2.5, 2.6),
+        PowerLevel("High", 5, 5, 6), PowerLevel("Turbo", 7, 6, 8.7, 6.8))),
     AnytoneModel(
         "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=100,
         dmr_filename_prefix="DMR", scan_lists_supported=False, satellite_capacity=25,
+        # Manual, "Power Output": VHF 7/5/2.5/0.2 W, UHF 6/5/2.5/0.2 W.
+        power_levels=(PowerLevel("Low", 0.2, 0.2), PowerLevel("Mid", 2.5, 2.5),
+                      PowerLevel("High", 5, 5), PowerLevel("Turbo", 7, 6)),
     ),
     # Owner request (2026-12-25). qdmr d168uv_limits.cc: 4000 channels, 250 zones of 250,
     # 10000 contacts, 250 RX group lists, 64 roaming zones of 64 - the D878UVII's numbers,
     # so the family defaults apply; 25 satellites. Its CPS CSV columns are assumed to be the
     # D878 family's (not checked against a real D168UV CPS export).
-    AnytoneModel("AT-D168UV", "handheld", 4000, satellite_capacity=25),
+    # Power: manual VHF 5/2.5/1/0.2 W, UHF 4.5/2.5/0.5/0.2 W; Miklor's wattmeter read up to
+    # three times that below Turbo (VHF 5.1/3.2/2.0/0.7 W, UHF 4.5/3.4/1.4/0.5 W).
+    AnytoneModel("AT-D168UV", "handheld", 4000, satellite_capacity=25, power_levels=(
+        PowerLevel("Low", 0.2, 0.2, 0.7, 0.5), PowerLevel("Mid", 1, 0.5, 2, 1.4),
+        PowerLevel("High", 2.5, 2.5, 3.2, 3.4), PowerLevel("Turbo", 5, 4.5, 5.1))),
 ]
+# AT-D578UV/UVIII manual; ARRL measured 50/21.2/9/1 W and 35/18.8/8.8/0.9 W (QST June 2020).
+_D578_POWER_LEVELS = (
+    PowerLevel("Low", 1, 1), PowerLevel("Mid", 10, 10), PowerLevel("High", 25, 25), PowerLevel("Turbo", 55, 40))
 MOBILE_MODELS = [
-    AnytoneModel("AT-D578UV", "mobile", 4000),
-    AnytoneModel("AT-D578UV Plus", "mobile", 4000),
-    AnytoneModel("AT-D578UV III", "mobile", 4000),
-    AnytoneModel("AT-D578UV III Pro", "mobile", 4000),
+    AnytoneModel(name, "mobile", 4000, power_levels=_D578_POWER_LEVELS)
+    for name in ("AT-D578UV", "AT-D578UV Plus", "AT-D578UV III", "AT-D578UV III Pro")
 ]
 ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS}
 
@@ -1508,7 +1521,7 @@ def build_aprs_row(
         "CTCSS": "0",
         "DCS": "0",
         "Prewave Time[ms]": "0",
-        "Transmit Power": str([key for key, _watts in model.power_levels].index(channel_power_level(codeplug, model))),
+        "Transmit Power": str(level_keys(model).index(channel_power_level(codeplug, model))),
         "POSITION": "1",
         "MIC-E": "1",
         "OBJECT": "1",

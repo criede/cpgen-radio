@@ -431,7 +431,7 @@ def set_codeplug_field(data, codeplug, key: str, value: Any) -> ConfigChange:
             raise ValueError(f"aprs_via takes one of {', '.join(APRS_VIAS)}")
         if key == "tx_power":
             entry = data["codeplugs"][find_codeplug(data, codeplug)]
-            levels = device_models.power_level_keys(entry.get("manufacturer") or "Anytone", entry.get("model") or "")
+            levels = device_models.tx_power_values(entry.get("manufacturer") or "Anytone", entry.get("model") or "")
             if text not in levels:
                 raise ValueError(f"tx_power takes one of {', '.join(levels)} on this radio")
         if key == "aprs_ssid" and not (text.isdigit() and 0 <= int(text) <= 15):
@@ -464,7 +464,7 @@ def set_device(data, codeplug, manufacturer: str, model: str) -> ConfigChange:
     for key in obsolete & entry.keys():
         del entry[key]
     entry["manufacturer"], entry["model"] = manufacturer, model
-    if entry.get("tx_power") not in device_models.power_level_keys(manufacturer, model):
+    if entry.get("tx_power") not in device_models.tx_power_values(manufacturer, model):
         entry.pop("tx_power", None)  # the new radio has no such level: its highest applies
     return ConfigChange(
         summary=i18n.message("{codeplug}: Gerät {manufacturer} {model}", codeplug=codeplug,

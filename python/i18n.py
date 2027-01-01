@@ -3433,12 +3433,22 @@ _CATALOG_EN: dict[str, str] = {
     "Kanäle erzeugen für:": "Generate channels for:",
     "Sendeleistung:": "Transmit power:",
     "Maximum: {level}": "Maximum: {level}",
+    "Automatisch (Feststation: nach Erreichbarkeit)": "Automatic (fixed station: by reachability)",
+    "Sendeleistung je Stufe:": "Transmit power per level:",
+    "Watt nicht bekannt": "watts not known",
     "Die Leistungsstufe, mit der alle Kanäle dieses Codeplugs senden. Zur Auswahl stehen die Stufen "
-    "des gewählten Funkgeräts; Standard ist die höchste. PMR446, Freenet, LPD433 und Betriebsfunk "
+    "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für eine "
+    "Feststation: Jedes Relais ihrer Zone bekommt die kleinste Stufe, mit der es noch so gut "
+    "erreichbar ist wie mit voller Leistung, mit 10 dB Reserve. Gerechnet wird mit den "
+    "Radiohorizont-Werten des Funkgeräts (Antenne, Kabel, Höhe). Alle anderen Kanäle behalten "
+    "die höchste Stufe. PMR446, Freenet, LPD433 und Betriebsfunk "
     "bleiben bei ihrer erlaubten Leistung und senden nie mit mehr als der hier gewählten Stufe. "
     "Nach dem Wechsel auf ein Funkgerät ohne diese Stufe gilt wieder die höchste.":
         "The power level all channels of this codeplug transmit with. The choices are the levels of the "
-        "selected radio; the default is the highest. PMR446, Freenet, LPD433 and business radio keep their "
+        "selected radio; the default is the highest. \"Automatic\" calculates for a fixed station: every "
+        "repeater of its zone gets the lowest level that still reaches it as well as full power does, with "
+        "10 dB in reserve. It uses the radio's Radio Horizon values (antenna, cable, height). All other "
+        "channels keep the highest level. PMR446, Freenet, LPD433 and business radio keep their "
         "allowed power and never transmit with more than the level chosen here. After a change to a radio "
         "without that level, the highest applies again.",
     "Nicht jede RadioFoundry-Firmware enthält alle Betriebsarten: DMR, C4FM, P25 und NXDN lassen sich beim Bauen der Firmware weglassen. Nur einschalten, was die Firmware auf dem Funkgerät hat. Für eine ausgeschaltete Betriebsart erzeugt cpgen keine Kanäle; die anderen Betriebsarten eines Relais bleiben. C4FM, P25 und NXDN brauchen DMR in der Firmware: Ohne DMR entsteht ein reiner FM-Codeplug.": "Not every RadioFoundry firmware contains all modes: DMR, C4FM, P25 and NXDN can be left out when the firmware is built. Switch on only what the firmware on the radio has. cpgen generates no channels for a mode that is off; a repeater's other modes stay. C4FM, P25 and NXDN need DMR in the firmware: without DMR the codeplug is FM only.",

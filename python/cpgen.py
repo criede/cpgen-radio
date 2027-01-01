@@ -68,6 +68,7 @@ import repeatermapde
 import repeater_sources as repeater_source_registry
 import repeaters
 import source_cache
+import tx_power
 import vgc
 from repeaters import normalize_country
 from brandmeister import ascii_safe_name
@@ -2616,6 +2617,20 @@ def _raise_if_cancelled(cancel_event: threading.Event | None) -> None:
         raise radiohorizon_zones.ZoneCheckCancelled("generation cancelled")
 
 
+def _assign_automatic_power(ctx: GenerationContext, codeplug, model, label: str,
+                            cancel_event: threading.Event | None) -> None:
+    import copernicus_dem
+
+    def check_cancel() -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise radiohorizon_zones.ZoneCheckCancelled()
+
+    tx_power.assign_automatic_levels(
+        codeplug, model, radiohorizon_zones.coverage_assumptions(ctx.cpgen_config, codeplug),
+        copernicus_dem.CopernicusDem(ctx.cpgen_config.copernicus_dem_config()),
+        lambda message: print(f"[{label}] {message}"), check_cancel)
+
+
 def assemble_codeplug(
     ctx: GenerationContext, backend_config, codeplug, label: str, *,
     live_extras: bool = True,
@@ -2680,6 +2695,8 @@ def assemble_codeplug(
         raise AssemblyFailed(zone_failure_messages[-1] if zone_failure_messages else None, printed=True)
     _apply_dmr_id_policy(codeplug, label)
     _apply_default_aprs_talkgroup(codeplug, label)
+    if with_coverage and codeplug.tx_power == tx_power.AUTOMATIC:
+        _assign_automatic_power(ctx, codeplug, model, label, cancel_event)
     print(f"[{label}] Zones done; building contacts and talkgroups …")
 
     for adjustment in codeplug.geo_zone_adjustments:

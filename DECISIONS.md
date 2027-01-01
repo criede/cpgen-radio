@@ -11259,3 +11259,17 @@ entry that says so instead (see #11).
      them. As it caps business radio too, MCP may not change it where business radio is on (#627).
      An unknown level means the highest instead of an error, so a change of radio never refuses
      the config.
+
+720. **Watts per power level are device properties; "auto" picks the level per repeater for a fixed station.**
+     Owner: "die Leistungen unter Geräteeigenschaften speichern und die Auswahl der Leistung wie
+     vorgeschlagen umsetzen". `PowerLevel` has nominal watts per band plus, where sources disagree
+     (data sheet against a measurement, 5 and 10 W variants of one model), the higher figure. A legal
+     limit is checked against the higher one, a link is calculated with the lower one, so each errs on
+     its safe side. Levels without a source stay unknown and the radio offers no "auto". The manual of
+     the AT-D878UV series gives 1 W for Low, the leaflet of the II Plus 0.2 W and the ARRL measured
+     0.23 W there, so only the II Plus has 0.2 W.
+     "auto" needs 30 dB over the repeater's sensitivity: 20 dB is 100 % quality in Radio Horizon, 10 dB
+     are reserve for buildings and trees. It applies only where the place of use is known: channels of
+     a fixed-station zone that are in no zone of another place. Everything else keeps the highest
+     level, because too much power is harmless and too little loses the contact. The default stays the
+     highest level of #719.

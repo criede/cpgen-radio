@@ -87,6 +87,7 @@ from codeplug import (
     sanitize_channel_name,
 )
 from repeaters import Repeater
+from tx_power import PowerLevel
 
 
 class HyteraError(RuntimeError):
@@ -182,8 +183,9 @@ class HyteraModel:
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = False
     # Channel transmit power levels, lowest first: the CPS channel form's "Power Level"
-    # (hytera_automation.py); the CSV says L or H.
-    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("High", None))
+    # (hytera_automation.py); the CSV says L or H. Watts: Hytera's product pages and PD7 data
+    # sheet (VHF 1/5 W, UHF 1/4 W, the same on PD755, PD785 and PD985).
+    power_levels: tuple[PowerLevel, ...] = (PowerLevel("Low", 1, 1), PowerLevel("High", 5, 4))
     # codeplug.business_radio_conformity(): owner decision (2026-12-25, DECISIONS #619) - the
     # PD series is professional land-mobile equipment, so it is taken as declared without a
     # model-specific DoC in hand (Hytera's HP78x successor DoC lists EN 300 113/086).

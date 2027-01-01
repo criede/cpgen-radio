@@ -610,7 +610,9 @@ manual_channels:
 # Anytone Low/Mid/High/Turbo, OpenGD77 and RadioFoundry P1/P3/P6/P9 (RadioFoundry MD-9600
 # without P3, RT10 only P1/P9), Hytera Low/High, VGC Low/Medium/High. Unset, or a level the
 # radio does not have: its highest. PMR446/Freenet/LPD433/business radio keep their allowed
-# power, never above this level.
+# power, never above this level. "auto" (not VGC): each repeater of a fixed_station geo zone
+# gets the lowest level that reaches it with 10 dB in reserve, calculated with the
+# radiohorizon_device values; every other channel the highest.
 #
 # "dmr_id" (Anytone only, for now) picks which of the callsign's own DMR IDs (radioid.net's
 # per-operator database, which cpgen.py looks up automatically - an operator can have more

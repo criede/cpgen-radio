@@ -64,7 +64,6 @@ from codeplug import (
     Codeplug,
     channel_contact,
     channel_contact_ids,
-    channel_power_level,
     contact_list,
     channel_timeslot,
     receive_group_chooser,
@@ -81,6 +80,7 @@ from codeplug import (
     sanitize_channel_name,
 )
 from repeaters import Repeater, plain_text
+from tx_power import PowerLevel, channel_power_level, same_watts
 
 
 class OpenGD77Error(RuntimeError):
@@ -155,11 +155,11 @@ class OpenGD77Model:
     # SatelliteBankElement: 25), 0 without the screen (GD-77S: no display). Installed only
     # where cps_offset allows a transfer (radiofoundry_cps.install_opengd77_satellites()).
     satellite_capacity: int = 25
-    # Channel transmit power levels, lowest first: (Channels.csv "Power", watts). Only those
-    # the YAML can name too (qdmr.POWER_NAMES), so both files say the same. P9 is the highest,
-    # 5 or 10 W by the radio's variant; "+W-" above it is the operator's own calibration.
-    # Watts: POWER_LEVELS in OpenGD77's uiGlobals.c (20260131).
-    power_levels: tuple[tuple[str, float | None], ...] = (("P1", 0.05), ("P3", 0.5), ("P6", 2.0), ("P9", None))
+    # Channel transmit power levels, lowest first (Channels.csv "Power"). Only those the YAML
+    # can name too (qdmr.POWER_NAMES), so both files say the same. P9 is the highest; "+W-"
+    # above it is the operator's own calibration. Watts: POWER_LEVELS in OpenGD77's
+    # uiGlobals.c (20260131).
+    power_levels: tuple[PowerLevel, ...] = same_watts(P1=0.05, P3=0.5, P6=2, P9=5)
     # codeplug.business_radio_conformity(): open firmware - the manufacturer's DoC covers the
     # radio only with its own firmware (RadioFoundryModel inherits this).
     business_radio_conformity: str = BUSINESS_RADIO_NOT_DECLARED
@@ -182,6 +182,8 @@ class OpenGD77Model:
 # open-firmware-cps.md 4: the MK22 radio types other than the RD-5R's 3, which it doesn't name.
 _MK22_UNNAMED = (0, 1, 2, 4)
 
+# P9 is 10 W on the radio's 10 W version, which the firmware tells apart itself.
+_UV380_POWER_LEVELS = (*same_watts(P1=0.05, P3=0.5, P6=2), PowerLevel("P9", 5, 5, 10, 10))
 OPENGD77_MODELS = {
     model.name: model
     for model in [
@@ -195,12 +197,12 @@ OPENGD77_MODELS = {
                       firmware_files=("OpenDM1801", "OpenDM1801A")),
         OpenGD77Model("RD5R", cps_offset=0, cps_mk22=True, cps_radio_types=(3,), firmware_family="MK22",
                       firmware_files=("OpenRD5R",)),
-        OpenGD77Model("MD9600/RT90", power_levels=(("P1", 0.1), ("P3", 0.5), ("P6", 5.0), ("P9", None)), cps_offset=0,
+        OpenGD77Model("MD9600/RT90", power_levels=same_watts(P1=0.1, P3=0.5, P6=5, P9=40), cps_offset=0,
                       cps_radio_types=(5,), firmware_family="MD9600",
                       firmware_files=("MD9600_firmware",)),
-        OpenGD77Model("MD-UV380RT/RT3S", cps_offset=0, cps_radio_types=(6,), firmware_family="MDUV380_DM1701",
+        OpenGD77Model("MD-UV380RT/RT3S", power_levels=_UV380_POWER_LEVELS, cps_offset=0, cps_radio_types=(6,), firmware_family="MDUV380_DM1701",
                       firmware_files=("OpenMDUV380",)),
-        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", supports_gps=True, cps_offset=0, cps_radio_types=(6,),
+        OpenGD77Model("MD-UV380RT GPS/RT3S GPS", power_levels=_UV380_POWER_LEVELS, supports_gps=True, cps_offset=0, cps_radio_types=(6,),
                       firmware_family="MDUV380_DM1701", firmware_files=("OpenMDUV380",)),
         OpenGD77Model("DM-1701/RT-84", cps_offset=0, cps_radio_types=(8, 10), firmware_family="MDUV380_DM1701",
                       firmware_files=("OpenDM1701", "OpenRT84")),

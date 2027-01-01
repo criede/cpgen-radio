@@ -77,6 +77,7 @@ import codeplug as codeplug_module
 import opengd77
 import qdmr
 from codeplug import Codeplug, is_roaming_channel, is_swl_callsign
+from tx_power import PowerLevel, same_watts
 
 # The qdmr YAML file the Codeplug Editor opens ("Open File"), and the import notes next to it.
 CODEPLUG_FILENAME = "radiofoundry-codeplug.yaml"
@@ -163,10 +164,10 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # GD-88's "GD-88 B" is its second SoC, never on the USB port. Empty: no board yet.
     board_names: tuple[str, ...] = ()
     # OpenGD77Model.power_levels with the board's own watts (`power_names` in
-    # boards/<board>/board.c, the higher one where VHF and UHF differ; which level a step gives:
+    # boards/<board>/board.c; which level a step gives:
     # codeplug.c power_from_byte(), two steps that give the same level count once). None: the
     # board names its levels without watts, or there is no board yet.
-    power_levels: tuple[tuple[str, float | None], ...] = (("P1", None), ("P3", None), ("P6", None), ("P9", None))
+    power_levels: tuple[PowerLevel, ...] = (PowerLevel("P1"), PowerLevel("P3"), PowerLevel("P6"), PowerLevel("P9"))
     # The standard key assignment (owner, DECISIONS #706) of the board's first side_keys, in
     # their order: (name on the radio, press, long press), radiofoundry_image.KEY_FUNCTIONS.
     # Empty: a mobile (its PTT is on the microphone), no dual watch (RT10) or no board yet.
@@ -204,25 +205,27 @@ _KEYS_SK1_BELOW_PTT = (("SK1", *_KEY_AB), ("SK2", *_KEY_BURST))  # DM-32UV, DM-3
 _KEYS_SK2_BELOW_PTT = (("SK1", *_KEY_BURST), ("SK2", *_KEY_AB))
 # The MD-380's transmit tone path isn't written (boards/md380/config.mk): no burst there.
 _KEYS_MD380 = (("SK1", *_KEY_MONITOR), ("SK2", *_KEY_AB))
-_POWER_250_500 = (("P1", 0.25), ("P3", 0.5), ("P6", 1.0), ("P9", 5.0))
-_POWER_100_500 = (("P1", 0.1), ("P3", 0.5), ("P6", 1.0), ("P9", 5.0))
+_POWER_250_500 = same_watts(P1=0.25, P3=0.5, P6=1, P9=5)
+_POWER_100_500 = same_watts(P1=0.1, P3=0.5, P6=1, P9=5)
 _TX_VU = ((136.0, 174.0), (400.0, 480.0))
 RADIOFOUNDRY_MODELS = {
     model.name: model
     for model in [
         # Its "500mW" level reads 0.6-0.75 W (docs/user/23-radios.md).
-        RadioFoundryModel("DM-32UV", power_levels=(("P1", 0.75), ("P3", 1.0), ("P6", 2.5), ("P9", 9.0)),
+        RadioFoundryModel("DM-32UV", power_levels=(PowerLevel("P1", 0.5, 0.5, 0.75, 0.75), *same_watts(P3=1, P6=2.5), PowerLevel("P9", 9, 8)),
                           supports_gps=True, cps_offset=0x700000, tx_ranges_mhz=_TX_VU,
                           board_names=("DM-32UV",), default_keys=_KEYS_SK1_BELOW_PTT),
         # No top key: the lowest side key takes its functions.
         RadioFoundryModel("DM-1701/RT84", power_levels=_POWER_250_500,
                           tx_ranges_mhz=_TX_VU, board_names=("DM-1701",),
                           default_keys=(*_KEYS_SK2_BELOW_PTT, ("SK3", *_KEY_MONITOR))),
-        RadioFoundryModel("DM-1801 Pro", power_levels=(("P1", 0.25), ("P3", 1.0), ("P6", 2.5), ("P9", 7.0)),
+        RadioFoundryModel("DM-1801 Pro", power_levels=same_watts(P1=0.25, P3=1, P6=2.5, P9=7),
                           cps_offset=0x700000, tx_ranges_mhz=((136.0, 174.0), (400.0, 470.0)),
                           board_names=("DM-1801 Pro",),
                           default_keys=(*_KEYS_SK2_BELOW_PTT, ("SOS", *_KEY_MONITOR))),
-        RadioFoundryModel("DB25-D PRO/CDR-300UV", supports_gps=True, tx_ranges_mhz=_TX_VU, board_names=("DB25-D",)),
+        # Only the top level has a figure, 20 W nominal (docs/user/23-radios.md).
+        RadioFoundryModel("DB25-D PRO/CDR-300UV", power_levels=(
+            PowerLevel("P1"), PowerLevel("P3"), PowerLevel("P6"), PowerLevel("P9", 20, 20)), supports_gps=True, tx_ranges_mhz=_TX_VU, board_names=("DB25-D",)),
         # "No APRS RX" on this radio, and APRS sending is not confirmed either.
         RadioFoundryModel("MD-380 UHF/MD-390/RT3", power_levels=_POWER_100_500,
                           bands=("70cm",), analog_aprs=False,
@@ -231,18 +234,19 @@ RADIOFOUNDRY_MODELS = {
                           bands=("2m",), analog_aprs=False,
                           tx_ranges_mhz=((136.0, 174.0),), board_names=("MD-380 VHF",), default_keys=_KEYS_MD380),
         # P9: 5 W or, with the 10 W image, 10 W.
-        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", power_levels=(("P1", 0.25), ("P3", 0.5), ("P6", 2.0), ("P9", None)),
+        RadioFoundryModel("MD-UV380/MD-UV390/RT3S", power_levels=(
+            *same_watts(P1=0.25, P3=0.5, P6=2), PowerLevel("P9", 5, 5, 10, 10)),
                           tx_ranges_mhz=_TX_VU, board_names=("MD-UV380", "MD-UV380 10W"),
                           default_keys=_KEYS_SK2_BELOW_PTT),
-        RadioFoundryModel("MD-9600/RT90", power_levels=(("P1", 1.0), ("P6", 10.0), ("P9", 40.0)),
+        RadioFoundryModel("MD-9600/RT90", power_levels=(*same_watts(P1=1, P6=10), PowerLevel("P9", 40, 35)),
                           tx_ranges_mhz=_TX_VU, board_names=("MD-9600",)),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
         # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
         # No default_keys: the owner wants this radio's own key assignment left alone.
-        RadioFoundryModel("AT-D578UV", power_levels=(("P1", 1.0), ("P3", 10.0), ("P6", 25.0), ("P9", 50.0)),
+        RadioFoundryModel("AT-D578UV", power_levels=(*same_watts(P1=1, P3=10, P6=25), PowerLevel("P9", 50, 45)),
                           supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0,
                           tx_ranges_mhz=_TX_VU, board_names=("AT-D578UV", "AT-D578UV-AT32")),
-        RadioFoundryModel("RT10", power_levels=(("P1", None), ("P9", None)), bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,
+        RadioFoundryModel("RT10", power_levels=(PowerLevel("P1"), PowerLevel("P9")), bands=("33cm",), max_channels_per_zone=16, cps_offset=0x110000,
                           satellite_capacity=0, tx_ranges_mhz=((902.0, 928.0),), board_names=("RT10",)),
         # GD88_TX=1 in boards/gd88/config.mk (a GD88_TX=0 build is receive only).
         RadioFoundryModel("GD-88/DR-880UV", power_levels=_POWER_100_500,

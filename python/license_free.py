@@ -15,7 +15,7 @@ GENERAL_ASSIGNMENTS_URL = (
 )
 
 # Radiated power (W ERP) the assignments above allow, for the bands whose channels get a power
-# level chosen by it (codeplug.low_power_step()); every other one gets the radio's lowest.
+# level chosen by it (tx_power.low_power_step()); every other one gets the radio's lowest.
 MAX_ERP_W: dict[str, float] = {"pmr": 0.5, "lpd": 0.01}
 
 # Antenna assumed for these channels: a 40 cm rubber whip (owner). 2.15 dBi, the gain sellers
