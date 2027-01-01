@@ -11225,3 +11225,18 @@ entry that says so instead (see #11).
      990 times privately and 222 times as a group by wrongly programmed radios, 262997 2512 to 79.
      So the majority over all repeaters of the codeplug decides, and 9990 is out in any case. A
      static talkgroup and one the user configures stay.
+
+717. **A fixed station gets one geo zone filled to the device's limit (extends #489, excepts #596).**
+     Owner: the wizard asks "ob eine Feststation oder ein Mobil/Handfunkgerät konfiguriert werden
+     soll", then for the first "eine GEO-Zone mit maximalem Inhalt, sortiert nach Entfernung". A
+     key of its own (`fixed_station`) and not just a large radius with `sort_by_distance`: the
+     default cut by coverage share ranks by the zone's hexagons, which says nothing about one
+     point, and Radio Horizon would compute a 300 km area for it. 300 km is only the outer limit,
+     so that sparse countries fill the zone too. Filling up is the request, so the repeaters left
+     out are not listed as dropped; the log and the map give the distance reached. The frequency
+     rules are those of the country the point lies in, from the country borders: told by the
+     repeaters around it, a station in Flensburg lost the German 70 cm repeaters, whose inputs
+     Denmark does not allow. Without borders the countries of the repeaters within 30 km count. In
+     an existing config the zone goes into the global zones, as codeplug-own zones are ignored
+     without expert mode; the page says that the other codeplugs get it too. With expert mode it
+     goes into the new codeplug's own zones, with the global settings copied but not their places.

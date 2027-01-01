@@ -770,6 +770,14 @@ class GeoZoneSpec:
     # exactly one point; ignored for "waypoints"/multi-point zones, where "distance to
     # which point" wouldn't have one obvious answer.
     sort_by_distance: bool = False
+    # The zone of a radio that stays at its single point (wizard: "Feststation"): the nearest
+    # repeaters until the device's zone is full, radius_km only the outer limit. Implies
+    # sort_by_distance, always cuts by distance, has no Radio Horizon additions
+    # (config.zone_coverage_quality()) and is checked against the rules of the country the
+    # point lies in only, not of all its area - see _fixed_station_countries().
+    fixed_station: bool = False
+    # That country, if known: cpgen._locate_fixed_stations(), never in the config file.
+    station_country: str | None = None
     # Split by country FIRST, before any size-based splitting - see
     # _resolve_geo_zone_by_country(). Only meaningful for mode="waypoints" (ignored for
     # "area": a blob region has no route to split a country's own repeaters along, unlike a
@@ -3097,6 +3105,20 @@ def model_has_dmr(model) -> bool:
     return "DMR" in getattr(model, "modes", {"DMR"})
 
 
+# radius_km of a fixed station's zone: far beyond what a VHF/UHF station normally reaches, so
+# that the device's channels per zone end the zone and not the radius, even where repeaters
+# are sparse.
+FIXED_STATION_RADIUS_KM = 300.0
+# Without country borders: a foreign repeater this close means the station may stand in either
+# country.
+FIXED_STATION_BORDER_KM = 30.0
+
+
+def is_fixed_station_entry(entry: dict[str, Any]) -> bool:
+    """GeoZoneSpec.fixed_station of a raw entry: only a single point is one place."""
+    return bool(entry.get("fixed_station", False)) and len(entry.get("points") or []) == 1
+
+
 def enabled_geo_zone_entries(zone_filters: dict[str, Any]) -> list[dict[str, Any]]:
     """The geo-zone entries that are switched on. Owner: a GD-88 with every geo-zone off still
     showed them all in the map and the zone list - the map payload read every entry while
@@ -3132,9 +3154,11 @@ def _parse_geo_zone(
         scan_zone = name in scan_zone_names
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
         collect_heard_contacts = bool(entry.get("collect_heard_contacts", False))
-        sort_by_distance = bool(entry.get("sort_by_distance", False))
+        fixed_station = is_fixed_station_entry(entry)
+        sort_by_distance = bool(entry.get("sort_by_distance", False)) or fixed_station
         split_by_country = bool(entry.get("split_by_country", False))
-        final_country_split = bool(entry.get("final_country_split", False))
+        # One place lies in one country.
+        final_country_split = bool(entry.get("final_country_split", False)) and not fixed_station
         bands = [str(band) for band in entry.get("bands") or []]
         modes_filter = [str(mode_name) for mode_name in entry.get("modes") or []]
         networks = [str(network) for network in entry.get("networks") or []]
@@ -3159,6 +3183,8 @@ def _parse_geo_zone(
         read_static_talkgroups=read_static_talkgroups,
         collect_heard_contacts=collect_heard_contacts,
         sort_by_distance=sort_by_distance,
+        fixed_station=fixed_station,
+        station_country=entry.get("station_country") if fixed_station else None,
         split_by_country=split_by_country,
         final_country_split=final_country_split,
         bands=bands,
@@ -4212,6 +4238,52 @@ def _zone_channel_sort_key(spec: GeoZoneSpec):
     return lambda channel: (channel.repeater.callsign, channel.mode, channel.network or "")
 
 
+def _km_from_zone_point(channel: GeneratedChannel, spec: GeoZoneSpec) -> float:
+    """Distance of a matched channel (so with a coordinate) to the zone's first point."""
+    assert channel.repeater.latitude is not None and channel.repeater.longitude is not None
+    return _haversine_km(channel.repeater.latitude, channel.repeater.longitude, *spec.points[0])
+
+
+def _fixed_station_countries(zone_channels: list[GeneratedChannel], spec: GeoZoneSpec) -> list[str]:
+    """Where a fixed station stands: its known country, else told by the repeaters around it
+    (`zone_channels`, nearest first). Every country of its 300 km would cost it each channel
+    not allowed in one of them."""
+    if spec.station_country:
+        return [spec.station_country]
+    near = [c for c in zone_channels if _km_from_zone_point(c, spec) <= FIXED_STATION_BORDER_KM]
+    return sorted({c.repeater.country or "Unknown" for c in near or zone_channels[:1]})
+
+
+def _legal_geo_zone_channels(
+    zone_name: str, zone_channels: list[GeneratedChannel], covered_countries: list[str] | None,
+    cept_frequencies_data: cept_frequencies.CeptFrequencyData,
+) -> list[GeneratedChannel]:
+    """`zone_channels` without those whose input frequency is not allowed in every one of
+    `covered_countries` (None: in the repeater's own country), each with a warning."""
+    legal_channels = []
+    for channel in zone_channels:
+        checked_in = [channel.repeater.country or "Unknown"] if covered_countries is None else covered_countries
+        illegal_in = next(
+            (
+                country for country in checked_in
+                if not cept_frequencies.frequency_allowed(
+                    country, channel.repeater.tx_frequency, cept_frequencies_data
+                )
+            ),
+            None,
+        )
+        if illegal_in is None:
+            legal_channels.append(channel)
+        else:
+            warnings.warn(
+                f"Geo-zone {zone_name!r} is used in {illegal_in}, where "
+                f"{channel.repeater.callsign!r}'s {channel.repeater.tx_frequency:.4f} MHz "
+                "is not CEPT-licensed for use in at least one licence class; excluded "
+                "from the zone's relay selection."
+            )
+    return legal_channels
+
+
 def _geo_zone_circle(spec: GeoZoneSpec) -> tuple[float, float, float]:
     """The real geo-fence circle (center_lat, center_lon, radius_km) a GPS-Roaming-flagged
     geo-zone's own GPSRoamingZone entry should use - see GeneratedZone.gps_roaming_circle's
@@ -4370,6 +4442,14 @@ def _build_geo_zones(
             if not zone_channels:
                 warnings.warn(f"Geo-zone {sub_spec.name!r} matched no repeaters.")
                 continue
+            zone_cut_by = cut_full_zones_by
+            if sub_spec.fixed_station:
+                zone_cut_by = CUT_BY_DISTANCE
+                area_countries = _fixed_station_countries(zone_channels, sub_spec)
+                if cept_frequencies_data:
+                    # Before the cut, so that the next legal repeaters fill the zone.
+                    zone_channels = _legal_geo_zone_channels(
+                        spec.name, zone_channels, area_countries, cept_frequencies_data)
 
             # Center-point capacity handling - explicitly requested, replacing the old
             # automatic radius-shrink for exactly this case (a real >=2-point route piece
@@ -4396,12 +4476,12 @@ def _build_geo_zones(
             # refusal in cpgen._check_device_limits(). Without a ranking: the farthest.
             limit = model.max_channels_per_zone
             total = len(zone_channels) + len(call_channels)
-            if cut_full_zones_by == CUT_BY_COVERAGE and limit and total > limit:
+            if zone_cut_by == CUT_BY_COVERAGE and limit and total > limit:
                 before = zone_channels
                 zone_channels, dropped, method = _cut_to_fit(
                     zone_channels, max(0, limit - len(call_channels)), protected_channel_ids,
                     lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
-                    cut_full_zones_by, zone_ranking, sub_spec.points,
+                    zone_cut_by, zone_ranking, sub_spec.points,
                 )
                 dropped_by_piece.setdefault(sub_spec.name, []).extend(_dropped_names(before, zone_channels))
                 geo_zone_dropped_repeater_ids.update(dropped)
@@ -4422,8 +4502,21 @@ def _build_geo_zones(
                             cut = others[max(0, keep - pinned_count):]
                             cut_ids = {id(c) for c in cut}
                             geo_zone_dropped_repeater_ids.update(id(c.repeater) for c in cut)
-                            dropped_by_piece.setdefault(sub_spec.name, []).extend(c.name for c in cut)
                             zone_channels = [c for c in zone_channels if id(c) not in cut_ids]
+                            if sub_spec.fixed_station and zone_channels:
+                                # Filling up to here is what was asked for, so nothing counts
+                                # as dropped; the map shows the circle really covered.
+                                reach = max(_km_from_zone_point(c, sub_spec) for c in zone_channels)
+                                adjustments.append(GeoZoneAdjustment(
+                                    name=sub_spec.name, new_radius_km=None,
+                                    message=i18n.message(
+                                        "Feststation '{name}': Zone voll mit den nächsten {count} Kanälen, "
+                                        "bis {km} km Entfernung.",
+                                        name=sub_spec.name, count=len(zone_channels), km=math.ceil(reach)),
+                                    sub_zones=[replace(sub_spec, radius_km=float(max(1, math.ceil(reach))))],
+                                ))
+                            else:
+                                dropped_by_piece.setdefault(sub_spec.name, []).extend(c.name for c in cut)
                         else:
                             raise GeoZoneCapacityError(
                                 f"Geo-zone {sub_spec.name!r} has {total} channels, the device allows "
@@ -4440,12 +4533,12 @@ def _build_geo_zones(
                     if max_roaming_per_zone is not None:
                         roaming_eligible = _roaming_candidates(zone_channels, model)
                         if len(roaming_eligible) > max_roaming_per_zone:
-                            if cut_full_zones_by == CUT_BY_COVERAGE:
+                            if zone_cut_by == CUT_BY_COVERAGE:
                                 roaming_channels_override, roaming_adjustment = _cut_member_list(
                                     sub_spec.name, roaming_eligible, max_roaming_per_zone,
                                     lambda repeaters, piece=sub_spec: ZoneCutRequest(
                                         "geo", piece.name, repeaters, spec=piece),
-                                    cut_full_zones_by, zone_ranking, sub_spec.points, _ROAMING_CUT_TEXTS,
+                                    zone_cut_by, zone_ranking, sub_spec.points, _ROAMING_CUT_TEXTS,
                                 )
                                 if roaming_adjustment is not None:
                                     adjustments.append(roaming_adjustment)
@@ -4482,7 +4575,7 @@ def _build_geo_zones(
                     scan_channels_override, scan_adjustment = _cut_member_list(
                         sub_spec.name, scan_channels_override, max_scan_list_channels,
                         lambda repeaters, piece=sub_spec: ZoneCutRequest("geo", piece.name, repeaters, spec=piece),
-                        cut_full_zones_by, zone_ranking, sub_spec.points, _SCAN_CUT_TEXTS,
+                        zone_cut_by, zone_ranking, sub_spec.points, _SCAN_CUT_TEXTS,
                     )
                     scan_dropped_by_piece[sub_spec.name] = _dropped_names(scan_candidates, scan_channels_override)
                     if scan_adjustment is not None:
@@ -4541,30 +4634,10 @@ def _build_geo_zones(
             covered_countries = area_countries or sorted(
                 {channel.repeater.country or "Unknown" for channel in zone_channels}
             )
-            legal_channels = []
-            for channel in zone_channels:
-                checked_in = (
-                    [channel.repeater.country or "Unknown"] if sub_spec.final_country_split else covered_countries
-                )
-                illegal_in = next(
-                    (
-                        country for country in checked_in
-                        if not cept_frequencies.frequency_allowed(
-                            country, channel.repeater.tx_frequency, cept_frequencies_data
-                        )
-                    ),
-                    None,
-                )
-                if illegal_in is None:
-                    legal_channels.append(channel)
-                else:
-                    warnings.warn(
-                        f"Geo-zone {original_name!r} is used in {illegal_in}, where "
-                        f"{channel.repeater.callsign!r}'s {channel.repeater.tx_frequency:.4f} MHz "
-                        "is not CEPT-licensed for use in at least one licence class; excluded "
-                        "from the zone's relay selection."
-                    )
-            zone_channels = legal_channels
+            zone_channels = _legal_geo_zone_channels(
+                original_name, zone_channels, None if sub_spec.final_country_split else covered_countries,
+                cept_frequencies_data,
+            )
 
         is_scan_list = sub_spec.scan_zone
         scan_list_by_piece[sub_spec.name] = is_scan_list

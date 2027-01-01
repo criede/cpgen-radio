@@ -437,6 +437,13 @@ coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel,
 `waypoints` with only one point is a circle, like `area` with one point. Each geo-zone can
 also have its own band/mode/network filter; the codeplug-wide filters always apply first.
 
+**Fixed station.** For a radio that always stays at one place, tick "Fixed station: fill the
+zone up to the radio's limit" in a geo-zone with one point (the wizard does it for you). The
+nearest repeaters go into the zone, nearest first, until it holds as many channels as the radio
+allows per zone; the radius (300 km from the wizard) is only the outermost limit. No repeaters are
+added by radio coverage, and only the frequency rules of the country the point lies in count.
+Repeaters of a neighbouring country come in only if that country is in the zones' country list.
+
 **Setting waypoints.** Each leg is a straight line, not the road. Put a point where the road
 turns, so that each straight leg stays well inside the radius of the road - at motorway
 junctions, not at every town. A few points too many do no harm; one too few lets a leg cut
@@ -533,7 +540,7 @@ Why one wider zone rather than a zone for every neighbour? Every zone takes a zo
 the radio, and neighbouring zones repeat the repeaters they share - many single zones often
 do not fit. One wider zone takes one slot; it is still limited to the radio's channels per
 zone, so choose a smaller degree if it gets too big. The new-configuration wizard asks for
-the degree right after the home Ortsverband, lists the Ortsverbände it adds and shows the
+the degree right after the home Ortsverband (for a mobile or handheld radio), lists the Ortsverbände it adds and shows the
 zone's area on a map.
 
 What follows from the areas:
@@ -1410,10 +1417,12 @@ Also when off:
   toolbar shows only its progress and the note "High CPU load is normal - cpgen is
   precomputing radio coverage in the background."; CPU load, worker count, Start/Pause and Log appear with expert mode on.
 - "+" right of the codeplug tabs (and the wizard from the Tools menu) asks only for device name,
-  manufacturer and model and reuses the callsign of the existing codeplug; with expert mode
+  manufacturer, model and use (mobile/handheld or fixed station) and reuses the callsign of the existing codeplug; with expert mode
   on it also asks for the callsign. A codeplug with its own callsign (e.g. a club station)
   needs no expert mode: change the callsign in its "Codeplug settings" tab, which is always
-  shown. The new codeplug uses the global zones either way.
+  shown. The new codeplug uses the global zones either way. A fixed station also gets its own
+  geo-zone: as a global zone (so in every codeplug) without expert mode, only in the new codeplug
+  with it.
 
 To load a codeplug into the radio, right-click its tab → "Install codeplug…". cpgen generates it
 if its files are not current and opens it on the "Actions" tab.

@@ -4870,6 +4870,13 @@ class GeoZoneDialog(QDialog):
             "nächstgelegenes zuerst, statt nach Rufzeichen/Modus/Netzwerk - nur verfügbar, "
             "solange die Zone genau einen Punkt hat."
         ))
+        self.fixed_station_check = QCheckBox(tr("Feststation: Zone füllen, bis das Gerät voll ist"))
+        self.fixed_station_check.setToolTip(tr(
+            "Für ein Funkgerät, das immer an diesem einen Punkt steht: Die nächstgelegenen Relais kommen "
+            "in die Zone, bis sie die Kanalzahl pro Zone des Geräts erreicht, das nächste zuerst. Der "
+            "Radius ist nur noch die äußerste Grenze. Relais von außerhalb ergänzt cpgen hier nicht."
+        ))
+        self.fixed_station_check.toggled.connect(self._update_sort_by_distance_availability)
         # Only meaningful for mode="waypoints" (a route) - see
         # _update_split_by_country_availability(), wired to mode_combo below. Reorders
         # _build_geo_zones()' own size-vs-country split: normally a too-large zone is split
@@ -4938,6 +4945,7 @@ class GeoZoneDialog(QDialog):
         form.addRow(self.read_static_talkgroups_check)
         form.addRow(self.collect_heard_contacts_check)
         form.addRow(self.sort_by_distance_check)
+        form.addRow(self.fixed_station_check)
         form.addRow(self.split_by_country_check)
         form.addRow(self.split_by_country_explanation)
         form.addRow(self.final_country_split_check)
@@ -5047,9 +5055,14 @@ class GeoZoneDialog(QDialog):
         checked-but-greyed-out, where saving would still write sort_by_distance: true for a
         zone that can no longer honor it."""
         single_point = len(self.points_editor.values()) == 1
-        self.sort_by_distance_check.setEnabled(single_point)
+        self.fixed_station_check.setEnabled(single_point)
         if not single_point:
+            self.fixed_station_check.setChecked(False)
             self.sort_by_distance_check.setChecked(False)
+        fixed = self.fixed_station_check.isChecked()
+        if fixed:
+            self.sort_by_distance_check.setChecked(True)  # part of it (codeplug.GeoZoneSpec)
+        self.sort_by_distance_check.setEnabled(single_point and not fixed)
 
     def _update_split_by_country_availability(self) -> None:
         """split_by_country_check only makes sense for mode="waypoints" - "area" has no
@@ -5193,6 +5206,7 @@ class GeoZoneDialog(QDialog):
             "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
             "collect_heard_contacts": self.collect_heard_contacts_check.isChecked(),
             "sort_by_distance": self.sort_by_distance_check.isChecked(),
+            **({"fixed_station": True} if self.fixed_station_check.isChecked() else {}),
             "split_by_country": self.split_by_country_check.isChecked(),
             "final_country_split": self.final_country_split_check.isChecked(),
             "bands": self.bands_editor.values(),
@@ -5222,6 +5236,7 @@ class GeoZoneDialog(QDialog):
         self.points_editor.set_values(rendered)
         self._update_sort_by_distance_availability()
         self.sort_by_distance_check.setChecked(bool(entry.get("sort_by_distance", False)) and len(rendered) == 1)
+        self.fixed_station_check.setChecked(bool(entry.get("fixed_station", False)) and len(rendered) == 1)
         self._update_split_by_country_availability()
         self.split_by_country_check.setChecked(bool(entry.get("split_by_country", False)) and mode == "waypoints")
         self._refresh_map()
@@ -5316,6 +5331,8 @@ class GeoZonesEditor(QWidget):
         ("points", "Punkte", "points", _GEO_ZONE_POINTS_TOOLTIP),
         ("sort_by_distance", "Nach Abstand", "bool",
          "Kanäle nach Abstand zu diesem Punkt sortieren (nur bei genau einem Punkt)"),
+        ("fixed_station", "Feststation", "bool",
+         "Zone mit den nächsten Relais füllen, bis das Gerät voll ist (nur bei genau einem Punkt)"),
         ("split_by_country", "Route nach Ländern", "bool",
          "Bei Routen zuerst nach Ländern aufteilen (nur waypoints)"),
         ("final_country_split", "Pro Land", "bool",
@@ -5536,7 +5553,7 @@ class GeoZonesEditor(QWidget):
     def _option_available(entry: dict[str, Any], key: str) -> bool:
         """Same rules as GeoZoneDialog: distance sort needs exactly one point, the country-first
         route split needs a waypoints route."""
-        if key == "sort_by_distance":
+        if key in ("sort_by_distance", "fixed_station"):
             return len(entry.get("points") or []) == 1
         if key == "split_by_country":
             return entry.get("mode", "area") == "waypoints"
@@ -5547,6 +5564,8 @@ class GeoZonesEditor(QWidget):
         for key in ("sort_by_distance", "split_by_country"):
             if not self._option_available(entry, key):
                 entry[key] = False
+        if not self._option_available(entry, "fixed_station"):
+            entry.pop("fixed_station", None)
         name = str(entry.get("name", ""))
         self._refreshing = True
         try:
@@ -27601,13 +27620,37 @@ def _default_wizard_device_name(existing: set[str]) -> str:
     another codeplug in the same config, same "-N" suffix convention as
     CodeplugsTab._next_clone_device_id() uses for a cloned tab, so two codeplugs never
     silently end up sharing a name."""
-    base = tr("Funkgerät")
+    return _numbered_name(tr("Funkgerät"), existing)
+
+
+def _numbered_name(base: str, existing: set[str]) -> str:
     if base not in existing:
         return base
     suffix = 2
     while f"{base}-{suffix}" in existing:
         suffix += 1
     return f"{base}-{suffix}"
+
+
+_COORDINATE_PAIR = re.compile(r"([-+]?\d{1,3}(?:[.,]\d+)?)(?:\s*[;,]\s*|\s+)([-+]?\d{1,3}(?:[.,]\d+)?)")
+
+
+def _parse_station_position(text: str) -> tuple[float, float] | None:
+    """(latitude, longitude) typed as decimal degrees - point or comma, "49.45, 11.08" or
+    "49,45 11,08" - or as a 6/8-character locator (its centre). A 4-character one is some
+    100 km wide, too coarse for "the nearest repeaters first"."""
+    text = text.replace("°", "").strip()
+    if len(text) in (6, 8) and text[:2].isalpha():
+        return ov_frequenzen.maidenhead_to_latlon(text)
+    match = _COORDINATE_PAIR.fullmatch(text)
+    if match is None:
+        return None
+    latitude, longitude = (float(part.replace(",", ".")) for part in match.groups())
+    return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+# Page ids of NewCodeplugWizard: which pages come depends on the answers (nextId()).
+_WIZARD_IDENTITY, _WIZARD_DOK, _WIZARD_STATION = range(3)
 
 
 class _WizardIdentityPage(QWizardPage):
@@ -27634,12 +27677,21 @@ class _WizardIdentityPage(QWizardPage):
         self.model_combo = QComboBox()
         self.manufacturer_combo.currentTextChanged.connect(self._refresh_models)
         self._refresh_models(self.manufacturer_combo.currentText())
+        # Owner: "Abfrage ob eine Feststation oder ein Mobil/Handfunkgerät konfiguriert werden
+        # soll" - decides the next page (nextId()).
+        self.mobile_radio = QRadioButton(tr("Mobil- oder Handfunkgerät"))
+        self.fixed_radio = QRadioButton(tr("Feststation (immer am selben Ort)"))
+        self.mobile_radio.setChecked(True)
+        usage = QVBoxLayout()
+        usage.addWidget(self.mobile_radio)
+        usage.addWidget(self.fixed_radio)
 
         form = FormLayout(self)
         form.addRow(tr("Gerätename:"), self.name_edit)
         form.addRow(tr("Rufzeichen:"), self.callsign_edit)
         form.addRow(tr("Hersteller:"), self.manufacturer_combo)
         form.addRow(tr("Modell:"), self.model_combo)
+        form.addRow(tr("Einsatz:"), usage)
         if known_callsign is not None:
             self.callsign_edit.setText(known_callsign)
             form.setRowVisible(self.callsign_edit, False)
@@ -27660,9 +27712,18 @@ class _WizardIdentityPage(QWizardPage):
         self.registerField("callsign*", self.callsign_edit)
         self.name_edit.textChanged.connect(self.completeChanged)
         self.callsign_edit.textChanged.connect(self.completeChanged)
+        # Next or Finish depends on nextId(), which QWizard asks only when a page is shown or
+        # setFinalPage() is called - completeChanged alone left "Finish" standing.
+        self.fixed_radio.toggled.connect(lambda _checked: self.setFinalPage(False))
 
     def isComplete(self) -> bool:
         return bool(self.name_edit.text().strip()) and bool(self.callsign_edit.text().strip())
+
+    def nextId(self) -> int:  # noqa: N802 - Qt override
+        if self.fixed_radio.isChecked():
+            return _WIZARD_STATION
+        wizard = self.wizard()
+        return _WIZARD_DOK if wizard is not None and _WIZARD_DOK in wizard.pageIds() else -1
 
     def _refresh_models(self, manufacturer: str) -> None:
         self.model_combo.clear()
@@ -27885,6 +27946,9 @@ class _WizardDokPage(QWizardPage):
         self.neighbor_degree_spin.valueChanged.connect(self._update_neighbors)
         self._update_explanation()
 
+    def nextId(self) -> int:  # noqa: N802 - Qt override
+        return -1
+
     def neighbor_degree(self) -> int:
         return self.neighbor_degree_spin.value() if self.selected_dok() else 0
 
@@ -28010,6 +28074,99 @@ class _WizardDokPage(QWizardPage):
             )
 
 
+class _WizardStationPage(QWizardPage):
+    """The place of a fixed station, typed or picked on the map. It becomes one geo zone with
+    the nearest repeaters until the radio's zone is full (codeplug.GeoZoneSpec.fixed_station,
+    DECISIONS #717). `ask_country`: a whole new config, whose only country this sets.
+    `shared_zone`: the zone goes into the global zones, so the page says so."""
+
+    def __init__(self, ask_country: bool, shared_zone: bool, parent=None):
+        super().__init__(parent)
+        self._shared_zone = shared_zone
+        self.setTitle(tr("Standort der Feststation"))
+        self.setSubTitle(tr("Koordinaten eintippen oder den Ort auf der Karte anklicken."))
+        self.position_edit = QLineEdit()
+        self.position_edit.setPlaceholderText(tr("z. B. 49.4521, 11.0767 oder JN59NK"))
+        self.map_pick_btn = QPushButton(tr("Auf der Karte wählen…"))
+        self.map_pick_btn.clicked.connect(self._pick_on_map)
+        row = QHBoxLayout()
+        row.addWidget(self.position_edit, 1)
+        row.addWidget(self.map_pick_btn)
+        self.position_label = _wrapped_label("")
+        self.country_combo = QComboBox()
+        for country in sorted(COUNTRY_SUGGESTIONS, key=lambda name: i18n.country(name).casefold()):
+            self.country_combo.addItem(i18n.country(country), country)
+        self.country_combo.setCurrentIndex(self.country_combo.findData(_default_home_area()[0]))
+
+        form = FormLayout()
+        form.addRow(tr("Koordinaten oder Locator:"), row)
+        form.addRow("", self.position_label)
+        form.addRow(tr("Land:"), self.country_combo)
+        form.setRowVisible(self.country_combo, ask_country)
+        self.explanation_label = _wrapped_label("")
+        explanation_box = CardGroupBox(tr("Was passiert?"))
+        QVBoxLayout(explanation_box).addWidget(self.explanation_label)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(explanation_box)
+        layout.addStretch(1)
+        self.position_edit.textChanged.connect(self._on_position_edited)
+        self._on_position_edited()
+
+    def initializePage(self) -> None:  # noqa: N802 - Qt override
+        super().initializePage()
+        wizard = self.wizard()
+        assert isinstance(wizard, NewCodeplugWizard)
+        manufacturer, name = wizard.selected_device()
+        import device_models
+
+        text = tr(
+            "Der Codeplug bekommt eine Geo-Zone „{zone}“ um diesen Punkt. Hinein kommen die nächstgelegenen "
+            "Relais, das nächste zuerst, bis die Zone voll ist ({model}: {count} Kanäle je Zone)."
+        ).format(zone=wizard.station_zone_name(), model=name,
+                 count=device_models.device_model(manufacturer, name).max_channels_per_zone)
+        if self._shared_zone:
+            text += "\n\n" + tr(
+                "Alle Codeplugs dieser Konfiguration nutzen dieselben Zonen: Auch die anderen bekommen diese "
+                "Zone. Eine Zone nur für diesen Codeplug geht im Expert-Modus.")
+        self.explanation_label.setText(text)
+
+    def nextId(self) -> int:  # noqa: N802 - Qt override
+        return -1
+
+    def isComplete(self) -> bool:
+        return self.position() is not None
+
+    def position(self) -> tuple[float, float] | None:
+        return _parse_station_position(self.position_edit.text())
+
+    def country(self) -> str:
+        return str(self.country_combo.currentData())
+
+    def _on_position_edited(self, *_args: Any) -> None:
+        position = self.position()
+        if position is not None:
+            self.position_label.setText(_format_position(*position))
+        elif self.position_edit.text().strip():
+            self.position_label.setText(tr("Nicht erkannt. Breite und Länge in Grad oder ein Locator mit 6 Zeichen."))
+        else:
+            self.position_label.setText(tr("Noch keine Position gewählt."))
+        self.completeChanged.emit()
+
+    def _pick_on_map(self) -> None:
+        dialog = PositionMapPickerDialog(*(self.position() or (None, None)), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.position is not None:
+            self.position_edit.setText("{:.5f}, {:.5f}".format(*dialog.position))
+
+
+# Zone lists that name or hold places: a fixed station's own zones block keeps none of them.
+_PLACE_ZONE_KEYS = frozenset({
+    "geo_zones", "dok_zones", "dok_distrikt_zones", "roaming_clusters",
+    *(f"{prefix}_{suffix}" for prefix in ("roaming", "gps_roaming", "scan")
+      for suffix in ("zone_names", "dok_zones", "distrikt_zones")),
+})
+
+
 class NewCodeplugWizard(QWizard):
     """Guided first-codeplug setup - auto-started when there's genuinely no config yet
     (MainWindow.__init__, replacing the old plain-callsign QInputDialog), or reachable any
@@ -28023,7 +28180,11 @@ class NewCodeplugWizard(QWizard):
     rebuilds a WHOLE starter config via build_default_cpgen_config() and asks for the
     Heimat-DOK (_WizardDokPage); otherwise ("+ Neuer Codeplug", Tools menu) the wizard
     shows only the identity page and ADDS one codeplug that uses the global zones, nothing
-    else changed (DECISIONS #489, superseding the Lokal/Global choice of #364)."""
+    else changed (DECISIONS #489, superseding the Lokal/Global choice of #364).
+
+    "Feststation" on the identity page replaces the DOK page in both modes by
+    _WizardStationPage; its geo zone goes into the new codeplug's own zones in expert mode,
+    else into the global ones, the only ones there are (DECISIONS #717)."""
 
     def __init__(self, main_window: "MainWindow", *, fresh: bool | None = None, save_to: Path | None = None):
         """`fresh`/`save_to` come from "Datei > Neue Konfiguration…" (MainWindow._new_config()):
@@ -28059,20 +28220,49 @@ class NewCodeplugWizard(QWizard):
         if not self._fresh and not main_window.general_tab.expert_mode_check.isChecked():
             first = main_window.codeplugs_tab._values_at(0) if main_window.codeplugs_tab.tabs.count() else {}
             known_callsign = str(first.get("callsign") or "").strip() or None
+        self._own_zones = not self._fresh and main_window.general_tab.expert_mode_check.isChecked()
         self._identity_page = _WizardIdentityPage(existing_device_names, known_callsign)
-        self.addPage(self._identity_page)
+        self.setPage(_WIZARD_IDENTITY, self._identity_page)
         if self._fresh:
             self._dok_page = _WizardDokPage()
-            self.addPage(self._dok_page)
+            self.setPage(_WIZARD_DOK, self._dok_page)
+        self._station_page = _WizardStationPage(
+            ask_country=self._fresh, shared_zone=not self._fresh and not self._own_zones)
+        self.setPage(_WIZARD_STATION, self._station_page)
+
+    def selected_device(self) -> tuple[str, str]:
+        return self._identity_page.manufacturer_combo.currentText(), self._identity_page.model_combo.currentText()
+
+    def station_zone_name(self) -> str:
+        """Unique among the global zones it may join."""
+        existing = set() if self._fresh or self._own_zones else {
+            str(zone.get("name", "")) for zone in self._main_window.zones_tab.geo_zones_editor.values()}
+        return _numbered_name(tr("Feststation"), existing)
+
+    def _station_zone(self) -> dict[str, Any] | None:
+        """The fixed station's geo zone, None for a mobile or handheld radio."""
+        position = self._station_page.position()
+        if not self._identity_page.fixed_radio.isChecked() or position is None:
+            return None
+        import codeplug as codeplug_module
+
+        return {
+            "name": self.station_zone_name(), "mode": "area",
+            "radius_km": codeplug_module.FIXED_STATION_RADIUS_KM,
+            "points": [[round(value, 5) for value in position]],
+            "sort_by_distance": True, "fixed_station": True,
+            # As an OV zone, where both are on by default.
+            "read_static_talkgroups": True, "collect_heard_contacts": True,
+        }
 
     def accept(self) -> None:
         main_window = self._main_window
         device_name = self.field("device_name")
         callsign = self.field("callsign")
-        manufacturer = self._identity_page.manufacturer_combo.currentText()
-        model = self._identity_page.model_combo.currentText()
+        manufacturer, model = self.selected_device()
+        station_zone = self._station_zone()
         if self._fresh:
-            dok = self._dok_page.selected_dok()
+            dok = self._dok_page.selected_dok() if station_zone is None else None
             data = build_default_cpgen_config(callsign)
             entry = data["codeplugs"][0]
             entry["device_id"] = device_name
@@ -28081,7 +28271,10 @@ class NewCodeplugWizard(QWizard):
             zones = data.setdefault("zones", {})
             zones["coverage_for_geo_zones"] = True
             zones["coverage_for_dok_zones"] = True
-            if dok:
+            if station_zone is not None:
+                zones["countries"] = [self._station_page.country()]
+                zones["geo_zones"] = [station_zone]
+            elif dok:
                 zones["dok_zones"] = [dok]
                 zones["dok_neighbor_degree"] = self._dok_page.neighbor_degree()
                 # The demo zone is only for a config without a home DOK.
@@ -28092,10 +28285,21 @@ class NewCodeplugWizard(QWizard):
                 main_window._update_window_title()
                 main_window.save_file()
         else:
-            main_window.codeplugs_tab._add_tab({
+            entry = {
                 "callsign": callsign, "device_id": device_name,
                 "manufacturer": manufacturer, "model": model,
-            })
+            }
+            if station_zone is not None and self._own_zones:
+                # The global settings (countries, filters, ...) without their places: an own
+                # zones block shows and saves a missing key as empty, not as inherited.
+                entry["zones"] = {
+                    **{key: copy.deepcopy(value) for key, value in main_window.zones_tab.values().items()
+                       if key not in _PLACE_ZONE_KEYS},
+                    "geo_zones": [station_zone],
+                }
+            elif station_zone is not None:
+                main_window.zones_tab.geo_zones_editor.add_entry(station_zone)
+            main_window.codeplugs_tab._add_tab(entry)
 
         super().accept()
         # _generate_codeplugs() already handles the "never saved yet" case itself (its own

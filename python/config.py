@@ -1051,8 +1051,18 @@ def zone_coverage_quality(zone_filters: dict[str, Any], kind: str, name: str) ->
     """Minimum quality for one zone's external-repeater coverage, or None when coverage is
     off for it. kind: "geo", "dok" or "distrikt". An imported global zone follows the global
     setting (see _add_included_global_zones()); every other zone the codeplug's own. Shared
-    by cpgen.build_codeplug_channels() and the background planner so both pick the same zones."""
-    imported = (zone_filters.get("included_global_coverage") or {}).get(kind) or {}
+    by cpgen.build_codeplug_channels() and the background planner so both pick the same zones.
+
+    A fixed-station geo zone never has any: it already takes the nearest repeaters until the
+    device's zone is full, and "reachable from somewhere in its 300 km area" says nothing
+    about the one place it is used from (DECISIONS #717)."""
+    if kind == "geo":
+        from codeplug import is_fixed_station_entry
+
+        if any(str(entry.get("name")) == name and is_fixed_station_entry(entry)
+               for entry in zone_filters.get("geo_zones") or []):
+            return None
+    imported =(zone_filters.get("included_global_coverage") or {}).get(kind) or {}
     if name in imported:
         return imported[name]
     if not zone_filters.get(_COVERAGE_KEYS[kind], True):

@@ -246,6 +246,15 @@ def tour(work: Path, lang: str, out: Path, x: int, only: list[str]) -> None:
             for identity in m.findChildren(config_gui._WizardIdentityPage):
                 identity.callsign_edit.setText("DL9XMPL")
             grab(m, "gui-wizard-1")
+            identity = m.findChildren(config_gui._WizardIdentityPage)[0]
+            identity.fixed_radio.setChecked(True)
+            m.next()  # type: ignore[attr-defined]
+            station = m.findChildren(config_gui._WizardStationPage)[0]
+            station.position_edit.setText("49.4521, 11.0767")
+            app.processEvents()
+            grab(m, "gui-wizard-station")
+            m.back()  # type: ignore[attr-defined]
+            identity.mobile_radio.setChecked(True)
             m.next()  # type: ignore[attr-defined]
             page = m.findChildren(config_gui._WizardDokPage)[0]
             when(lambda: page._area_cells is not None, lambda: pick(m, page), 0.5, 120, "wizard cells")

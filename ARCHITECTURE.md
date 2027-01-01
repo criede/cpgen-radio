@@ -452,7 +452,12 @@ NEVER auto-shrinks its own radius: an oversized one hard-aborts generation
 (`codeplug.GeoZoneCapacityError`, caught in `cpgen.build_codeplug_channels()` the same way as
 an invalid config) unless its own `sort_by_distance` is on, in which case the farthest
 channels (by distance to that one point) are truncated off instead, down to
-`max_channels_per_zone`. A `roaming_zone: true` piece's own roaming-eligible (BrandMeister
+`max_channels_per_zone`. `fixed_station: true` (one point; DECISIONS #717) implies
+`sort_by_distance` and is meant to be cut: always by distance whatever `cut_full_zones_by`
+says, without Radio Horizon additions (`config.zone_coverage_quality()` returns None), and
+checked before the cut against the frequency rules of the one country the point lies in
+(`cpgen._locate_fixed_stations()`). Its `GeoZoneAdjustment` carries the radius really reached,
+which the maps draw. A `roaming_zone: true` piece's own roaming-eligible (BrandMeister
 DMR) subset gets the identical treatment against whichever of AnyTone's
 `max_roaming_channels_per_zone`/Hytera's `max_channels_per_roaming_zone` applies - but
 truncating there only narrows `GeneratedZone.roaming_channels` (which channels count as
@@ -924,7 +929,10 @@ style sheet (DECISIONS #683).
   (Gerätename/Rufzeichen/Hersteller/Modell - the same manufacturer→model-list lookup
   `CodeplugWidget._refresh_models()` uses, factored into a shared `_models_for_manufacturer()`
   so the two can't drift; without expert mode and with a codeplug already there, the
-  callsign row is hidden and the first codeplug's callsign reused), and - only for a fresh
+  callsign row is hidden and the first codeplug's callsign reused; plus mobile/handheld or fixed
+  station), then for a fixed station `_WizardStationPage` (coordinates or locator, or
+  `PositionMapPickerDialog`; one `fixed_station` geo-zone, global or, in expert mode, in the new
+  codeplug's own zones - DECISIONS #717), otherwise - only for a fresh
   config - an optional Heimat-DOK page (a searchable combo over
   `_cached_ov_sites()`, with an explicit "kein DOK" choice - not the Leaflet
   `DokMapPickerDialog`, to avoid a hard `QtWebEngineWidgets` dependency for a single pick).
@@ -933,7 +941,7 @@ style sheet (DECISIONS #683).
   starter config via `build_default_cpgen_config()`, patched with the wizard's own
   identity/DOK answers, through the normal `_populate()` path; otherwise the wizard only
   *adds* one new codeplug entry (`CodeplugsEditor._add_tab()`) that uses the global zones,
-  touching no other setting (DECISIONS #489). Either way, Finish calls
+  touching no other setting but a fixed station's zone (DECISIONS #489, #717). Either way, Finish calls
   `MainWindow._generate_codeplugs(only=...)` directly - that method's own existing
   is_dirty()/save-prompt and its `GenerationDialog`'s own auto-embedded post-run viewer
   already cover "anlegen, bauen, anzeigen" (create, build, show) with no separate calls

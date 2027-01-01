@@ -461,6 +461,14 @@ und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, G
 zusätzlich einen eigenen Band-/Betriebsart-/Netzfilter haben; die Filter des ganzen Codeplugs
 gelten immer zuerst.
 
+**Feststation.** Für ein Funkgerät, das immer an einem Ort steht, in einer Geo-Zone mit einem
+Punkt „Feststation: Zone füllen, bis das Gerät voll ist“ anhaken (der Assistent macht das
+selbst). Die nächstgelegenen Relais kommen in die Zone, das nächste zuerst, bis sie so viele
+Kanäle hat, wie das Gerät je Zone erlaubt; der Radius (300 km beim Assistenten) ist nur die
+äußerste Grenze. Relais nach Funkabdeckung kommen nicht dazu, und es zählen nur die
+Frequenzregeln des Landes, in dem der Punkt liegt. Relais eines Nachbarlandes kommen nur hinein,
+wenn das Land in der Länderliste der Zonen steht.
+
 **Wegpunkte setzen.** Jedes Teilstück ist eine gerade Linie, nicht die Straße. Einen Punkt dort
 setzen, wo die Straße abbiegt, so dass jedes gerade Stück deutlich innerhalb des Radius um die
 Straße bleibt - an Autobahnkreuzen, nicht an jedem Ort. Ein paar Punkte zu viel schaden nicht;
@@ -562,7 +570,7 @@ Warum eine größere Zone statt einer Zone je Nachbar? Jede Zone belegt einen Zo
 Gerät, und benachbarte Zonen wiederholen die Relais, die sie gemeinsam haben - viele einzelne
 Zonen passen oft nicht hinein. Eine größere Zone braucht einen Platz; sie bleibt aber auf die
 Kanalzahl pro Zone des Geräts begrenzt, wird sie zu groß, einen kleineren Grad wählen. Der
-Assistent für eine neue Konfiguration fragt den Grad direkt nach dem Heimat-DOK ab, listet
+Assistent für eine neue Konfiguration fragt den Grad direkt nach dem Heimat-DOK ab (bei Mobil- oder Handfunkgeräten), listet
 die hinzukommenden Ortsverbände auf und zeigt das Gebiet der Zone auf einer Karte.
 
 Was aus den Gebieten folgt:
@@ -1491,11 +1499,13 @@ Außerdem, wenn ausgeschaltet:
   Priorität. Die Werkzeugleiste zeigt nur ihren Fortschritt und den Hinweis „Hohe CPU-Last
   ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.“; CPU-Last, Worker-Zahl, Start/Pause und Log gibt es mit
   Expert-Modus.
-- „+“ rechts neben den Codeplug-Tabs (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller
-  und Modell ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
+- „+“ rechts neben den Codeplug-Tabs (und der Assistent aus dem Tools-Menü) fragt nur Gerätename, Hersteller,
+  Modell und Einsatz (Mobil-/Handfunkgerät oder Feststation) ab und übernimmt das Rufzeichen des vorhandenen Codeplugs; mit Expert-Modus
   fragt er auch das Rufzeichen. Ein Codeplug mit eigenem Rufzeichen (z. B. eine Klubstation)
   braucht keinen Expert-Modus: das Rufzeichen in seinem Tab „Codeplug-Einstellungen“ ändern,
   der immer angezeigt wird. Der neue Codeplug nutzt in beiden Fällen die globalen Zonen.
+  Eine Feststation bekommt dazu ihre eigene Geo-Zone: ohne Expert-Modus als globale Zone (also in
+  jedem Codeplug), mit Expert-Modus nur im neuen Codeplug.
 
 Um einen Codeplug ins Funkgerät zu laden: Rechtsklick auf seinen Tab → „Codeplug
 installieren…“. cpgen erzeugt ihn, falls seine Dateien nicht aktuell sind, und öffnet ihn im

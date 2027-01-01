@@ -73,6 +73,7 @@ from repeaters import normalize_country
 from brandmeister import ascii_safe_name
 from codeplug import (
     enabled_geo_zone_entries,
+    is_fixed_station_entry,
     CALL_APRS_ZONE_NAME_MARKER,
     COUNTRY_ZONE_NAME_MARKER,
     LICENSE_FREE_ZONE_NAME_MARKER,
@@ -1819,6 +1820,21 @@ def _cluster_roaming_zone_name(cluster_name: str, model) -> str:
     return sanitize_zone_name(f"{ROAMING_CLUSTER_ZONE_NAME_MARKER}BMCL {name_without_region}", model)
 
 
+def _locate_fixed_stations(geo_zones: list[dict], countries: list[str], cache_dir: Path) -> None:
+    """Sets each resolved fixed-station entry's "station_country" (the configured country whose
+    borders it lies in), by whose frequency rules its zone is checked. Judged by the repeaters
+    around it instead, a station in Flensburg lost the German 70 cm repeaters, whose inputs
+    Denmark does not allow (DECISIONS #717)."""
+    import country_borders
+
+    for entry in geo_zones:
+        if is_fixed_station_entry(entry):
+            latitude, longitude = (float(value) for value in entry["points"][0])
+            entry["station_country"] = next(
+                (country for country in countries
+                 if country_borders.km_outside(country, latitude, longitude, cache_dir) == 0), None)
+
+
 def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoApiWorld", label: str) -> list:
     """Resolve any plain place-name string in a "geo_zones" entry's "points" list into a
     [latitude, longitude] pair via geoapi.world's place-search API (cached - see
@@ -2109,6 +2125,9 @@ def build_codeplug_channels(
         codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
             codeplug.zone_filters["geo_zones"], geoapi_world_client, label
         )
+        if coverage_cpgen_config is not None:
+            _locate_fixed_stations(
+                codeplug.zone_filters["geo_zones"], countries, coverage_cpgen_config.cache_dir)
     _roaming_zone_names = frozenset(codeplug.zone_filters.get("roaming_zone_names") or ())
     geo_zone_specs = [
         _parse_geo_zone(entry, _roaming_zone_names) for entry in (codeplug.zone_filters.get("geo_zones") or [])

@@ -65,8 +65,9 @@ cpgen übernimmt die Sprache des Betriebssystems (Deutsch oder Englisch); änder
 Beim allerersten Start öffnet cpgen von selbst den **Neuer-Codeplug-Assistenten**. Er fragt
 zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
 
-1. **Codeplug** - Rufzeichen, ein Name für das Gerät, Hersteller und Modell.
-2. **Heimat-DOK** - in Deutschland den eigenen DARC-Ortsverband wählen: Man bekommt eine
+1. **Codeplug** - Rufzeichen, ein Name für das Gerät, Hersteller und Modell, dazu der Einsatz:
+   Mobil- oder Handfunkgerät oder eine Feststation, die immer am selben Ort steht.
+2. **Heimat-DOK** (Mobil- oder Handfunkgerät) - in Deutschland den eigenen DARC-Ortsverband wählen: Man bekommt eine
    Zone mit den Relais drumherum. Außerhalb Deutschlands „Kein DOK / nicht in Deutschland“
    wählen; dann bekommt die neue Konfiguration eine Demo-Zone von 20 km um die Hauptstadt des
    Landes. Sie dient nur der Vorführung - durch den eigenen Ort ersetzen (siehe „Wie es
@@ -78,8 +79,14 @@ zwei Dinge - ohne Anmeldung und ohne API-Schlüssel:
    Konfiguration bekommt außerdem die alphabetischen Länder-Zonen (z. B. „#DL DB0A-DB0F“), damit alle
    Relais des Landes im Gerät sind.
 
+   **Standort der Feststation** (Feststation) - die Koordinaten (`49.4521, 11.0767`) oder einen
+   6-stelligen Locator (`JN59NK`) eintippen oder den Ort auf der Karte anklicken und das Land
+   wählen. Man bekommt eine Zone mit den nächstgelegenen Relais, das nächste zuerst, gefüllt bis
+   zur Kanalzahl, die das Gerät je Zone erlaubt.
+
 ![Assistent, Seite 1: Rufzeichen, Gerätename, Hersteller und Modell](assets/readme/gui-wizard-1.de.png)
 ![Assistent, Seite 2: Heimat-DOK, was passiert, und die Nachbar-DOKs mit einer Karte des Zonengebiets](assets/readme/gui-wizard-2.de.png)
+![Assistent, Seite 2 bei einer Feststation: Koordinaten oder Locator, Kartenknopf, Land und was passiert](assets/readme/gui-wizard-station.de.png)
 
 „Weiter“ und dann **Abschließen** klicken: cpgen speichert die Konfiguration, lädt die Relaisdaten und baut
 den Codeplug. Der erste Lauf kann ein paar Minuten dauern, weil die Daten geholt und die
@@ -87,8 +94,8 @@ erreichbaren Relais berechnet werden.
 
 Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: **+ Neuer
 Codeplug** im Tab „Codeplugs“, **Tools → Neuer-Codeplug-Assistent** oder derselbe Knopf in
-der Werkzeugleiste. Für ein weiteres Gerät fragt er nur Gerätename, Hersteller und Modell ab,
-behält das Rufzeichen und nutzt die vorhandenen Zonen. **Datei → Neue
+der Werkzeugleiste. Für ein weiteres Gerät fragt er nur Gerätename, Hersteller, Modell und Einsatz ab,
+behält das Rufzeichen und nutzt die vorhandenen Zonen; eine Feststation ergänzt ihre eigene Zone. **Datei → Neue
 Konfiguration…** legt eine eigene Konfiguration an (z. B. für einen zweiten Funkamateur): Es
 fragt zuerst den Dateinamen ab, startet dann denselben Assistenten und speichert die neue
 Konfiguration unter diesem Namen.

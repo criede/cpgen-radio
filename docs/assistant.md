@@ -81,7 +81,8 @@ per-codeplug blocks are ignored and every codeplug uses the global block. The to
 write a zone change where generation will read it.
 
 Important zone keys: `countries` (positive list), `bands`, `modes`, `networks` (filters for
-all zones), `geo_zones` (list of {name, mode, radius_km, points}), `dok_zones`,
+all zones), `geo_zones` (list of {name, mode, radius_km, points}; `fixed_station: true` with one point and a
+large radius such as 300: the nearest repeaters until the device's zone is full), `dok_zones`,
 `dok_distrikt_zones`, `dok_neighbor_degree`, `dok_read_static_talkgroups` (pin the talkgroups
 of the DOK/Distrikt zones' BrandMeister repeaters), `dok_collect_heard_contacts` (add the
 stations heard there as contacts; both on by default), `generate_country_zones`,

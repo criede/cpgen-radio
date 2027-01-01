@@ -296,6 +296,10 @@ opengd77: {}
 #                one point (ignored otherwise): orders this zone's own channels by distance
 #                to that point (nearest first) instead of the usual callsign/mode/network
 #                order.
+#     fixed_station: optional, default false - only for a zone with exactly one point: the
+#                zone of a radio that always stays there. Takes the nearest repeaters,
+#                nearest first, until the device's channels per zone are used up; radius_km
+#                is only the outer limit (the wizard writes 300). No coverage additions.
 #     split_by_country: optional, default false - only meaningful for mode "waypoints"
 #                (ignored for "area"): a zone too big for the device's own
 #                max_channels_per_zone is normally split by SIZE first (route pieces or a

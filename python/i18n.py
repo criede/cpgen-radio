@@ -2175,6 +2175,36 @@ _CATALOG_EN: dict[str, str] = {
     "Standardwerte und lassen sich danach jederzeit anpassen.":
         "Basic data for the codeplug - further settings use sensible defaults "
         "and can be adjusted at any time afterward.",
+    "Einsatz:": "Used as:",
+    "Mobil- oder Handfunkgerät": "Mobile or handheld radio",
+    "Feststation (immer am selben Ort)": "Fixed station (always at the same place)",
+    "Feststation": "Fixed station",
+    "Standort der Feststation": "Location of the fixed station",
+    "Koordinaten eintippen oder den Ort auf der Karte anklicken.":
+        "Type the coordinates or click the place on the map.",
+    "z. B. 49.4521, 11.0767 oder JN59NK": "e.g. 49.4521, 11.0767 or JN59NK",
+    "Koordinaten oder Locator:": "Coordinates or locator:",
+    "Nicht erkannt. Breite und Länge in Grad oder ein Locator mit 6 Zeichen.":
+        "Not recognized. Latitude and longitude in degrees, or a 6-character locator.",
+    "Der Codeplug bekommt eine Geo-Zone „{zone}“ um diesen Punkt. Hinein kommen die nächstgelegenen "
+    "Relais, das nächste zuerst, bis die Zone voll ist ({model}: {count} Kanäle je Zone).":
+        "The codeplug gets a geo zone \"{zone}\" around this point. It takes the nearest repeaters, "
+        "nearest first, until the zone is full ({model}: {count} channels per zone).",
+    "Alle Codeplugs dieser Konfiguration nutzen dieselben Zonen: Auch die anderen bekommen diese "
+    "Zone. Eine Zone nur für diesen Codeplug geht im Expert-Modus.":
+        "All codeplugs of this configuration use the same zones: the others get this zone too. "
+        "A zone for this codeplug only needs expert mode.",
+    "Feststation: Zone füllen, bis das Gerät voll ist": "Fixed station: fill the zone up to the radio's limit",
+    "Für ein Funkgerät, das immer an diesem einen Punkt steht: Die nächstgelegenen Relais kommen "
+    "in die Zone, bis sie die Kanalzahl pro Zone des Geräts erreicht, das nächste zuerst. Der "
+    "Radius ist nur noch die äußerste Grenze. Relais von außerhalb ergänzt cpgen hier nicht.":
+        "For a radio that always stays at this one point: the nearest repeaters go into the zone "
+        "until it reaches the radio's channels per zone, nearest first. The radius is only the "
+        "outermost limit. cpgen adds no repeaters from outside here.",
+    "Zone mit den nächsten Relais füllen, bis das Gerät voll ist (nur bei genau einem Punkt)":
+        "Fill the zone with the nearest repeaters up to the radio's limit (only with exactly one point)",
+    "Feststation '{name}': Zone voll mit den nächsten {count} Kanälen, bis {km} km Entfernung.":
+        "Fixed station '{name}': zone full with the nearest {count} channels, up to {km} km away.",
     "Heimat-DOK": "Home Ortsverband",
     "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone mit "
     "seiner OV-Frequenz, falls vorhanden.":

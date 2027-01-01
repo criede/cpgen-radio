@@ -64,8 +64,9 @@ cpgen uses the language of your operating system (German or English); change it 
 On the very first start cpgen opens the **New Codeplug Wizard** by itself. It asks two
 things - no registration and no API key needed:
 
-1. **Codeplug** - your callsign, a name for the radio, manufacturer and model.
-2. **Home Ortsverband** - in Germany pick your DARC Ortsverband: you get a zone with the repeaters
+1. **Codeplug** - your callsign, a name for the radio, manufacturer and model, and how you use
+   it: mobile or handheld radio, or a fixed station that always stays at the same place.
+2. **Home Ortsverband** (mobile or handheld radio) - in Germany pick your DARC Ortsverband: you get a zone with the repeaters
    around it. Outside Germany pick "No Ortsverband / not in Germany"; the new configuration
    then gets a demo zone of 20 km around your country's capital. It only demonstrates how
    it works - replace it with your own place (see "Next steps"). The box "What happens?"
@@ -76,8 +77,14 @@ things - no registration and no API key needed:
    which saves zone slots in the radio. Every new configuration also gets the alphabetical
    country zones (e.g. "#DL DB0A-DB0F"), so every repeater of the country is on the radio.
 
+   **Location of the fixed station** (fixed station) - type the coordinates
+   (`49.4521, 11.0767`) or a 6-character locator (`JN59NK`), or click the place on the map, and
+   choose the country. You get one zone with the nearest repeaters, nearest first, filled until
+   it holds as many channels as the radio allows per zone.
+
 ![Wizard, page 1: callsign, device name, manufacturer and model](assets/readme/gui-wizard-1.en.png)
 ![Wizard, page 2: home Ortsverband, what will happen, and the neighbouring DOKs with a map of the zone's area](assets/readme/gui-wizard-2.en.png)
+![Wizard, page 2 for a fixed station: coordinates or locator, map button, country, and what will happen](assets/readme/gui-wizard-station.en.png)
 
 Click Next, then **Finish**: cpgen saves the configuration, downloads the repeater data and builds the
 codeplug. The first run can take a few minutes, because it fetches the data and calculates
@@ -85,8 +92,8 @@ which repeaters you can reach.
 
 You can start the wizard again at any time for another radio: **+** right of the codeplug tabs in the
 "Codeplugs" tab, **Tools → New Codeplug Wizard**, or the same button in the toolbar. For a
-further radio it asks only for device name, manufacturer and model, keeps your callsign and
-uses the zones you already have. **File → New Configuration…** starts a
+further radio it asks only for device name, manufacturer, model and use, keeps your callsign and
+uses the zones you already have; a fixed station adds its own zone to them. **File → New Configuration…** starts a
 separate configuration (e.g. for a second operator): it asks for the file name first, then
 runs the same wizard and saves the new configuration under that name.
 

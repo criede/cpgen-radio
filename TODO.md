@@ -1637,7 +1637,7 @@ Implementation status (branch `feature/assistant`, first running version, 2026-1
     no second wizard.
   - Pages:
     1. device(s);
-    2. home (DOK/location, already there);
+    2. home (DOK, or a fixed station's location, already there);
     3. use cases, several allowed: "Zuhause drinnen", "Auto/mobil", "Wandern/portabel",
        "Notfunk", "Reise/Route" (places or a route), "Klubstation";
     4. per use case: zone size (compact/large/N), modes (FM/DMR/both), reach (reliable vs

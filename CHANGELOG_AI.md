@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Wizard: fixed station or mobile/handheld radio.** The New Codeplug Wizard now asks how the radio is
+  used. For a fixed station it asks for the coordinates or locator, typed or picked on the map, and
+  builds one geo zone there with the nearest repeaters, nearest first, until the radio's zone is full.
+  For a mobile or handheld radio everything stays as it was. Any geo zone with one point can be
+  switched to this in its settings ("Fixed station").
 - **No more talkgroup 9990.** BrandMeister's echo test is a private call and stays in the codeplug as
   the contact `BM Parrot`; cpgen also wrote it as a talkgroup, because the Last Heard history lists
   the target of private calls too. The same goes for 262997 and for stations that were called directly.
