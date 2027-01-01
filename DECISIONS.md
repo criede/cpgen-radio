@@ -11240,3 +11240,10 @@ entry that says so instead (see #11).
      an existing config the zone goes into the global zones, as codeplug-own zones are ignored
      without expert mode; the page says that the other codeplugs get it too. With expert mode it
      goes into the new codeplug's own zones, with the global settings copied but not their places.
+
+718. **The echo test is the first contact, named `*9990 Parrot`.** Owner, after #716 had removed the
+     wrong talkgroup: "jetzt finde ich den 9990 nicht mehr ... irgendwo am Anfang leicht
+     auffindbar". The private contact had been there all along, behind about 960 talkgroups.
+     `codeplug.contact_list()` now gives the one order all writers use: service contacts,
+     talkgroups, other private contacts. The `*` and the number also put it on top where a CPS or
+     a radio sorts by name. A contact the user configured for 9990 keeps its name and moves up too.

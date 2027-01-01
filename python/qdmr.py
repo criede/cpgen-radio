@@ -17,6 +17,7 @@ import yaml
 from anytone import ANYTONE_MODELS, _csv_safe_value, build_radio_id_rows
 from ov_frequenzen import latlon_to_maidenhead
 from codeplug import (
+    contact_list,
     Codeplug, DEFAULT_CONTACT_TALKGROUP_ID, DEFAULT_CONTACT_TALKGROUP_NAME,
     aprs_path_hops, build_receive_group_lists,
 )
@@ -178,10 +179,8 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
                                      "type": "PrivateCall" if private else "GroupCall", "ring": False}})
         return contact_ids[key]
 
-    for number, name in codeplug.resolved_talkgroups:
-        contact(number, name)
-    for name, number in codeplug.resolved_contacts:
-        contact(number, name, True)
+    for number, name, private in contact_list(codeplug):
+        contact(number, name, private)
     groups = [{"id": f"grp{i}", "name": group.name,
                "contacts": [contact(number, name) for number, name in group.members]}
               for i, group in enumerate(build_receive_group_lists(codeplug), 1)]

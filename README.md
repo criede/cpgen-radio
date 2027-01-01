@@ -1003,8 +1003,8 @@ frequent, up to the radio's free contact memory. Add by hand:
   cpgen looks up the DMR ID at radioid.net;
 - special IDs with no callsign, entered as ID and name - e.g. a reflector.
 
-Every DMR codeplug also gets BrandMeister's echo test automatically: contact `BM Parrot`,
-9990 - call it as a private call, it plays your transmission back.
+Every DMR codeplug also gets BrandMeister's echo test automatically: contact
+`*9990 Parrot`, the first entry of the contact list - call it as a private call, it plays your transmission back.
 
 ### Device limits
 

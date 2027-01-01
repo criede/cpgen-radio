@@ -1059,7 +1059,7 @@ häufigsten, bis der freie Kontaktspeicher des Geräts voll ist. Von Hand ergän
 - Sonder-IDs ohne Rufzeichen, als ID und Name eingetragen - z. B. ein Reflektor.
 
 Jeder DMR-Codeplug bekommt außerdem automatisch den Echotest von BrandMeister: Kontakt
-`BM Parrot`, 9990 - als Einzelruf (Private Call) anrufen, er spielt den eigenen Durchgang
+`*9990 Parrot`, der erste Eintrag der Kontaktliste - als Einzelruf (Private Call) anrufen, er spielt den eigenen Durchgang
 zurück.
 
 ### Gerätegrenzen

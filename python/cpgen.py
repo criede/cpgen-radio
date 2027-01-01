@@ -916,9 +916,9 @@ def _add_service_contacts(codeplug, model) -> None:
     if not model_has_dmr(model) or is_swl_callsign(codeplug.callsign):
         return
     existing = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
-    codeplug.resolved_contacts.extend(
+    codeplug.resolved_contacts[:0] = [
         (name, dmr_id) for name, dmr_id in brandmeister.SERVICE_CONTACTS if dmr_id not in existing
-    )
+    ]
 
 
 def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> list[int]:
@@ -1737,7 +1737,7 @@ def add_heard_contacts(
     )
     existing = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
     codeplug.resolved_contacts.extend(contact for contact in heard if contact[1] not in existing)
-    codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
+    codeplug.resolved_contacts.sort(key=brandmeister.contact_sort_key)
 
 
 def _build_cluster_roaming_zones(

@@ -16,7 +16,7 @@ before the tag is pushed, not after.
   For a mobile or handheld radio everything stays as it was. Any geo zone with one point can be
   switched to this in its settings ("Fixed station").
 - **No more talkgroup 9990.** BrandMeister's echo test is a private call and stays in the codeplug as
-  the contact `BM Parrot`; cpgen also wrote it as a talkgroup, because the Last Heard history lists
+  the contact `*9990 Parrot` (until now `BM Parrot`), now the first entry of the contact list; cpgen also wrote it as a talkgroup, because the Last Heard history lists
   the target of private calls too. The same goes for 262997 and for stations that were called directly.
 - **Choose the modes of a RadioFoundry codeplug.** Not every firmware build contains all modes, so the
   codeplug's settings have a new line "Generate channels for:" with DMR, C4FM, P25 and NXDN. DMR and

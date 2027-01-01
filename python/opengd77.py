@@ -64,6 +64,7 @@ from codeplug import (
     Codeplug,
     channel_contact,
     channel_contact_ids,
+    contact_list,
     channel_timeslot,
     receive_group_chooser,
     DEFAULT_DEVICE_MODES,
@@ -301,7 +302,7 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Open
 
 
 def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build Contacts.csv rows: every talkgroup in codeplug.resolved_talkgroups (see
+    """Build Contacts.csv rows in codeplug.contact_list()'s order: every talkgroup in codeplug.resolved_talkgroups (see
     cpgen.py's _resolve_talkgroups() - BrandMeister's global registry plus any explicitly-
     named "talkgroups:" config entries, pinned config entries first) as a "Group" contact,
     then every codeplug.resolved_contacts entry (cpgen.py's _resolve_contacts(), from
@@ -311,16 +312,11 @@ def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     # A contact a channel brings itself (business radio) gets no TS Override: the channel's
     # own timeslot counts (channel_timeslot()).
     own = set(channel_contact_ids(codeplug.zones))
-    rows = [
-        {"Contact Name": name, "ID": str(talkgroup_id), "ID Type": "Group",
-         "TS Override": "" if talkgroup_id in own else _assign_timeslot(talkgroup_id)}
-        for talkgroup_id, name in codeplug.resolved_talkgroups
+    return [
+        {"Contact Name": name, "ID": str(number), "ID Type": "Private" if private else "Group",
+         "TS Override": "" if number in own and not private else _assign_timeslot(number)}
+        for number, name, private in contact_list(codeplug)
     ]
-    rows.extend(
-        {"Contact Name": name, "ID": str(dmr_id), "ID Type": "Private", "TS Override": _assign_timeslot(dmr_id)}
-        for name, dmr_id in codeplug.resolved_contacts
-    )
-    return rows
 
 
 def build_tg_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:

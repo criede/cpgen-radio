@@ -144,7 +144,7 @@ from repeaters import (
     normalize_country,
 )
 import bandplan as bandplan_module
-from brandmeister import ascii_safe_name
+from brandmeister import ascii_safe_name, is_service_contact
 
 
 
@@ -3097,6 +3097,18 @@ def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], mode
 
 _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regional scale geo-zones target
 _CIRCLE_SAMPLES = 24  # boundary points approximating each circle, for the convex-hull computation
+
+
+def contact_list(codeplug: "Codeplug") -> list[tuple[int, str, bool]]:
+    """(ID, name, private call) of every entry of a radio's one contact list, in its order: the
+    service contacts (echo test 9990), the talkgroups, the other private contacts. Behind the
+    talkgroups the owner no longer found 9990: entry 961 of 10000 on the AT-D890UV."""
+    private = [(dmr_id, name, True) for name, dmr_id in codeplug.resolved_contacts]
+    return [
+        *(entry for entry in private if is_service_contact(entry[0])),
+        *((talkgroup_id, name, False) for talkgroup_id, name in codeplug.resolved_talkgroups),
+        *(entry for entry in private if not is_service_contact(entry[0])),
+    ]
 
 
 def model_has_dmr(model) -> bool:

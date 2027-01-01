@@ -53,6 +53,7 @@ from codeplug import (
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     channel_contact,
+    contact_list,
     country_suffixes,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
@@ -618,20 +619,17 @@ def build_radio_id_rows(codeplug: Codeplug) -> tuple[list[dict[str, str]], str]:
 
 
 def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build DMRTalkGroups.CSV rows: every known talkgroup (codeplug.resolved_talkgroups -
+    """Build DMRTalkGroups.CSV rows in codeplug.contact_list()'s order: every known talkgroup (codeplug.resolved_talkgroups -
     see cpgen.py's _resolve_talkgroups(), BrandMeister's global registry plus any
     explicitly-named "talkgroups:" config entries, pinned config entries first, then the
     rest, both ascending by ID) as Group Call entries, followed by one Private Call entry
     per codeplug.resolved_contacts, in that list's order (see cpgen.py's _resolve_contacts()).
     """
     rows = [
-        {"Radio ID": str(talkgroup_id), "Name": name, "Call Type": "Group Call", "Call Alert": "None"}
-        for talkgroup_id, name in codeplug.resolved_talkgroups
+        {"Radio ID": str(number), "Name": name, "Call Type": "Private Call" if private else "Group Call",
+         "Call Alert": "Ring" if private else "None"}
+        for number, name, private in contact_list(codeplug)
     ]
-    rows.extend(
-        {"Radio ID": str(dmr_id), "Name": name, "Call Type": "Private Call", "Call Alert": "Ring"}
-        for name, dmr_id in codeplug.resolved_contacts
-    )
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
     return rows

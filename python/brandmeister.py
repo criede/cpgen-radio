@@ -29,9 +29,20 @@ LAST_HEARD_URL = "https://api.brandmeister.network"
 # BrandMeister service IDs every DMR codeplug gets as a private-call contact (owner: "Echo-/
 # Papagei-Dienst automatisch hinzufügen"). Only IDs whose use is documented by BrandMeister:
 # 9990 Parrot - private call, plays your transmission back (echo test). 4000 (unlink) is
-# left out: sources disagree whether it is a group or a private call.
-SERVICE_CONTACTS: tuple[tuple[str, int], ...] = (("BM Parrot", 9990),)
+# left out: sources disagree whether it is a group or a private call. The "*" and the number
+# put it on top of a list sorted by name too (owner: "am Anfang leicht auffindbar").
+SERVICE_CONTACTS: tuple[tuple[str, int], ...] = (("*9990 Parrot", 9990),)
 _SERVICE_IDS = frozenset(dmr_id for _name, dmr_id in SERVICE_CONTACTS)
+
+
+def contact_sort_key(contact: tuple[str, int]) -> tuple[bool, str, int]:
+    """(name, DMR ID) contacts by name, the service IDs first."""
+    name, dmr_id = contact
+    return dmr_id not in _SERVICE_IDS, name.casefold(), dmr_id
+
+
+def is_service_contact(dmr_id: int) -> bool:
+    return dmr_id in _SERVICE_IDS
 
 
 class HeardTalkgroups:
