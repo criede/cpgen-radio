@@ -13,9 +13,11 @@ Three ways over the network, as RadioFoundry's own tools name them:
 
 from __future__ import annotations
 
+import json
 import re
 import socket
 import time
+import urllib.request
 from typing import Any
 
 BAUD = 115200
@@ -64,6 +66,21 @@ def is_udp(device: str) -> bool:
 
 def is_network(device: str) -> bool:
     return is_udp(device) or "://" in device
+
+
+def web_server_answers(device: str) -> bool:
+    """Whether the radio's HTTP status server (tcp-services.md 5) answers at a UDP address. The
+    radio takes TCP from everyone, but port 3334 only from its own link partner (ipGateway.c: "Only
+    what the host itself sends"): then the router in between must put its own address on the
+    datagrams."""
+    if not is_udp(device):
+        return False
+    try:
+        with urllib.request.urlopen(f"http://{device.split(':')[1]}/status", timeout=3) as response:
+            status = json.loads(response.read(65536))
+        return isinstance(status, dict) and {"radio", "version"} <= status.keys()
+    except (OSError, ValueError):
+        return False
 
 
 class UdpPort:

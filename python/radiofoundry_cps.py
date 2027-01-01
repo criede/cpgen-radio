@@ -200,6 +200,8 @@ class NoRadio(RadioFoundryCpsError):
         super().__init__(f"no radio answered on {device}: {reason}")
         self.device = device
         self.echo = echo
+        # The radio is there, but the router in between passes on a foreign sender address.
+        self.web_server = radio_port.web_server_answers(device)
 
 
 class _Echo(RadioFoundryCpsError):

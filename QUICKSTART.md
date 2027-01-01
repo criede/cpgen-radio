@@ -122,7 +122,9 @@ For a radio that is connected to a router or another computer instead of this on
 2. Choose **Network (IP)** as the port and enter the address:
    - **The radio itself is on the network** (USB network or PPP): only its IP address, without a port.
      It starts with `12.` and follows from the DMR ID. The USB network is switched on at the radio:
-     Tools → USB network. The router needs a route to it.
+     Tools → USB network. The router needs a route to it and **masquerading (NAT)** on the interface
+     to the radio (OpenWrt: Network → Firewall, zone of the interface), because the radio takes the
+     codeplug only from the address of its direct neighbour. Its web server answers without that, too.
    - **The router passes the USB port on** (for example with ser2net): the router's address with the
      port, such as `192.168.1.1:4000`. This way fits radios whose firmware has no USB network, such
      as the AT-D578UV with its default firmware.

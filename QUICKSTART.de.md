@@ -126,7 +126,10 @@ Für ein Funkgerät, das nicht an diesem Rechner hängt, sondern an einem Router
 2. Als Anschluss **Netzwerk (IP)** wählen und die Adresse eintragen:
    - **Das Funkgerät ist selbst im Netz** (USB-Netz oder PPP): nur seine IP-Adresse, ohne Port. Sie
      beginnt mit `12.` und ergibt sich aus der DMR-ID. Das USB-Netz schaltet man am Funkgerät ein:
-     Tools → USB network. Der Router braucht eine Route dorthin.
+     Tools → USB network. Der Router braucht eine Route dorthin und **Masquerading (NAT)** auf der
+     Schnittstelle zum Funkgerät (OpenWrt: Netzwerk → Firewall, Zone der Schnittstelle), denn das
+     Funkgerät nimmt den Codeplug nur von der Adresse seines direkten Nachbarn an. Sein Webserver
+     antwortet auch ohne das.
    - **Der Router gibt den USB-Anschluss weiter** (zum Beispiel mit ser2net): Adresse des Routers mit
      Port, etwa `192.168.1.1:4000`. Dieser Weg passt für Geräte, deren Firmware kein USB-Netz hat,
      wie das AT-D578UV in der Standard-Firmware.
