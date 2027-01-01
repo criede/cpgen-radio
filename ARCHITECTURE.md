@@ -579,7 +579,8 @@ post-country-split scan-list shape `anytone.build_scan_list_rows()` produces.
 `cpgen._collect_geo_zone_static_talkgroups()` builds the pinned-TG set for every geo-zone
 with `read_static_talkgroups: true` from two sources per repeater: its current static
 assignments and every `DestinationID` in its available Last Heard records whose `Start` is
-no older than 90 days. The existing catalog/RadioID/numeric fallback then names the union.
+no older than 90 days and that is a talkgroup (`brandmeister.HeardTalkgroups`: not the target
+of a private call, such as the 9990 echo test). The existing catalog/RadioID/numeric fallback then names the union.
 
 After final geo-zone membership is known, `cpgen._collect_geo_zone_heard_contacts()` handles
 each geo-zone with `collect_heard_contacts: true`. It asks BrandMeister's Socket.IO `/lh`

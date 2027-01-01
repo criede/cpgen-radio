@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **No more talkgroup 9990.** BrandMeister's echo test is a private call and stays in the codeplug as
+  the contact `BM Parrot`; cpgen also wrote it as a talkgroup, because the Last Heard history lists
+  the target of private calls too. The same goes for 262997 and for stations that were called directly.
 - **Choose the modes of a RadioFoundry codeplug.** Not every firmware build contains all modes, so the
   codeplug's settings have a new line "Generate channels for:" with DMR, C4FM, P25 and NXDN. DMR and
   C4FM are on, P25 and NXDN off: an existing codeplug loses its P25 and NXDN channels with the next

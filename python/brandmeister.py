@@ -12,6 +12,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from collections.abc import Iterable
 from typing import Any
 
 from config import DEFAULT_CACHE_DIR, DEFAULT_MAX_CACHE_AGE_DAYS, api_request, headers_for_log
@@ -30,6 +31,38 @@ LAST_HEARD_URL = "https://api.brandmeister.network"
 # 9990 Parrot - private call, plays your transmission back (echo test). 4000 (unlink) is
 # left out: sources disagree whether it is a group or a private call.
 SERVICE_CONTACTS: tuple[tuple[str, int], ...] = (("BM Parrot", 9990),)
+_SERVICE_IDS = frozenset(dmr_id for _name, dmr_id in SERVICE_CONTACTS)
+
+
+class HeardTalkgroups:
+    """Which destinations of Last Heard rows are talkgroups. A row's DestinationID is also the
+    other station or service of a private call ("CallTypes" then lacks "Group"), and some
+    radios call a private service as a group: on the owner's repeaters 262997 was called 2512
+    times privately and 79 times as a group. So an ID counts as a talkgroup only if it was
+    called as a group at least as often as privately, and never for SERVICE_CONTACTS (owner:
+    "Papagei 9990 ist ein direkter Kontakt, keine TG")."""
+
+    def __init__(self) -> None:
+        self._balance: dict[int, int] = {}
+
+    def add(self, row: dict[str, Any], destination_id: int) -> bool:
+        """Counts one row; True if it is a group call to a possible talkgroup."""
+        if destination_id <= 0 or destination_id in _SERVICE_IDS:
+            return False
+        # A row without the field says nothing about the call: counted as a group call.
+        group = "Group" in (row.get("CallTypes") or ("Group",))
+        self._balance[destination_id] = self._balance.get(destination_id, 0) + (1 if group else -1)
+        return group
+
+    def ids(self) -> set[int]:
+        return {destination_id for destination_id, balance in self._balance.items() if balance >= 0}
+
+
+def static_talkgroup_ids(rows: Iterable[tuple[int, int]]) -> set[int]:
+    """The talkgroups of get_static_talkgroups(), without a private service set there."""
+    return {talkgroup_id for talkgroup_id, _slot in rows} - _SERVICE_IDS
+
+
 LAST_HEARD_PATH = "lh"
 LAST_HEARD_RETENTION_DAYS = 90
 _LAST_HEARD_SNAPSHOT_RE = re.compile(

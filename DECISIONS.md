@@ -11218,3 +11218,10 @@ entry that says so instead (see #11).
      `OptionalMode.needs` switches them off with it while their own ticks stay. The default stays on
      because every normal build has both and the change must not empty existing codeplugs. Without
      DMR the contacts are left out and the APRS send-via is FM whatever `aprs_via` says.
+
+716. **A Last Heard destination is a talkgroup only if it was called as a group (narrows #168).** Owner:
+     "Papagei 9990 ist ein direkter Kontakt, keine TG". The rows also list private calls; their
+     `CallTypes` lacks "Group". The flag alone is not enough: in the owner's cache 9990 was called
+     990 times privately and 222 times as a group by wrongly programmed radios, 262997 2512 to 79.
+     So the majority over all repeaters of the codeplug decides, and 9990 is out in any case. A
+     static talkgroup and one the user configures stay.

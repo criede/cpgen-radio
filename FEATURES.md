@@ -471,8 +471,10 @@ Countries with alphabetical zones (`#`) can be shown like a zone in the codeplug
 ## Contacts and talkgroups
 
 A geo-zone's `read_static_talkgroups` option pins both the talkgroups currently configured
-statically on its BrandMeister repeaters and every destination active through those repeaters
-during the last 90 days of available Last Heard history.
+statically on its BrandMeister repeaters and every talkgroup active through those repeaters
+during the last 90 days of available Last Heard history. A private call is no talkgroup: the
+echo test (9990, in Germany also 262997) and other stations called directly are left out, also
+when a few radios called them as a group by mistake.
 
 A geo-zone can enable `collect_heard_contacts` to add radioid.net-known users from
 BrandMeister's available Last Heard history. It includes users heard directly through the
