@@ -109,10 +109,35 @@ tab "Actions".
 | [OpenGD77](https://www.opengd77.com) firmware | RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R: connect by USB and press "📡 Transfer codeplug" in the "Actions" tab. Otherwise import the CSV files into the [OpenGD77](https://www.opengd77.com) CPS (steps and folder in the "Actions" tab). |
 | Hytera | Use the CPSProgrammer CSVs; on Windows the "Actions" tab can fill the Hytera CPS. |
 | VGC VR-N76 | Send it over Bluetooth from the "Actions" tab. |
-| [RadioFoundry](https://radiofoundry.org) firmware | Connect the radio by USB or programming cable ("Find port…" finds the right port by unplugging and replugging it; "Network (IP)" reaches a radio at another computer or router) and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the [RadioFoundry](https://radiofoundry.org) Codeplug Editor (radiofoundry.org, Chrome or Edge). |
+| [RadioFoundry](https://radiofoundry.org) firmware | Connect the radio by USB or programming cable ("Find port…" finds the right port by unplugging and replugging it) and press "📡 Transfer codeplug" in the "Actions" tab. Or open `radiofoundry-codeplug.yaml` in the [RadioFoundry](https://radiofoundry.org) Codeplug Editor (radiofoundry.org, Chrome or Edge). Over the network: [see below](#radiofoundry-over-the-network-ip). |
 | qdmr users | `qdmr/codeplug.yaml` for the supported AnyTone and [OpenGD77](https://www.opengd77.com) models. |
 
 Details: [FEATURES.md](FEATURES.md).
+
+### RadioFoundry over the network (IP)
+
+For a radio that is connected to a router or another computer instead of this one:
+
+1. **Tools → View Codeplugs**, pick the codeplug, tab "Actions".
+2. Choose **Network (IP)** as the port and enter the address:
+   - **The radio itself is on the network** (USB network or PPP): only its IP address, without a port.
+     It starts with `12.` and follows from the DMR ID. The USB network is switched on at the radio:
+     Tools → USB network. The router needs a route to it.
+   - **The router passes the USB port on** (for example with ser2net): the router's address with the
+     port, such as `192.168.1.1:4000`. This way fits radios whose firmware has no USB network, such
+     as the AT-D578UV with its default firmware.
+3. Press **Check device**. If the radio answers, press **📡 Transfer codeplug**.
+
+Example for ser2net from version 4 on (`/etc/ser2net.yaml`); the device name can also be `/dev/ttyUSB0`:
+
+```yaml
+connection: &radio
+    accepter: tcp,4000
+    connector: serialdev,/dev/ttyACM0,115200n81,local
+```
+
+The connection has no password and no encryption: use it only in your own network or through a VPN,
+and never open the port to the internet. So far this way is tested only with an emulated radio.
 
 ## 4. Next steps
 

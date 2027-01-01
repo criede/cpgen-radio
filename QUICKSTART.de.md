@@ -113,10 +113,36 @@ Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Window
 | [OpenGD77](https://www.opengd77.com)-Firmware | RT3S, MD-9600, DM-1701, MD-2017, GD-77, DM-1801, RD-5R: per USB anschließen und im Reiter „Aktionen“ „📡 Codeplug übertragen“ drücken. Sonst die CSV-Dateien in die [OpenGD77](https://www.opengd77.com)-CPS importieren (Schritte und Ordner im Reiter „Aktionen“). |
 | Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Aktionen“ die Hytera-CPS befüllen. |
 | VGC VR-N76 | Über Bluetooth aus dem Tab „Aktionen“ übertragen. |
-| [RadioFoundry](https://radiofoundry.org)-Firmware | Funkgerät per USB oder Programmierkabel anschließen („Anschluss suchen…“ findet den richtigen Anschluss durch Ab- und Wiederanstecken; „Netzwerk (IP)“ erreicht ein Gerät an einem anderen Rechner oder Router) und im Tab „Aktionen“ „📡 Codeplug übertragen“ drücken. Oder `radiofoundry-codeplug.yaml` im [RadioFoundry](https://radiofoundry.org) Codeplug Editor öffnen (radiofoundry.org, Chrome oder Edge). |
+| [RadioFoundry](https://radiofoundry.org)-Firmware | Funkgerät per USB oder Programmierkabel anschließen („Anschluss suchen…“ findet den richtigen Anschluss durch Ab- und Wiederanstecken) und im Tab „Aktionen“ „📡 Codeplug übertragen“ drücken. Oder `radiofoundry-codeplug.yaml` im [RadioFoundry](https://radiofoundry.org) Codeplug Editor öffnen (radiofoundry.org, Chrome oder Edge). Übers Netz: [siehe unten](#radiofoundry-über-das-netzwerk-ip). |
 | qdmr-Nutzer | `qdmr/codeplug.yaml` für die unterstützten AnyTone- und [OpenGD77](https://www.opengd77.com)-Modelle. |
 
 Einzelheiten: [FEATURES.md](FEATURES.md) (englisch).
+
+### RadioFoundry über das Netzwerk (IP)
+
+Für ein Funkgerät, das nicht an diesem Rechner hängt, sondern an einem Router oder anderen Rechner:
+
+1. **Tools → Codeplugs anzeigen**, Codeplug wählen, Tab „Aktionen“.
+2. Als Anschluss **Netzwerk (IP)** wählen und die Adresse eintragen:
+   - **Das Funkgerät ist selbst im Netz** (USB-Netz oder PPP): nur seine IP-Adresse, ohne Port. Sie
+     beginnt mit `12.` und ergibt sich aus der DMR-ID. Das USB-Netz schaltet man am Funkgerät ein:
+     Tools → USB network. Der Router braucht eine Route dorthin.
+   - **Der Router gibt den USB-Anschluss weiter** (zum Beispiel mit ser2net): Adresse des Routers mit
+     Port, etwa `192.168.1.1:4000`. Dieser Weg passt für Geräte, deren Firmware kein USB-Netz hat,
+     wie das AT-D578UV in der Standard-Firmware.
+3. **Gerät prüfen** drücken. Meldet sich das Funkgerät, **📡 Codeplug übertragen**.
+
+Beispiel für ser2net ab Version 4 (`/etc/ser2net.yaml`); der Gerätename kann auch `/dev/ttyUSB0` sein:
+
+```yaml
+connection: &radio
+    accepter: tcp,4000
+    connector: serialdev,/dev/ttyACM0,115200n81,local
+```
+
+Die Verbindung hat kein Passwort und ist nicht verschlüsselt: nur im eigenen Netz oder über ein VPN
+benutzen, den Port nie ins Internet öffnen. Bisher ist dieser Weg nur mit einem nachgebildeten
+Funkgerät getestet.
 
 ## 4. Wie es weitergeht
 
