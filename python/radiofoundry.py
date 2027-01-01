@@ -228,6 +228,7 @@ RADIOFOUNDRY_MODELS = {
                           tx_ranges_mhz=_TX_VU, board_names=("MD-9600",)),
         # README: on the radio only in part (hotspot, SFR, zone sharing still missing).
         # 220-225 MHz is receive only on this board (boards/d578uv/board.c).
+        # No default_keys: the owner wants this radio's own key assignment left alone.
         RadioFoundryModel("AT-D578UV", low_power_steps=(("P1", 1.0), ("P3", 10.0)),
                           supports_gps=True, status=STATUS_PARTLY, satellite_capacity=0,
                           tx_ranges_mhz=_TX_VU, board_names=("AT-D578UV", "AT-D578UV-AT32")),
