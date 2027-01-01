@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Codeplug over the network.** RadioFoundry radios have the new port "Network (IP)" in the Actions
+  tab: type the address and transfer, check, back up and restore as on the cable. It reaches a radio
+  on the network by USB network adapter or PPP (UDP port 3334), and a radio at a router or small
+  computer that passes the serial port on (ser2net, address with port). Tested against an emulated
+  radio, not yet on a real one.
+- **Clear message when no radio answers.** A cable without a radio now says so after 5 seconds. It
+  used to wait 40 seconds and report a radio that did not come back after a restart.
+- **Radio Horizon cache files are written again when Windows holds them.** A virus scanner or a
+  second cpgen window reading the file no longer stops the calculation ("WinError 5").
+
 - **Transmit power per codeplug.** The codeplug's settings have a new line "Transmit power:" with the
   levels of the selected radio. All channels use the chosen level; the default is the highest. OpenGD77
   channels therefore change: until now they followed the level set on the radio ("Master"), now they

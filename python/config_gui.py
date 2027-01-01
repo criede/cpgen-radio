@@ -22068,6 +22068,7 @@ class OpenFirmwareCableWidget(QWidget):
     (FirmwareUpdateDialog) only the port and "Gerät prüfen", whose result `info_read` carries."""
 
     _SETTINGS_KEY = "radiofoundry_cps/last_port"
+    _NETWORK = "network"  # port_combo's entry for the address field
     info_read = Signal(object)
 
     def __init__(self, codeplug_dir: Path, model, manufacturer: str, parent=None, *,
@@ -22108,6 +22109,27 @@ class OpenFirmwareCableWidget(QWidget):
         port_row.addWidget(self.port_combo, 1)
         port_row.addWidget(self.refresh_btn)
         port_row.addWidget(self.find_btn)
+        # RadioFoundry's protocols run over the network too (radio_port.py); owner: "Anschluss IP,
+        # wenn aktiv, Feld zur Eingabe der IP-Adresse", for every RadioFoundry radio.
+        self._network = manufacturer == "RadioFoundry"
+        self.address_edit = QLineEdit()
+        self.address_edit.setPlaceholderText(tr("IP-Adresse oder Name, z. B. 192.168.1.20 oder 192.168.1.1:4000"))
+        address_help = tr(
+            "Ohne Port: das Funkgerät selbst ist im Netz - USB-Netz (Tools > USB network, CDC-NCM) oder PPP über "
+            "das Programmierkabel (UDP 3334). Seine Adresse ist 12.x.y.z aus der DMR-ID.\n"
+            "Mit Port: ein Router oder Rechner gibt den seriellen Anschluss des Funkgeräts per TCP weiter, z. B. "
+            "ser2net mit 115200 Baud. Für ser2net mit RFC 2217: rfc2217://Adresse:Port.\n"
+            "Die Verbindung ist unverschlüsselt: nur im eigenen Netz benutzen.")
+        self.address_edit.textChanged.connect(lambda _text: self._update_buttons())
+        self._address_row = QWidget()
+        address_layout = QVBoxLayout(self._address_row)
+        address_layout.setContentsMargins(0, 0, 0, 0)
+        field_row = QHBoxLayout()
+        field_row.addWidget(QLabel(tr("IP-Adresse:")))
+        field_row.addWidget(self.address_edit, 1)
+        address_layout.addLayout(field_row)
+        address_layout.addWidget(_wrapped_label(address_help))
+        self.port_combo.currentIndexChanged.connect(lambda _index: self._on_port_changed())
 
         self.check_btn = QPushButton(tr("Gerät prüfen"))
         self.check_btn.clicked.connect(self._check)
@@ -22184,7 +22206,11 @@ class OpenFirmwareCableWidget(QWidget):
             box_layout.addWidget(_wrapped_label(tr(
                 "RadioFoundry führt dieses Gerät als „{status}“ - Ergebnis am Gerät prüfen."
             ).format(status=status)))
+        if self._network:
+            box_layout.addWidget(_wrapped_label(tr(
+                "Hängt das Funkgerät an einem anderen Rechner oder Router: als Anschluss „Netzwerk (IP)“ wählen.")))
         box_layout.addLayout(port_row)
+        box_layout.addWidget(self._address_row)
         box_layout.addLayout(action_row)
         if manufacturer == "OpenGD77" and not satellites_only and not firmware_only:
             box_layout.addWidget(_opengd77_cps_button(), 0, Qt.AlignmentFlag.AlignLeft)
@@ -22206,19 +22232,52 @@ class OpenFirmwareCableWidget(QWidget):
             self._append_log(tr("Fehler: {message}").format(message=exc))
             ports = []
         last = _last_connection(self._SETTINGS_KEY, self._codeplug_name)
+        was_network = self.port_combo.currentData() == self._NETWORK
         self.port_combo.clear()
         for port in ports:
             suffix = " - " + tr("Funkgerät-USB") if port.radio_usb else ""
             self.port_combo.addItem(f"{port.device} ({port.description}){suffix}", port.device)
         devices = [port.device for port in ports]
         index = devices.index(last) if last in devices else (0 if devices else -1)
+        if self._network:
+            import radio_port
+
+            self.port_combo.addItem(tr("Netzwerk (IP)"), self._NETWORK)
+            if radio_port.is_network(last) and not self.address_edit.text():
+                self._show_address(last)
+                was_network = True
+            if was_network:
+                index = self.port_combo.count() - 1
         self.port_combo.setCurrentIndex(index)
-        if not ports:
+        self._on_port_changed()
+        if not ports and not was_network:
             self._append_log(tr("Kein serieller Anschluss gefunden - Kabel oder Funkgerät angeschlossen?"))
         self._update_buttons()
 
+    def _on_port_changed(self) -> None:
+        self._address_row.setVisible(self.port_combo.currentData() == self._NETWORK)
+        self._update_buttons()
+
+    def _show_address(self, device: str) -> None:
+        """A radio_port device as the user types it: the radio's own port is the default."""
+        import radio_port
+
+        self.address_edit.setText(
+            device.removeprefix("udp:").removesuffix(f":{radio_port.UDP_PORT}")
+            if radio_port.is_udp(device) and device.endswith(f":{radio_port.UDP_PORT}")
+            else device.removeprefix("socket://"))
+
     def _selected_port(self) -> str | None:
-        return self.port_combo.currentData()
+        """The serial port, or the radio_port device of a valid address."""
+        port = self.port_combo.currentData()
+        if port != self._NETWORK:
+            return port
+        import radio_port
+
+        try:
+            return radio_port.network_device(self.address_edit.text())
+        except ValueError:
+            return None
 
     def _action_port(self) -> str | None:
         """The selected port, checked against the ports there are now: the list is read when
@@ -22229,6 +22288,8 @@ class OpenFirmwareCableWidget(QWidget):
         import radiofoundry_cps
 
         port = self._selected_port()
+        if self.port_combo.currentData() == self._NETWORK:
+            return port
         try:
             ports = radiofoundry_cps.list_ports()
         except ImportError:
@@ -22307,7 +22368,7 @@ class OpenFirmwareCableWidget(QWidget):
 
         def checked(progress, cancelled):
             if boards:
-                radiofoundry_cps.check_board(port, boards, progress)
+                radiofoundry_cps.check_board(port, boards)
             if types:
                 radiofoundry_cps.check_radio_type(radiofoundry_cps.radio_info(port, offset, mk22), types)
             return job(progress, cancelled)
@@ -22401,7 +22462,8 @@ class OpenFirmwareCableWidget(QWidget):
         aprs_hz = radiofoundry_cps.aprs_frequency_hz(document)
 
         rf = self._firmware == "RadioFoundry"
-        satellite_job = self._satellite_job(port, *selection) if selection is not None else None
+        # The device comes at the end: a new DMR ID can move the radio's network address.
+        satellite_job = (lambda device: self._satellite_job(device, *selection)) if selection is not None else None
 
         def job(progress, cancelled):
             result = radiofoundry_cps.transfer(
@@ -22412,7 +22474,7 @@ class OpenFirmwareCableWidget(QWidget):
             try:
                 if not rf and result.sectors:
                     radiofoundry_cps.wait_for_opengd77(port, offset, progress, mk22)
-                return result, satellite_job(progress, cancelled), None
+                return result, satellite_job(result.device or port)(progress, cancelled), None
             except Exception as exc:  # noqa: BLE001 - the codeplug is in; the satellites are reported apart
                 return result, None, exc
 
@@ -22443,12 +22505,13 @@ class OpenFirmwareCableWidget(QWidget):
             elif satellite_error is not None:
                 lines.append(tr("Satelliten nicht installiert: {message} - mit „Satelliten installieren“ "
                                 "erneut versuchen.").format(message=satellite_error))
+            lines.extend(self._network_lines(port, result))
             self._report_done(tr("FERTIG - Codeplug ist im Funkgerät und geprüft; es startet neu."), lines)
             self._log_settings_backup(result.backup, result.settings_error, self._firmware == "RadioFoundry")
             radio_hz = result.radio_aprs_hz
             if aprs_hz and radio_hz is not None and radio_hz != aprs_hz:
                 # Asked once this worker is gone: _run() starts no second one meanwhile.
-                self._after_worker = lambda: self._offer_aprs_frequency(port, radio_hz, aprs_hz)
+                self._after_worker = lambda: self._offer_aprs_frequency(result.device or port, radio_hz, aprs_hz)
 
         self._run(self._type_checked(port, job), done, tr("Übertrage…"))
 
@@ -22636,7 +22699,7 @@ class OpenFirmwareCableWidget(QWidget):
         offset, rf, mk22 = self._model.cps_offset, self._firmware == "RadioFoundry", self._mk22
         self._run(self._type_checked(port, lambda progress, cancelled: radiofoundry_cps.restore(
                       port, offset, Path(path), progress, cancelled, rf, mk22)),
-                  self._restore_done, tr("Spiele zurück…"))
+                  lambda result: self._restore_done(port, result), tr("Spiele zurück…"))
 
     def _claim_storage(self) -> None:
         """radiofoundry_cps.claim_storage() after a confirmation: it erases radio data (owner
@@ -22670,13 +22733,29 @@ class OpenFirmwareCableWidget(QWidget):
         self._run(lambda progress, _cancelled: radiofoundry_cps.claim_storage(port, backup_dir, progress), done,
                   tr("Sichere und übergebe den Einstellungsbereich…"))
 
-    def _restore_done(self, result) -> None:
+    def _network_lines(self, port: str, result) -> list[str]:
+        """What a write changed about reaching the radio over the network; the address field
+        follows a new address."""
+        lines = []
+        if result.device and result.device != port:
+            self._show_address(result.device)
+            self._remember_port()
+            lines.append(tr("Neue DMR-ID, darum neue Netzadresse des Funkgeräts: {address}").format(
+                address=self.address_edit.text()))
+        if result.network_error:
+            lines.append(tr("„USB network at start“ ist jetzt eingeschaltet und ließ sich nicht zurückstellen: "
+                            "{message} - am Funkgerät unter Settings > Connections ausschalten, wenn nicht "
+                            "gewünscht.").format(message=result.network_error))
+        return lines
+
+    def _restore_done(self, port: str, result) -> None:
         lines = [tr("{count} geänderte Sektoren geschrieben.").format(count=result.sectors)]
         if result.settings_restored:
             lines.append(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS) zurückgespielt."))
         elif result.settings_restored is False:
             lines.append(tr("Einstellungen des Funkgeräts (Roaming je Zone, APRS) nicht zurückgespielt: "
                             "{message}").format(message=result.settings_error))
+        lines.extend(self._network_lines(port, result))
         self._report_done(tr("FERTIG - Sicherung ist im Funkgerät und geprüft; es startet neu."), lines)
 
     def _report_done(self, headline: str, lines: list[str]) -> None:
@@ -22747,6 +22826,7 @@ class OpenFirmwareCableWidget(QWidget):
         self.refresh_btn.setEnabled(not busy)
         self.find_btn.setEnabled(not busy)
         self.port_combo.setEnabled(not busy)
+        self.address_edit.setEnabled(not busy)
         self.cancel_btn.setEnabled(busy)
 
     def _append_log(self, text: str) -> None:
@@ -23251,6 +23331,13 @@ def _format_position(latitude: float, longitude: float) -> str:
 
 def _no_radio_text(error) -> str:
     """radiofoundry_cps.NoRadio for the user: the port and what to check."""
+    import radio_port
+
+    if radio_port.is_network(error.device):
+        return tr("Unter {port} antwortet kein Funkgerät ({reason}). Nichts wurde geschrieben. Prüfen: Adresse und "
+                  "Port richtig, Funkgerät eingeschaltet, im Netzmodus (Tools > USB network) oder der serielle "
+                  "Server (z. B. ser2net, 115200 Baud) läuft, und kommt dieser Rechner dorthin (Route, Firewall)?"
+                  ).format(port=error.device, reason=error.__cause__ or error)
     if error.echo:
         return tr("An {port} antwortet kein Funkgerät, der Anschluss schickt nur die Anfrage zurück. Funkgerät "
                   "eingeschaltet, Kabel fest, richtiger Anschluss? „Anschluss suchen…“ hilft.").format(port=error.device)

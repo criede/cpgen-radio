@@ -11273,3 +11273,17 @@ entry that says so instead (see #11).
      a fixed-station zone that are in no zone of another place. Everything else keeps the highest
      level, because too much power is harmless and too little loses the contact. The default stays the
      highest level of #719.
+721. **RadioFoundry over the network: one byte link, three kinds of address (owner: "installation per IP
+     bei allen RadioFoundry-Geräten, die diese Möglichkeit haben").** `radio_port.open_port()` returns a
+     serial port, a UDP port or a TCP port, and the protocols above it do not know which. RadioFoundry's
+     own documents (usb-network.md, ppp.md, debuglink.md) put the serial protocols into UDP datagrams on
+     port 3334; the radio drops IP fragments and large frames, so a datagram holds at most 548 bytes and
+     a write block 512. An address with another port is a serial server on TCP. That second way exists
+     because some default builds have no USB network for lack of RAM, the AT-D578UV among them.
+     The restart after the transfer normally leaves the network mode, and the radio would be gone.
+     cpgen therefore sets "start in network mode" before it and puts the stored value back afterwards,
+     also after an error. OpenGD77 has no network port and does not get the entry.
+722. **Every Radio Horizon cache writer uses `source_cache.write_atomic()`.** Three writers had their own
+     temporary file and `os.replace()` without a retry. Windows refuses the replace while another
+     process reads the target, and that stopped a whole generation. The shared function retries for up
+     to 3 seconds. If a zone result still cannot be saved, the run goes on: the file is only a cache.

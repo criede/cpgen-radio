@@ -37,6 +37,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   `radiofoundry_cps.py` reads/writes it over the radio's serial CPS port (GUI "Actions" tab) -
   [OpenGD77](https://www.opengd77.com)'s open-firmware protocol, so it also writes [OpenGD77](https://www.opengd77.com)'s `qdmr/codeplug.yaml` on the
   STM32 and MK22 radios (`OpenGD77Model.cps_offset`, `cps_mk22`).
+- `radio_port.py` - the byte link under `radiofoundry_cps.py`: serial port, UDP to the radio's
+  own network address, or TCP/RFC 2217 to a serial server (`network_device()`, `open_port()`).
 - `tx_power.py` - transmit power: watts per level and band (`PowerLevel`, filled in per model in
   the manufacturer modules), the level of every channel (`channel_power_level()`) and the
   automatic choice for fixed stations.

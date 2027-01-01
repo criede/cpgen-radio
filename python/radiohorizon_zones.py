@@ -689,10 +689,7 @@ class _CandidatePlanCache:
             self._loaded = dict(entries)
             self._dirty = False
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
-            temporary.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-            os.replace(temporary, self._path)
+            source_cache.write_atomic(self._path, json.dumps(data, separators=(",", ":")).encode("utf-8"))
         except OSError:
             pass  # purely an optimization
 
@@ -1793,14 +1790,9 @@ class _RepeaterPathLossCache:
             self._table = _LossTable(latest_values)
             self._loose = {}
             self._failed = latest_failed
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
-            temporary.write_text(
-                json.dumps({
-                    "algorithm": ALGORITHM_VERSION, "values": latest_values, "failed": self._failed,
-                }), encoding="utf-8",
-            )
-            os.replace(temporary, self._path)
+            source_cache.write_atomic(self._path, json.dumps({
+                "algorithm": ALGORITHM_VERSION, "values": latest_values, "failed": self._failed,
+            }).encode("utf-8"))
             self._dirty = False
 
 
@@ -2928,15 +2920,14 @@ def _keep_zone_result(
 
 
 def _save_zone_result(path: Path, data: dict) -> None:
-    # Thread-unique temp name (same pattern as _RepeaterPathLossCache.flush()) - a fixed
-    # ".tmp" suffix here let two threads racing to save the SAME zone-result identity
-    # (possible even under different zone_name values: the cache key deliberately excludes
-    # it, see ZONE_RESULT_CACHE_VERSION's own comment) collide on one shared temp file,
-    # confirmed live as a real WinError 32 sharing violation on os.replace().
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(f".{threading.get_ident()}.tmp")
-    temporary.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(temporary, path)
+    # Several threads, and a CLI beside the GUI, save the same file (the key leaves the zone's
+    # name out): write_atomic() has a name per writer and waits for a reader. Without that wait
+    # a generation ended with "[WinError 5] Access is denied" on a verdict file. A file still
+    # held after it costs only a later recomputation, never the run.
+    try:
+        source_cache.write_atomic(path, json.dumps(data).encode("utf-8"))
+    except PermissionError as exc:
+        print(f"Radio Horizon: result not cached, file in use: {exc}")
 
 
 def _accepted_by_contained_parts(

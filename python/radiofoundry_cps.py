@@ -54,6 +54,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import radio_port
 import radiofoundry
 from radiofoundry import plan_kinds
 import radiofoundry_image as rfimage
@@ -61,12 +62,13 @@ import radiofoundry_image as rfimage
 Progress = Callable[[int, int, str], None]
 Cancelled = Callable[[], bool]
 
-BAUD = 115200
 USB_VID, USB_PID = 0x1FC9, 0x0094
 # RadioFoundry streams up to 32768 per read (cps-protocol.md 2.2), OpenGD77 answers at most
 # 2045 (open-firmware-cps.md 3); 1024 fits both and keeps retries cheap.
 READ_BLOCK = 1024
 WRITE_BLOCK = 1024  # data requests are clipped to the 2048-byte request buffer minus 8
+# One datagram holds a data request of this size (radio_port.DATAGRAM_MAX).
+UDP_WRITE_BLOCK = 512
 # Reads over the VFO pair in 32-byte blocks: a larger read there gets the live VFO (2.2).
 SMALL_BLOCK_WINDOW = (0x7500, 0x7600)
 TIMEOUT_S = 2.0
@@ -125,12 +127,19 @@ OP_ZONE_POS, OP_ZONE, OP_VFO, OP_ROAM = 2, 3, 4, 26
 # shows the pair as dual.a / dual.b ("vfo", "vfo2" or "zone:pos", "-" off) and dual.sel.
 OP_SCAN, SCAN_DUAL, SCAN_SELECT, SCAN_DUAL_VFO = 20, 3, 7, 8
 VIEW_FEATURES = 7
+# The network link (debuglink.md 3 views 5 and 26, radio op 27; usb-network.md 5.4).
+VIEW_HOTSPOT, VIEW_NET_LINK, OP_USB_NET_SETTINGS = 5, 26, 27
 VIEW_BOARD = 28  # board.name, board.bands (debuglink.md 3, view version 7)
 ROAM_ZONE_OFF, ROAM_ZONE_ON = 0, 1
 # A radio request is refused busy within 20 ms of the last (debuglink.md 3.8): retried.
 DEBUG_BUSY_WAIT_S = 2.0
 # Up after the save-and-reboot: the USB port comes back and the codeplug is read again.
 REBOOT_WAIT_S = 40.0
+# Over the network the host sets the adapter up again too (DHCP), or pppd dials again.
+NETWORK_REBOOT_WAIT_S = 90.0
+# Before any reboot a switched-on radio answers at once. Owner's AT-D578UV was on another
+# computer: cpgen waited 40 s on the empty cable, then said "not back after the reboot".
+ANSWER_WAIT_S = 5.0
 # The radio core takes a queued request within a few ticks; the view shows it after that.
 SETTLE_WAIT_S = 3.0
 # A zone request the radio gets while it transmits is dropped without a reply (RadioFoundry
@@ -288,18 +297,17 @@ class CpsLink:
         (open-firmware-cps.md 7.1): the EEPROM image is a real I2C EEPROM, read with `R` 2
         and written with `W` 4; the flash image sits at its own address without the STM32
         family's 128 KB offset and is written with `W` 1-3 (`X` is STM32 only)."""
-        import serial
-
         if offset % rfimage.SECTOR:
             raise RadioFoundryCpsError(f"offset {offset:#x} is not sector aligned")
         self.offset = offset
         self.mk22 = mk22
         self._write_command = 0x57 if mk22 else 0x58
+        self._write_block = MK22_WRITE_BLOCK if mk22 else UDP_WRITE_BLOCK if radio_port.is_udp(device) else WRITE_BLOCK
         # RadioFoundry with a key assignment from cpgen: the read-back checks the key slots too.
         self.compare_quick_keys = False
         try:
-            self._port = serial.Serial(device, BAUD, timeout=0.05)
-        except serial.SerialException as exc:
+            self._port = radio_port.open_port(device)
+        except OSError as exc:
             raise RadioFoundryCpsError(f"cannot open {device}: {exc}") from exc
         self._port.reset_input_buffer()
 
@@ -469,7 +477,7 @@ class CpsLink:
             raise RadioFoundryCpsError(f"prepare sector {wire:#x}: refused or no reply")
         address = start
         while address < end:
-            count = min(MK22_WRITE_BLOCK if self.mk22 else WRITE_BLOCK, end - address)
+            count = min(self._write_block, end - address)
             self._send(bytes([self._write_command, 2]) + self.wire(address)[1].to_bytes(4, "big")
                        + count.to_bytes(2, "big") + bytes(image[address:address + count]))
             self._ack(2, f"data {address:#x}")
@@ -488,11 +496,9 @@ class DebugLink:
     what set_zone_roaming() needs."""
 
     def __init__(self, device: str):
-        import serial
-
         try:
-            self._port = serial.Serial(device, BAUD, timeout=0.05)
-        except serial.SerialException as exc:
+            self._port = radio_port.open_port(device)
+        except OSError as exc:
             raise RadioFoundryCpsError(f"cannot open {device}: {exc}") from exc
         self._port.reset_input_buffer()
         self._buffer = bytearray()
@@ -611,6 +617,7 @@ def _after_reboot(device: str, progress: Progress, open_link: Callable[[], _Link
                   check: Callable[[_Link], object]) -> _Link:
     """A link once the radio answers again: after the save-and-reboot its USB port goes
     away for a while, a cable's stays but nothing answers."""
+    wait = NETWORK_REBOOT_WAIT_S if radio_port.is_network(device) else REBOOT_WAIT_S
     start = time.monotonic()
     while True:
         elapsed = time.monotonic() - start
@@ -624,14 +631,96 @@ def _after_reboot(device: str, progress: Progress, open_link: Callable[[], _Link
                 return link
             except (RadioFoundryCpsError, OSError):
                 link.close()
-        if elapsed > REBOOT_WAIT_S:
-            raise RadioFoundryCpsError(f"radio not back on {device} within {REBOOT_WAIT_S:.0f} s after the reboot")
-        progress(int(elapsed), int(REBOOT_WAIT_S), "waiting")
+        if elapsed > wait:
+            raise RadioFoundryCpsError(f"radio not back on {device} within {wait:.0f} s after the reboot")
+        progress(int(elapsed), int(wait), "waiting")
         time.sleep(0.5)
 
 
 def _open_debug_link(device: str, progress: Progress) -> DebugLink:
     return _after_reboot(device, progress, lambda: DebugLink(device), DebugLink.ping)
+
+
+def _first_debug_link(device: str) -> DebugLink:
+    """A job's first link, before anything could have rebooted the radio: NoRadio after
+    ANSWER_WAIT_S instead of _open_debug_link()'s wait for a restart."""
+    deadline = time.monotonic() + ANSWER_WAIT_S
+    while True:
+        try:
+            link = DebugLink(device)
+        except RadioFoundryCpsError as exc:
+            raise NoRadio(device, str(exc), False) from exc
+        try:
+            link.ping()
+            return link
+        except (RadioFoundryCpsError, OSError) as exc:
+            link.close()
+            if time.monotonic() >= deadline:
+                raise NoRadio(device, str(exc), False) from exc
+
+
+def hold_network_mode(link: DebugLink) -> bytes | None:
+    """Makes the radio start as a network adapter and returns its former settings for
+    release_network_mode(); None when nothing was changed. A radio switched to network mode
+    only at run time starts as a serial port (usb-network.md 1), so the restart after a write
+    would cut the link for good. PPP needs nothing: the host dials again (ppp.md 4)."""
+    values = link.view(VIEW_HOTSPOT)
+    if values.get("usb.network") != "1" or values.get("usb.boot_network") == "1":
+        return None
+    if link.view(VIEW_NET_LINK).get("ppp.running") == "1":
+        return None
+    flags = (2 if values.get("net.passthrough") == "1" else 0) | (4 if values.get("net.fixed_link") == "1" else 0)
+    address = int(values.get("net.link_ip") or "0", 16).to_bytes(4, "little")
+    link.radio(OP_USB_NET_SETTINGS, bytes([flags | 1]) + address)
+    link.wait_view(VIEW_HOTSPOT, lambda now: now.get("usb.boot_network") == "1", "keep USB network mode")
+    return bytes([flags]) + address
+
+
+def release_network_mode(device: str, former: bytes | None, progress: Progress) -> str | None:
+    """Puts hold_network_mode()'s setting back; why not, or None."""
+    if former is None:
+        return None
+    try:
+        with _open_debug_link(device, progress) as link:
+            link.radio(OP_USB_NET_SETTINGS, former)
+    except (RadioFoundryCpsError, OSError) as exc:
+        return str(exc)
+    return None
+
+
+def _write_keeping_network(device: str, write: Callable[[], int], radiofoundry: bool) -> tuple[int, bytes | None]:
+    """(sectors, settings for release_network_mode()) of `write`, which restarts the radio. A
+    write that failed leaves the radio running: its setting goes back at once."""
+    if not (radiofoundry and radio_port.is_udp(device)):
+        return write(), None
+    with _first_debug_link(device) as link:
+        former = hold_network_mode(link)
+    try:
+        return write(), former
+    except BaseException:
+        if former is not None:
+            try:
+                with _first_debug_link(device) as link:
+                    link.radio(OP_USB_NET_SETTINGS, former)
+            except (RadioFoundryCpsError, OSError):
+                pass  # the write's own error matters
+        raise
+
+
+def device_after_write(device: str, before: bytes | bytearray, image: bytes | bytearray) -> str:
+    """The radio's device once it restarted with `image`. Its network address is 12.<DMR ID>
+    (usb-network.md 3, 24 bits), so a codeplug with another DMR ID moves it. Any other
+    address (a fixed link, a router's port forwarding) stays."""
+    old, new = (rfimage.radio_dmr_id(data) for data in (before, image))
+    if not radio_port.is_udp(device) or not new or old == new:
+        return device
+    _kind, host, port = device.split(":")
+    for name in ("12." + ".".join(str(byte) for byte in (old & 0xFFFFFF).to_bytes(3, "big")), f"rfoundry-{old}.local"):
+        if host == name:
+            host = name.replace(str(old), str(new)) if name.endswith(".local") else (
+                "12." + ".".join(str(byte) for byte in (new & 0xFFFFFF).to_bytes(3, "big")))
+            break
+    return f"udp:{host}:{port}"
 
 
 def storage_region(link: DebugLink) -> str | None:
@@ -678,7 +767,7 @@ def claim_storage(device: str, backup_dir: Path, progress: Progress) -> StorageC
     journal and the calibration copy are read twice, compared and saved to `backup_dir`
     first; then the radio erases the ring and the journal itself (the calibration stays).
     Owner: "knopf für radiofoundry bauen" - his RT3S, once on OpenGD77, refused every write."""
-    with _open_debug_link(device, progress) as link:
+    with _first_debug_link(device) as link:
         info = link.request(DEBUG_STORAGE, bytes([STORAGE_INFO]))
         region = STORAGE_REGIONS.get(info[0], str(info[0])) if info else "none"
         if region != "foreign":
@@ -1107,12 +1196,12 @@ def check_radio_type(info: RadioInfo, radio_types: Collection[int]) -> None:
         raise WrongRadio(info)
 
 
-def check_board(device: str, board_names: Collection[str], progress: Progress) -> str:
+def check_board(device: str, board_names: Collection[str]) -> str:
     """The board the RadioFoundry radio on `device` reports (view 28 `board.name`); WrongBoard
     unless it is one of the model's `board_names`. A firmware that names no board is refused
     too: the cable jobs write flash at the model's own addresses, so an unknown radio is never
     written to."""
-    with _open_debug_link(device, progress) as link:
+    with _first_debug_link(device) as link:
         board = link.view(VIEW_BOARD).get("board.name", "").strip()
     if board not in board_names:
         raise WrongBoard(board)
@@ -1193,6 +1282,10 @@ class TransferResult:
     # the firmware switched the radio to All Channels (usb_com.c C 6 0, channelsRewritten).
     last_used: dict | None = None
     all_channels: bool = False
+    # Where the radio answers now (device_after_write()); empty: where it did before.
+    device: str = ""
+    # Why "USB network at start" stayed on (release_network_mode()).
+    network_error: str | None = None
 
 
 def _after_write(device: str, zone_count: int, plan: dict | None,
@@ -1253,7 +1346,8 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup.write_bytes(bytes(base))
         jobs = rfimage.changed_sectors(image, base, areas)
-        sectors = _write(link, image, base, progress, areas)
+        sectors, held = _write_keeping_network(
+            device, lambda: _write(link, image, base, progress, areas), radiofoundry and bool(jobs))
     finally:
         link.close()
     if not radiofoundry:
@@ -1261,6 +1355,7 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
         return TransferResult(backup, sectors, last_used=rfimage.last_used(base) if mk22 else None,
                               all_channels=any(start < bank[1] and bank[0] < end for _, start, end in jobs))
     position = named_position(raw_position, base) if raw_position is not None else None
+    device = device_after_write(device, base, image)
     low, high = rfimage.QUICK_KEYS
     keys_changed = bytes(image[low:high]) != bytes(base[low:high])
     try:
@@ -1268,10 +1363,13 @@ def transfer(device: str, offset: int, document: dict, backup_dir: Path, aprs_fr
                                                             progress)
     except (RadioFoundryCpsError, OSError) as exc:
         return TransferResult(backup, sectors, link_error=str(exc), settings_error=settings_error,
-                              keys_changed=keys_changed, position=position, position_error=_set_position(device, position, image, progress))
+                              keys_changed=keys_changed, position=position,
+                              position_error=_set_position(device, position, image, progress), device=device,
+                              network_error=release_network_mode(device, held, progress))
     return TransferResult(backup, sectors, switched, radio_aprs_hz, settings_error=settings_error,
                           aprs_via_changed=via_changed, keys_changed=keys_changed, position=position,
-                          position_error=_set_position(device, position, image, progress))
+                          position_error=_set_position(device, position, image, progress), device=device,
+                          network_error=release_network_mode(device, held, progress))
 
 
 def _fresh_last_used(link: CpsLink, base: bytearray, device: str, offset: int, progress: Progress) -> CpsLink:
@@ -1316,6 +1414,9 @@ class RestoreResult:
     # Whether the radio settings saved with the backup went back; None when it has none.
     settings_restored: bool | None = None
     settings_error: str | None = None
+    # As in TransferResult.
+    device: str = ""
+    network_error: str | None = None
 
 
 def restore(device: str, offset: int, path: Path, progress: Progress, cancelled: Cancelled,
@@ -1347,9 +1448,18 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
     with CpsLink(device, offset, mk22) as link:
         link.check_family()
         base = _read_regions(link, progress, cancelled, areas)
-        sectors = _write(link, saved, base, progress, areas)
+        sectors, held = _write_keeping_network(
+            device, lambda: _write(link, saved, base, progress, areas),
+            radiofoundry and bool(rfimage.changed_sectors(saved, base, areas)))
+    device = device_after_write(device, base, saved)
+    settings_restored, error = _restore_settings(device, settings, progress)
+    return RestoreResult(sectors, settings_restored, error, device, release_network_mode(device, held, progress))
+
+
+def _restore_settings(device: str, settings: dict | None, progress: Progress) -> tuple[bool | None, str | None]:
+    """(restored, why not) of the radio settings saved with a backup; (None, None): none saved."""
     if settings is None or (settings.get("zones") is None and not settings.get("aprs")):
-        return RestoreResult(sectors)
+        return None, None
     zones = settings.get("zones")
     try:
         with _open_debug_link(device, progress) as link:
@@ -1359,8 +1469,8 @@ def restore(device: str, offset: int, path: Path, progress: Progress, cancelled:
             if settings.get("aprs"):
                 _restore_aprs_settings(link, settings["aprs"])
     except (RadioFoundryCpsError, OSError) as exc:
-        return RestoreResult(sectors, False, str(exc))
-    return RestoreResult(sectors, True)
+        return False, str(exc)
+    return True, None
 
 
 # Satellites (satellites.py). RadioFoundry: debug-link command 0x26 (docs/spec/satellite.md 6,

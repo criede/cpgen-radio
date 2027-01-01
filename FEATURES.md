@@ -95,6 +95,28 @@ radio's codeplug, "Restore backup…" writes one back. Not sure which port is th
 "Find port…" asks you to unplug the cable and plug it in again, and picks the port that went
 away and came back.
 
+A radio with [RadioFoundry](https://radiofoundry.org) can also be reached over the network: choose "Network (IP)"
+as the port and type its address. cpgen remembers it per codeplug.
+
+- **The radio itself is on the network** (USB network adapter, which Linux and OpenWrt drive
+  with cdc_ncm/cdc_ether, or PPP over the programming cable): type only the IP address,
+  `12.x.y.z` from the DMR ID. cpgen sends the serial protocol in UDP datagrams to port 3334.
+- **A router or small computer holds the radio's USB or cable port** and passes it on over TCP,
+  for example with ser2net: type address and port, such as `192.168.1.1:3333`. With
+  `rfc2217://192.168.1.1:3333` the serial server's Telnet port control is used. ser2net needs
+  the raw mode and 115200 baud without echo, local login or hardware flow control. This way fits
+  radios whose firmware has no USB network, such as the AT-D578UV in its default build.
+- "📡 Transfer codeplug", "Check device", backup, restore and the satellite data work as on the
+  cable. If the radio is in network mode, cpgen makes it come back in that mode after the restart
+  and then puts the radio's own start setting back.
+- The radio's address follows the DMR ID. If the codeplug brings another DMR ID, cpgen looks for
+  the radio at its new address; the route on the router must cover it (`12.0.0.0/8`).
+- The connection has no password and no encryption. Use it only in your own network or through a
+  VPN, and never open the port to the internet.
+- Tested against an emulated radio for all three ways, not yet on a real one.
+
+How the transfer works:
+
 - It speaks the open-firmware CPS protocol of [OpenGD77](https://www.opengd77.com), which [RadioFoundry](https://radiofoundry.org) implements too
   (the one [RadioFoundry](https://radiofoundry.org)'s `cps_client.py` uses, 115200 baud on a cable). The same transfer
   therefore works for [OpenGD77](https://www.opengd77.com) on the STM32 radios: MD-UV380/RT3S (also GPS), MD-9600/RT90,

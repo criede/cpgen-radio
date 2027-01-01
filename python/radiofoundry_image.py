@@ -149,6 +149,12 @@ def _put_frequency(record: bytearray, offset: int, hz: int) -> None:
     record[offset:offset + 4] = _bcd(round(hz / 10), 8).to_bytes(4, "little")
 
 
+def radio_dmr_id(image: bytes | bytearray) -> int:
+    """The radio's own DMR ID in an image, 0 when it holds none."""
+    digits = bytes(image[GENERAL + 8:GENERAL + 12]).hex()
+    return int(digits) if digits.isdecimal() else 0
+
+
 def _put_bcd_id(record: bytearray, offset: int, number: int) -> None:
     record[offset:offset + 4] = _bcd(number, 8).to_bytes(4, "big")
 

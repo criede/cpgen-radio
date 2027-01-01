@@ -421,9 +421,7 @@ def _save_state_locked(cache_dir: Path, data: dict[str, Any]) -> None:
     except (OSError, ValueError):
         merged = {}
     merged.update(data)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(merged, indent=2), encoding="utf-8")
-    temporary.replace(path)
+    source_cache.write_atomic(path, json.dumps(merged, indent=2).encode("utf-8"))
 
 
 # Minimum pause between two repeaters that need a live BrandMeister request (static TGs or the

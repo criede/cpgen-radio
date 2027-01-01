@@ -3078,6 +3078,34 @@ _CATALOG_EN: dict[str, str] = {
         'In the editor choose "Open File" and open this file:',
     'Anschluss:':
         'Port:',
+    "Netzwerk (IP)": "Network (IP)",
+    "IP-Adresse:": "IP address:",
+    "IP-Adresse oder Name, z. B. 192.168.1.20 oder 192.168.1.1:4000":
+        "IP address or name, e.g. 192.168.1.20 or 192.168.1.1:4000",
+    "Ohne Port: das Funkgerät selbst ist im Netz - USB-Netz (Tools > USB network, CDC-NCM) oder PPP über "
+    "das Programmierkabel (UDP 3334). Seine Adresse ist 12.x.y.z aus der DMR-ID.\n"
+    "Mit Port: ein Router oder Rechner gibt den seriellen Anschluss des Funkgeräts per TCP weiter, z. B. "
+    "ser2net mit 115200 Baud. Für ser2net mit RFC 2217: rfc2217://Adresse:Port.\n"
+    "Die Verbindung ist unverschlüsselt: nur im eigenen Netz benutzen.":
+        "Without a port: the radio itself is on the network - USB network (Tools > USB network, CDC-NCM) or PPP "
+        "over the programming cable (UDP 3334). Its address is 12.x.y.z from the DMR ID.\n"
+        "With a port: a router or computer passes the radio's serial port on over TCP, e.g. ser2net at 115200 "
+        "baud. For ser2net with RFC 2217: rfc2217://address:port.\n"
+        "The connection is not encrypted: use it in your own network only.",
+    "Hängt das Funkgerät an einem anderen Rechner oder Router: als Anschluss „Netzwerk (IP)“ wählen.":
+        "If the radio is connected to another computer or router: choose \"Network (IP)\" as the port.",
+    "Neue DMR-ID, darum neue Netzadresse des Funkgeräts: {address}":
+        "New DMR ID, so the radio has a new network address: {address}",
+    "„USB network at start“ ist jetzt eingeschaltet und ließ sich nicht zurückstellen: "
+    "{message} - am Funkgerät unter Settings > Connections ausschalten, wenn nicht gewünscht.":
+        "\"USB network at start\" is now on and could not be set back: {message} - switch it off on the radio "
+        "under Settings > Connections if you do not want it.",
+    "Unter {port} antwortet kein Funkgerät ({reason}). Nichts wurde geschrieben. Prüfen: Adresse und "
+    "Port richtig, Funkgerät eingeschaltet, im Netzmodus (Tools > USB network) oder der serielle "
+    "Server (z. B. ser2net, 115200 Baud) läuft, und kommt dieser Rechner dorthin (Route, Firewall)?":
+        "No radio answers at {port} ({reason}). Nothing was written. Check: address and port right, radio "
+        "switched on, in network mode (Tools > USB network) or the serial server (e.g. ser2net, 115200 baud) "
+        "running, and can this computer get there (route, firewall)?",
     'Per Kabel oder USB auf das Funkgerät schreiben':
         'Write to the radio by cable or USB',
     'Schreibt Kanäle, Zonen, Kontakte, RX-Gruppenlisten, APRS, Rufzeichen und DMR-ID; Kalibrierung und Einstellungen des Funkgeräts bleiben. Vorher wird der Codeplug des Funkgeräts gesichert. Funkgerät mit {firmware} einschalten und per USB oder Programmierkabel anschließen.':
