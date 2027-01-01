@@ -11211,3 +11211,10 @@ entry that says so instead (see #11).
      modes that are off out of `modes`, so every later step (channels, calling channels, NXDN ID
      lookup, diagnosis) follows without a check of its own. C4FM has a build option too
      (`CONFIG_YSF`), but stays on: the owner named only these two.
+
+715. **DMR and C4FM can be switched off too, both on by default (extends #714).** Owner: "c4fm wie
+     p25 und nxdn abschaltbar. kann man dmr auch weglassen? Dann die auch dekonfigurierbar machen".
+     `CONFIG_DMR=n` is an FM-only build, and `features.mk` refuses P25, NXDN and YSF without DMR, so
+     `OptionalMode.needs` switches them off with it while their own ticks stay. The default stays on
+     because every normal build has both and the change must not empty existing codeplugs. Without
+     DMR the contacts are left out and the APRS send-via is FM whatever `aprs_via` says.

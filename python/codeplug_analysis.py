@@ -393,11 +393,13 @@ def explain_repeater(codeplug, model, candidates: list, query: str) -> list[dict
         reasons = []
         if not repeater_supported_by_model(model, repeater):
             reasons.append("outside the device's bands/frequency ranges or modes")
-            reasons += [
-                f"{mode} channels are switched off for this codeplug ({key}: true switches them on)"
-                for mode, key in getattr(model, "optional_modes", ())
-                if mode in repeater.modes and mode not in model.modes
-            ]
+            optional_modes = {optional.mode: optional for optional in getattr(model, "optional_modes", ())}
+            for optional in optional_modes.values():
+                if optional.mode in repeater.modes and optional.mode not in model.modes:
+                    off = optional_modes[optional.needs] if optional.needs and optional.needs not in model.modes else optional
+                    reasons.append(
+                        f"no {optional.mode} channel: {off.mode} is switched off for this codeplug "
+                        f"({off.key}: true switches it on)")
         if not _filter_repeaters([repeater], filters.get("countries"), None, None, None):
             reasons.append("country not in 'countries'")
         if not _filter_repeaters([repeater], None, filters.get("bands"), None, None):

@@ -3400,9 +3400,8 @@ _CATALOG_EN: dict[str, str] = {
     "Einstellungen des Funkgeräts (Roaming je Zone, APRS): {path}":
         "Radio settings (roaming per zone, APRS): {path}",
     "APRS senden über: im Funkgerät gesetzt.": "Send APRS via: set on the radio.",
-    "P25-Kanäle erzeugen": "Generate P25 channels",
-    "NXDN-Kanäle erzeugen": "Generate NXDN channels",
-    "Nicht jede RadioFoundry-Firmware enthält P25 und NXDN: Beides lässt sich beim Bauen der Firmware weglassen. Nur einschalten, wenn die Firmware auf dem Funkgerät die Betriebsart hat. Ausgeschaltet erzeugt cpgen dafür keine Kanäle; die anderen Betriebsarten eines Relais bleiben.": "Not every RadioFoundry firmware contains P25 and NXDN: both can be left out when the firmware is built. Switch this on only if the firmware on the radio has the mode. When off, cpgen generates no channels for it; a repeater's other modes stay.",
+    "Kanäle erzeugen für:": "Generate channels for:",
+    "Nicht jede RadioFoundry-Firmware enthält alle Betriebsarten: DMR, C4FM, P25 und NXDN lassen sich beim Bauen der Firmware weglassen. Nur einschalten, was die Firmware auf dem Funkgerät hat. Für eine ausgeschaltete Betriebsart erzeugt cpgen keine Kanäle; die anderen Betriebsarten eines Relais bleiben. C4FM, P25 und NXDN brauchen DMR in der Firmware: Ohne DMR entsteht ein reiner FM-Codeplug.": "Not every RadioFoundry firmware contains all modes: DMR, C4FM, P25 and NXDN can be left out when the firmware is built. Switch on only what the firmware on the radio has. cpgen generates no channels for a mode that is off; a repeater's other modes stay. C4FM, P25 and NXDN need DMR in the firmware: without DMR the codeplug is FM only.",
     "Standard-Tastenbelegung beim Übertragen setzen": "Set the standard key assignment on transfer",
     "Standard-Tastenbelegung (ersetzt die im Funkgerät eingestellte):":
         "Standard key assignment (replaces the one set on the radio):",

@@ -58,11 +58,13 @@ codeplug first, then "Open File" with the YAML, check and write.
   import keeps C4FM too. Both carry the YSF callsign from the codeplug's callsign. DG-ID 00 both ways: no source lists a
   repeater's DG-ID; set one in the radio's channel editor. C4FM channels need room: a full
   geo, DOK or Distrikt zone loses the repeaters with the smallest coverage share.
-- P25 and NXDN are off by default: both are build options, so the firmware on the radio may
-  come without them. Switch them on with "Generate P25 channels" and "Generate NXDN channels"
-  in the codeplug's settings (`p25_channels: true`, `nxdn_channels: true`), if the firmware has
-  the mode. When off, cpgen writes no channel of that mode, the calling channels included; a
-  repeater's other modes stay.
+- Modes: DMR, C4FM, P25 and NXDN are build options, so the firmware on the radio may come
+  without some of them. "Generate channels for:" in the codeplug's settings says which get
+  channels: DMR and C4FM are on by default, P25 and NXDN off (`dmr_channels`, `c4fm_channels`,
+  `p25_channels`, `nxdn_channels`). A mode that is off gets no channel, the calling channels
+  included; a repeater's other modes stay. The firmware builds C4FM, P25 and NXDN only together
+  with DMR, so without DMR the codeplug is FM only: no contacts, no hotspot zones, no DMR
+  roaming, and APRS only on FM.
 - P25 and NXDN, when switched on: the same way, a channel for every repeater a source lists with the mode
   (RepeaterBook, HearHam, przemienniki.net, UK Repeater, SRAL), with `mode: P25` or
   `mode: NXDN` in the YAML and the matching channel tag in cpgen's transfer. No source

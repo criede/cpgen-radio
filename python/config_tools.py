@@ -401,11 +401,11 @@ def set_geo_zone_enabled(data, codeplug, zone_name: str, on: bool) -> ConfigChan
 # talkgroups, contacts, business radio) have their own operations or none.
 CODEPLUG_FIELDS: dict[str, type] = {
     "dmr_id": int, "nxdn_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
-    "p25_channels": bool, "nxdn_channels": bool,
+    "dmr_channels": bool, "c4fm_channels": bool, "p25_channels": bool, "nxdn_channels": bool,
 }
 # Those of CODEPLUG_FIELDS that belong to a manufacturer's own config class: any other class
 # refuses the whole file for them.
-_BACKEND_FIELDS = frozenset({"aprs_via", "p25_channels", "nxdn_channels"})
+_BACKEND_FIELDS = frozenset({"aprs_via"} | {key for key, kind in CODEPLUG_FIELDS.items() if kind is bool})
 APRS_VIAS = ("rf", "dmr", "both")
 
 

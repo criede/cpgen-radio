@@ -115,7 +115,7 @@ import re
 import warnings
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -188,10 +188,25 @@ def default_channel_name(repeater: Repeater, mode: str, network: str | None, mod
     return sanitize_channel_name(candidates[2], model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
-def with_enabled_modes(model: Any, enabled: Iterable[str]) -> Any:
-    """`model` without those of its `optional_modes` (radiofoundry.RadioFoundryModel) that are
-    not in `enabled`; unchanged for a model without optional modes."""
-    off = {mode for mode, _key in getattr(model, "optional_modes", ())} - set(enabled)
+@dataclass(frozen=True)
+class OptionalMode:
+    """A mode a codeplug switches on or off, because the radio's firmware may be built without
+    it: the config key, its default, and the mode it needs (listed before it)."""
+
+    mode: str
+    key: str
+    default: bool
+    needs: str = ""
+
+
+def with_enabled_modes(model: Any, switches: Mapping[str, bool]) -> Any:
+    """`model` without those of its `optional_modes` (OptionalMode) that `switches` (config key
+    -> on, a missing one: the default) turns off or whose needed mode is off; unchanged for a
+    model without optional modes."""
+    off: set[str] = set()
+    for optional in getattr(model, "optional_modes", ()):
+        if not switches.get(optional.key, optional.default) or optional.needs in off:
+            off.add(optional.mode)
     return replace(model, modes=frozenset(model.modes) - off) if off else model
 
 

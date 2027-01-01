@@ -650,8 +650,9 @@ manual_channels:
 #   goes to BrandMeister's APRS talkgroup), a radio setting cpgen's cable transfer sets,
 #   and "default_keys: false" to keep the radio's own key assignment (default true: the
 #   transfer sets the standard keys, see README).
-#   "p25_channels: true" and "nxdn_channels: true" generate P25 and NXDN channels (default
-#   false: a firmware build may come without these modes).
+#   A firmware build may come without some modes: "dmr_channels" and "c4fm_channels" (default
+#   true), "p25_channels" and "nxdn_channels" (default false) say which get channels. Without
+#   DMR the codeplug is FM only.
 #   Output: radiofoundry-codeplug.yaml (qdmr YAML), opened with "Open File" in the
 #   RadioFoundry Codeplug Editor, and radiofoundry-transfer.json for cpgen's transfer
 #   (roaming zones, C4FM, APRS send-via). No scan lists.

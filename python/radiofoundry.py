@@ -116,6 +116,17 @@ class RadioFoundryError(opengd77.OpenGD77Error):
     """Raised for invalid RadioFoundry configuration, such as an unknown radio model."""
 
 
+# The modes a firmware may be built without (config/features.mk: CONFIG_DMR, CONFIG_YSF,
+# CONFIG_P25, CONFIG_NXDN; the last three stop the build without DMR), each with its
+# RadioFoundryConfig field. Defaults: owner, DECISIONS #714 and #715.
+OPTIONAL_MODES = (
+    codeplug_module.OptionalMode("DMR", "dmr_channels", True),
+    codeplug_module.OptionalMode("C4FM", "c4fm_channels", True, needs="DMR"),
+    codeplug_module.OptionalMode("P25", "p25_channels", False, needs="DMR"),
+    codeplug_module.OptionalMode("NXDN", "nxdn_channels", False, needs="DMR"),
+)
+
+
 @dataclass(frozen=True)
 class RadioFoundryModel(opengd77.OpenGD77Model):
     """One RadioFoundry radio. Every capacity field keeps OpenGD77Model's default, which is
@@ -131,10 +142,7 @@ class RadioFoundryModel(opengd77.OpenGD77Model):
     # C4FM (YSF), P25 and NXDN on top of OpenGD77's FM/DMR (module docstring); C4FM by
     # default since full DOK zones are cut instead of refused (DECISIONS #603).
     modes: frozenset[str] = frozenset({"FM", "DMR", "C4FM", "P25", "NXDN"})
-    # (mode, RadioFoundryConfig field) of the modes a codeplug must switch on: CONFIG_P25 and
-    # CONFIG_NXDN are build options (config/features.mk), so a firmware may come without them
-    # (owner, DECISIONS #714).
-    optional_modes: tuple[tuple[str, str], ...] = (("P25", "p25_channels"), ("NXDN", "nxdn_channels"))
+    optional_modes: tuple[codeplug_module.OptionalMode, ...] = OPTIONAL_MODES
     # The radio's APRS send-via setting (RadioFoundryConfig.aprs_via), set by cpgen's transfer.
     aprs_send_via: bool = True
     # TLE records the radio's satellite store holds (docs/spec/satellite.md 6: capacity 10),
@@ -264,11 +272,12 @@ RADIOFOUNDRY_MODELS = {
 class RadioFoundryConfig(opengd77.OpenGD77Config):
     """OpenGD77Config's fields ("radiofoundry:" block, "generic:" layered first) plus the
     APRS send-via (APRS_VIAS) and the standard key assignment (RadioFoundryModel.default_keys),
-    which only cpgen's transfer sets (TRANSFER_FILENAME), and the switches of
-    RadioFoundryModel.optional_modes."""
+    which only cpgen's transfer sets (TRANSFER_FILENAME), and the switches of OPTIONAL_MODES."""
 
     aprs_via: str = "rf"
     default_keys: bool = True
+    dmr_channels: bool = True
+    c4fm_channels: bool = True
     p25_channels: bool = False
     nxdn_channels: bool = False
 
@@ -279,7 +288,7 @@ class RadioFoundryConfig(opengd77.OpenGD77Config):
             available = ", ".join(sorted(RADIOFOUNDRY_MODELS))
             raise RadioFoundryError(f"Unknown RadioFoundry model {self.model!r}. Supported models: {available}")
         return codeplug_module.with_enabled_modes(
-            model, {mode for mode, key in model.optional_modes if getattr(self, key)})
+            model, {optional.key: getattr(self, optional.key) for optional in model.optional_modes})
 
     def resolved_aprs_comment(self) -> str:
         return (self.aprs_comment or "cpgen " + self.callsign)[:APRS_COMMENT_MAX_LENGTH]
@@ -422,13 +431,18 @@ class RadioFoundry:
         # Without FM APRS the "APRS 2M"/"APRS 70CM" channels stay as listening channels
         # (owner, DECISIONS #601); only the APRS configuration goes.
         analog_aprs = model.analog_aprs
+        aprs_via = self.config.resolved_aprs_via()
+        if not codeplug_module.model_has_dmr(model):
+            # An FM-only firmware: no contacts, no position over DMR.
+            codeplug.resolved_talkgroups, codeplug.resolved_contacts = [], []
+            aprs_via = "rf"
         opengd77.OpenGD77(self.config).build_codeplug(codeplug)
         document = qdmr.build_document(codeplug)
         if not analog_aprs:
             _drop_aprs_configuration(document)
         _cut_aprs_texts(document)
         plan = transfer_plan(codeplug, model.max_channels_per_zone, self.config.resolved_callsign(),
-                             self.config.resolved_aprs_via(), model.default_keys if self.config.default_keys else ())
+                             aprs_via, model.default_keys if self.config.default_keys else ())
         _add_mode_blocks(document, plan)
         codeplug.files = {
             CODEPLUG_FILENAME: qdmr.dump_yaml(document),
