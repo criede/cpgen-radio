@@ -35,8 +35,8 @@ shows Qt's own license information.
 - **DARC-DOK.yaml**: the DOKs of the DARC (German amateur radio club) district and local
   club lists. Positions were refined with GeoNames (<https://www.geonames.org>,
   CC BY 4.0).
-- **dok-reachable.json**: which repeaters reach each DOK cell. It holds only callsign and band
-  facts, derived from the repeater lists of BrandMeister, DF6AX, DL3EL, EchoLink,
+- **dok-reachable.json**: which repeaters reach each DOK cell. It holds only callsign, band and
+  calculated path losses, derived from the repeater lists of BrandMeister, DF6AX, DL3EL, EchoLink,
   FM-Funknetz, HearHam, ircDDB, ÖVSV (CC BY 4.0), przemienniki.net, RadioID, SRAL,
   UKRepeater and USKA. Coverage was computed with the Copernicus DEM (below).
 - **dok-neighbors.json**: the neighbourhood of the DOKs above, computed from their positions.

@@ -25,6 +25,10 @@ AUTOMATIC = "auto"
 # Radio Horizon's 100 % quality (radiohorizon._quality()), plus 10 dB reserve for what the
 # terrain model does not know (buildings, trees, a repeater less sensitive than assumed).
 AUTOMATIC_MARGIN_DB = 30.0
+# A geo zone of one point up to this radius is one place too, fixed station or not (owner: a
+# 1 km zone around home kept 50 W to a repeater in sight). Beyond it the terrain at the
+# sampled points says too little about the rest of the circle.
+PLACE_RADIUS_KM = 2.0
 
 
 @dataclass(frozen=True)
@@ -121,37 +125,52 @@ def low_power_step(model: Any, max_power_w: float | None, frequency_mhz: float, 
     return steps[0]
 
 
-def _fixed_stations(codeplug: Codeplug) -> dict[str, tuple[float, float]]:
-    """{geo zone name: point} of the codeplug's fixed-station zones."""
-    from codeplug import is_fixed_station_entry
+def _places(codeplug: Codeplug) -> dict[str, tuple[tuple[float, float], ...]]:
+    """{geo zone name: points to calculate from} of the zones that are one place: a fixed
+    station's own point; centre and rim of a circle up to PLACE_RADIUS_KM, where the level
+    must do from the worst of them."""
+    from codeplug import _KM_PER_DEGREE_LAT, enabled_geo_zone_entries, is_fixed_station_entry
 
-    return {
-        str(entry.get("name")): (float(entry["points"][0][0]), float(entry["points"][0][1]))
-        for entry in codeplug.zone_filters.get("geo_zones") or [] if is_fixed_station_entry(entry)
-    }
+    result = {}
+    for entry in enabled_geo_zone_entries(codeplug.zone_filters):
+        points = entry.get("points") or []
+        if len(points) != 1:
+            continue
+        latitude, longitude = float(points[0][0]), float(points[0][1])
+        places = [(latitude, longitude)]
+        if not is_fixed_station_entry(entry):
+            radius_km = float(entry.get("radius_km") or 0)
+            if not 0 < radius_km <= PLACE_RADIUS_KM:
+                continue
+            north = radius_km / _KM_PER_DEGREE_LAT
+            east = north / max(0.01, math.cos(math.radians(latitude)))
+            places += [(latitude + north * math.cos(angle), longitude + east * math.sin(angle))
+                       for angle in (math.radians(step * 45) for step in range(8))]
+        result[str(entry.get("name"))] = tuple(places)
+    return result
 
 
 def _station_channels(
     codeplug: Codeplug,
 ) -> tuple[dict[int, tuple[GeneratedChannel, set[tuple[float, float]]]], int]:
-    """({id(channel): (channel, station points)}, left out) of the channels used from fixed
-    stations only. A channel also in a zone of another place (route, area, OV, Distrikt) is
+    """({id(channel): (channel, station points)}, left out) of the channels used from single
+    places (_places()) only. A channel also in a zone of another place (route, area, OV, Distrikt) is
     left out: it is used from there too. Country zones name no place and do not count."""
     from codeplug_analysis import zone_kind
 
-    stations = _fixed_stations(codeplug)
+    stations = _places(codeplug)
     result: dict[int, tuple[GeneratedChannel, set[tuple[float, float]]]] = {}
     elsewhere: set[int] = set()
     for zone in codeplug.zones if stations else ():
         kind = zone_kind(codeplug, zone.name)
         if kind not in ("geo", "dok", "distrikt"):
             continue
-        point = stations.get(zone.content_key or "") if kind == "geo" else None
+        points = stations.get(zone.content_key or "") if kind == "geo" else None
         for channel in zone.channels:
-            if point is None:
+            if points is None:
                 elsewhere.add(id(channel))
             else:
-                result.setdefault(id(channel), (channel, set()))[1].add(point)
+                result.setdefault(id(channel), (channel, set()))[1].update(points)
     return {key: value for key, value in result.items() if key not in elsewhere}, len(result.keys() & elsewhere)
 
 
@@ -176,7 +195,7 @@ def assign_automatic_levels(
     report: Callable[[str], None], check_cancel: Callable[[], None] = lambda: None,
 ) -> None:
     """Sets GeneratedChannel.automatic_power_level for a codeplug with tx_power AUTOMATIC. A
-    channel keeps the highest level where nothing can be calculated: no fixed station, simplex,
+    channel keeps the highest level where nothing can be calculated: no single place, simplex,
     a repeater without a position of its own (none, or only estimated from its town)."""
     from radiohorizon_zones import _time_gated
 
@@ -187,7 +206,8 @@ def assign_automatic_levels(
         return
     channels, shared = _station_channels(codeplug)
     if not channels and not shared:
-        report("Automatic transmit power: no fixed-station zone in this codeplug; highest level everywhere.")
+        report("Automatic transmit power: no geo zone for one place (fixed station, or one point with a radius up to "
+               f"{PLACE_RADIUS_KM:g} km); highest level everywhere.")
         return
     order = level_keys(model)
     failed = 0
@@ -238,7 +258,7 @@ def assign_automatic_levels(
             level = order[max(needed)]
         channel.automatic_power_level = level
         counts[level] += 1
-    report("Automatic transmit power for the fixed station: "
+    report("Automatic transmit power: "
            + ", ".join(f"{counts[key]} channels {key}" for key in order if counts[key])
            + (f"; {shared} channels also in zones of other places stay {order[-1]}" if shared else "")
            + (f"; {failed} paths without elevation data stay {order[-1]}" if failed else "") + ".")

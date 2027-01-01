@@ -872,7 +872,7 @@ more. The weaker direction counts. For a zone, the zone is split into small hexa
 | --- | --- | --- | --- |
 | Antenna height above ground (radio) | Device defaults -> Radio Horizon, per codeplug | The most effective setting: a higher antenna sees over nearby obstacles and further over the horizon | From handheld (1.5 m) to roof (8 m) or mast, clearly more repeaters reach the zone, often much further away |
 | Antenna height above ground (repeater) | General -> Radio Horizon | Assumed height of the repeater antenna (default 20 m) | Higher: more distant repeaters count as reachable |
-| Power (ERP, EIRP, or transmitter + cable + antenna) | Both places | More power = more link margin, in dB: double the power gives only 3 dB more | Little effect alone; a hill in the way stays a hill |
+| Power (ERP, EIRP, or transmitter + cable + antenna) | Both places | More power = more link margin, in dB: double the power gives only 3 dB more. By default cpgen takes the radio's own highest level on 2 m and 70 cm ("Use the radio's highest power") | Little effect alone; a hill in the way stays a hill |
 | Cable loss, antenna gain | Both places, with "Transmitter + cable + antenna" | Cable loss subtracts, antenna gain adds, directly in dB | A 6 dBi mobile antenna instead of a rubber duck is worth as much as four times the power |
 | Receiver sensitivity | Both places | Lower (more negative) dBm = hears weaker signals | A few dB change the quality by 5 % per dB |
 | Minimum quality up-/downlink | Zones tab, "Radio coverage outside zone boundaries" | How good both directions must be for an outside repeater to count | Low (e.g. 25 %): more repeaters, some noisy; high (75 %): fewer, but reliable ones |
@@ -1095,7 +1095,7 @@ is which, so you know when a wait is normal.
   repeaters inside the border, a plain geometric test.
 - Everything the precalculation has already computed: same zone, same settings, same
   repeater data. A generation or map preview then only reads the cache.
-- OV and Distrikt zones with a new user's default Radio Horizon settings: the shipped DOK
+- OV and Distrikt zones with the default antenna heights, whatever the transmit power: the shipped DOK
   list (see [How reachability is calculated](#how-reachability-is-calculated)) answers for
   the repeaters it knows.
 
@@ -1106,9 +1106,9 @@ is which, so you know when a wait is normal.
   the rest is computed. Changing its outline or waypoints computes it again. In Germany an
   OV zone with neighbours is faster; abroad nothing is precomputed. The "Calculate
   Channels" and generation windows name such zones and what to do instead.
-- OV and Distrikt zones with your own Radio Horizon settings (antenna height, power, cable,
-  sensitivity, minimum quality) or per-codeplug device values: the shipped list does not
-  apply. Each OV cell is computed once; neighbours and Distrikts then reuse it.
+- OV and Distrikt zones with another antenna height, or with a better link than the shipped list
+  covers (more antenna gain or sensitivity, less minimum quality). Each OV cell is computed
+  once; neighbours and Distrikts then reuse it. More transmit power alone costs nothing.
 - Any change of those settings: all coverage zones they affect are computed again.
 - New repeater data (refreshed lists): only repeaters not seen before are checked - usually
   quick, after a large source change longer.

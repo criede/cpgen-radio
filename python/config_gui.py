@@ -270,7 +270,7 @@ def _dok_precalculation_explanation(info: dict[str, Any]) -> str:
     (owner) - from radiohorizon_background._dok_plan_info()."""
     lines = [tr(
         "Mitgeliefert: eine fertige Liste der erreichbaren Relais für jede der {cells} OV-Zellen "
-        "(Stand {built}), gerechnet mit den Standard-Funkparametern und den Quellen ohne "
+        "(Stand {built}), gerechnet mit den Standard-Antennenhöhen, gültig für jede Sendeleistung, aus den Quellen ohne "
         "API-Schlüssel ({sources}). Sie wird beim Bauen von cpgen erstellt, wo es keine "
         "persönlichen Schlüssel gibt."
     ).format(
@@ -284,9 +284,9 @@ def _dok_precalculation_explanation(info: dict[str, Any]) -> str:
     lines.append("• " + tr("Relais, die neuer sind als die Liste."))
     if info.get("custom_sets"):
         lines.append("• " + tr(
-            "{custom} von {sets} Parametersätzen weichen von den Standardwerten ab (Antennenhöhe, "
-            "Leistung, Mindestqualität): Für sie gilt die Liste nicht, jede OV-Zelle wird ganz "
-            "gerechnet - das dauert am längsten."
+            "{custom} von {sets} Parametersätzen haben eine andere Antennenhöhe oder eine bessere "
+            "Funkstrecke, als die Liste abdeckt (mehr Antennengewinn, weniger Mindestqualität): Für "
+            "sie wird jede OV-Zelle gerechnet - das dauert am längsten."
         ).format(custom=info["custom_sets"], sets=info.get("sets", 0)))
     lines.append(tr(
         "Jede Einheit ist eine OV-Zelle mit einem Parametersatz ({sets} Sätze aus den "
@@ -14263,8 +14263,9 @@ class CodeplugWidget(QScrollArea):
         self.tx_power_combo = NoWheelComboBox()
         self.tx_power_combo.setToolTip(_wrapped_tooltip(tr(
             "Die Leistungsstufe, mit der alle Kanäle dieses Codeplugs senden. Zur Auswahl stehen die Stufen "
-            "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für eine "
-            "Feststation: Jedes Relais ihrer Zone bekommt die kleinste Stufe, mit der es noch so gut "
+            "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für einen "
+            "festen Ort, also eine Geozone mit Feststation oder mit einem Punkt und höchstens 2 km Radius: "
+            "Jedes Relais dieser Zone bekommt die kleinste Stufe, mit der es noch so gut "
             "erreichbar ist wie mit voller Leistung, mit 10 dB Reserve. Gerechnet wird mit den "
             "Radiohorizont-Werten des Funkgeräts (Antenne, Kabel, Höhe). Alle anderen Kanäle behalten "
             "die höchste Stufe. PMR446, Freenet, LPD433 und Betriebsfunk "
@@ -14753,7 +14754,7 @@ class CodeplugWidget(QScrollArea):
             if index == 0:
                 self.tx_power_combo.addItem(tr("Maximum: {level}").format(level=text), None)
                 if tx_power.supports_automatic(device_model):
-                    self.tx_power_combo.addItem(tr("Automatisch (Feststation: nach Erreichbarkeit)"), tx_power.AUTOMATIC)
+                    self.tx_power_combo.addItem(tr("Automatisch (fester Ort: nach Erreichbarkeit)"), tx_power.AUTOMATIC)
             else:
                 self.tx_power_combo.addItem(text, key)
         if not levels and level:
@@ -16074,8 +16075,8 @@ def _radiohorizon_device_defaults(config_values: dict[str, Any]) -> dict[str, An
 
 
 class _ShippedListNote(QLabel):
-    """Owner: a Radio Horizon value off the defaults slows the calculation down - cpgen ships
-    precomputed DOK data only for the defaults (radiohorizon_zones.shipped_list_assumptions()).
+    """Owner: a Radio Horizon value the shipped DOK data does not cover slows the calculation
+    down (another antenna height, or a better link than radiohorizon_zones.shipped_list_reaches()).
     Shown under the device and the repeater editor, global and per codeplug."""
 
     def __init__(self, parent: QWidget | None = None):
@@ -16090,11 +16091,12 @@ class _ShippedListNote(QLabel):
         ))
         self.setVisible(False)
 
-    def show_for(self, station, default_station, height_m: float, default_height_m: float) -> None:
+    def show_for(self, repeater_station, radio_station, height_m: float, default_height_m: float) -> None:
         import radiohorizon
+        import radiohorizon_zones
 
         self.setVisible(
-            station != default_station
+            not radiohorizon_zones.shipped_list_reaches(repeater_station, radio_station)
             or radiohorizon.meters_to_mm(height_m) != radiohorizon.meters_to_mm(default_height_m)
         )
 
@@ -16126,8 +16128,15 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
             )
             preset_row.addWidget(button)
 
+        self.radio_power = QCheckBox(tr("Höchste Leistung des Funkgeräts verwenden"))
+        self.radio_power.setToolTip(tr(
+            "Rechnet mit der höchsten Sendeleistung des Geräts im Codeplug, getrennt für 2 m und 70 cm. "
+            "Ist sie nicht bekannt, gilt die eingetragene Leistung."
+        ))
+        self.radio_power.setChecked(True)
         form = FormLayout()
         form.addRow(tr("Antennenhöhe über Grund:"), self.height_preset)
+        form.addRow("", self.radio_power)
         self.shipped_note = _ShippedListNote()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -16137,6 +16146,9 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         layout.addLayout(preset_row)
         layout.addWidget(self.shipped_note)
         self.station_widget.changed.connect(self._update_shipped_note)
+        self.radio_power.toggled.connect(self._update_radio_power)
+        self.station_widget.power_mode.currentIndexChanged.connect(self._update_radio_power)
+        self._update_radio_power()
         self.height_preset.currentIndexChanged.connect(self._update_shipped_note)
         self._update_shipped_note()
 
@@ -16148,12 +16160,19 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
             return
         default = radiohorizon_zones.shipped_list_assumptions()
         self.shipped_note.show_for(
-            self.station_widget.station(), default.radio_station,
+            default.repeater_station, self.station_widget.station(),
             self._height_presets[height_type], default.radio_height_m,
         )
 
+    def _update_radio_power(self) -> None:
+        # ERP and EIRP already are the radiated power.
+        components = self.station_widget.power_mode.currentData() == "components"
+        self.radio_power.setEnabled(components)
+        self.station_widget.power_w.setEnabled(not (components and self.radio_power.isChecked()))
+
     def _apply_preset(self, station, height_type: str) -> None:
         self.station_widget.set_station(station)
+        self.radio_power.setChecked(False)  # the button names its watts
         index = self.height_preset.findData(height_type)
         if index >= 0:
             self.height_preset.setCurrentIndex(index)
@@ -16181,11 +16200,14 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         return {
             "antenna_height_preset": height_type,
             "antenna_height_m": self._height_presets[height_type],
+            "radio_power": self.radio_power.isEnabled() and self.radio_power.isChecked(),
             "station": self.station_widget.values(),
         }
 
     def set_values(self, data: dict[str, Any]) -> None:
         import radiohorizon
+        import radiohorizon_zones
+
         height = float(data.get("antenna_height_m", 2.0))
         height_type = str(data.get("antenna_height_preset") or "handheld")
         if height_type == "fixed":
@@ -16200,6 +16222,7 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         self.station_widget.set_station(
             _radio_station_from_config(data.get("station") or {}, radiohorizon.HANDHELD_PRESET)
         )
+        self.radio_power.setChecked(radiohorizon_zones.uses_radio_power(data))
 
 
 class RadioHorizonRepeaterSettingsEditor(QWidget):
@@ -16238,7 +16261,7 @@ class RadioHorizonRepeaterSettingsEditor(QWidget):
 
         default = radiohorizon_zones.shipped_list_assumptions()
         self.shipped_note.show_for(
-            self.station_widget.station(), default.repeater_station,
+            self.station_widget.station(), default.radio_station,
             self.height_spin.value(), default.repeater_height_m,
         )
 
@@ -17243,9 +17266,7 @@ class RadioHorizonDialog(QDialog):
         self._station_a = _radio_station_from_config(
             repeater_horizon.get("station") or {}, radiohorizon.REPEATER_PRESET
         )
-        self._station_b = _radio_station_from_config(
-            device_horizon.get("station") or {}, radiohorizon.HANDHELD_PRESET
-        )
+        self._set_radio_station(0, device_horizon)
 
         self.device_combo = QComboBox()
         definitions = list(config_values.get("codeplugs") or [])
@@ -17440,16 +17461,36 @@ class RadioHorizonDialog(QDialog):
             self._repeater_worker.failed.connect(self._repeaters_failed)
             self._start_worker(self._repeater_worker)
 
+    def _set_radio_station(self, index: int, device: dict[str, Any]) -> None:
+        """The radio side from a "radiohorizon_device" block; with the radio's own power
+        _station_b follows the band of the selected repeater, as in zone generation."""
+        import radiohorizon
+        import radiohorizon_zones
+
+        self._radio_station = _radio_station_from_config(
+            device.get("station") or {}, radiohorizon.HANDHELD_PRESET)
+        definitions = list(self._config_values.get("codeplugs") or [])
+        self._radio_powers_w = (
+            radiohorizon_zones.radio_powers(definitions[index])
+            if 0 <= index < len(definitions) and radiohorizon_zones.uses_radio_power(device) else (None, None))
+        self._update_radio_band()
+
+    def _update_radio_band(self) -> None:
+        import radiohorizon_zones
+
+        self._station_b = radiohorizon_zones.station_at(
+            self._radio_station, self._radio_powers_w, self._frequency)
+
     def _resolved_device_horizon(self, index: int) -> dict[str, Any]:
         import radiohorizon
+        import radiohorizon_zones
 
         base = _radiohorizon_device_defaults(self._config_values)
         definitions = list(self._config_values.get("codeplugs") or [])
         override = {}
         if self._cpgen_config.expert_mode and 0 <= index < len(definitions):
             override = dict(definitions[index].get("radiohorizon_device") or {})
-        merged = {**base, **override}
-        merged["station"] = {**dict(base.get("station") or {}), **dict(override.get("station") or {})}
+        merged = radiohorizon_zones.merged_radio_device(base, override)
         preset, height = radiohorizon.resolve_radio_antenna_height(
             self._cpgen_config.radiohorizon_settings, merged
         )
@@ -17488,9 +17529,7 @@ class RadioHorizonDialog(QDialog):
         repeater_settings = self._resolved_repeater_horizon(definition_index)
         self._radio_height = float(settings.get("antenna_height_m", 2.0))
         self._repeater_height = float(repeater_settings.get("antenna_height_m", 20.0))
-        self._station_b = _radio_station_from_config(
-            settings.get("station") or {}, radiohorizon.HANDHELD_PRESET
-        )
+        self._set_radio_station(definition_index, settings)
         self._station_a = _radio_station_from_config(
             repeater_settings.get("station") or {}, radiohorizon.REPEATER_PRESET
         )
@@ -17526,6 +17565,7 @@ class RadioHorizonDialog(QDialog):
             )
             editor.set_values({
                 "antenna_height_m": self._radio_height,
+                "radio_power": any(self._radio_powers_w),
                 "station": self._station_b.__dict__,
             })
         else:
@@ -17545,7 +17585,7 @@ class RadioHorizonDialog(QDialog):
         values = editor.values()
         if endpoint == "radio":
             self._radio_height = float(values["antenna_height_m"])
-            self._station_b = _radio_station_from_config(values["station"], self._station_b)
+            self._set_radio_station(int(self.device_combo.currentData() or 0), values)
         else:
             self._repeater_height = float(values["antenna_height_m"])
             self._station_a = _radio_station_from_config(values["station"], self._station_a)
@@ -17833,6 +17873,9 @@ class RadioHorizonDialog(QDialog):
             return
         self._save_selected_repeater(repeater)
         self._frequency = repeater.rx_frequency
+        self._update_radio_band()
+        self._update_parameter_buttons()
+        self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
         if self.map_view is not None:
             self._run_js_preserving_view(
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
@@ -22122,13 +22165,12 @@ class OpenFirmwareCableWidget(QWidget):
             "Die Verbindung ist unverschlüsselt: nur im eigenen Netz benutzen.")
         self.address_edit.textChanged.connect(lambda _text: self._update_buttons())
         self._address_row = QWidget()
-        address_layout = QVBoxLayout(self._address_row)
+        address_layout = QHBoxLayout(self._address_row)
         address_layout.setContentsMargins(0, 0, 0, 0)
-        field_row = QHBoxLayout()
-        field_row.addWidget(QLabel(tr("IP-Adresse:")))
-        field_row.addWidget(self.address_edit, 1)
-        address_layout.addLayout(field_row)
-        address_layout.addWidget(_wrapped_label(address_help))
+        address_layout.addWidget(QLabel(tr("IP-Adresse:")))
+        address_layout.addWidget(self.address_edit, 1)
+        # Straight into the box: inside another widget Qt forgets a wrapped text's height and cuts it off.
+        self._address_help = _wrapped_label(address_help)
         self.port_combo.currentIndexChanged.connect(lambda _index: self._on_port_changed())
 
         self.check_btn = QPushButton(tr("Gerät prüfen"))
@@ -22211,6 +22253,7 @@ class OpenFirmwareCableWidget(QWidget):
                 "Hängt das Funkgerät an einem anderen Rechner oder Router: als Anschluss „Netzwerk (IP)“ wählen.")))
         box_layout.addLayout(port_row)
         box_layout.addWidget(self._address_row)
+        box_layout.addWidget(self._address_help)
         box_layout.addLayout(action_row)
         if manufacturer == "OpenGD77" and not satellites_only and not firmware_only:
             box_layout.addWidget(_opengd77_cps_button(), 0, Qt.AlignmentFlag.AlignLeft)
@@ -22255,7 +22298,8 @@ class OpenFirmwareCableWidget(QWidget):
         self._update_buttons()
 
     def _on_port_changed(self) -> None:
-        self._address_row.setVisible(self.port_combo.currentData() == self._NETWORK)
+        for widget in (self._address_row, self._address_help):
+            widget.setVisible(self.port_combo.currentData() == self._NETWORK)
         self._update_buttons()
 
     def _show_address(self, device: str) -> None:
@@ -23333,6 +23377,13 @@ def _no_radio_text(error) -> str:
     """radiofoundry_cps.NoRadio for the user: the port and what to check."""
     import radio_port
 
+    if error.web_server:
+        return tr("Das Funkgerät unter {address} ist erreichbar (sein Webserver antwortet), auf UDP-Port "
+                  "3334 kommt aber keine Antwort. Nichts wurde geschrieben. Auf dem Router prüfen: 1. Lässt die Firewall "
+                  "UDP-Port 3334 zum Funkgerät durch? 2. Hilft das nicht, Masquerading (NAT) für die Schnittstelle zum "
+                  "Funkgerät einschalten: Es nimmt den Codeplug nur von der Adresse seines direkten Nachbarn an.\n"
+                  "OpenWrt: Netzwerk > Firewall, Zone dieser Schnittstelle, „Masquerading“ anhaken."
+                  ).format(address=error.device.split(":")[1])
     if radio_port.is_network(error.device):
         return tr("Unter {port} antwortet kein Funkgerät ({reason}). Nichts wurde geschrieben. Prüfen: Adresse und "
                   "Port richtig, Funkgerät eingeschaltet, im Netzmodus (Tools > USB network) oder der serielle "

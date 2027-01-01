@@ -219,7 +219,8 @@ def reset_radio_parameters(data: dict[str, Any], codeplug: str) -> ConfigChange:
     repeater_station = dataclasses.asdict(radiohorizon.REPEATER_PRESET)
     radio_station = dataclasses.asdict(radiohorizon.HANDHELD_PRESET)
     radio_height = radiohorizon.DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M["handheld"]
-    device = {"antenna_height_preset": "handheld", "antenna_height_m": radio_height, "station": radio_station}
+    device = {"antenna_height_preset": "handheld", "antenna_height_m": radio_height,
+              "radio_power": True, "station": radio_station}
     # Owner: each value goes where the codeplug takes it from. Writing into a codeplug
     # whose own settings are off switched them on ("eigene Zoneneinstellungen sind wieder
     # an", DECISIONS #574): a codeplug without its own value inherits the global one.

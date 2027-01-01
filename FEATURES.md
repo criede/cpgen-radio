@@ -100,7 +100,11 @@ as the port and type its address. cpgen remembers it per codeplug.
 
 - **The radio itself is on the network** (USB network adapter, which Linux and OpenWrt drive
   with cdc_ncm/cdc_ether, or PPP over the programming cable): type only the IP address,
-  `12.x.y.z` from the DMR ID. cpgen sends the serial protocol in UDP datagrams to port 3334.
+  `12.x.y.z` from the DMR ID, or the fixed link address set in the radio. cpgen sends the serial
+  protocol in UDP datagrams to port 3334. The radio takes those only from the computer or router it is
+  connected to, while its web server answers everyone. From another computer, the router must let UDP
+  port 3334 through, and where that is not enough, it needs masquerading (NAT) on the interface to the
+  radio; cpgen says so when only the web server answers.
 - **A router or small computer holds the radio's USB or cable port** and passes it on over TCP,
   for example with ser2net: type address and port, such as `192.168.1.1:3333`. With
   `rfc2217://192.168.1.1:3333` the serial server's Telnet port control is used. ser2net needs
@@ -660,12 +664,14 @@ in the codeplug viewer's channel files ("All sources / correct data…") opens t
 
 ## Radio Horizon
 
-**Shipped DOK list.** `data/dok-reachable.json` holds, per OV cell, the callsign/band pairs a
-new user's default settings reach, and for each how many of the cell's hexagons reach it
-(the coverage share for cutting full zones) (keyless sources, DE and every country within 350 km,
-rebuilt monthly). It applies only while the cell outline, station values, antenna heights,
-minimum quality and algorithm are exactly the defaults it was built with; then OV and
-Distrikt zones compute only repeaters the list does not know. Own results always win. The
+**Shipped DOK list.** `data/dok-reachable.json` holds, per OV cell, the path loss from every
+callsign/band that reaches the cell with up to 25 W: the lowest loss, and how the losses spread
+over the cell's hexagons (the coverage share for cutting full zones). It is built from keyless sources for
+DE and every country within 350 km, monthly. Transmit power, antenna gain, cable, sensitivity and
+minimum quality only move the loss a link bears, so the list answers for all of them. It does not
+apply with another antenna height, cell outline or algorithm, and a better link than it covers
+(more than 25 W helps nothing, a gain antenna does) leaves the repeaters it does not hold to be
+computed. Otherwise OV and Distrikt zones compute only repeaters the list does not know. Own results always win. The
 zone's tooltip in the codeplug view and the log name the list and its date when it was used.
 The list is built from the sources without a key only. A repeater found only in
 repeatermap.de, RepeaterBook or Open Repeater has no entry and is computed on your machine
@@ -728,8 +734,14 @@ drop out.
 Repeater power, height, and sensitivity are stored under General -> Radio Horizon. Radio
 power, cable loss, antenna gain, height, and sensitivity are device defaults under Device
 Defaults -> Radio Horizon and can be overridden by each codeplug in its Device Defaults
-section. Both editors warn when their values differ from the defaults: the shipped DOK
-list holds only those, so other values compute every OV cell and are much slower.
+section. Both editors warn when the shipped DOK list does not cover their values: every OV
+cell is then computed, which is much slower.
+
+**The radio's own power.** With "Use the radio's highest power" (on by default) the calculation
+takes the highest level of the codeplug's radio in watts, separately for 2 m and 70 cm: an
+AT-D890UV counts with 7 and 6 W. A radio whose watts are not known keeps the entered power, 5 W by
+default. A power you entered yourself switches it off, and so do the preset buttons, which name
+their watts. In the configuration it is `radiohorizon_device.radio_power`.
 The Radio Horizon dialog selects which configured codeplug/radio to calculate;
 frequency always comes from the selected repeater. Power can be specified as ERP, EIRP, or transmitter power
 plus cable loss and antenna gain. Presets cover a 15 W ERP repeater (default), 5 W
@@ -827,10 +839,12 @@ Stufe"), for VHF and UHF where they differ. They are the makers' or the firmware
 figures. A range means that a measurement or a hardware variant differs. "Watt nicht bekannt":
 no source found.
 
-**"Automatisch (Feststation: nach Erreichbarkeit)"** (`tx_power: auto`) chooses the level per
-repeater for a fixed station, that is for a geo-zone marked as fixed station:
+**"Automatisch (fester Ort: nach Erreichbarkeit)"** (`tx_power: auto`) chooses the level per
+repeater for a fixed place: a geo-zone marked as fixed station, or one with a single point and a
+radius of at most 2 km. For such a circle cpgen calculates from the centre and eight points on the
+rim, and the worst of them counts.
 
-- cpgen calculates the path from the station to each repeater with the Radio Horizon model and
+- cpgen calculates the path from the place to each repeater with the Radio Horizon model and
   takes the lowest level that still has 10 dB in reserve above full quality. Where no lower
   level does, the channel gets the highest.
 - It uses the codeplug's Radio Horizon values: antenna height, gain and cable loss of the radio.

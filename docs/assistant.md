@@ -48,7 +48,7 @@ Change the radio only when the user has or wants that radio - never to get aroun
 Per codeplug: `set_codeplug_field` sets the DMR ID and the APRS SSID, symbol and send-via
 (rf, dmr, both) and the transmit power level of all channels (`tx_power`, one of the radio's
 `power_levels` from `get_device`, or `auto` where it says `automatic_power`: the lowest level that reaches each
-repeater of a fixed-station zone; refused with business radio switched on); `add_codeplug` (callsign, device ID, manufacturer, model - like the GUI's
+repeater of a fixed-station zone or of a one-point geo zone up to 2 km radius; refused with business radio switched on); `add_codeplug` (callsign, device ID, manufacturer, model - like the GUI's
 wizard, it uses the global zones), `copy_codeplug` (new device ID, without business radio)
 and `remove_codeplug` (ask the user first). Transmitting on a license-free band (`pmr_tx`,
 `freenet_tx`, `lpd_tx`) is never switched on from here: the GUI asks the user first.

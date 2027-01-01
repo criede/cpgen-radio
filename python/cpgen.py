@@ -2203,6 +2203,7 @@ def build_codeplug_channels(
                 progress=lambda message: print(f"[{label}] {message}"),
                 phase_progress=lambda event: publish(replace(event, zone=name)),
                 cancel_event=cancel_event, contained_parts=contained_parts,
+                radio_powers_w=assumptions.radio_powers_w,
             )
             reachability_cache_hits += int(result.cache_hit)
             reachability_cache_misses += int(not result.cache_hit)
@@ -2229,7 +2230,7 @@ def build_codeplug_channels(
                     coverage_cpgen_config.cache_dir,
                     minimum_quality_percent=float(filters.get("coverage_min_quality_percent", 50.0)),
                     progress=lambda message: print(f"[{label}] Zone {request.name}: {message}"),
-                    cancel_event=cancel_event,
+                    cancel_event=cancel_event, radio_powers_w=assumptions.radio_powers_w,
                 )
             except radiohorizon_zones.ZoneCheckCancelled:
                 raise

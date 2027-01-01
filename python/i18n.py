@@ -3100,6 +3100,16 @@ _CATALOG_EN: dict[str, str] = {
     "{message} - am Funkgerät unter Settings > Connections ausschalten, wenn nicht gewünscht.":
         "\"USB network at start\" is now on and could not be set back: {message} - switch it off on the radio "
         "under Settings > Connections if you do not want it.",
+    "Das Funkgerät unter {address} ist erreichbar (sein Webserver antwortet), auf UDP-Port "
+    "3334 kommt aber keine Antwort. Nichts wurde geschrieben. Auf dem Router prüfen: 1. Lässt die Firewall "
+    "UDP-Port 3334 zum Funkgerät durch? 2. Hilft das nicht, Masquerading (NAT) für die Schnittstelle zum "
+    "Funkgerät einschalten: Es nimmt den Codeplug nur von der Adresse seines direkten Nachbarn an.\n"
+    "OpenWrt: Netzwerk > Firewall, Zone dieser Schnittstelle, „Masquerading“ anhaken.":
+        "The radio at {address} can be reached (its web server answers), but nothing answers on UDP port 3334. "
+        "Nothing was written. Check on the router: 1. Does the firewall let UDP port 3334 through to the radio? "
+        "2. If that does not help, switch on masquerading (NAT) for the interface to the radio: it takes the "
+        "codeplug only from the address of its direct neighbour.\n"
+        "OpenWrt: Network > Firewall, zone of that interface, tick \"Masquerading\".",
     "Unter {port} antwortet kein Funkgerät ({reason}). Nichts wurde geschrieben. Prüfen: Adresse und "
     "Port richtig, Funkgerät eingeschaltet, im Netzmodus (Tools > USB network) oder der serielle "
     "Server (z. B. ser2net, 115200 Baud) läuft, und kommt dieser Rechner dorthin (Route, Firewall)?":
@@ -3461,20 +3471,21 @@ _CATALOG_EN: dict[str, str] = {
     "Kanäle erzeugen für:": "Generate channels for:",
     "Sendeleistung:": "Transmit power:",
     "Maximum: {level}": "Maximum: {level}",
-    "Automatisch (Feststation: nach Erreichbarkeit)": "Automatic (fixed station: by reachability)",
+    "Automatisch (fester Ort: nach Erreichbarkeit)": "Automatic (fixed place: by reachability)",
     "Sendeleistung je Stufe:": "Transmit power per level:",
     "Watt nicht bekannt": "watts not known",
     "Die Leistungsstufe, mit der alle Kanäle dieses Codeplugs senden. Zur Auswahl stehen die Stufen "
-    "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für eine "
-    "Feststation: Jedes Relais ihrer Zone bekommt die kleinste Stufe, mit der es noch so gut "
+    "des gewählten Funkgeräts; Standard ist die höchste. „Automatisch“ rechnet für einen "
+    "festen Ort, also eine Geozone mit Feststation oder mit einem Punkt und höchstens 2 km Radius: "
+    "Jedes Relais dieser Zone bekommt die kleinste Stufe, mit der es noch so gut "
     "erreichbar ist wie mit voller Leistung, mit 10 dB Reserve. Gerechnet wird mit den "
     "Radiohorizont-Werten des Funkgeräts (Antenne, Kabel, Höhe). Alle anderen Kanäle behalten "
     "die höchste Stufe. PMR446, Freenet, LPD433 und Betriebsfunk "
     "bleiben bei ihrer erlaubten Leistung und senden nie mit mehr als der hier gewählten Stufe. "
     "Nach dem Wechsel auf ein Funkgerät ohne diese Stufe gilt wieder die höchste.":
         "The power level all channels of this codeplug transmit with. The choices are the levels of the "
-        "selected radio; the default is the highest. \"Automatic\" calculates for a fixed station: every "
-        "repeater of its zone gets the lowest level that still reaches it as well as full power does, with "
+        "selected radio; the default is the highest. \"Automatic\" calculates for a fixed place, that is "
+        "a geo zone with fixed station or with one point and a radius of at most 2 km: every repeater of this zone gets the lowest level that still reaches it as well as full power does, with "
         "10 dB in reserve. It uses the radio's Radio Horizon values (antenna, cable, height). All other "
         "channels keep the highest level. PMR446, Freenet, LPD433 and business radio keep their "
         "allowed power and never transmit with more than the level chosen here. After a change to a radio "
@@ -3786,12 +3797,14 @@ _CATALOG_EN: dict[str, str] = {
     "Gesamt: %v/%m Zonen und OV-Zellen (%p%)": "Total: %v/%m zones and OV cells (%p%)",
     "Nachgerechnet wird, was die Liste nicht abdeckt:": "Computed again is what the list does not cover:",
     "Relais, die neuer sind als die Liste.": "Repeaters newer than the list.",
-    "Mitgeliefert: eine fertige Liste der erreichbaren Relais für jede der {cells} OV-Zellen (Stand {built}), gerechnet mit den Standard-Funkparametern und den Quellen ohne API-Schlüssel ({sources}). Sie wird beim Bauen von cpgen erstellt, wo es keine persönlichen Schlüssel gibt.": "Shipped: a ready list of the reachable repeaters for each of the {cells} OV cells (as of {built}), computed with the default radio parameters and the sources without an API key ({sources}). It is made when cpgen is built, where no personal keys exist.",
+    "Mitgeliefert: eine fertige Liste der erreichbaren Relais für jede der {cells} OV-Zellen (Stand {built}), gerechnet mit den Standard-Antennenhöhen, gültig für jede Sendeleistung, aus den Quellen ohne API-Schlüssel ({sources}). Sie wird beim Bauen von cpgen erstellt, wo es keine persönlichen Schlüssel gibt.": "Shipped: a ready list of the reachable repeaters for each of the {cells} OV cells (as of {built}), computed with the default antenna heights, valid for any transmit power, from the sources without an API key ({sources}). It is made when cpgen is built, where no personal keys exist.",
     "Jede Einheit ist eine OV-Zelle mit einem Parametersatz ({sets} Sätze aus den Codeplugs). Fertige Einheiten bleiben im Cache; ein Neustart rechnet nur den Rest.": "Each unit is one OV cell with one parameter set ({sets} sets from the codeplugs). Finished units stay in the cache; a restart computes only the rest.",
     "noch {eta}": "{eta} left",
     "Gleiche Eigenschaften:": "Same properties:",
     "Relais aus weiteren eingeschalteten Quellen ({sources}) - die Liste kennt sie nicht.": "Repeaters from further enabled sources ({sources}) - the list does not know them.",
-    "{custom} von {sets} Parametersätzen weichen von den Standardwerten ab (Antennenhöhe, Leistung, Mindestqualität): Für sie gilt die Liste nicht, jede OV-Zelle wird ganz gerechnet - das dauert am längsten.": "{custom} of {sets} parameter sets differ from the defaults (antenna height, power, minimum quality): the list does not apply to them, every OV cell is computed in full - this takes longest.",
+    "{custom} von {sets} Parametersätzen haben eine andere Antennenhöhe oder eine bessere Funkstrecke, als die Liste abdeckt (mehr Antennengewinn, weniger Mindestqualität): Für sie wird jede OV-Zelle gerechnet - das dauert am längsten.": "{custom} of {sets} parameter sets have another antenna height or a better link than the list covers (more antenna gain, less minimum quality): every OV cell is computed for them - this takes longest.",
+    "Höchste Leistung des Funkgeräts verwenden": "Use the radio's highest power",
+    "Rechnet mit der höchsten Sendeleistung des Geräts im Codeplug, getrennt für 2 m und 70 cm. Ist sie nicht bekannt, gilt die eingetragene Leistung.": "Calculates with the highest transmit power of the codeplug's radio, separately for 2 m and 70 cm. If it is not known, the entered power applies.",
     "kein anderes Gerät": "no other radio",
     "Anruffrequenz": "Calling frequency",
     "Behandelt den Kanal wie die Anruffrequenzen des Bandplans: er kommt in jede GEO-, DOK- und Distrikt-Zone mit Anruffrequenzen und in die CALL/APRS-Zone, steht am Zonenende und wird beim Kürzen einer vollen Zone nie gestrichen. Er wird nicht nach seinem Ort einer Zone zugeteilt und kommt in keine Länderzone.\n\nNutzen, wenn die Frequenz nicht nach dem Ort zugeteilt werden soll - z.B. eine Vereins- oder Treffpunkt-Frequenz, die überall gebraucht wird.": "Treats the channel like the band plan's calling frequencies: it goes into every GEO, DOK and Distrikt zone with calling frequencies and into the CALL/APRS zone, sits at the end of the zone and is never removed when a full zone is cut. It is not assigned to a zone by its location and goes into no country zone.\n\nUse it when the frequency should not be assigned by location - e.g. a club or meeting frequency needed everywhere.",

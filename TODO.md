@@ -237,26 +237,16 @@ fallback where its own cache has no verdict yet (per-cell caching, DECISIONS #56
 - [x] After merge to main: run `.github/workflows/dok-reachability.yml` once by hand as
   the timing job, size the 16-shard matrix from it, review and merge its PR.
 
-### Reachability with the radio's real maximum power - plan, waits for the owner's go
+### Reachability with the radio's real maximum power
 
-Owner 2027-01-01: what if the propagation calculation uses the radio's maximum power, and what
-if the shipped list is calculated for every power that real radios have?
+Owner 2027-01-01: calculate with the radio's maximum power, and ship a list for every power real
+radios have. Done (DECISIONS #723, #724).
 
-- Path losses do not depend on power, their cache stays valid. Verdicts do: the power is part of
-  `zone_verdict_digest()`, so any power but the default 5 W makes the shipped list not apply and
-  every OV cell is computed locally. Therefore the list comes first, the real power after it.
-- The models have 9 different maximum powers per band: 4, 4.5, 5, 6, 7, 8, 9, 20 and 25 W or
-  more. Above about 25 W the assumed repeater (15 W ERP) is the limit, so 35 to 55 W are one step.
-- [ ] `dok_reachability.py`: compute each cell once up to the 25 W step and store per repeater the
-  smallest step that reaches it, plus the coverage counts per step. Measure the run time (the 5 W
-  run took 27 min) and the file size (1.1 MB) with a few cells first.
-- [ ] Runtime: look up the step of the repeater's band. A power between two steps takes the lower
-  one. Another antenna, cable or height is computed locally as today.
-- [ ] Local verdict cache: store the needed step too, so codeplugs that differ only in power share
-  it. Old verdicts stay usable for 5 W.
-- [ ] Only then: `coverage_assumptions()` takes the watts per band from the model's highest level
-  (`RadioStation.power_w` is one value for both bands today). A power the user entered wins; a
-  radio without known watts keeps 5 W.
+- [x] `dok_reachability.py` stores path losses instead of one verdict list per power step. That
+  covers every power, antenna gain and quality at once. Build time per cell unchanged.
+- [x] Runtime, local verdict cache and coverage shares decide from the path loss.
+- [x] `coverage_assumptions()` takes the watts per band from the model's highest level; an
+  entered power wins, a radio without known watts keeps 5 W.
 
 ## Faster builds: finished results in RAM
 

@@ -10,6 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Cut-off help text** under the IP address field of the radio transfer fixed.
+- **Reachability with the radio's real power.** The calculation which repeaters reach a zone takes the
+  highest level of the codeplug's radio, separately for 2 m and 70 cm, instead of always 5 W. The new
+  switch "Use the radio's highest power" in the Radio Horizon device values turns it off. A power you
+  entered yourself stays, and a radio without known watts keeps 5 W. Zones can therefore gain some
+  repeaters with this version.
+- **The shipped DOK list fits every transmit power.** It now holds path losses and not just who is
+  reachable with 5 W. DOK and Distrikt zones stay fast with a mobile radio, a gain antenna or another
+  minimum quality; only another antenna height is still computed on your machine. Codeplugs that differ
+  only in power share their own results as well.
+
 - **Codeplug over the network.** RadioFoundry radios have the new port "Network (IP)" in the Actions
   tab: type the address and transfer, check, back up and restore as on the cable. It reaches a radio
   on the network by USB network adapter or PPP (UDP port 3334), and a radio at a router or small
@@ -26,8 +37,8 @@ before the tag is pushed, not after.
   transmit at the highest level (P9) unless you choose another. PMR446, Freenet, LPD433 and business
   radio keep their allowed power.
 - **Automatic transmit power for fixed stations.** "Transmit power:" can be set to "Automatic (fixed
-  station: by reachability)": each repeater of the fixed-station zone gets the lowest level that still
-  reaches it with 10 dB in reserve, all other channels the highest. Check the antenna height, gain and
+  place: by reachability)": each repeater of a fixed-station zone, or of a geo zone with one point and
+  at most 2 km radius, gets the lowest level that still reaches it with 10 dB in reserve, all other channels the highest. Check the antenna height, gain and
   cable loss in the codeplug's Radio Horizon settings first. Not available on the VR-N76.
 - **Watts per power level in the device properties**, separately for VHF and UHF. PMR446, LPD433 and
   business radio now also pick their level by watts on AnyTone and Hytera radios.

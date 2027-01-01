@@ -918,7 +918,7 @@ wird die Zone in kleine Sechsecke (H3-Zellen) zerlegt und jedes Sechseck geprüf
 | --- | --- | --- | --- |
 | Antennenhöhe über Grund (Funkgerät) | Geräte-Standardwerte -> Radiohorizont, pro Codeplug | Die wirksamste Einstellung: eine höhere Antenne sieht über nahe Hindernisse und weiter über den Horizont | Vom Handfunkgerät (1,5 m) zu Dach (8 m) oder Mast kommen deutlich mehr Relais in die Zone, oft viel weiter entfernte |
 | Antennenhöhe über Grund (Relais) | Allgemein -> Radiohorizont | Angenommene Höhe der Relaisantenne (Standard 20 m) | Höher: mehr entfernte Relais gelten als erreichbar |
-| Leistung (ERP, EIRP oder Sender + Kabel + Antenne) | An beiden Stellen | Mehr Leistung = mehr Reserve, in dB: doppelte Leistung bringt nur 3 dB | Allein wenig Wirkung; ein Berg im Weg bleibt ein Berg |
+| Leistung (ERP, EIRP oder Sender + Kabel + Antenne) | An beiden Stellen | Mehr Leistung = mehr Reserve, in dB: doppelte Leistung bringt nur 3 dB. Ohne eigene Angabe nimmt cpgen die höchste Stufe des Funkgeräts auf 2 m und 70 cm („Höchste Leistung des Funkgeräts verwenden“) | Allein wenig Wirkung; ein Berg im Weg bleibt ein Berg |
 | Kabelverlust, Antennengewinn | An beiden Stellen, bei „Sender + Kabel + Antenne“ | Kabelverlust zieht ab, Antennengewinn kommt dazu, direkt in dB | Eine 6-dBi-Mobilantenne statt Gummiwendel bringt so viel wie vierfache Leistung |
 | Empfängerempfindlichkeit | An beiden Stellen | Niedrigere (negativere) dBm = hört schwächere Signale | Jedes dB ändert die Qualität um 5 % |
 | Mindestqualität Up-/Downlink | Tab „Zonen“, „Funkabdeckung außerhalb der Zonengrenzen“ | Wie gut beide Richtungen sein müssen, damit ein Relais von außerhalb zählt | Niedrig (z. B. 25 %): mehr Relais, manche verrauscht; hoch (75 %): weniger, aber verlässliche |
@@ -1156,7 +1156,7 @@ Liste sagt, was wohin gehört, damit man weiß, wann Warten normal ist.
   Relais innerhalb der Grenze, ein einfacher geometrischer Test.
 - Alles, was die Vorberechnung schon gerechnet hat: gleiche Zone, gleiche Einstellungen,
   gleiche Relaisdaten. Erzeugen oder Kartenvorschau lesen dann nur den Zwischenspeicher.
-- OV- und Distrikt-Zonen mit den Radio-Horizon-Standard-Einstellungen eines neuen Nutzers:
+- OV- und Distrikt-Zonen mit den Standard-Antennenhöhen, bei jeder Sendeleistung:
   Die mitgelieferte DOK-Liste (siehe
   [Wie die Erreichbarkeit berechnet wird](#wie-die-erreichbarkeit-berechnet-wird)) beantwortet
   die Relais, die sie kennt.
@@ -1169,10 +1169,10 @@ Liste sagt, was wohin gehört, damit man weiß, wann Warten normal ist.
   In Deutschland ist eine OV-Zone mit Nachbarschaft schneller, im Ausland ist nichts
   vorberechnet. Die Fenster „Kanäle berechnen“ und Generieren nennen solche Zonen und was
   man stattdessen tun kann.
-- OV- und Distrikt-Zonen mit eigenen Radio-Horizon-Einstellungen (Antennenhöhe, Leistung,
-  Kabel, Empfindlichkeit, Mindestqualität) oder Gerätewerten je Codeplug: Die mitgelieferte
-  Liste gilt dann nicht. Jede OV-Zelle wird einmal gerechnet; Nachbarn und Distrikte nutzen
-  sie danach mit.
+- OV- und Distrikt-Zonen mit anderer Antennenhöhe oder einer besseren Funkstrecke, als die
+  mitgelieferte Liste abdeckt (mehr Antennengewinn oder Empfindlichkeit, weniger
+  Mindestqualität). Jede OV-Zelle wird einmal gerechnet; Nachbarn und Distrikte nutzen sie
+  danach mit. Mehr Sendeleistung allein kostet nichts.
 - Jede Änderung dieser Einstellungen: Alle betroffenen Abdeckungs-Zonen werden neu gerechnet.
 - Neue Relaisdaten (aktualisierte Listen): Geprüft werden nur noch nicht bekannte Relais -
   meist schnell, nach einer großen Änderung einer Quelle länger.

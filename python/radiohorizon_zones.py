@@ -30,7 +30,7 @@ import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
@@ -365,19 +365,14 @@ class ZoneRepeaterResult:
 
 def _not_in_shipped_list(
     candidates: _CandidateSet, positions: Iterable[int], polygons: Sequence[Sequence[tuple[float, float]]],
-    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
-    repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
-    use_shipped: bool,
+    repeater_height_m: float, radio_height_m: float, use_shipped: bool,
 ) -> list[int]:
     """Those of `positions` the shipped list has no verdict for, when it has this cell at all."""
     if not use_shipped:
         return []
     import dok_reachability
 
-    shipped = dok_reachability.shipped_cell(zone_verdict_digest(
-        [list(polygon) for polygon in polygons], repeater_station, radio_station,
-        repeater_height_m, radio_height_m, minimum_quality_percent,
-    ))
+    shipped = dok_reachability.shipped_cell(zone_loss_digest(polygons, repeater_height_m, radio_height_m))
     if shipped is None:
         return []
     return [position for position in positions if candidates.band_keys[position] not in shipped.known]
@@ -418,22 +413,50 @@ def unshipped_summary(repeaters: Iterable[Any]) -> dict[str, Any] | None:
     )
 
 
+# Watts on 2 m and 70 cm, None where not known.
+RadioPowers = tuple[float | None, float | None]
+
+
+def station_at(
+    radio_station: radiohorizon.RadioStation, radio_powers_w: RadioPowers, frequency_mhz: float,
+) -> radiohorizon.RadioStation:
+    """`radio_station` with the radio's own watts on the band of `frequency_mhz`."""
+    watts = (radio_powers_w[0] if 136.0 <= frequency_mhz <= 174.0
+             else radio_powers_w[1] if 400.0 <= frequency_mhz <= 520.0 else None)
+    return radio_station if watts is None else replace(radio_station, power_w=watts)
+
+
+def _by_radio_station(
+    repeaters: Iterable[Any], radio_station: radiohorizon.RadioStation, radio_powers_w: RadioPowers,
+) -> dict[radiohorizon.RadioStation, list[Any]]:
+    """The repeaters per station the radio is on their band: each link depends on its own two
+    ends only, so a zone with different power per band is the union of its bands."""
+    groups: dict[radiohorizon.RadioStation, list[Any]] = {}
+    for repeater in repeaters:
+        station = station_at(radio_station, radio_powers_w, float(getattr(repeater, "rx_frequency", 0.0) or 0.0))
+        groups.setdefault(station, []).append(repeater)
+    return groups
+
+
 @dataclass(frozen=True, init=False)
 class ZoneCoverageAssumptions:
     repeater_station: radiohorizon.RadioStation
     radio_station: radiohorizon.RadioStation
     repeater_height_mm: int
     radio_height_mm: int
+    # The radio's own watts on 2 m and 70 cm; None: radio_station.power_w counts there.
+    radio_powers_w: RadioPowers
 
     def __init__(
         self, repeater_station: radiohorizon.RadioStation,
         radio_station: radiohorizon.RadioStation,
-        repeater_height_m: float, radio_height_m: float,
+        repeater_height_m: float, radio_height_m: float, radio_powers_w: RadioPowers = (None, None),
     ):
         object.__setattr__(self, "repeater_station", repeater_station)
         object.__setattr__(self, "radio_station", radio_station)
         object.__setattr__(self, "repeater_height_mm", radiohorizon.meters_to_mm(repeater_height_m))
         object.__setattr__(self, "radio_height_mm", radiohorizon.meters_to_mm(radio_height_m))
+        object.__setattr__(self, "radio_powers_w", radio_powers_w)
 
     @property
     def repeater_height_m(self) -> float:
@@ -1152,10 +1175,43 @@ def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radi
     )
 
 
+def uses_radio_power(device: dict[str, Any]) -> bool:
+    """Whether a "radiohorizon_device" block takes the radio's own highest power: what its
+    "radio_power" says, without it only as long as "power_w" is the untouched 5 W (owner: a
+    power the user entered counts). Only where antenna and cable are given; ERP or EIRP
+    already is the radiated power."""
+    station = _station_from_config(device.get("station") or {}, radiohorizon.HANDHELD_PRESET)
+    if station.power_mode != "components":
+        return False
+    chosen = device.get("radio_power")
+    return bool(chosen) if chosen is not None else station.power_w == radiohorizon.HANDHELD_PRESET.power_w
+
+
+def merged_radio_device(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """A codeplug's own "radiohorizon_device" block over the global one."""
+    merged = {**base, **override}
+    if "radio_power" not in override and "power_w" in (override.get("station") or {}):
+        merged.pop("radio_power", None)  # the codeplug's own watts, not the global switch
+    merged["station"] = {**dict(base.get("station") or {}), **dict(override.get("station") or {})}
+    return merged
+
+
+def radio_powers(definition: dict[str, Any] | None) -> RadioPowers:
+    """The highest level of the codeplug entry's radio in watts on 2 m and 70 cm."""
+    import device_models
+
+    model = device_models.device_model(
+        str((definition or {}).get("manufacturer") or ""), str((definition or {}).get("model") or ""))
+    levels = getattr(model, "power_levels", ())
+    return (levels[-1].vhf, levels[-1].uhf) if levels else (None, None)
+
+
 def _codeplug_definition(cpgen_config: Any, codeplug: Any) -> dict[str, Any] | None:
     """The codeplug's own raw entry when its own settings count (expert mode), else None."""
-    if not getattr(cpgen_config, "expert_mode", True):
-        return None
+    return _codeplug_entry(cpgen_config, codeplug) if getattr(cpgen_config, "expert_mode", True) else None
+
+
+def _codeplug_entry(cpgen_config: Any, codeplug: Any) -> dict[str, Any] | None:
     for definition in getattr(cpgen_config, "codeplug_definitions", ()):
         if (
             str(definition.get("callsign") or "").strip().casefold()
@@ -1183,11 +1239,7 @@ def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssump
     if definition is not None:
         override = dict(definition.get("radiohorizon_device") or {})
         repeater_override = dict(definition.get("radiohorizon_repeater") or {})
-        device = {**device, **override}
-        device["station"] = {
-            **dict((getattr(cpgen_config, "radiohorizon_device_settings", {}) or {}).get("station") or general.get("radio") or {}),
-            **dict(override.get("station") or {}),
-        }
+        device = merged_radio_device(device, override)
         repeater = {**repeater, **repeater_override}
         repeater["station"] = {
             **dict(general.get("repeater") or {}),
@@ -1201,16 +1253,43 @@ def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssump
         radio_station=_station_from_config(device.get("station") or {}, radiohorizon.HANDHELD_PRESET),
         repeater_height_m=float(repeater.get("antenna_height_m", 20.0)),
         radio_height_m=radio_height_m,
+        radio_powers_w=(radio_powers(_codeplug_entry(cpgen_config, codeplug)) if uses_radio_power(device)
+                        else (None, None)),
     )
 
 
 @functools.lru_cache(maxsize=1)
 def shipped_list_assumptions() -> ZoneCoverageAssumptions:
-    """The Radio Horizon values the shipped DOK list (dok_reachability.py) holds - a new
-    user's defaults. Any other value computes every OV cell itself."""
+    """A new user's Radio Horizon values, whose antenna heights the shipped DOK list
+    (dok_reachability.py) is built with."""
     import config
 
     return coverage_assumptions(config.CpgenConfig.from_dict({}), None)
+
+
+def shipped_list_reaches(
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
+) -> bool:
+    """Whether the shipped DOK list knows every link these stations can use. It serves any power,
+    antenna and quality, only not a better link than the one it was built up to."""
+    import dok_reachability
+
+    limit_db = dok_reachability.shipped_limit_db()
+    return limit_db is not None and maximum_link_loss_db(
+        repeater_station, radio_station, minimum_quality_percent) <= limit_db + LINK_LOSS_TOLERANCE_DB
+
+
+def shipped_list_serves(assumptions: ZoneCoverageAssumptions) -> bool:
+    """Whether the shipped DOK list decides everything it knows for these values."""
+    default = shipped_list_assumptions()
+    return (
+        (assumptions.repeater_height_mm, assumptions.radio_height_mm)
+        == (default.repeater_height_mm, default.radio_height_mm)
+        and all(shipped_list_reaches(
+            assumptions.repeater_station, station_at(assumptions.radio_station, assumptions.radio_powers_w, mhz),
+        ) for mhz in (145.0, 435.0))
+    )
 
 
 def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, Any]]:
@@ -1257,16 +1336,21 @@ def shipped_list_mismatches(cpgen_config: Any, codeplug: Any) -> list[dict[str, 
             found.append(scoped(i18n.message(
                 template, value=f"{getattr(own, attribute) / 1000:g}", default=f"{getattr(default, attribute) / 1000:g}",
             ), local))
-    if own.repeater_station != default.repeater_station:
-        found.append(scoped(i18n.message("Sendeleistung/Antenne der Relais weichen vom Standard ab"), repeater_local))
-    if own.radio_station != default.radio_station:
-        found.append(scoped(i18n.message("Sendeleistung/Antenne des Funkgeräts weichen vom Standard ab"), device_local))
-    other = sorted(quality for quality in qualities if quality != DEFAULT_MIN_DIRECTION_QUALITY_PERCENT)
-    if other:
-        found.append(scoped(i18n.message(
-            "Mindestqualität {value} % statt {default} %",
-            value=", ".join(f"{quality:g}" for quality in other), default=f"{DEFAULT_MIN_DIRECTION_QUALITY_PERCENT:g}",
-        ), "coverage_min_quality_percent" in own_zones))
+    # Power, antennas and quality matter only where they make a better link than the list knows.
+    stations = [station_at(own.radio_station, own.radio_powers_w, mhz) for mhz in (145.0, 435.0)]
+    if not all(shipped_list_reaches(own.repeater_station, station, quality)
+               for station in stations for quality in qualities):
+        if own.repeater_station != default.repeater_station:
+            found.append(scoped(i18n.message("Sendeleistung/Antenne der Relais weichen vom Standard ab"), repeater_local))
+        if own.radio_station != default.radio_station:
+            found.append(scoped(i18n.message("Sendeleistung/Antenne des Funkgeräts weichen vom Standard ab"), device_local))
+        other = sorted(quality for quality in qualities if quality < DEFAULT_MIN_DIRECTION_QUALITY_PERCENT)
+        if other:
+            found.append(scoped(i18n.message(
+                "Mindestqualität {value} % statt {default} %",
+                value=", ".join(f"{quality:g}" for quality in other),
+                default=f"{DEFAULT_MIN_DIRECTION_QUALITY_PERCENT:g}",
+            ), "coverage_min_quality_percent" in own_zones))
     return found
 
 
@@ -2328,6 +2412,10 @@ def link_budget_db(repeater_station: radiohorizon.RadioStation, radio_station: r
     )
 
 
+# Two ways to the same link budget (25 W against the repeater's limit) differ by rounding only.
+LINK_LOSS_TOLERANCE_DB = 1e-3
+
+
 def maximum_link_loss_db(
     repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
     minimum_quality_percent: float,
@@ -2472,6 +2560,7 @@ def coverage_shares(
     progress: Callable[[str], None] | None = None,
     cancel_event: threading.Event | None = None,
     use_shipped: bool = True,
+    radio_powers_w: RadioPowers = (None, None),
 ) -> dict[str, tuple[float, float]] | None:
     """Per repeater (_repeater_key()): (coverage share, mean quality) over the zone - the
     share of the zone's hexagons that reach it at `minimum_quality_percent` both ways, and
@@ -2488,7 +2577,22 @@ def coverage_shares(
     (owner's log: 236, then 160 repeaters, all computed again, since the cache was keyed
     by the whole set). A repeater whose links stay missing (no Rust binary, no elevation)
     has no entry. None: nothing to rank by (cached_only() and no cached result,
-    or no cell at all) - the caller falls back to distance."""
+    or no cell at all) - the caller falls back to distance. `radio_powers_w`: as in
+    select_repeaters_for_zone_parts()."""
+    groups = _by_radio_station(repeaters, radio_station, radio_powers_w)
+    if len(groups) > 1:
+        merged_shares: dict[str, tuple[float, float]] = {}
+        for station, members in groups.items():
+            group_shares = coverage_shares(
+                parts, members, repeater_station, station, repeater_height_m, radio_height_m, elevations,
+                cache_dir, minimum_quality_percent=minimum_quality_percent, progress=progress,
+                cancel_event=cancel_event, use_shipped=use_shipped,
+            )
+            if group_shares is None:
+                return None
+            merged_shares |= group_shares
+        return merged_shares
+    radio_station = next(iter(groups), radio_station)
     polygons = _normalized_polygons([list(polygon) for part in parts for polygon in part])
     usable = [
         repeater for repeater in repeaters
@@ -2664,37 +2768,34 @@ def _shipped_coverage_shares(
     repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
     repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
 ) -> dict[str, tuple[float, float]] | None:
-    """Coverage shares summed from the shipped DOK list's per-cell counts when every polygon
-    is an OV cell in it (with counts) and every repeater is known there - a DOK or Distrikt
+    """Coverage shares summed from the shipped DOK list's loss profiles when every polygon
+    is an OV cell in it and every repeater is decided there - a DOK or Distrikt
     zone is a union of those cells (DECISIONS #605). An H3 cell on a border between two OV
     cells counts in both: close enough for ranking a cut. None: compute instead."""
     import dok_reachability
 
     cells = []
     for polygon in polygons:
-        cell = dok_reachability.shipped_cell(zone_verdict_digest(
-            [list(polygon)], repeater_station, radio_station, repeater_height_m, radio_height_m,
-            minimum_quality_percent,
-        ))
-        if cell is None or not cell.cell_count or cell.counts is None or not cell.counts:
+        cell = dok_reachability.shipped_cell(zone_loss_digest([polygon], repeater_height_m, radio_height_m))
+        if cell is None or not cell.cell_count:
             return None
         cells.append(cell)
+    budget_db = link_budget_db(repeater_station, radio_station)
+    maximum_loss_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
     total_cells = sum(cell.cell_count for cell in cells)
     shares: dict[str, tuple[float, float]] = {}
     for repeater in repeaters:
         key = dok_reachability.repeater_band_key(repeater)
-        reached = 0
+        reached = 0.0
         quality_sum = 0.0
         for cell in cells:
-            if key not in cell.known:
+            reachable = cell.reachable(key, maximum_loss_db)
+            if reachable is None:
                 return None
-            assert cell.counts is not None  # checked above
-            if key in cell.reachable:
-                if key not in cell.counts:
-                    return None
-                count, mean = cell.counts[key]
-                reached += count
-                quality_sum += count * mean
+            if reachable:
+                share, mean = cell.profiles[key].coverage(maximum_loss_db, budget_db)
+                reached += share * cell.cell_count
+                quality_sum += share * cell.cell_count * mean
         shares[_repeater_key(repeater)] = (reached / total_cells, quality_sum / reached if reached else 0.0)
     return shares
 
@@ -2885,7 +2986,10 @@ def _zone_verdict_cache_path(
     identical. A candidate's verdict depends only on its own key (callsign/frequency/
     position) and these parameters, never on the other candidates - so only new or changed
     repeaters need checking. Same directory as the zone results, so the cache dialog's
-    "Radio Horizon membership" entry counts and clears both."""
+    "Radio Horizon membership" entry counts and clears both.
+
+    Read only since the limits file (_zone_limits_cache_path(), DECISIONS #723) took over:
+    what older versions computed stays usable."""
     digest = zone_verdict_digest(
         polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
         minimum_quality_percent,
@@ -2915,9 +3019,7 @@ def zone_verdict_digest(
     radio_height_m: float,
     minimum_quality_percent: float,
 ) -> str:
-    """Identity of one zone geometry + every evaluation parameter. Also the key of the
-    shipped DOK list (dok_reachability.py): an entry there applies only while everything a
-    verdict depends on - cell outline, stations, heights, quality, algorithm - is the same."""
+    """Identity of one zone geometry + every evaluation parameter."""
     payload = _zone_parameter_payload(
         _normalized_polygons(polygons), repeater_station, radio_station, repeater_height_m,
         radio_height_m, minimum_quality_percent,
@@ -2938,14 +3040,74 @@ def _load_zone_verdicts(path: Path) -> tuple[dict[str, bool], int]:
         return {}, 0
 
 
-def _save_zone_verdicts(path: Path, verdicts: dict[str, bool], support_point_count: int) -> None:
+# Repeater key -> (lowest loss limit known to reach the zone, highest known not to).
+_LossLimits = dict[str, tuple[float | None, float | None]]
+
+
+def _zone_limits_cache_path(
+    cache_dir: Path, polygons: Sequence[Sequence[tuple[float, float]]], repeater_height_m: float,
+    radio_height_m: float,
+) -> Path:
+    """Own verdicts of one zone geometry for every station at once: a repeater reached at one
+    loss limit is reached at any higher one, one not reached at no lower one. So codeplugs that
+    differ in power, antenna or quality share what the others computed (DECISIONS #723)."""
+    digest = zone_loss_digest(polygons, repeater_height_m, radio_height_m)
+    return Path(cache_dir) / "radiohorizon-zone-result" / f"limits-{digest}.json"
+
+
+def _load_zone_limits(path: Path) -> tuple[_LossLimits, int]:
+    data = _load_zone_result(path)
+    if data is None:
+        return {}, 0
+    try:
+        return (
+            {str(key): (reached, missed) for key, (reached, missed) in dict(data["limits"]).items()},
+            int(data.get("support_point_count", 0)),
+        )
+    except (KeyError, TypeError, ValueError):
+        return {}, 0
+
+
+def _own_zone_verdicts(
+    cache_dir: Path, polygons: list[list[tuple[float, float]]],
+    repeater_station: radiohorizon.RadioStation, radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float, radio_height_m: float, minimum_quality_percent: float,
+) -> tuple[dict[str, bool], int]:
+    """(repeater key -> accepted, support cell count) from both verdict files."""
+    verdicts, count = _load_zone_verdicts(_zone_verdict_cache_path(
+        cache_dir, polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        minimum_quality_percent,
+    ))
+    limits, limits_count = _load_zone_limits(
+        _zone_limits_cache_path(cache_dir, polygons, repeater_height_m, radio_height_m))
+    maximum_loss_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
+    for key, (reached, missed) in limits.items():
+        if reached is not None and maximum_loss_db >= reached - LINK_LOSS_TOLERANCE_DB:
+            verdicts[key] = True
+        elif missed is not None and maximum_loss_db <= missed + LINK_LOSS_TOLERANCE_DB:
+            verdicts[key] = False
+    return verdicts, limits_count or count
+
+
+def _save_zone_limits(
+    path: Path, verdicts: dict[str, bool], maximum_loss_db: float, support_point_count: int,
+) -> None:
     """Merges with what is on disk (another process may have added verdicts meanwhile); a
     lost race only costs a recheck, never a wrong verdict - each entry is self-contained."""
-    merged, _count = _load_zone_verdicts(path)
-    merged.update(verdicts)
+    limits, _count = _load_zone_limits(path)
+    limit_db = round(maximum_loss_db, 4)
+    for key, accepted in verdicts.items():
+        reached, missed = limits.get(key, (None, None))
+        if accepted:
+            reached = limit_db if reached is None else min(reached, limit_db)
+            missed = missed if missed is not None and missed < reached else None
+        else:
+            missed = limit_db if missed is None else max(missed, limit_db)
+            reached = reached if reached is not None and reached > missed else None
+        limits[key] = (reached, missed)
     _save_zone_result(path, {
         "cache_version": ZONE_RESULT_CACHE_VERSION,
-        "verdicts": merged,
+        "limits": limits,
         "support_point_count": support_point_count,
     })
 
@@ -3051,6 +3213,7 @@ def _accepted_by_contained_parts(
     # A metre of slack: a cell sharing the zone's edge must not fail on rounding.
     zone = area.buffer(1.0)
     min_x, min_y, max_x, max_y = zone.bounds
+    maximum_loss_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
     reachable_own: set[str] = set()
     reachable_shipped: set[str] = set()
     as_of = ""
@@ -3065,18 +3228,15 @@ def _accepted_by_contained_parts(
             continue
         if not all(zone.contains(Polygon(polygon)) for polygon in projected):
             continue
-        verdicts, _count = _load_zone_verdicts(_zone_verdict_cache_path(
+        verdicts, _count = _own_zone_verdicts(
             cache_dir, normalized, repeater_station, radio_station, repeater_height_m,
             radio_height_m, minimum_quality_percent,
-        ))
+        )
         reachable_own.update(key for key, reachable in verdicts.items() if reachable)
         if use_shipped:
-            shipped = dok_reachability.shipped_cell(zone_verdict_digest(
-                normalized, repeater_station, radio_station, repeater_height_m, radio_height_m,
-                minimum_quality_percent,
-            ))
-            if shipped is not None and shipped.reachable:
-                reachable_shipped.update(shipped.reachable)
+            shipped = dok_reachability.shipped_cell(zone_loss_digest(normalized, repeater_height_m, radio_height_m))
+            if shipped is not None and shipped.profiles:
+                reachable_shipped.update(key for key in shipped.profiles if shipped.reachable(key, maximum_loss_db))
                 as_of = max(as_of, shipped.as_of)
     accepted: list[int] = []
     shipped_only = 0
@@ -3122,8 +3282,8 @@ def select_repeaters_for_zone(
     collides with it). Either cache is skipped the moment anything relevant actually
     changes - callers never need to invalidate anything themselves.
 
-    Shipped DOK list (dok_reachability.py, DECISIONS #561): for an OV cell computed with the
-    same parameters, an outside candidate without an own verdict takes the shipped one by
+    Shipped DOK list (dok_reachability.py, DECISIONS #561, #723): for an OV cell with the
+    same antenna heights, an outside candidate without an own verdict takes the shipped one by
     callsign and band; only a callsign/band the list does not know is computed here. Own
     verdicts always win. A result using shipped verdicts is not saved as a whole-zone
     result, so a later list or an own computation is never hidden behind it. `use_shipped`
@@ -3228,8 +3388,9 @@ def select_repeaters_for_zone(
         Path(cache_dir), polygons, repeater_station, radio_station, repeater_height_m,
         radio_height_m, minimum_quality_percent,
     )
-    # The verdict file's stamp: new own verdicts replace shipped ones, a cleared cache ends it.
-    kept_key = (str(zone_result_cache_path), use_shipped, _file_stamp(verdict_path))
+    limits_path = _zone_limits_cache_path(Path(cache_dir), polygons, repeater_height_m, radio_height_m)
+    # The verdict files' stamps: new own verdicts replace shipped ones, a cleared cache ends it.
+    kept_key = (str(zone_result_cache_path), use_shipped, _file_stamp(verdict_path), _file_stamp(limits_path))
 
     def cached_result(kept: _KeptZoneResult) -> ZoneRepeaterResult:
         """The result object for this call's own repeater objects, and the "cached" phases."""
@@ -3259,8 +3420,8 @@ def select_repeaters_for_zone(
         return cached_result(_keep_zone_result(
             kept_key, candidate_set, inside, accepted, rejected_outside,
             _not_in_shipped_list(
-                candidate_set, [*accepted, *rejected_outside], polygons, repeater_station, radio_station,
-                repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
+                candidate_set, [*accepted, *rejected_outside], polygons, repeater_height_m, radio_height_m,
+                use_shipped,
             ),
             support_point_count=int(cached_zone_result["support_point_count"]),
         ))
@@ -3305,8 +3466,7 @@ def select_repeaters_for_zone(
     )
 
     unshipped_positions = _not_in_shipped_list(
-        candidate_set, outside, polygons, repeater_station, radio_station,
-        repeater_height_m, radio_height_m, minimum_quality_percent, use_shipped,
+        candidate_set, outside, polygons, repeater_height_m, radio_height_m, use_shipped,
     )
     unshipped = candidate_set.pick(unshipped_positions)
     unshipped_text = unshipped_summary(unshipped)
@@ -3315,9 +3475,13 @@ def select_repeaters_for_zone(
 
         report(f"Zone {zone_name}: {i18n.render(unshipped_text, translate=i18n.english)}", level="DEBUG")
 
-    # Per-candidate verdicts (see _zone_verdict_cache_path()): only candidates without one
+    # Per-candidate verdicts (see _zone_limits_cache_path()): only candidates without one
     # are evaluated below. With every verdict known, the H3 grid and DEM are skipped too.
-    known_verdicts, known_support_point_count = _load_zone_verdicts(verdict_path)
+    maximum_loss_db = maximum_link_loss_db(repeater_station, radio_station, minimum_quality_percent)
+    known_verdicts, known_support_point_count = _own_zone_verdicts(
+        Path(cache_dir), polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        minimum_quality_percent,
+    )
     keys = candidate_set.keys
     known_accepted = [position for position in outside if known_verdicts.get(keys[position]) is True]
     unknown_outside = [position for position in outside if keys[position] not in known_verdicts]
@@ -3326,19 +3490,16 @@ def select_repeaters_for_zone(
     if unknown_outside and use_shipped:
         import dok_reachability
 
-        shipped = dok_reachability.shipped_cell(zone_verdict_digest(
-            polygons, repeater_station, radio_station, repeater_height_m, radio_height_m,
-            minimum_quality_percent,
-        ))
+        shipped = dok_reachability.shipped_cell(zone_loss_digest(polygons, repeater_height_m, radio_height_m))
         if shipped is not None:
             still_unknown = []
             for position in unknown_outside:
-                band_key = candidate_set.band_keys[position]
-                if band_key not in shipped.known:
+                reachable = shipped.reachable(candidate_set.band_keys[position], maximum_loss_db)
+                if reachable is None:
                     still_unknown.append(position)
                     continue
                 shipped_count += 1
-                if band_key in shipped.reachable:
+                if reachable:
                     known_accepted.append(position)
             unknown_outside = still_unknown
             shipped_as_of = shipped.as_of if shipped_count else ""
@@ -3880,7 +4041,7 @@ def select_repeaters_for_zone(
             "calculated_link_count": calculated_link_count,
             "assumed_unreachable_link_count": assumed_unreachable_link_count,
         })
-    _save_zone_verdicts(verdict_path, new_verdicts, len(support_cells))
+    _save_zone_limits(limits_path, new_verdicts, maximum_loss_db, len(support_cells))
     report(
         f"Zone {zone_name}: done, {len(selected)} repeaters ({len(inside)} inside, "
         f"{len(accepted)} added by radio coverage); {cached_link_count} path losses "
@@ -3917,6 +4078,7 @@ def select_repeaters_for_zone_parts(
     cancel_event: threading.Event | None = None,
     use_shipped: bool = True,
     contained_parts: Sequence[Sequence[Sequence[tuple[float, float]]]] = (),
+    radio_powers_w: RadioPowers = (None, None),
 ) -> ZoneRepeaterResult:
     """A zone made of several parts (an OV with its neighbours, a Distrikt: OV cells), each
     computed - and cached - on its own, the result their union (DECISIONS #560).
@@ -3926,25 +4088,34 @@ def select_repeaters_for_zone_parts(
     are the cells of its parts, and a repeater inside any part is inside the union. Owner:
     OV cells are quasi-static, a zone growing by its neighbours must reuse their known
     repeaters instead of computing the larger area again. Keyed by the merged outline, every
-    neighbour degree and every Distrikt was a separate cache entry for the same cells."""
+    neighbour degree and every Distrikt was a separate cache entry for the same cells.
+
+    `radio_powers_w`: the radio's own watts per band (ZoneCoverageAssumptions). Bands with
+    different power are computed separately and united, exact for the same reason."""
     parts = [part for part in parts if part]
     repeaters = list(repeaters)
-    candidates = _CandidateSet(repeaters)
-    def one(name: str, polygons: Sequence[Sequence[tuple[float, float]]]) -> ZoneRepeaterResult:
+    groups = [
+        (station, _CandidateSet(members))
+        for station, members in _by_radio_station(repeaters, radio_station, radio_powers_w).items()
+    ] or [(radio_station, _CandidateSet([]))]
+
+    def one(name: str, polygons: Sequence[Sequence[tuple[float, float]]], station: radiohorizon.RadioStation,
+            candidates: _CandidateSet) -> ZoneRepeaterResult:
         return select_repeaters_for_zone(
-            name, polygons, repeaters, repeater_station, radio_station, repeater_height_m,
+            name, polygons, candidates.repeaters, repeater_station, station, repeater_height_m,
             radio_height_m, elevations, cache_dir, minimum_quality_percent=minimum_quality_percent,
             progress=progress, phase_progress=phase_progress, cancel_event=cancel_event,
             use_shipped=use_shipped, contained_parts=contained_parts, prepared=candidates,
         )
 
-    if len(parts) <= 1:
-        return one(zone_name, parts[0] if parts else [])
+    if len(parts) <= 1 and len(groups) == 1:
+        return one(zone_name, parts[0] if parts else [], *groups[0])
     results = [
-        one(f"{zone_name} [{index}/{len(parts)}]", part)
-        for index, part in enumerate(parts, start=1)
+        one(f"{zone_name} [{index}/{len(parts)}]" if len(parts) > 1 else zone_name, part, station, candidates)
+        for index, part in enumerate(parts or [[]], start=1)
+        for station, candidates in groups
     ]
-    key_of = candidates.key_of_id
+    key_of = {key: value for _station, candidates in groups for key, value in candidates.key_of_id.items()}
     inside = {key_of[id(r)]: r for result in results for r in result.inside_repeaters}
     accepted = {
         key: r for result in results for r in result.accepted_outside_repeaters
@@ -3963,7 +4134,7 @@ def select_repeaters_for_zone_parts(
         inside_count=len(inside),
         outside_candidate_count=len(accepted) + len(rejected),
         accepted_outside_count=len(accepted),
-        support_point_count=sum(result.support_point_count for result in results),
+        support_point_count=sum(result.support_point_count for result in results) // len(groups),
         cache_hit=all(result.cache_hit for result in results),
         cached_link_count=sum(result.cached_link_count for result in results),
         calculated_link_count=sum(result.calculated_link_count for result in results),

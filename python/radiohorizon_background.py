@@ -817,9 +817,19 @@ def _all_dok_jobs(cpgen_config: Any, definitions: list, ov_sites: Any) -> list[t
         parameter_sets[repr(assumptions)] = assumptions
     return [
         ((f"DOK: {'/'.join(members)}", f"{key}|{quality}|cell"), members, cell, assumptions)
-        for key, assumptions in parameter_sets.items()
+        # Best link first: what does not reach a cell there is decided for every weaker radio too.
+        for key, assumptions in sorted(parameter_sets.items(), key=lambda item: -_best_link_db(item[1], quality))
         for members, cell in dok_reachability.host_cells(ov_sites)
     ]
+
+
+def _best_link_db(assumptions: Any, quality: float) -> float:
+    import radiohorizon_zones
+
+    return max(radiohorizon_zones.maximum_link_loss_db(
+        assumptions.repeater_station,
+        radiohorizon_zones.station_at(assumptions.radio_station, assumptions.radio_powers_w, mhz), quality,
+    ) for mhz in (145.0, 435.0))
 
 
 def _dok_plan_info(cpgen_config: Any, jobs: "list[tuple[tuple[str, str], list[str], Any, Any]]") -> dict[str, Any]:
@@ -832,14 +842,13 @@ def _dok_plan_info(cpgen_config: Any, jobs: "list[tuple[tuple[str, str], list[st
     import dok_reachability
     import radiohorizon_zones
 
-    default = repr(radiohorizon_zones.shipped_list_assumptions())
-    sets = {repr(assumptions) for _unit, _members, _cell, assumptions in jobs}
+    sets = {repr(assumptions): assumptions for _unit, _members, _cell, assumptions in jobs}
     shipped = dok_reachability.shipped_sources()
     enabled = list(cpgen_config.repeater_sources())
     return {
         "cells": len({tuple(members) for _unit, members, _cell, _assumptions in jobs}),
         "sets": len(sets),
-        "custom_sets": len(sets - {default}),
+        "custom_sets": sum(not radiohorizon_zones.shipped_list_serves(assumptions) for assumptions in sets.values()),
         "built": dok_reachability.shipped_built(),
         "shipped_sources": sorted(source.label for source in enabled if source.key in shipped),
         "extra_sources": sorted(source.label for source in enabled if source.key not in shipped),

@@ -11287,3 +11287,35 @@ entry that says so instead (see #11).
      temporary file and `os.replace()` without a retry. Windows refuses the replace while another
      process reads the target, and that stopped a whole generation. The shared function retries for up
      to 3 seconds. If a zone result still cannot be saved, the run goes on: the file is only a cache.
+723. **The shipped DOK list and the verdict cache hold path losses, not verdicts per power (owner: "wenn
+     wir die Liste für alle real vorkommende Geräteleistungen rechnen", then "go für alles").** The plan
+     was nine power steps per repeater. But power, antenna gain, cable, sensitivity and minimum quality
+     decide a verdict through one number only, the highest path loss the weaker direction bears
+     (`maximum_link_loss_db()`). Storing the lowest loss per OV cell and repeater answers all of them
+     with the same file size. The list goes up to 25 W: from 24.6 W on the assumed repeater with 15 W
+     ERP is the weaker side. Beside it stand the losses that 2, 5, 10 ... 100 % of the hexagons stay
+     within, for the coverage share; on three test cells that share was within 5 percentage points (more where a callsign has several records on a band), good
+     enough to rank a cut. Losses are rounded to 0.1 dB, so a repeater exactly on the edge can differ
+     from a full calculation. The list is keyed by outline, antenna heights and algorithm only.
+     Own verdicts are kept the same way, as the lowest limit that reached and the highest that did not,
+     and are shared by all codeplugs; the old verdict files are still read.
+     Overturns the part of #561 and #571 that any value off the defaults makes the list not apply.
+724. **Radio Horizon calculates with the radio's highest level, per band (owner: "wenn wir bei der
+     ausbreitungsrechnung mit der maximalleistung des geräts rechnen").** `radiohorizon_device` gets
+     `radio_power`. Configurations without the key cannot tell a 5 W the user typed from the default the
+     GUI always wrote, so the untouched 5 W counts as "the radio's own" and any other value as entered.
+     ERP and EIRP already are the radiated power and stay. Unknown watts keep the entered value, never a
+     guess. Bands with different watts are selected separately and united, which is exact because each
+     repeater is judged on its own.
+725. **"auto" power also works for a small circle, not only for a marked fixed station (owner: a repeater in
+     sight kept 50 W).** His home is a geo zone of one point and 1 km, not marked as fixed station,
+     because that mark also fills the zone up to the radio's limit. Extends #720: one point and at most
+     2 km radius count as one place. The level must do from the centre and eight rim points, so the
+     worst spot decides. A larger circle keeps the highest level, and the log says why.
+726. **All shards of the DOK list build use the same downloaded repeater lists.** Each of the 48 shards
+     downloaded the source lists itself. In the run of 2027-01-01 hearham.com or przemienniki.net did not
+     answer for seven of them, and their cells lacked up to 2353 callsign/bands. The merge called everything
+     any shard knew "known", so those counted as checked and out of reach: a repeater covering two thirds
+     of the cell S48 was gone. Now one job downloads the lists, tries a missing one again, and fails
+     without it; the old list then stays. The merge also marks what a part did not know as undecided in its
+     cells, so cpgen computes it itself instead of leaving it out.

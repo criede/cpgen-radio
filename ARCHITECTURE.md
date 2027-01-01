@@ -1710,8 +1710,11 @@ the configured threshold. Only the transition band is refined to the resolution-
 Both levels use the same path evaluator and cache; H3 identifiers keep their entries
 unambiguous. The whole-zone result-cache version changes when this selection rule changes.
 The whole-zone result is keyed by geometry, parameters AND the full candidate set, so any
-refreshed repeater misses it. Beside it, `verdicts-<digest>.json` (same directory, keyed
-without the candidate set) keeps each candidate's accepted/rejected verdict: on a miss only
+refreshed repeater misses it. Beside it, `limits-<digest>.json` (same directory, keyed by
+outline and antenna heights only) keeps per candidate the lowest path-loss limit that reached the
+zone and the highest that did not. The stations and the quality decide a verdict only through that
+limit (`maximum_link_loss_db()`), so codeplugs with different power share it (DECISIONS #723);
+`verdicts-<digest>.json` of older versions is still read. On a miss only
 candidates without a verdict are evaluated, and with none left the H3 grid and DEM are
 skipped and the result is rebuilt (also under `cached_only()`, so simulations profit).
 Skipped candidates (no terrain, path-loss miss) store no verdict.
@@ -1722,12 +1725,13 @@ exact because acceptance is "at least one support cell" and the cells of a union
 cells of its parts. One OV cell's cache entry serves every neighbour degree, every
 neighbouring OV zone and its Distrikt. Geo zones stay one part.
 Before computing, an OV cell part looks up the shipped list (`dok_reachability.py`,
-`data/dok-reachable.json`, DECISIONS #561) by `zone_verdict_digest()`: outside candidates
-without an own verdict whose callsign/band the list knows take its verdict, the rest is
+`data/dok-reachable.json`, DECISIONS #561, #723) by `zone_loss_digest()`: outside candidates
+without an own verdict whose callsign/band the list knows are decided from its path losses
+(`ShippedCell.reachable()`), the rest is
 computed; such a result is not saved as a zone result. `ZoneRepeaterResult.shipped_*`
 carries the count and date to `cpgen`, which logs it and stores `Codeplug.coverage_notes`;
 `map_zone_details()` hands it to the zone list's tooltip. The list is built by
-`.github/workflows/dok-reachability.yml` (monthly on main, 48 shards, merged into a PR). The Radio Horizon tool still
+`.github/workflows/dok-reachability.yml` (monthly on main, one job downloads the repeater lists for all 48 shards, merged into a PR). The Radio Horizon tool still
 checks the merged outline it displays.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
@@ -1741,7 +1745,9 @@ RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. Gener
 `radiohorizon` settings hold the repeater endpoint. The global Device Defaults tab owns
 `radiohorizon_device`, containing the radio endpoint's power model, antenna height, and
 receiver sensitivity; a codeplug's same-named block deep-merges onto it while Expert Mode
-is enabled. The global `radiohorizon` repeater assumptions similarly accept a per-codeplug
+is enabled. `ZoneCoverageAssumptions.radio_powers_w` carries the radio's own highest watts per
+band (`radio_power`); `select_repeaters_for_zone_parts()` and `coverage_shares()` then compute the
+bands one by one and unite them. The global `radiohorizon` repeater assumptions similarly accept a per-codeplug
 `radiohorizon_repeater` override. RadioHorizonDialog exposes both endpoint editors beside
 the terrain profile and resolves both merged profiles at startup and whenever its codeplug
 selector changes. Radio height stores one closed preset plus its resolved numeric metre
