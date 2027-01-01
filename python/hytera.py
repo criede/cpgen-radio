@@ -181,6 +181,9 @@ class HyteraModel:
     # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = False
+    # Channel transmit power levels, lowest first: the CPS channel form's "Power Level"
+    # (hytera_automation.py); the CSV says L or H.
+    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("High", None))
     # codeplug.business_radio_conformity(): owner decision (2026-12-25, DECISIONS #619) - the
     # PD series is professional land-mobile equipment, so it is taken as declared without a
     # model-specific DoC in hand (Hytera's HP78x successor DoC lists EN 300 113/086).
@@ -301,6 +304,7 @@ class Hytera:
 
         codeplug.files = cpsprogrammer.build_files(
             codeplug,
+            model,
             max_zone_channels=model.max_channels_per_zone,
             max_scan_list_channels=model.max_scan_list_channels,
             max_roaming_zone_channels=model.max_channels_per_roaming_zone,

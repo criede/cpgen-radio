@@ -11247,3 +11247,15 @@ entry that says so instead (see #11).
      `codeplug.contact_list()` now gives the one order all writers use: service contacts,
      talkgroups, other private contacts. The `*` and the number also put it on top where a CPS or
      a radio sorts by name. A contact the user configured for 9990 keeps its name and moves up too.
+
+719. **One transmit power level per codeplug, default the radio's highest; OpenGD77 no longer uses "Master".**
+     Owner: "bei allen Codeplugs gerätespezifisch die TX-Leistungsstufe auswählbar machen. Default:
+     Maximale Leistung", used for all channels. The level is a key of the model's own list
+     (`power_levels`, replaces `low_power_steps`), not a common scale: a radio shows its own names.
+     "Master" is whatever level the radio's menu has, so it is no maximum and no choice; P9 is.
+     OpenGD77 and RadioFoundry offer P1, P3, P6 and P9 of nine, because qdmr's YAML, which cpgen's
+     transfer reads, names no others; the "+W-" level is the operator's own calibration. Channels
+     outside the amateur service keep the legal level of #707 and #711, and the chosen level caps
+     them. As it caps business radio too, MCP may not change it where business radio is on (#627).
+     An unknown level means the highest instead of an error, so a change of radio never refuses
+     the config.

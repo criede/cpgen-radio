@@ -606,6 +606,12 @@ manual_channels:
 # own _aprs_channels() does (opengd77.py builds only the plain analog APRS.csv row - see
 # build_aprs_rows(); hytera.py has no APRS output at all - see hytera.py's own docstring).
 #
+# "tx_power" (optional) is the transmit power level of all channels, one of the radio's own:
+# Anytone Low/Mid/High/Turbo, OpenGD77 and RadioFoundry P1/P3/P6/P9 (RadioFoundry MD-9600
+# without P3, RT10 only P1/P9), Hytera Low/High, VGC Low/Medium/High. Unset, or a level the
+# radio does not have: its highest. PMR446/Freenet/LPD433/business radio keep their allowed
+# power, never above this level.
+#
 # "dmr_id" (Anytone only, for now) picks which of the callsign's own DMR IDs (radioid.net's
 # per-operator database, which cpgen.py looks up automatically - an operator can have more
 # than one) every channel's "Radio ID" ends up referencing in the generated RadioIDList.CSV.

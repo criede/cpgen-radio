@@ -460,7 +460,7 @@ class CpgenConfig:
     _CODEPLUG_FIELDS = (
         "callsign", "device_id", "manufacturer",
         "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code",
-        "dmr_id", "nxdn_id",
+        "dmr_id", "nxdn_id", "tx_power",
     )
 
     # Maps Codeplug.manufacturer to (its config class, the shared-settings CpgenConfig attribute
@@ -504,7 +504,7 @@ class CpgenConfig:
         codeplug in the first place.
 
         Each entry's fields are split by name: "callsign", "device_id", "manufacturer",
-        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "dmr_id" and "nxdn_id" become the
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "dmr_id", "nxdn_id" and "tx_power" become the
         Codeplug - taken only from that entry itself, with no shared default
         across codeplugs, since a codeplug's identity and APRS/DMR-ID setup are specific to
         the operator/device it's built for. "callsign"/"device_id" are deliberately NOT

@@ -73,6 +73,11 @@ def find_device(manufacturer: str, model_name: str) -> tuple[str, str]:
     return maker, model
 
 
+def power_level_keys(manufacturer: str, model_name: str) -> list[str]:
+    """The radio's transmit power levels, lowest first; none for an unknown radio."""
+    return [key for key, _watts in getattr(device_model(manufacturer, model_name), "power_levels", ())]
+
+
 def config_fields(manufacturer: str) -> frozenset[str]:
     """The fields of the manufacturer's own config class: what a "codeplugs:" entry may set
     for its radios. Another manufacturer's class refuses a field it does not have."""
@@ -96,6 +101,8 @@ def device_info(manufacturer: str, model: Any) -> dict[str, Any]:
                        and getattr(model, "scan_lists_supported", True)),
         "roaming": manufacturer not in NO_ROAMING_MANUFACTURERS,
         "gps_roaming": manufacturer not in NO_ROAMING_MANUFACTURERS | NO_GPS_ROAMING_MANUFACTURERS,
+        # Lowest first; a codeplug's "tx_power" takes one of them, without it the last applies.
+        "power_levels": [{"level": key, "watts": watts} for key, watts in model.power_levels],
         "country_zones": getattr(model, "country_zones", True),
         "analog_aprs": getattr(model, "analog_aprs", True), "dmr_aprs": getattr(model, "dmr_aprs", True),
     }

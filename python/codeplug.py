@@ -1220,6 +1220,10 @@ class Codeplug:
     # "receive_group_list_enabled" override if it has one - see config.py's
     # CpgenConfig.codeplugs() docstring.
     receive_group_list_enabled: bool = True
+    # The transmit power level of every channel, a key of the model's `power_levels`; empty or
+    # unknown to the model: its highest (owner). Read it through channel_power_level() only:
+    # non_amateur channels keep their legal limit.
+    tx_power: str = ""
     # Raw "manual_channels:" config entries (manual_channels.ManualChannelSpec.from_dict()) -
     # repeaters/simplex frequencies with no entry in any live source, added to this
     # codeplug's own country repeater pool (see manual_channels.py's own module docstring).
@@ -1740,9 +1744,11 @@ class Codeplug:
                 "pmr_tx": pmr_tx, "freenet_tx": freenet_tx, "lpd_tx": lpd_tx,
             },
             model,
+            self.tx_power,
         )
         business_radio_zone = _build_business_radio_zone(
             business_radio or [], model, business_radio_antenna_gain_dbi, business_radio_cable_loss_db,
+            self.tx_power,
         )
         if business_radio_zone is not None:
             license_free_zone_list.append(business_radio_zone)
@@ -5034,13 +5040,27 @@ def _combined_license_free_scan_list_name(zones: list[GeneratedZone], model) -> 
     return sanitize_zone_name(name, model)
 
 
-def low_power_step(model, max_power_w: float | None) -> tuple[str, float | None]:
-    """(level, its watts) for a non_amateur channel: the highest of the model's
-    `low_power_steps` within `max_power_w`, else the lowest. Without `low_power_steps`
-    ("", None): the backend's own lowest level, watts not known."""
-    steps = getattr(model, "low_power_steps", ())
-    if not steps:
-        return "", None
+def chosen_power_level(model, tx_power: str) -> str:
+    """Codeplug.tx_power if the model has that level, else its highest one (the default; also
+    after a change to a radio with other levels)."""
+    levels = [key for key, _watts in model.power_levels]
+    return tx_power if tx_power in levels else levels[-1]
+
+
+def channel_power_level(codeplug: Codeplug, model, generated: GeneratedChannel | None = None) -> str:
+    """The transmit power level a channel gets: the codeplug's own, a non_amateur channel the
+    legal one below it. Without `generated`: a channel the backend itself adds (APRS)."""
+    if generated is not None and generated.non_amateur:
+        return low_power_step(model, generated.max_power_w, codeplug.tx_power)[0]
+    return chosen_power_level(model, codeplug.tx_power)
+
+
+def low_power_step(model, max_power_w: float | None, tx_power: str = "") -> tuple[str, float | None]:
+    """(level, its watts) for a non_amateur channel: the highest of the model's `power_levels`
+    within `max_power_w`, else the lowest; never above the level chosen for the codeplug
+    (`tx_power`)."""
+    levels = [key for key, _watts in model.power_levels]
+    steps = model.power_levels[:levels.index(chosen_power_level(model, tx_power)) + 1]
     if max_power_w is not None:
         fitting = [step for step in steps if step[1] is not None and step[1] <= max_power_w + 1e-9]
         if fitting:
@@ -5048,9 +5068,9 @@ def low_power_step(model, max_power_w: float | None) -> tuple[str, float | None]
     return steps[0]
 
 
-def _transmit_power_text(model, allowed_w: float, antenna: str) -> tuple[bool, str]:
+def _transmit_power_text(model, allowed_w: float, antenna: str, tx_power: str) -> tuple[bool, str]:
     """(limit known to be kept, log sentence) for the level low_power_step() picks."""
-    watts = low_power_step(model, allowed_w)[1]
+    watts = low_power_step(model, allowed_w, tx_power)[1]
     name = getattr(model, "name", "the radio")
     text = f"transmits: at most {allowed_w:.2g} W allowed at the radio with {antenna}"
     if watts is None:
@@ -5061,7 +5081,7 @@ def _transmit_power_text(model, allowed_w: float, antenna: str) -> tuple[bool, s
 
 
 def _build_license_free_zones(
-    flags: dict[str, bool], model
+    flags: dict[str, bool], model, tx_power: str = ""
 ) -> tuple[list[GeneratedZone], list[GeneratedZone]]:
     """Build one "listen-only" zone per enabled band flag (marine/pmr/freenet/lpd in
     `flags`), from the fixed channel plans in license_free.py - static, non-amateur simplex
@@ -5108,7 +5128,7 @@ def _build_license_free_zones(
         if not channels:
             continue
         if max_power_w is not None and any(not channel.listen_only for channel in channels):
-            kept, text = _transmit_power_text(model, max_power_w, "a 40 cm whip antenna")
+            kept, text = _transmit_power_text(model, max_power_w, "a 40 cm whip antenna", tx_power)
             if not kept:
                 warnings.warn(f"{zone_label} {text}")
         zone_name = sanitize_zone_name(LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model)
@@ -5142,6 +5162,7 @@ def _business_radio_received(model, frequency: float) -> bool:
 
 def _build_business_radio_zone(
     rows: list[dict[str, Any]], model, antenna_gain_dbi: float = 0.0, cable_loss_db: float = 0.0,
+    tx_power: str = "",
 ) -> GeneratedZone | None:
     """One zone "/BETRIEBSFUNK" from the active business radio rows (business_radio.py,
     DECISIONS #624). Every channel is non_amateur (no APRS, no roaming) and receive-only
@@ -5191,7 +5212,7 @@ def _build_business_radio_zone(
         ))
         if transmit:
             text = "transmits without a known power limit; set to the radio's lowest level." if max_power_w is None \
-                else f"(ERP {spec.max_erp_w:g} W) {_transmit_power_text(model, max_power_w, antenna)[1]}"
+                else f"(ERP {spec.max_erp_w:g} W) {_transmit_power_text(model, max_power_w, antenna, tx_power)[1]}"
             warnings.warn(f"Business radio {name!r} {text}")
     conformity = business_radio_conformity(model)
     if conformity != BUSINESS_RADIO_DECLARED and any(not c.listen_only for c in channels):

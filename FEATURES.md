@@ -544,7 +544,7 @@ exactly the ERP limit. With a better antenna the limit is lower.
   [RadioFoundry](https://radiofoundry.org) that is above 500 mW.
 
 The generation log warns when the limit is exceeded or a radio's lowest level is not known in
-watts.
+watts. The level chosen for the codeplug (below) caps these channels too.
 
 ## Business radio: the legal frame
 
@@ -782,6 +782,21 @@ Under **Device defaults -> AnyTone**, **Import Optional Settings** defaults to o
 but omitted from `Anytone.LST` unless enabled. Importing it can set the startup banner
 with callsign/device ID, but resets all programmable key assignments to Off in CPS.
 The GUI and enabled generation runs show this warning.
+
+**Sendeleistung** ("Transmit power", codeplug settings, `tx_power`) is the power level all
+channels of a codeplug transmit with, the APRS channels included. The list shows the levels of
+the selected radio, with watts where they are known; the default is the highest:
+
+- AnyTone: Low, Mid, High, Turbo. Also sets the transmit power of `APRS.CSV`.
+- [OpenGD77](https://www.opengd77.com) and [RadioFoundry](https://radiofoundry.org): P1, P3, P6, P9, the levels both the
+  CSV and the YAML can name. Every channel now has its own level. Until v0.0.44 the
+  [OpenGD77](https://www.opengd77.com) channels were set to "Master", the level last chosen on the radio. On such a
+  radio, changing the level on a channel now lasts only until you change the channel.
+- Hytera: Low, High. VR-N76: Low, Medium, High.
+
+CPSProgrammer's CSV knows only L and H: it says L for the lower half of the levels. PMR446,
+Freenet, LPD433 and business radio channels keep their allowed power and never get more than
+the chosen level. After a change to a radio without that level, the highest applies again.
 
 **APRS senden über** ("Send APRS via", codeplug settings, `aprs_via`) sets every channel's
 "APRS Report Type": Analog (FM), the default, makes every channel, FM and DMR, beacon analog

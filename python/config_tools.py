@@ -401,6 +401,7 @@ def set_geo_zone_enabled(data, codeplug, zone_name: str, on: bool) -> ConfigChan
 # talkgroups, contacts, business radio) have their own operations or none.
 CODEPLUG_FIELDS: dict[str, type] = {
     "dmr_id": int, "nxdn_id": int, "aprs_ssid": str, "aprs_symbol_table": str, "aprs_symbol_code": str, "aprs_via": str,
+    "tx_power": str,
     "dmr_channels": bool, "c4fm_channels": bool, "p25_channels": bool, "nxdn_channels": bool,
 }
 # Those of CODEPLUG_FIELDS that belong to a manufacturer's own config class: any other class
@@ -428,6 +429,11 @@ def set_codeplug_field(data, codeplug, key: str, value: Any) -> ConfigChange:
         text = str(value).strip()
         if key == "aprs_via" and text not in APRS_VIAS:
             raise ValueError(f"aprs_via takes one of {', '.join(APRS_VIAS)}")
+        if key == "tx_power":
+            entry = data["codeplugs"][find_codeplug(data, codeplug)]
+            levels = device_models.power_level_keys(entry.get("manufacturer") or "Anytone", entry.get("model") or "")
+            if text not in levels:
+                raise ValueError(f"tx_power takes one of {', '.join(levels)} on this radio")
         if key == "aprs_ssid" and not (text.isdigit() and 0 <= int(text) <= 15):
             raise ValueError("aprs_ssid takes 0-15")
         if key in ("aprs_symbol_table", "aprs_symbol_code") and len(text) != 1:
@@ -458,6 +464,8 @@ def set_device(data, codeplug, manufacturer: str, model: str) -> ConfigChange:
     for key in obsolete & entry.keys():
         del entry[key]
     entry["manufacturer"], entry["model"] = manufacturer, model
+    if entry.get("tx_power") not in device_models.power_level_keys(manufacturer, model):
+        entry.pop("tx_power", None)  # the new radio has no such level: its highest applies
     return ConfigChange(
         summary=i18n.message("{codeplug}: Gerät {manufacturer} {model}", codeplug=codeplug,
                              manufacturer=manufacturer, model=model),
@@ -564,16 +572,28 @@ def _business_radio_view(data: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
     return effective.get("business_radio"), own
 
 
+def _tx_power_view(data: dict[str, Any]) -> dict[str, tuple[Any, Any]]:
+    return {codeplug_name(entry): ((entry.get("manufacturer"), entry.get("model")), entry.get("tx_power"))
+            for entry in data.get("codeplugs") or [] if isinstance(entry, dict)}
+
+
 def ensure_business_radio_untouched(before: dict[str, Any], after: dict[str, Any]) -> None:
     """Owner, unchangeable (DECISIONS #627): business radio is never configured over MCP.
     Raises when `after` changes the global block, a kept codeplug's own block, or gives a new
-    codeplug one. Reading it stays allowed; only the GUI (and the user's own editor) set it."""
+    codeplug one - or changes the transmit power level (tx_power) on a radio with business radio
+    switched on, whose channels it caps too. Reading it stays allowed; only the GUI (and the
+    user's own editor) set it."""
     global_before, own_before = _business_radio_view(before)
     global_after, own_after = _business_radio_view(after)
     changed = global_before != global_after or any(
         own_before.get(name) != block if name in own_before else block is not None
         for name, block in own_after.items()
     )
+    levels_before = _tx_power_view(before)
+    for name, (radio, level) in _tx_power_view(after).items():
+        block = own_after.get(name) if own_after.get(name) is not None else global_after
+        if name in levels_before and isinstance(block, dict) and block.get("enabled"):
+            changed = changed or (levels_before[name][0] == radio and levels_before[name][1] != level)
     if changed:
         raise BusinessRadioLockedError(
             "business radio (Betriebsfunk) is never configured through the assistant or MCP - "

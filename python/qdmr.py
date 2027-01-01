@@ -70,8 +70,10 @@ APRS_ICONS = (
 
 
 # OpenGD77's "Power" column as qdmr names, which its encoder turns back into the same step
-# (opengd77base_codeplug.cc setPower(): Min 1, Low 3, Mid 6). "Master" stays High, as before.
-POWER_NAMES = {"Master": "High", "P1": "Min", "P3": "Low", "P6": "Mid"}
+# (opengd77base_codeplug.cc setPower(): Min 1, Low 3, Mid 6, High 9).
+POWER_NAMES = {"P1": "Min", "P3": "Low", "P6": "Mid", "P9": "High"}
+# AnyTone's "Transmit Power" likewise (d868uv_filereader.cc power(): Turbo is Max).
+ANYTONE_POWER_NAMES = {"Low": "Min", "Mid": "Mid", "High": "High", "Turbo": "Max"}
 
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:
@@ -196,9 +198,6 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             + ", ".join(repr(name) for name in duplicates[:10])
         )
     positioning, digital_aprs_ids = _positioning(codeplug, anytone, rows, contact)
-    # Lowest power for license-free channels (GeneratedChannel.non_amateur) on AnyTone, by
-    # name like the rows; OpenGD77's rows carry the level themselves (POWER_NAMES).
-    non_amateur_names = {channel.name for channel in codeplug.channels if channel.non_amateur}
 
     def member_id(name: str) -> str:
         # AnyTone escapes a pipe-delimited cell once, whereas channel names are
@@ -221,8 +220,7 @@ def build_document(codeplug: Codeplug) -> dict[str, Any]:
             "rxFrequency": row["Receive Frequency" if anytone else "Rx Frequency"] + " MHz",
             "txFrequency": row["Transmit Frequency" if anytone else "Tx Frequency"] + " MHz",
             "rxOnly": row["PTT Prohibit" if anytone else "Rx Only"] in ("On", "Yes"),
-            "power": ("Min" if row["Channel Name"] in non_amateur_names else "Max") if anytone
-            else POWER_NAMES[row["Power"]],
+            "power": ANYTONE_POWER_NAMES[row["Transmit Power"]] if anytone else POWER_NAMES[row["Power"]],
             "admit": "Always",
         }
         if digital:

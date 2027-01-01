@@ -37,6 +37,7 @@ import benshi_protocol
 import cpsprogrammer
 from codeplug import (
     aprs_path_hops,
+    channel_power_level,
     is_swl_callsign,
     DEFAULT_NAME_CHARS,
     Codeplug,
@@ -74,6 +75,8 @@ class VgcModel:
     slots_per_zone: int = 32
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: frozenset[str] = frozenset({"FM"})
+    # Channel transmit power levels, lowest first (watts: not documented for the protocol).
+    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("Medium", None), ("High", None))
     bands: tuple[str, ...] = ("2m", "70cm")
     # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
     # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
@@ -149,10 +152,12 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: VgcM
     return default_channel_name(repeater, mode, network, model)
 
 
-def _flags_template() -> benshi_protocol.BenshiChannel:
-    """Flags every cpgen-written channel shares: high power (radio_channel() lowers it) and the `sign` bit the radio
+def _flags_template(level: str) -> benshi_protocol.BenshiChannel:
+    """Flags every cpgen-written channel shares: the power `level` (VgcModel.power_levels) and the `sign` bit the radio
     itself sets on every channel it stores (seen on all real channels read back)."""
-    return replace(benshi_protocol.empty_channel(0), tx_at_max_power=True, sign=True)
+    # Neither power flag set is low power (HTCommander's docs/blogs/channel-share-string.md).
+    return replace(benshi_protocol.empty_channel(0), tx_at_max_power=level == "High",
+                   tx_at_med_power=level == "Medium", sign=True)
 
 
 def _sub_audio(tone: float | None, channel_name: str) -> int:
@@ -163,12 +168,12 @@ def _sub_audio(tone: float | None, channel_name: str) -> int:
         return 0
 
 
-def radio_channel(generated: GeneratedChannel, slot: int) -> benshi_protocol.BenshiChannel:
+def radio_channel(generated: GeneratedChannel, slot: int, level: str) -> benshi_protocol.BenshiChannel:
     """One generated channel as a radio record. Repeater.ctcss_uplink is the tone the radio
     sends, ctcss_downlink the one it listens for."""
     repeater = generated.repeater
     return replace(
-        _flags_template(),
+        _flags_template(level),
         channel_id=slot,
         rx_freq_hz=round(repeater.rx_frequency * 1_000_000),
         tx_freq_hz=round(repeater.tx_frequency * 1_000_000),
@@ -176,19 +181,17 @@ def radio_channel(generated: GeneratedChannel, slot: int) -> benshi_protocol.Ben
         rx_sub_audio=_sub_audio(repeater.ctcss_downlink, generated.name),
         bandwidth_wide=generated.wide_band,
         tx_disable=generated.listen_only,
-        # Neither power flag set is low power (HTCommander's docs/blogs/channel-share-string.md).
-        tx_at_max_power=not generated.non_amateur,
         name=generated.name,
     )
 
 
-def aprs_channel(slot: int, frequency_mhz: float) -> benshi_protocol.BenshiChannel:
+def aprs_channel(slot: int, frequency_mhz: float, level: str) -> benshi_protocol.BenshiChannel:
     """The fixed slot-32 APRS channel at the band plan's 2m APRS frequency, FM narrow - same
-    flags as the radio's own factory APRS slot (high power, emphasis bypass for AFSK, `sign`),
+    flags as the radio's own factory APRS slot (emphasis bypass for AFSK, `sign`),
     plus `mute` (owner): the speaker stays silent instead of playing the data bursts."""
     hz = round(frequency_mhz * 1_000_000)
     return replace(
-        _flags_template(), channel_id=slot, rx_freq_hz=hz, tx_freq_hz=hz,
+        _flags_template(level), channel_id=slot, rx_freq_hz=hz, tx_freq_hz=hz,
         bandwidth_wide=False, pre_de_emph_bypass=True, mute=True, name="APRS",
     )
 
@@ -254,9 +257,9 @@ def build_radio_image(
         channels = [] if zone is None else [c for c in zone.channels if not is_synthetic_aprs_channel(c)]
         if len(channels) > aprs_slot:
             raise VgcError(f"Zone {zone.name if zone else index}: {len(channels)} channels, the radio has {aprs_slot}")
-        records = [radio_channel(c, slot) for slot, c in enumerate(channels)]
+        records = [radio_channel(c, slot, channel_power_level(codeplug, model, c)) for slot, c in enumerate(channels)]
         records += [benshi_protocol.empty_channel(slot) for slot in range(len(records), aprs_slot)]
-        records.append(aprs_channel(aprs_slot, aprs_mhz))
+        records.append(aprs_channel(aprs_slot, aprs_mhz, channel_power_level(codeplug, model)))
         zones.append({
             "name": sanitize_channel_name(
                 zone.name if zone else "", model.channel_name_allowed_chars, model.zone_name_max_length, keep_ends=True
@@ -310,6 +313,7 @@ class Vgc:
             device_view.zones = compact_zones(codeplug.zones, model)
         codeplug.files = cpsprogrammer.build_files(
             device_view,
+            model,
             max_zone_channels=model.max_channels_per_zone,
             # No scan lists/roaming on this radio: zones never carry scan_list/roaming flags
             # for VGC, so these only size the (empty) list files' fixed column count.

@@ -249,6 +249,8 @@ repeater-data fetch or channel build.
   carry `business_radio=True`, which `GeneratedZone.scan_members()` drops for every scan-list
   writer (DECISIONS #617, #624, #625). `max_power_w` (allowed watts at the radio, from the ERP)
   picks the channel's level in `low_power_step()`, as for PMR446/LPD433 (#707, #711). GUI: `BusinessRadioEditor`.
+  Every writer asks `channel_power_level()` for a channel's level: the codeplug's `tx_power`
+  out of the model's `power_levels` (default the highest), capped for non-amateur channels (#719).
 - **License-free zones** (`_`) - fixed, non-amateur channel plans (PMR446/
   Freenet/LPD433; marine moved into business radio), not derived from any repeater data at all. Their individual PMR446,
   Freenet and LPD433 scan lists can additionally be summarized in one named-after-sources

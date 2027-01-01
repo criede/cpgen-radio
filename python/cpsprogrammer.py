@@ -85,9 +85,8 @@ real CPSProgrammer import if anything here turns out wrong:
   shape every real sample uses, but with the bare numeric ID rather than a hand-picked short
   label (CPSProgrammer's own docs describe callext1/2 as free-form user text, not something
   it derives automatically).
-- "pwr" is always "H" - cpgen has no per-channel transmit-power concept at all (AnyTone's own
-  "Transmit Power" column is likewise always the fixed "Turbo"/high-power template default,
-  never overridden per channel anywhere in this codebase).
+- "pwr" knows only "L" and "H": "H" for the upper half of the radio's power levels
+  (Codeplug.tx_power), "L" for the lower half and for every non_amateur channel.
 - "ctry" duplicates "country" verbatim (repeater.country, e.g. "Germany") rather than a
   separate ISO-3166 alpha-3 code - cpgen has no country-name-to-code table, and both columns
   are informational only, not read for import correctness.
@@ -105,6 +104,7 @@ from codeplug import (
     Codeplug,
     GeneratedChannel,
     channel_contact,
+    channel_power_level,
     GeneratedZone,
     build_receive_group_lists,
     receive_group_chooser,
@@ -145,7 +145,7 @@ def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:
 
 
 def build_channel_rows(
-    codeplug: Codeplug, rx_group: Callable[[GeneratedChannel], str], exclude_aprs_channels: bool = False,
+    codeplug: Codeplug, model, rx_group: Callable[[GeneratedChannel], str], exclude_aprs_channels: bool = False,
     listen_only_only: bool = False,
 ) -> tuple[list[dict[str, str]], dict[int, str]]:
     """Build Channels.csv rows from codeplug.channels, plus a lookup from id(GeneratedChannel)
@@ -181,6 +181,9 @@ def build_channel_rows(
     True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own
     equivalent bonus cpsprogrammer.py export (which always passes False) keeps its existing
     output unchanged."""
+    levels = [key for key, _watts in model.power_levels]
+    upper_half = levels.index(channel_power_level(codeplug, model)) >= len(levels) / 2
+    amateur_power = "H" if upper_half else "L"
     display_names: dict[int, str] = {}
     rows: list[dict[str, str]] = []
     channels = (
@@ -211,7 +214,7 @@ def build_channel_rows(
             "rxgroup1": "",
             # Lowest power for a license-free channel the user allowed to transmit
             # (GeneratedChannel.non_amateur); hytera_automation maps "L" to "Low".
-            "pwr": "L" if generated.non_amateur else "H",
+            "pwr": "L" if generated.non_amateur else amateur_power,
         }
         if generated.mode == "DMR":
             row["type"] = "d"
@@ -482,6 +485,7 @@ def _semicolon_field(value: str) -> str:
 
 def build_files(
     codeplug: Codeplug,
+    model,
     *,
     max_zone_channels: int,
     max_scan_list_channels: int,
@@ -527,7 +531,7 @@ def build_files(
     # disabled leaves every digital channel's own "rxgroup2" empty, receiving only its own
     # configured contact.
     rx_group = receive_group_chooser(codeplug, "", max_receive_group_members)
-    channel_rows, display_names = build_channel_rows(codeplug, rx_group, exclude_aprs_channels)
+    channel_rows, display_names = build_channel_rows(codeplug, model, rx_group, exclude_aprs_channels)
     # Bonus, cpgen-only file (like Contacts.csv below - NOT part of CPSProgrammer's own real
     # format, never fed to real CPSProgrammer.exe) listing every listen_only channel
     # (SWL/no-DMR-ID/license-free/marine - see build_channel_rows()'s own docstring) in the
@@ -536,7 +540,7 @@ def build_files(
     # column - always written, even empty, same "missing file means not generated yet"
     # convention as Contacts.csv/RXGroups.csv.
     listen_only_rows, listen_only_display_names = build_channel_rows(
-        codeplug, rx_group, exclude_aprs_channels, listen_only_only=True
+        codeplug, model, rx_group, exclude_aprs_channels, listen_only_only=True
     )
     # Merged, not just the first call's own dict: a Zone/ScanList/RoamList member that's a
     # listen_only channel needs its id(GeneratedChannel) resolvable too, since that channel DOES

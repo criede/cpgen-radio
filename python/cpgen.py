@@ -2949,6 +2949,7 @@ def _generate_all(
                 codeplug.files.update(
                     cpsprogrammer.build_files(
                         codeplug,
+                        model,
                         max_zone_channels=model.max_channels_per_zone,
                         max_scan_list_channels=getattr(model, "max_scan_list_channels", 105),
                         max_roaming_zone_channels=getattr(model, "max_roaming_channels_per_zone", 64),

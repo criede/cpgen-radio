@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- **Transmit power per codeplug.** The codeplug's settings have a new line "Transmit power:" with the
+  levels of the selected radio. All channels use the chosen level; the default is the highest. OpenGD77
+  channels therefore change: until now they followed the level set on the radio ("Master"), now they
+  transmit at the highest level (P9) unless you choose another. PMR446, Freenet, LPD433 and business
+  radio keep their allowed power.
 - **Wizard: fixed station or mobile/handheld radio.** The New Codeplug Wizard now asks how the radio is
   used. For a fixed station it asks for the coordinates or locator, typed or picked on the map, and
   builds one geo zone there with the nearest repeaters, nearest first, until the radio's zone is full.

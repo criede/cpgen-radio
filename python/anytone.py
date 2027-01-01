@@ -53,6 +53,7 @@ from codeplug import (
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     channel_contact,
+    channel_power_level,
     contact_list,
     country_suffixes,
     DEFAULT_DEVICE_MODES,
@@ -165,6 +166,11 @@ class AnytoneModel:
     # Roaming zones as objects of their own (RoamingZone.CSV), separate from normal zones.
     # AnyTone has them, so BrandMeister-cluster roaming zones are generated.
     separate_roaming_zones: bool = True
+    # Channel transmit power levels, lowest first: (Channel.CSV "Transmit Power", watts).
+    # Names 10057-10060 of the CPS's language/english.ini (D878UV 3.04, D878UVII 4.00, D890UV
+    # 1.05); APRS.CSV takes the same list as numbers 0-3. Watts differ per model and band and
+    # are not known here.
+    power_levels: tuple[tuple[str, float | None], ...] = (("Low", None), ("Mid", None), ("High", None), ("Turbo", None))
     contact_column_name: str = "Contact"
     max_scan_list_channels: int = 50
     max_scan_lists: int = 250
@@ -1003,13 +1009,19 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     receive_group = receive_group_chooser(codeplug, "None")
     channels: list[dict[str, str]] = []
     via = config.resolved_aprs_via()
+    model = config.resolved_model()
     for generated in codeplug.channels:
         if generated.mode == "FM":
-            channels.append(_analog_channel(generated, config, radio_id_name, codeplug, via))
+            channel = _analog_channel(generated, config, radio_id_name, codeplug, via)
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, codeplug, radio_id_name, receive_group(generated), via))
+            channel = _digital_channel(generated, codeplug, radio_id_name, receive_group(generated), via)
+        else:
+            continue
+        channel["Transmit Power"] = channel_power_level(codeplug, model, generated)
+        channels.append(channel)
     if not is_swl_callsign(codeplug.callsign):
-        channels.extend(_aprs_channels(config, codeplug, radio_id_name))
+        power = {"Transmit Power": channel_power_level(codeplug, model)}
+        channels.extend(channel | power for channel in _aprs_channels(config, codeplug, radio_id_name))
     for index, channel in enumerate(channels, start=1):
         channel["No."] = str(index)
     return channels
@@ -1325,7 +1337,7 @@ def _dmr_aprs_available(codeplug: Codeplug) -> bool:
 
 def _analog_channel(
     generated: GeneratedChannel, config: AnytoneConfig, radio_id_name: str,
-    codeplug: Codeplug | None = None, via: str = "rf",
+    codeplug: Codeplug, via: str = "rf",
 ) -> dict[str, str]:
     repeater = generated.repeater
     channel = dict(ANALOG_ROW_TEMPLATE)
@@ -1333,7 +1345,7 @@ def _analog_channel(
     # Owner: "DMR: Alle Kanäle FM und DMR senden DMR" - the beacon goes out over digital
     # APRS report channel 1; without any digital APRS channel it stays analog. The band
     # plan's own APRS frequency channels ("APRS 2M") are analog APRS by definition.
-    if (via == "dmr" and codeplug is not None and _dmr_aprs_available(codeplug)
+    if (via == "dmr" and _dmr_aprs_available(codeplug)
             and not is_synthetic_aprs_channel(generated)):
         channel["APRS Report Type"] = "Digital"
     channel["CTCSS/DCS Decode"] = _ctcss(repeater.ctcss_downlink)
@@ -1347,11 +1359,9 @@ def _analog_channel(
 
 def _restrict_channel(channel: dict[str, str], generated: GeneratedChannel) -> None:
     """Outside the amateur service (GeneratedChannel.non_amateur): no APRS, no roaming,
-    lowest power where the user allowed transmitting - analog and digital alike (a digital
-    business radio channel kept "Turbo" before). Receive-only: PTT prohibited, no APRS
+    and no more power than allowed (channel_power_level()). Receive-only: PTT prohibited, no APRS
     beacon; applied last, so it wins over any report type picked before."""
     if generated.non_amateur:
-        channel["Transmit Power"] = "Low"
         channel["APRS Report Type"] = "Off"
         channel["Exclude channel from roaming"] = "1"
     if generated.listen_only:
@@ -1498,7 +1508,7 @@ def build_aprs_row(
         "CTCSS": "0",
         "DCS": "0",
         "Prewave Time[ms]": "0",
-        "Transmit Power": "3",
+        "Transmit Power": str([key for key, _watts in model.power_levels].index(channel_power_level(codeplug, model))),
         "POSITION": "1",
         "MIC-E": "1",
         "OBJECT": "1",

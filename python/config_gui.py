@@ -14253,6 +14253,16 @@ class CodeplugWidget(QScrollArea):
             "entsteht ein reiner FM-Codeplug."
         )))
         identity_form.addRow(tr("Kanäle erzeugen für:"), self.optional_modes_row)
+        # Filled per radio with its own levels (_refresh_tx_power()); data None = the highest.
+        self.tx_power_combo = NoWheelComboBox()
+        self.tx_power_combo.setToolTip(_wrapped_tooltip(tr(
+            "Die Leistungsstufe, mit der alle Kanäle dieses Codeplugs senden. Zur Auswahl stehen die Stufen "
+            "des gewählten Funkgeräts; Standard ist die höchste. PMR446, Freenet, LPD433 und Betriebsfunk "
+            "bleiben bei ihrer erlaubten Leistung und senden nie mit mehr als der hier gewählten Stufe. "
+            "Nach dem Wechsel auf ein Funkgerät ohne diese Stufe gilt wieder die höchste."
+        )))
+        identity_form.addRow(tr("Sendeleistung:"), self.tx_power_combo)
+        self._tx_power_label = identity_form.labelForField(self.tx_power_combo)
         self._optional_modes_label = identity_form.labelForField(self.optional_modes_row)
         identity_form.addRow(tr("DMR-ID:"), self.dmr_id_combo)
         identity_form.addRow(tr("NXDN-ID:"), self.nxdn_id_combo)
@@ -14722,6 +14732,24 @@ class CodeplugWidget(QScrollArea):
             self.device_properties_form.addRow(label, value)
         self.device_properties_box.setVisible(bool(rows))
 
+    def _refresh_tx_power(self, device_model, level: str | None) -> None:
+        """Offer the radio's own power levels, highest first, and select `level`. A radio
+        without that level falls back to its highest; an unknown radio keeps it, unshown."""
+        levels: tuple[tuple[str, float | None], ...] = getattr(device_model, "power_levels", None) or ()
+        self.tx_power_combo.clear()
+        for index, (key, watts) in enumerate(reversed(levels)):
+            text = key if watts is None else f"{key} ({watts:g} W)"
+            if index == 0:
+                self.tx_power_combo.addItem(tr("Maximum: {level}").format(level=text), None)
+            else:
+                self.tx_power_combo.addItem(text, key)
+        if not levels and level:
+            self.tx_power_combo.addItem(level, level)
+        self.tx_power_combo.setCurrentIndex(max(0, self.tx_power_combo.findData(level) if level else 0))
+        self.tx_power_combo.setVisible(bool(levels))
+        if self._tx_power_label is not None:
+            self._tx_power_label.setVisible(bool(levels))
+
     def _refresh_used_modes(self) -> None:
         """Everything that follows the modes the codeplug uses: the model's, without the
         optional ones that are not ticked."""
@@ -14766,6 +14794,7 @@ class CodeplugWidget(QScrollArea):
             self.satellite_editor,
             self.satellite_editor.set_model(device_model, self.manufacturer_combo.currentText()),
         )
+        self._refresh_tx_power(device_model, self.tx_power_combo.currentData())
         keys = getattr(device_model, "default_keys", ())
         self.default_keys_check.setVisible(bool(keys))
         self.default_keys_check.setToolTip(_wrapped_tooltip(_default_keys_text(keys)) if keys else "")
@@ -14881,6 +14910,8 @@ class CodeplugWidget(QScrollArea):
             own_id = selector.value()
             if own_id is not None:
                 result[key] = own_id
+        if self.tx_power_combo.currentData():
+            result["tx_power"] = self.tx_power_combo.currentData()
         ssid = _leading_digits(self.aprs_ssid_edit.currentText())
         if ssid:
             result["aprs_ssid"] = ssid
@@ -15029,6 +15060,10 @@ class CodeplugWidget(QScrollArea):
             self.model_combo.setCurrentText(model)
         self.dmr_id_selector.load(entry.get("dmr_id"))
         self.nxdn_id_selector.load(entry.get("nxdn_id"))
+        self._refresh_tx_power(
+            _device_model(self.manufacturer_combo.currentText(), self.model_combo.currentText()),
+            str(entry.get("tx_power") or "") or None,
+        )
         ssid = str(entry.get("aprs_ssid", ""))
         ssid_index = self.aprs_ssid_edit.findData(ssid)
         if ssid_index >= 0:
