@@ -32,7 +32,7 @@ runtime = [
     "shapely",
     # h3shape_to_cells_experimental(..., contain="overlap") includes clipped boundary cells.
     "h3>=4.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-    "h3>=4.1,<4.4; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "h3>=4.1,<4.6; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     # VR-N76 Bluetooth programming (benshi_transport.py); pulls in the WinRT Bluetooth packages on Windows.
     "bleak>=1.0",
     # Classic-Bluetooth (SPP) fallback for the VR-N76 (benshi_transport.BenshiSppLink), Windows only.
