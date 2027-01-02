@@ -117,7 +117,7 @@ as the port and type its address. cpgen remembers it per codeplug.
   the radio at its new address; the route on the router must cover it (`12.0.0.0/8`).
 - The connection has no password and no encryption. Use it only in your own network or through a
   VPN, and never open the port to the internet.
-- Tested against an emulated radio for all three ways, not yet on a real one.
+- Tested on a real AT-D578UV over UDP port 3334; the serial servers only with an emulated radio.
 
 How the transfer works:
 

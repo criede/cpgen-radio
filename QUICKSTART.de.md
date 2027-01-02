@@ -145,8 +145,8 @@ connection: &radio
 ```
 
 Die Verbindung hat kein Passwort und ist nicht verschlüsselt: nur im eigenen Netz oder über ein VPN
-benutzen, den Port nie ins Internet öffnen. Bisher ist dieser Weg nur mit einem nachgebildeten
-Funkgerät getestet.
+benutzen, den Port nie ins Internet öffnen. UDP-Port 3334 ist an einem echten AT-D578UV
+getestet, der Seriell-Server bisher nur mit einem nachgebildeten Funkgerät.
 
 ## 4. Wie es weitergeht
 

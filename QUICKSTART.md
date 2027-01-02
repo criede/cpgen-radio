@@ -140,7 +140,8 @@ connection: &radio
 ```
 
 The connection has no password and no encryption: use it only in your own network or through a VPN,
-and never open the port to the internet. So far this way is tested only with an emulated radio.
+and never open the port to the internet. UDP port 3334 is tested on a
+real AT-D578UV, the serial server so far only with an emulated radio.
 
 ## 4. Next steps
 

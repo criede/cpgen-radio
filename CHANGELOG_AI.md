@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.45 (2027-01-02)
+
 - **Cut-off help text** under the IP address field of the radio transfer fixed.
 - **Reachability with the radio's real power.** The calculation which repeaters reach a zone takes the
   highest level of the codeplug's radio, separately for 2 m and 70 cm, instead of always 5 W. The new
@@ -24,8 +26,8 @@ before the tag is pushed, not after.
 - **Codeplug over the network.** RadioFoundry radios have the new port "Network (IP)" in the Actions
   tab: type the address and transfer, check, back up and restore as on the cable. It reaches a radio
   on the network by USB network adapter or PPP (UDP port 3334), and a radio at a router or small
-  computer that passes the serial port on (ser2net, address with port). Tested against an emulated
-  radio, not yet on a real one.
+  computer that passes the serial port on (ser2net, address with port). The direct way is tested on a
+  real AT-D578UV, the serial server only against an emulated radio.
 - **Clear message when no radio answers.** A cable without a radio now says so after 5 seconds. It
   used to wait 40 seconds and report a radio that did not come back after a restart.
 - **Radio Horizon cache files are written again when Windows holds them.** A virus scanner or a
@@ -62,8 +64,8 @@ before the tag is pushed, not after.
   log names the reason for each split.
 - **Business radio: power by the allowed limit.** A transmitting channel gets the highest level that
   keeps the frequency's allowed radiated power with your station's antenna, instead of always the
-  lowest; the log names both. Radios whose levels are not known in watts (AnyTone, Hytera,
-  VR-N76) keep the lowest. APRS is off on business radio, PMR446, Freenet and LPD433 channels.
+  lowest; the log names both. A radio whose levels are not known in watts (VR-N76)
+  keeps the lowest. APRS is off on business radio, PMR446, Freenet and LPD433 channels.
 - **PMR446 and LPD433 power set by the allowed limit**, assuming a 40 cm rubber whip antenna:
   PMR446 channels now use the 500 mW level where the radio has one. LPD433 allows 10 mW, which no
   radio with known levels reaches: it gets the lowest level, and the log warns. OpenGD77's CSV kept
